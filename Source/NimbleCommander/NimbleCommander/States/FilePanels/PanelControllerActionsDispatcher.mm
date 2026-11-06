@@ -80,6 +80,18 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         {reinterpret_cast<const int *>(&tags), sizeof(tags) / sizeof(int)},
         nc::utility::ActionShortcut::EventData(_event));
 
+    // A plain Esc shows the "open with application" picker. The bid is low so that other handlers which
+    // use Esc (quick search, cancelling background operations, closing QuickLook, etc.) take precedence.
+    const auto modifiers = _event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask &
+                           ~(NSEventModifierFlagFunction | NSEventModifierFlagNumericPad);
+    if( _event.keyCode == 53 && modifiers == 0 ) { // Esc button
+        if( ![self validateActionBySelector:@selector(onOpenFileWithAppPicker:)] )
+            return view::BiddingPriority::Skip;
+        if( _handle )
+            [self onOpenFileWithAppPicker:self];
+        return view::BiddingPriority::Low;
+    }
+
     if( event_action_tag == tags.show_preview ) {
         if( _handle ) {
             [self OnFileViewCommand:self];
@@ -230,6 +242,10 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
     PERFORM;
 }
 - (IBAction)OnOpenNatively:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onOpenFileWithAppPicker:(id)sender
 {
     PERFORM;
 }
