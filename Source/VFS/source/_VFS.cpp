@@ -22,6 +22,7 @@
 #include "ArcLA/Host.cpp"
 #include "ArcLA/Internal.cpp"
 #include "ArcLA/ZipFastRewriter.cpp"
+#include "ArcLA/Updater.cpp"
 #include "ArcLARaw/Host.cpp"
 #include "Native/Columnar.cpp"
 #include "Native/Fetching.cpp"
