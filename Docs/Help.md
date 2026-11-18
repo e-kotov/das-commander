@@ -714,10 +714,26 @@ Das Commander includes a built-in terminal emulator supporting most VT100 sequen
 The terminal is context-aware and synchronizes the active panel's folder with the shell's working directory bi-directionally: running `cd` in the terminal updates the panel, and navigating in the panel updates the terminal.
 Supported shells include `bash`, `zsh`, `csh`, and `tcsh`.
 
-There are two ways to use the terminal emulator:
+There are three ways to use the terminal emulator in Das Commander:
 
-- **Full-Window Mode**: occupies the entire window, hiding the file panels. Toggle with `Opt + Cmd + O` or `View > Show/Hide Terminal`.
-- **Overlapped Mode**: sits underneath the file panels so both stay visible. Reveal it with `Ctrl + Opt + Up`, hide it with `Ctrl + Opt + Down`, or toggle full panel visibility with `Ctrl + Opt + O`. You can optionally redirect keyboard input to the overlapped terminal even when unfocused in `Preferences > Panels > Behavior`.
+- Opposite Panel Mode.  
+  The terminal takes the place of the inactive panel, so the files you're working with stay visible right next to it.
+  Press `Alt + Cmd + O` or select the `View > Show Terminal in Opposite Panel` menu item to open it.
+  The terminal starts in the folder of the active panel and follows it to other folders, as long as nothing is running or typed in the terminal.
+  Press `Tab` in the panel or `Ctrl + Alt + Tab` to move the focus into the terminal, and `Ctrl + Alt + Tab` again to return to the panel.
+  To close the terminal and bring the panel back, press `Alt + Cmd + O` again or end the shell with `exit`.
+- Full-Window Mode.  
+  In full-window mode, the terminal occupies the entire application window, temporarily hiding the file panels.
+  This mode is ideal when you need to focus exclusively on command-line tasks.
+  You can toggle this mode by pressing `Shift + Alt + Cmd + O` or selecting the `View > Show Terminal` menu item.
+  To exit and return to the file panels, press `Shift + Alt + Cmd + O` again or select the `View > Hide Terminal` menu item.
+- Overlapped Mode.  
+  In overlapped mode, the terminal is positioned below the file panels, allowing both to remain visible simultaneously.
+  This configuration is particularly useful for users familiar with orthodox dual-pane file managers, where a command-line interface is always accessible.
+  If desired, you can configure Das Commander to redirect keyboard input directly to the overlapped terminal even when it isn’t focused by enabling the option under `Settings > Panels > Behavior > Redirect keyboard input to the overlapped terminal`.
+  To reveal the terminal in overlapped mode, press `Ctrl + Alt + Up` to move the file panels upward.
+  You can hide it again by pressing `Ctrl + Alt + Down`.
+  For a clearer view of the terminal, you can fully hide the file panels by pressing `Ctrl + Alt + O`, and press the same shortcut again to bring the panels back into view.
 
 # Hotkeys
 Below are the default hotkeys, all customizable in `Preferences > Hotkeys`.
@@ -802,9 +818,10 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Move Down                      | Ctrl + Opt + Down         |
 | &nbsp; &nbsp; Show/Hide Panels               | Ctrl + Opt + O            |
 | &nbsp; &nbsp; Focus Overlapped Terminal      | Ctrl + Opt + Tab          |
-| &nbsp; Show/Hide Tab Bar                     | Shift + Cmd + T           |
-| &nbsp; Show/Hide Toolbar                     | Opt + Cmd + T             |
-| &nbsp; Show/Hide Terminal                    | Opt + Cmd + O             |
+| &nbsp; Show Tab Bar                          | Shift + Cmd + T           |
+| &nbsp; Show Toolbar                          | Opt + Cmd + T             |
+| &nbsp; Show Terminal                         | Shift + Opt + Cmd + O     |
+| &nbsp; Show Terminal in Opposite Panel       | Opt + Cmd + O             |
 | _**Go Menu**_                                |                           |
 | &nbsp; Left Panel...                         | F1                        |
 | &nbsp; Right Panel...                        | F2                        |
