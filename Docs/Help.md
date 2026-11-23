@@ -183,6 +183,24 @@ The `Shift + Return` hotkey opens an item in macOS using its default association
 
 To open an item outside of Das Commander using a specific application, select the application from the `Open With` menu, which is available in the context menu or the `File` menu.
 
+The `Space` key shows a preview of the focused item.
+On a regular folder, where a preview isn't useful, it calculates the size of the folder instead, the same as `Shift + Opt + Return` does: of the selected folders if there are any, otherwise of the focused one.
+Packages, such as applications, and files, such as archives, are still previewed.
+This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
+
+### Open With Picker
+For a faster, keyboard-driven alternative to the `Open With` menu, press `Esc` while a file panel is focused.
+A compact picker appears next to the panel and lets you choose an application without reaching for the mouse:
+
+- **Recently Used** — the picker initially lists up to nine applications you have recently opened items with, most recent first.
+- **Search** — start typing to search through all installed applications, including those in `/Applications`, `~/Applications`, their subfolders such as `Utilities`, and the macOS system applications.
+  The best matches are listed first, and recently used applications are ranked higher among equally good matches.
+- **Open** — choose an application with the arrow keys and press `Return`, or click it.
+  The picker applies to the selected items, or to the item under the cursor if nothing is selected.
+
+The application you pick is remembered and appears at the top of the `Recently Used` list next time.
+`Esc` opens the picker only when it isn't already in use for something else: clearing a quick search query, closing Quick Look, and similar actions take precedence.
+
 ## Panel Management
 You can swap the contents of the left and right panels using the `Cmd + U` hotkey or the menu item `View > Swap Panels`.
 This operation also transfers the focus to the opposite panel.  
@@ -875,7 +893,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Go into Folder                 |                           |
 | &nbsp; &nbsp; Go to Home Folder              | Shift + ~                 |
 | &nbsp; &nbsp; Go to Root Folder              | /                         |
-| &nbsp; &nbsp; Show Preview                   | Space                     |
+| &nbsp; &nbsp; Show Preview / Folder Size     | Space                     |
 | &nbsp; &nbsp; Show Tab №1..№10               |                           |
 | &nbsp; &nbsp; Focus Left Panel               | Shift + Cmd + Left        |
 | &nbsp; &nbsp; Focus Right Panel              | Shift + Cmd + Right       |
