@@ -242,6 +242,10 @@
 		CFFA956A1F5A43DD0035E606 /* File.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = File.cpp; path = source/NetWebDAV/File.cpp; sourceTree = "<group>"; };
 		CFFA956D1F5A4EDC0035E606 /* ReadBuffer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ReadBuffer.h; path = source/NetWebDAV/ReadBuffer.h; sourceTree = "<group>"; };
 		CFFA956E1F5A4EDC0035E606 /* ReadBuffer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = ReadBuffer.cpp; path = source/NetWebDAV/ReadBuffer.cpp; sourceTree = "<group>"; };
+		DA5CEAE69FA3D788423DE918 /* Session.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Session.h; path = source/NetSFTP/Session.h; sourceTree = "<group>"; };
+		DA5EBCA7782455676D45C897 /* Session.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Session.cpp; path = source/NetSFTP/Session.cpp; sourceTree = "<group>"; };
+		DA5C408C234BB6D235D8F510 /* LibSSH2Session.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = LibSSH2Session.h; path = source/NetSFTP/LibSSH2Session.h; sourceTree = "<group>"; };
+		DA5ACB3028565856CF814CB7 /* LibSSH2Session.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = LibSSH2Session.cpp; path = source/NetSFTP/LibSSH2Session.cpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -503,6 +507,10 @@
 		CF69D0471DA232E300992B84 /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA5ACB3028565856CF814CB7 /* LibSSH2Session.cpp */,
+				DA5C408C234BB6D235D8F510 /* LibSSH2Session.h */,
+				DA5EBCA7782455676D45C897 /* Session.cpp */,
+				DA5CEAE69FA3D788423DE918 /* Session.h */,
 				CFC4F9FA1F171E990000B3EE /* AccountsFetcher.h */,
 				CFC4F9F91F171E990000B3EE /* AccountsFetcher.cpp */,
 				CFDA17E82D496A2E00EE375B /* Errors.h */,

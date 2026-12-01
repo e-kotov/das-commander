@@ -1,15 +1,12 @@
-// Copyright (C) 2014-2025 Michael Kazakov. Subject to GNU General Public License version 3.
+// Copyright (C) 2014-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #pragma once
 
 #include <VFS/Host.h>
 #include <mutex>
-
-using LIBSSH2_SFTP = struct _LIBSSH2_SFTP;
-using LIBSSH2_SESSION = struct _LIBSSH2_SESSION;
-using LIBSSH2_USERAUTH_KBDINT_PROMPT = struct _LIBSSH2_USERAUTH_KBDINT_PROMPT;
-using LIBSSH2_USERAUTH_KBDINT_RESPONSE = struct _LIBSSH2_USERAUTH_KBDINT_RESPONSE;
+#include <netinet/in.h>
 
 #include "OSType.h"
+#include "Session.h"
 
 namespace nc::vfs {
 
@@ -103,19 +100,11 @@ public:
     std::expected<std::vector<VFSGroup>, Error> FetchGroups(const VFSCancelChecker &_cancel_checker = {}) override;
 
     // internal stuff
-    struct Connection {
-        ~Connection();
-        [[nodiscard]] bool Alive() const;
-        LIBSSH2_SFTP *sftp = nullptr;
-        LIBSSH2_SESSION *ssh = nullptr;
-        int socket = -1;
-    };
+    // Takes a session from the pool or spawns a new one.
+    std::expected<std::unique_ptr<sftp::Session>, Error> GetConnection();
 
-    static Error ErrorForConnection(Connection &_conn);
-
-    std::expected<std::unique_ptr<Connection>, Error> GetConnection();
-
-    void ReturnConnection(std::unique_ptr<Connection> _t);
+    // Returns a session into the pool, dead sessions are discarded.
+    void ReturnConnection(std::unique_ptr<sftp::Session> _t);
 
     std::shared_ptr<const SFTPHost> SharedPtr() const
     {
@@ -127,28 +116,16 @@ public:
 private:
     struct AutoConnectionReturn;
 
-    static void SpawnSSH2_KbdCallback(const char *name,
-                                      int name_len,
-                                      const char *instruction,
-                                      int instruction_len,
-                                      int num_prompts,
-                                      const LIBSSH2_USERAUTH_KBDINT_PROMPT *prompts,
-                                      LIBSSH2_USERAUTH_KBDINT_RESPONSE *responses,
-                                      void **abstract);
     std::expected<void, Error> DoInit();
-    std::expected<std::unique_ptr<Connection>, Error> SpawnSSH2();
-    static std::expected<void, Error> SpawnSFTP(Connection &_t);
-    static bool ServerHasReversedSymlinkParameters(LIBSSH2_SESSION *_session);
+    std::expected<std::unique_ptr<sftp::Session>, Error> SpawnSession();
 
-    in_addr_t InetAddr() const;
     const class SFTPHostConfiguration &Config() const;
 
-    std::vector<std::unique_ptr<Connection>> m_Connections;
+    std::vector<std::unique_ptr<sftp::Session>> m_Connections;
     std::mutex m_ConnectionsLock;
     VFSConfiguration m_Config;
     std::string m_HomeDir;
     in_addr_t m_HostAddr = 0;
-    bool m_ReversedSymlinkParameters = false;
     sftp::OSType m_OSType = sftp::OSType::Unknown;
 };
 
