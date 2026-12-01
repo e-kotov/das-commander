@@ -37,7 +37,10 @@ private:
     {
         path = "ftp://" + (ftp.user.empty() ? ftp.host : ftp.user + "@" + ftp.host);
     }
-    void Visit(const NetworkConnectionsManager::SFTP &sftp) override { path = "sftp://" + sftp.user + "@" + sftp.host; }
+    void Visit(const NetworkConnectionsManager::SFTP &sftp) override
+    {
+        path = "sftp://" + (sftp.user.empty() ? sftp.host : sftp.user + "@" + sftp.host);
+    }
     void Visit(const NetworkConnectionsManager::LANShare &share) override
     {
         path =
@@ -118,10 +121,17 @@ bool NetworkConnectionsManager::FTP::operator==(const FTP &_rhs) const noexcept
            port == _rhs.port && active == _rhs.active;
 }
 
+bool NetworkConnectionsManager::NeedsPasswordBeforeConnecting(const Connection &_conn)
+{
+    if( const auto sftp = _conn.Cast<SFTP>() )
+        return sftp->builtin_ssh;
+    return true;
+}
+
 bool NetworkConnectionsManager::SFTP::operator==(const SFTP &_rhs) const noexcept
 {
     return BaseConnection::operator==(_rhs) && user == _rhs.user && host == _rhs.host && keypath == _rhs.keypath &&
-           port == _rhs.port;
+           port == _rhs.port && builtin_ssh == _rhs.builtin_ssh;
 }
 
 bool NetworkConnectionsManager::LANShare::operator==(const LANShare &_rhs) const noexcept

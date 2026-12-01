@@ -1464,6 +1464,7 @@
 		CFFA952E1F4930BA0035E606 /* DragSender.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = DragSender.mm; path = NimbleCommander/States/FilePanels/DragSender.mm; sourceTree = SOURCE_ROOT; };
 		CFFED0891CC0B41F0059611B /* SpotlightSearchPopupViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SpotlightSearchPopupViewController.h; path = NimbleCommander/States/FilePanels/Views/SpotlightSearchPopupViewController.h; sourceTree = SOURCE_ROOT; };
 		CFFED08A1CC0B41F0059611B /* SpotlightSearchPopupViewController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SpotlightSearchPopupViewController.mm; path = NimbleCommander/States/FilePanels/Views/SpotlightSearchPopupViewController.mm; sourceTree = SOURCE_ROOT; };
+		DA5E196764717E05FCD4F21B /* SFTPConnectionOptions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SFTPConnectionOptions.h; path = NimbleCommander/Core/SFTPConnectionOptions.h; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2050,6 +2051,7 @@
 		CF9DBE171A48836A00FF735B /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				DA5E196764717E05FCD4F21B /* SFTPConnectionOptions.h */,
 				CF9721DA214FD43100A1B19E /* IconRepositoryCleaner.h */,
 				CF9721F0214FD43100A1B19E /* IconRepositoryCleaner.mm */,
 				CF2C4DEB1C57A00400DEC75A /* AskForPasswordWindowController.h */,
