@@ -652,13 +652,36 @@ Currently supported virtual filesystems:
   Paths of archived folders will include a prefix derived from the archive’s own path.
 - **Network protocols**
   - **FTP**: connects to FTP servers (`ftp://` prefix).
-  - **SFTP**: connects over SSH using the SSH File Transfer Protocol (`sftp://` prefix).
+  - **SFTP**: connects over SSH using the SSH File Transfer Protocol (`sftp://` prefix), see [SFTP Connections](#sftp-connections).
   - **WebDAV**: connects to WebDAV servers (`http://` or `https://` prefix).
   - **Network Share**: mounts SMB/AFP/NFS network shares via macOS NetFS.
 - **Extended attributes**  
   Open an item's [extended attributes (xattrs)](https://en.wikipedia.org/wiki/Extended_file_attributes#macOS) (`Opt + Cmd + X` or `Command > Open Extended Attributes`) as a read-write folder and manipulate attributes like regular files.
 - **Process list**  
   Displays running processes (`Opt + Cmd + P` or `Go > Processes List`) as files containing process details. Deleting a file in this VFS terminates the corresponding process.
+
+## SFTP Connections
+SFTP connections (`Go > Connect To > SFTP Server...`) run over the OpenSSH client that comes with macOS (`/usr/bin/ssh`), so they behave like `ssh` and `sftp` in Terminal:
+
+- **Your SSH configuration applies.** Everything in `~/.ssh/config` is used: `Host` aliases, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`, certificates and so on.
+  Type an alias such as `myserver` into the `Server` field and leave the rest empty.
+- **Optional fields.** `Username`, `Key file` and `Remote port` are passed to `ssh` only when filled in and then override the configuration.
+  Left empty, `ssh` takes them from the configuration or uses its defaults.
+- **The SSH agent and known hosts.** Keys loaded into the SSH agent (including keys in the macOS keychain) are used, and server keys are checked against `~/.ssh/known_hosts`.
+- **Shared connections.** If you set up `ControlMaster`/`ControlPath` for a host, Das Commander reuses a master connection that is already running, as `sftp` does, but never starts one itself.
+- **Passwords and questions.** When `ssh` needs a password, a key passphrase or a one-time code, Das Commander answers with the password saved for the connection.
+  If there is none or it's rejected, Das Commander asks you, and keeps what you type in memory until it quits, so that further connections to the same server don't ask again.
+  An unknown server key is shown for confirmation before connecting.
+  The answers travel to `ssh` over a private channel and never appear in command lines or environment variables.
+- **Errors** include the messages printed by `ssh`, e.g. `Permission denied (publickey)` or `Host key verification failed`.
+
+Several operations on the same server run in parallel over separate `ssh` processes.
+Cancelling an operation stops its `ssh` process; the next operation starts a new one.
+
+**Use built-in SSH (legacy)** in the connection sheet switches a connection back to the SSH client built into the application, as used by earlier versions.
+It doesn't read the SSH configuration, the agent or known hosts, needs a user name, and supports only passwords and key files.
+It will be removed in a future version.
+Connections saved with earlier versions use the system OpenSSH client.
 
 ## Saving Changes into Archives
 You can edit a file stored inside an archive without unpacking the archive first:
