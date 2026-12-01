@@ -670,10 +670,15 @@ SFTP connections (`Go > Connect To > SFTP Server...`) run over the OpenSSH clien
   Left empty, `ssh` takes them from the configuration or uses its defaults.
 - **The SSH agent and known hosts.** Keys loaded into the SSH agent (including keys in the macOS keychain) are used, and server keys are checked against `~/.ssh/known_hosts`.
 - **Shared connections.** If a master connection for the host is already running (`ControlMaster`/`ControlPath`, e.g. kept alive by `ControlPersist` from Terminal), Das Commander uses it and needs no further login or prompt. Like `sftp`, it never makes its own connections a master.
-- **Passwords and questions.** When `ssh` needs a password, a key passphrase or a one-time code, Das Commander answers with the password saved for the connection.
-  A saved password is used only for password prompts when the connection has no key file, and only for the key passphrase when it has one, so a passphrase is never sent to the server.
-  If there is no saved password or it's rejected, Das Commander asks you, and keeps what you type in memory while the connection is open, so that further `ssh` processes for it don't ask again.
-  An unknown server key is shown for confirmation before connecting.
+- **Passwords and questions.** When `ssh` needs a password, a key passphrase or a one-time code, Das Commander answers with the password saved for the connection or asks you.
+  A saved password answers only the server's own password question (`user@host's password:`, or `Password:` asked by the server), and only when the connection has no key file.
+  With a key file, the saved secret answers only the passphrase question for that key file, so a passphrase is never sent to a server.
+  Questions from a `ProxyJump` or `ProxyCommand` hop never get the saved password; you're asked instead.
+  One-time and verification codes, PINs and password changes are always asked and never kept.
+  If there is no saved password or it's rejected, Das Commander asks you, one question at a time, and keeps typed passwords and passphrases in memory while the connection is open, so that further `ssh` processes for it don't ask again.
+  An unknown server key is shown for confirmation before connecting; Return cancels, connecting needs a click on `Connect`.
+  While `ssh` waits for a security key to be touched, a small window says so until it's done.
+  A question closes when its connection is cancelled or `ssh` gives up.
   The answers travel to `ssh` over a private channel and never appear in command lines or environment variables.
   While an operation waits for the server on the main thread (rare), no prompt can be shown and the connection fails instead.
 - **Errors** include the messages printed by `ssh`, e.g. `Permission denied (publickey)` or `Host key verification failed`.
@@ -685,6 +690,7 @@ Cancelling an operation stops its `ssh` process; the next operation starts a new
 It doesn't read the SSH configuration, the agent or known hosts, needs a user name, and supports only passwords and key files.
 It will be removed in a future version.
 Connections saved with earlier versions use the system OpenSSH client.
+The App Store version can't run the system `ssh` and always uses the built-in client.
 
 ## Saving Changes into Archives
 You can edit a file stored inside an archive without unpacking the archive first:
