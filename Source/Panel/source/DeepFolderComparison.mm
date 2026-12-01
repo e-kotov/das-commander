@@ -72,6 +72,71 @@ Side SideOf(const VFSListing &_listing, unsigned _index, const std::string &_rel
     return side;
 }
 
+FolderSnapshot::FolderSnapshot(VFSListingPtr _listing, bool _case_insensitive)
+    : m_Listing(std::move(_listing)), m_CaseInsensitive(_case_insensitive)
+{
+    for( unsigned i = 0, e = m_Listing->Count(); i != e; ++i )
+        m_ByKey[MatchingKey(m_Listing->Filename(i), m_CaseInsensitive)].push_back(i);
+}
+
+std::span<const unsigned> FolderSnapshot::Matching(std::string_view _name) const
+{
+    const auto it = m_ByKey.find(MatchingKey(_name, m_CaseInsensitive));
+    if( it == m_ByKey.end() )
+        return {};
+    return it->second;
+}
+
+const VFSListing &FolderSnapshot::Listing() const noexcept
+{
+    return *m_Listing;
+}
+
+const VFSListingPtr &FolderSnapshot::ListingPtr() const noexcept
+{
+    return m_Listing;
+}
+
+static bool Unchanged(const Side &_now, const Side &_then)
+{
+    if( _now.kind != _then.kind || _now.size != _then.size || _now.symlink_target != _then.symlink_target )
+        return false;
+    return _now.kind == Kind::Folder || _now.mtime == _then.mtime; // a folder's time changes with its contents
+}
+
+static std::string_view LeafName(std::string_view _path)
+{
+    const auto slash = _path.rfind('/');
+    return slash == std::string_view::npos ? _path : _path.substr(slash + 1);
+}
+
+std::optional<unsigned> StillAsCompared(const FolderSnapshot &_source_folder,
+                                        const Side &_source,
+                                        const FolderSnapshot &_destination_folder,
+                                        const std::optional<Side> &_destination,
+                                        std::string_view _destination_name)
+{
+    const std::string_view source_name = LeafName(_source.path);
+    const auto sources = _source_folder.Matching(source_name);
+    const auto source = std::ranges::find_if(
+        sources, [&](unsigned _i) { return _source_folder.Listing().Filename(_i) == source_name; });
+    if( source == sources.end() || !Unchanged(SideOf(_source_folder.Listing(), *source, {}), _source) )
+        return std::nullopt;
+
+    const auto destinations = _destination_folder.Matching(_destination_name);
+    if( !_destination ) {
+        if( !destinations.empty() )
+            return std::nullopt;
+        return *source;
+    }
+    // Exactly one item, spelled as before: a renamed or an added namesake would make the copy create a second
+    // item next to it on a case-sensitive file system.
+    if( destinations.size() != 1 || _destination_folder.Listing().Filename(destinations[0]) != _destination_name ||
+        !Unchanged(SideOf(_destination_folder.Listing(), destinations[0], {}), *_destination) )
+        return std::nullopt;
+    return *source;
+}
+
 namespace {
 
 struct Item {

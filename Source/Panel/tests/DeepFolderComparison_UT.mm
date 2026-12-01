@@ -295,6 +295,68 @@ TEST_CASE(PREFIX "SideOf describes items as the comparison does")
     CHECK(checked == 2);
 }
 
+TEST_CASE(PREFIX "StillAsCompared notices changes made after the comparison")
+{
+    const TempTestDir dir;
+    const fs::path src = dir.directory / "src";
+    const fs::path dst = dir.directory / "dst";
+    Write(src / "new.txt", "new", t0);
+    Write(src / "Report.txt", "newer", t0 + 100);
+    Write(dst / "Report.txt", "older", t0);
+    fs::create_directories(src / "folder");
+    auto &host = *TestEnv().vfs_native;
+    const auto snapshot = [&](const fs::path &_dir, bool _case_insensitive = true) {
+        auto listing = host.FetchDirectoryListing(_dir.native() + "/", VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh);
+        REQUIRE(listing);
+        return FolderSnapshot(*listing, _case_insensitive);
+    };
+    const auto side = [&](const FolderSnapshot &_folder, std::string_view _name) {
+        const auto matching = _folder.Matching(_name);
+        REQUIRE(matching.size() == 1);
+        return SideOf(_folder.Listing(), matching[0], {});
+    };
+    // What the comparison saw.
+    const FolderSnapshot src_then = snapshot(src);
+    const FolderSnapshot dst_then = snapshot(dst);
+    const Side new_txt = side(src_then, "new.txt");
+    const Side report_src = side(src_then, "Report.txt");
+    const Side report_dst = side(dst_then, "Report.txt");
+    const Side folder = side(src_then, "folder");
+
+    // Nothing changed.
+    CHECK(StillAsCompared(snapshot(src), new_txt, snapshot(dst), std::nullopt, "new.txt"));
+    CHECK(StillAsCompared(snapshot(src), report_src, snapshot(dst), report_dst, "Report.txt"));
+    // A folder's time doesn't matter.
+    Write(src / "folder" / "inner.txt", "x", t0);
+    CHECK(StillAsCompared(snapshot(src), folder, snapshot(dst), std::nullopt, "folder"));
+
+    SECTION("an item appeared where a missing one would go, in another spelling")
+    {
+        Write(dst / "NEW.TXT", "x", t0);
+        CHECK(!StillAsCompared(snapshot(src), new_txt, snapshot(dst), std::nullopt, "new.txt"));
+    }
+    SECTION("the source was truncated")
+    {
+        Write(src / "Report.txt", "", t0 + 100);
+        CHECK(!StillAsCompared(snapshot(src), report_src, snapshot(dst), report_dst, "Report.txt"));
+    }
+    SECTION("the source is gone")
+    {
+        fs::remove(src / "new.txt");
+        CHECK(!StillAsCompared(snapshot(src), new_txt, snapshot(dst), std::nullopt, "new.txt"));
+    }
+    SECTION("the destination was updated")
+    {
+        Write(dst / "Report.txt", "older", t0 + 200);
+        CHECK(!StillAsCompared(snapshot(src), report_src, snapshot(dst), report_dst, "Report.txt"));
+    }
+    SECTION("the destination was renamed to another spelling")
+    {
+        fs::rename(dst / "Report.txt", dst / "report.txt");
+        CHECK(!StillAsCompared(snapshot(src), report_src, snapshot(dst), report_dst, "Report.txt"));
+    }
+}
+
 TEST_CASE(PREFIX "matching keys")
 {
     CHECK(MatchingKey("caf\u00e9", false) == MatchingKey("cafe\u0301", false)); // composed and decomposed

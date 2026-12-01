@@ -8,8 +8,10 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace nc::panel::deep_compare {
@@ -94,6 +96,34 @@ std::string MatchingKey(std::string_view _name, bool _fold_case);
 // What the comparison records about item _index of a listing, by the same rules as Compare(), e.g. to check
 // later whether the item changed. _relative_dir is prepended to its name to form Side::path.
 Side SideOf(const VFSListing &_listing, unsigned _index, const std::string &_relative_dir);
+
+// A fresh listing of a folder with its items indexed by matching key, for checking before a copy whether the
+// items still are what the comparison saw.
+class FolderSnapshot
+{
+public:
+    FolderSnapshot(VFSListingPtr _listing, bool _case_insensitive);
+    // The items whose names match _name under the comparison's rule (Unicode form, case if insensitive).
+    [[nodiscard]] std::span<const unsigned> Matching(std::string_view _name) const;
+    [[nodiscard]] const VFSListing &Listing() const noexcept;
+    [[nodiscard]] const VFSListingPtr &ListingPtr() const noexcept;
+
+private:
+    VFSListingPtr m_Listing;
+    bool m_CaseInsensitive;
+    std::unordered_map<std::string, std::vector<unsigned>> m_ByKey;
+};
+
+// Whether an item about to be copied still is what the comparison saw:
+// - the source exists under its name with the same kind, size, time and link target (folders: any time);
+// - a destination item the comparison saw exists alone and under the same name, unchanged likewise;
+// - a destination item the comparison didn't see is still missing, under any spelling.
+// Returns the index of the source item in _source_folder's listing if so.
+std::optional<unsigned> StillAsCompared(const FolderSnapshot &_source_folder,
+                                        const Side &_source,
+                                        const FolderSnapshot &_destination_folder,
+                                        const std::optional<Side> &_destination,
+                                        std::string_view _destination_name);
 
 // True for the differences which "Copy to the right" acts upon: items missing on the right, newer on the left,
 // or of the same time but different size, contents or symlink target. Items newer on the right, type clashes,
