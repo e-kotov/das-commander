@@ -627,8 +627,9 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
 
 - (void)mouseMoved:(NSEvent *)event
 {
+    // A plain, non-interactive path (e.g. a temporary panel) must not look clickable.
     const NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
-    const NSInteger idx = [self segmentIndexAtPoint:p];
+    const NSInteger idx = self.crumbDelegate != nil ? [self segmentIndexAtPoint:p] : -1;
     if( idx != self.hoveredSegmentIndex ) {
         self.hoveredSegmentIndex = idx;
         [self setNeedsDisplay:YES];

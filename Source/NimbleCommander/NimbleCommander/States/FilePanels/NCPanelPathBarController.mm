@@ -144,9 +144,22 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     [self setPlainDisplayPath:displayPath];
 }
 
+// Leaves the full-path selection because the displayed path is about to change. The panel gets the keyboard
+// focus back if the selection had it; the caller rebuilds the bar.
+- (void)leaveFullPathSelectionForNewPath
+{
+    if( !self.fullPathSelectionActive )
+        return;
+    [self removeOutsideClickMonitorIfNeeded];
+    _fullPathSelectionActive = false;
+    [m_View exitFullPathSelection];
+    if( m_View.window != nil && m_View.window.firstResponder == m_View.pathTextView && self.defaultResponder != nil )
+        [m_View.window makeFirstResponder:self.defaultResponder];
+}
+
 - (void)setPlainDisplayPath:(NSString *)displayPath
 {
-    [self endFullPathSelectionUI];
+    [self leaveFullPathSelectionForNewPath];
     m_Breadcrumbs.clear();
     m_FullPathForSelection = nil;
     m_POSIXPathForActions = nil;
@@ -156,7 +169,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 
 - (void)setDisplayPath:(NSString *)displayPath directoryContext:(const PanelPathContext &)directoryContext
 {
-    [self endFullPathSelectionUI];
+    [self leaveFullPathSelectionForNewPath];
     const auto breadcrumbs = BuildPanelHeaderBreadcrumbs(directoryContext);
     if( breadcrumbs.empty() ) {
         [self setPlainDisplayPath:displayPath];

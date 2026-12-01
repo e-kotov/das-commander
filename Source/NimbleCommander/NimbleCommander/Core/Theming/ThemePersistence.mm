@@ -1,4 +1,6 @@
 // Copyright (C) 2017-2024 Michael Kazakov. Subject to GNU General Public License version 3.
+#include <cmath>
+#include <xlocale.h>
 #include "ThemePersistence.h"
 #include <cctype>
 #include <charconv>
@@ -39,8 +41,11 @@ std::optional<double> ThemePersistence::ExtractDouble(const Value &_doc, const c
 
     const char *str = cr->value.GetString();
     char *end = nullptr;
-    const double result = std::strtod(str, &end);
-    if( end == str )
+    // Theme files always use a dot as the decimal separator, whatever the user's locale: the app switches the C
+    // locale to the system one at startup, and std::strtod would then stop at the dot in e.g. German.
+    static const locale_t c_locale = newlocale(LC_NUMERIC_MASK, "C", nullptr);
+    const double result = strtod_l(str, &end, c_locale);
+    if( end == str || !std::isfinite(result) )
         return std::nullopt;
     while( *end != '\0' && std::isspace(static_cast<unsigned char>(*end)) )
         ++end;

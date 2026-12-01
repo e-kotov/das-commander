@@ -8,6 +8,8 @@
 #include <rapidjson/error/en.h>
 
 #include <algorithm>
+#include <clocale>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -203,7 +205,7 @@ TEST_CASE(PREFIX "Constructs from JSON")
     CHECK(t.FilePanelsItemsColoringRules().at(0) == Theme::ColoringRule{});
 }
 
-TEST_CASE(PREFIX "Path hover pad top and bottom load independently from theme")
+TEST_CASE(PREFIX "Path hover metrics load from theme")
 {
     const auto json = "{\
         'themeName': 'meow',\
@@ -224,6 +226,25 @@ TEST_CASE(PREFIX "Path hover pad top and bottom load independently from theme")
     CHECK(t.FilePanelsHeaderPathHoverPadX() == 2.5);
     CHECK(t.FilePanelsHeaderPathHoverPadY() == 0.25);
     CHECK(t.FilePanelsHeaderPathSeparatorVerticalNudgeCoefficient() == 0.25);
+}
+
+TEST_CASE(PREFIX "Path hover metrics load under a decimal-comma locale")
+{
+    // The app switches the C locale to the system one at startup; in e.g. German, "2.5" must still read as 2.5.
+    const std::string previous = setlocale(LC_NUMERIC, nullptr);
+    if( setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr )
+        SKIP("de_DE.UTF-8 locale is not available");
+    const auto json = "{\
+        'themeName': 'meow',\
+        'filePanelsHeaderPathHoverPadX': '2.5',\
+        'filePanelsHeaderPathSeparatorVerticalNudgeCoefficient': '0.25',\
+        'filePanelsHeaderPathHoverCornerRadius': 'nan'\
+    }";
+    const Theme t{JSONToObj(json), JSONToObj("{}")};
+    setlocale(LC_NUMERIC, previous.c_str());
+    CHECK(t.FilePanelsHeaderPathHoverPadX() == 2.5);
+    CHECK(t.FilePanelsHeaderPathSeparatorVerticalNudgeCoefficient() == 0.25);
+    CHECK(t.FilePanelsHeaderPathHoverCornerRadius() == 0); // "nan" is rejected
 }
 
 TEST_CASE(PREFIX "Every built-in theme defines every key of the Light theme")
