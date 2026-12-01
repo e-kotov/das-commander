@@ -39,7 +39,8 @@ class ShellTask;
                          at:(const std::filesystem::path &)_cwd;
 
 /**
- * Runs a command line typed by the user, as it is, in _cwd. Returns false if the shell is busy or not running.
+ * Runs a command line typed by the user, as it is, in _cwd. Anything left typed at the shell's prompt is discarded.
+ * Returns false if the shell is busy or not running.
  */
 - (bool)executeCommandLine:(const std::string &)_command at:(const std::string &)_cwd;
 

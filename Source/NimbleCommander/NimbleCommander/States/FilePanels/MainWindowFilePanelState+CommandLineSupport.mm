@@ -97,8 +97,9 @@ enum class CommandDestination : uint8_t {
                                                            constant:0];
     [self addConstraint:m_CommandLineBarHeight];
 
+    // Observers may fire on a background thread, e.g. when the settings file is reloaded.
     m_ConfigTickets.emplace_back(GlobalConfig().Observe(
-        g_ConfigShowCommandLine, nc::objc_callback(self, @selector(updateCommandLineVisibility))));
+        g_ConfigShowCommandLine, nc::objc_callback_to_main_queue(self, @selector(updateCommandLineVisibility))));
     [self updateCommandLineVisibility];
     return m_CommandLineBar;
 }

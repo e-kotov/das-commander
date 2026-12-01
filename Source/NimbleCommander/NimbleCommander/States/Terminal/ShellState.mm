@@ -322,7 +322,10 @@ static const auto g_CustomPath = "terminal.customShellPath";
 {
     if( m_Task->State() != ShellTask::TaskState::Shell )
         return false;
-    m_Task->WriteChildInput(nc::panel::cmdline::ComposeShellInput(_command, _cwd, m_Task->CWD()));
+    // Ctrl+C first discards whatever was left typed at the prompt, so that it can't become part of the command.
+    std::string input = "\003";
+    input += nc::panel::cmdline::ComposeShellInput(_command, _cwd, m_Task->CWD());
+    m_Task->WriteChildInput(input);
     return true;
 }
 
