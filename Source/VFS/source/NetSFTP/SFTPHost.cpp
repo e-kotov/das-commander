@@ -8,6 +8,7 @@
 #include "OSDetector.h"
 #include "AccountsFetcher.h"
 #include "LibSSH2Session.h"
+#include "OpenSSHSession.h"
 #include <sys/dirent.h>
 
 namespace nc::vfs {
@@ -38,8 +39,10 @@ public:
     std::string passwd;
     std::string keypath;
     std::string verbose; // cached only. not counted in operator ==
-    long port;
-    std::string home; // optional ftp ssh servers, mandatory for sftp-only servers
+    long port = 0;       // 0 means the default: 22 for libssh2, the ssh config for OpenSSH
+    std::string home;    // optional ftp ssh servers, mandatory for sftp-only servers
+    SFTPEngine engine = SFTPEngine::OpenSSH;
+    std::vector<std::string> ssh_arguments; // extra ssh arguments, used by the tests only
 
     [[nodiscard]] static const char *Tag() { return SFTPHost::UniqueTag; }
 
@@ -48,7 +51,7 @@ public:
     bool operator==(const SFTPHostConfiguration &_rhs) const
     {
         return server_url == _rhs.server_url && user == _rhs.user && passwd == _rhs.passwd && keypath == _rhs.keypath &&
-               port == _rhs.port && home == _rhs.home;
+               port == _rhs.port && home == _rhs.home && engine == _rhs.engine && ssh_arguments == _rhs.ssh_arguments;
     }
 
     [[nodiscard]] const char *VerboseJunction() const { return verbose.c_str(); }
@@ -80,23 +83,40 @@ SFTPHost::SFTPHost(const VFSConfiguration &_config)
         throw ErrorException(rc.error());
 }
 
-static VFSConfiguration ComposeConfguration(const std::string &_serv_url,
-                                            const std::string &_user,
-                                            const std::string &_passwd,
-                                            const std::string &_keypath,
-                                            long _port,
-                                            const std::string &_home)
+static VFSConfiguration ComposeConfguration(const SFTPHostOptions &_options)
 {
     using namespace std::string_literals;
     SFTPHostConfiguration config;
-    config.server_url = _serv_url;
-    config.user = _user;
-    config.passwd = _passwd;
-    config.keypath = _keypath;
-    config.port = _port;
-    config.verbose = "sftp://"s + config.user + "@" + config.server_url;
-    config.home = _home;
+    config.server_url = _options.server;
+    config.user = _options.user;
+    config.passwd = _options.passwd;
+    config.keypath = _options.keypath;
+    config.port = _options.port;
+    config.verbose =
+        config.user.empty() ? "sftp://"s + config.server_url : "sftp://"s + config.user + "@" + config.server_url;
+    config.home = _options.home;
+    config.engine = _options.engine;
+    config.ssh_arguments = _options.ssh_arguments;
     return {std::move(config)};
+}
+
+static SFTPHostOptions MakeOptions(const std::string &_serv_url,
+                                   const std::string &_user,
+                                   const std::string &_passwd,
+                                   const std::string &_keypath,
+                                   long _port,
+                                   const std::string &_home,
+                                   SFTPEngine _engine)
+{
+    SFTPHostOptions options;
+    options.server = _serv_url;
+    options.user = _user;
+    options.passwd = _passwd;
+    options.keypath = _keypath;
+    options.port = _port;
+    options.home = _home;
+    options.engine = _engine;
+    return options;
 }
 
 SFTPHost::SFTPHost(const std::string &_serv_url,
@@ -104,9 +124,14 @@ SFTPHost::SFTPHost(const std::string &_serv_url,
                    const std::string &_passwd,
                    const std::string &_keypath,
                    long _port,
-                   const std::string &_home)
-    : Host(_serv_url, nullptr, UniqueTag),
-      m_Config(ComposeConfguration(_serv_url, _user, _passwd, _keypath, _port, _home))
+                   const std::string &_home,
+                   SFTPEngine _engine)
+    : SFTPHost(MakeOptions(_serv_url, _user, _passwd, _keypath, _port, _home, _engine))
+{
+}
+
+SFTPHost::SFTPHost(const SFTPHostOptions &_options)
+    : Host(_options.server, nullptr, UniqueTag), m_Config(ComposeConfguration(_options))
 {
     if( const std::expected<void, Error> rc = DoInit(); !rc )
         throw ErrorException(rc.error());
@@ -117,17 +142,24 @@ std::expected<void, Error> SFTPHost::DoInit()
     using sftp::ErrorDomain;
     using sftp::Errors;
 
-    const std::expected<in_addr_t, Error> address = sftp::LibSSH2Session::Resolve(Config().server_url);
-    if( !address )
-        return std::unexpected(address.error());
-    m_HostAddr = *address;
+    if( Config().engine == SFTPEngine::LibSSH2 ) {
+        const std::expected<in_addr_t, Error> address = sftp::LibSSH2Session::Resolve(Config().server_url);
+        if( !address )
+            return std::unexpected(address.error());
+        m_HostAddr = *address;
+    }
 
     std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = SpawnSession();
     if( !exp_conn )
         return std::unexpected(exp_conn.error());
     sftp::Session &conn = **exp_conn;
 
-    m_OSType = sftp::OSDetector{conn}.Detect();
+    if( Config().engine == SFTPEngine::LibSSH2 ) {
+        m_OSType = sftp::OSDetector{conn}.Detect();
+        m_OSTypeDetected = true;
+    }
+    // With OpenSSH every remote command is a separate ssh connection, so the OS is detected only when the
+    // accounts are actually needed.
 
     if( !Config().home.empty() ) {
         // user specified an initial path - just use it
@@ -154,7 +186,7 @@ std::expected<void, Error> SFTPHost::DoInit()
     ReturnConnection(std::move(*exp_conn));
 
     AddFeatures(HostFeatures::SetOwnership | HostFeatures::SetPermissions | HostFeatures::SetTimes);
-    if( m_OSType != sftp::OSType::Unknown )
+    if( !m_OSTypeDetected || m_OSType != sftp::OSType::Unknown )
         AddFeatures(HostFeatures::FetchUsers | HostFeatures::FetchGroups);
 
     return {};
@@ -172,6 +204,14 @@ const std::string &SFTPHost::HomeDir() const
 
 std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::SpawnSession()
 {
+    if( Config().engine == SFTPEngine::OpenSSH ) {
+        std::expected<std::unique_ptr<sftp::OpenSSHSession>, Error> session =
+            sftp::OpenSSHSession::Connect(OpenSSHParams());
+        if( !session )
+            return std::unexpected(session.error());
+        return std::move(*session);
+    }
+
     sftp::LibSSH2Session::Params params;
     params.server_url = Config().server_url;
     params.user = Config().user;
@@ -520,6 +560,32 @@ long SFTPHost::Port() const noexcept
     return Config().port;
 }
 
+SFTPEngine SFTPHost::Engine() const noexcept
+{
+    return Config().engine;
+}
+
+sftp::OpenSSHSession::Params SFTPHost::OpenSSHParams() const
+{
+    sftp::OpenSSHSession::Params params;
+    params.destination = Config().server_url;
+    params.user = Config().user;
+    params.port = Config().port;
+    params.keypath = Config().keypath;
+    params.extra_arguments = Config().ssh_arguments;
+    return params;
+}
+
+sftp::OSType SFTPHost::DetectedOSType(sftp::Session &_session)
+{
+    const auto lock = std::lock_guard{m_OSTypeLock};
+    if( !m_OSTypeDetected ) {
+        m_OSType = sftp::OSDetector{_session}.Detect();
+        m_OSTypeDetected = true;
+    }
+    return m_OSType;
+}
+
 std::expected<std::string, Error> SFTPHost::ReadSymlink(std::string_view _symlink_path,
                                                         const VFSCancelChecker &_cancel_checker)
 {
@@ -620,35 +686,37 @@ std::expected<void, Error> SFTPHost::SetTimes(std::string_view _path,
     return (*conn)->SetStat(_path, attrs);
 }
 
-std::expected<std::vector<VFSUser>, Error>
-SFTPHost::FetchUsers([[maybe_unused]] const VFSCancelChecker &_cancel_checker)
+std::expected<std::vector<VFSUser>, Error> SFTPHost::FetchUsers(const VFSCancelChecker &_cancel_checker)
 {
-    if( m_OSType == sftp::OSType::Unknown )
-        return std::unexpected(Error{Error::POSIX, ENODEV});
-
     std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
     if( !conn )
         return std::unexpected(conn.error());
 
     const AutoConnectionReturn acr(*conn, this);
+    const sftp::CancelScope cancel_scope(**conn, _cancel_checker);
 
-    sftp::AccountsFetcher fetcher{**conn, m_OSType};
+    const sftp::OSType os_type = DetectedOSType(**conn);
+    if( os_type == sftp::OSType::Unknown )
+        return std::unexpected(Error{Error::POSIX, ENODEV});
+
+    sftp::AccountsFetcher fetcher{**conn, os_type};
     return fetcher.FetchUsers();
 }
 
-std::expected<std::vector<VFSGroup>, Error>
-SFTPHost::FetchGroups([[maybe_unused]] const VFSCancelChecker &_cancel_checker)
+std::expected<std::vector<VFSGroup>, Error> SFTPHost::FetchGroups(const VFSCancelChecker &_cancel_checker)
 {
-    if( m_OSType == sftp::OSType::Unknown )
-        return std::unexpected(Error{Error::POSIX, ENODEV});
-
     std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
     if( !conn )
         return std::unexpected(conn.error());
 
     const AutoConnectionReturn acr(*conn, this);
+    const sftp::CancelScope cancel_scope(**conn, _cancel_checker);
 
-    sftp::AccountsFetcher fetcher{**conn, m_OSType};
+    const sftp::OSType os_type = DetectedOSType(**conn);
+    if( os_type == sftp::OSType::Unknown )
+        return std::unexpected(Error{Error::POSIX, ENODEV});
+
+    sftp::AccountsFetcher fetcher{**conn, os_type};
     return fetcher.FetchGroups();
 }
 

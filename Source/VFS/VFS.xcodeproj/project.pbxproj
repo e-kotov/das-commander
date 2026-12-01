@@ -249,6 +249,9 @@
 		DA56177F807CFE0C99450788 /* Protocol.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Protocol.h; path = source/NetSFTP/Protocol.h; sourceTree = "<group>"; };
 		DA50D5710481E6A53639372C /* Protocol.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Protocol.cpp; path = source/NetSFTP/Protocol.cpp; sourceTree = "<group>"; };
 		DA5C23098D51F8C19D4AA0A0 /* Protocol_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Protocol_UT.cpp; path = tests/NetSFTP/Protocol_UT.cpp; sourceTree = SOURCE_ROOT; };
+		DA5AC22EC6BB632FB0F674A8 /* OpenSSHSession.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenSSHSession.h; path = source/NetSFTP/OpenSSHSession.h; sourceTree = "<group>"; };
+		DA510C4F2C1EA9EBB8FAD38A /* OpenSSHSession.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = OpenSSHSession.cpp; path = source/NetSFTP/OpenSSHSession.cpp; sourceTree = "<group>"; };
+		DA520323A9C49D204126568A /* OpenSSHSession_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = OpenSSHSession_UT.cpp; path = tests/NetSFTP/OpenSSHSession_UT.cpp; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -351,6 +354,7 @@
 		CF2343ED22CD31F300F516CB /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA520323A9C49D204126568A /* OpenSSHSession_UT.cpp */,
 				DA5C23098D51F8C19D4AA0A0 /* Protocol_UT.cpp */,
 				CF2343EE22CD321300F516CB /* KeyValidator_UT.cpp */,
 				CFA120000000000000000030 /* NetFTP_UT.cpp */,
@@ -511,6 +515,8 @@
 		CF69D0471DA232E300992B84 /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA510C4F2C1EA9EBB8FAD38A /* OpenSSHSession.cpp */,
+				DA5AC22EC6BB632FB0F674A8 /* OpenSSHSession.h */,
 				DA50D5710481E6A53639372C /* Protocol.cpp */,
 				DA56177F807CFE0C99450788 /* Protocol.h */,
 				DA5ACB3028565856CF814CB7 /* LibSSH2Session.cpp */,

@@ -7,8 +7,26 @@
 
 #include "OSType.h"
 #include "Session.h"
+#include "OpenSSHSession.h"
 
 namespace nc::vfs {
+
+// The implementation of the SSH transport underneath SFTP.
+enum class SFTPEngine : uint8_t {
+    OpenSSH = 0, // the system's /usr/bin/ssh with the user's configuration, the default
+    LibSSH2 = 1  // the built-in libssh2 client (legacy), to be removed
+};
+
+struct SFTPHostOptions {
+    std::string server;  // a host name, an address or (with OpenSSH) an alias from the ssh config
+    std::string user;    // optional with OpenSSH
+    std::string passwd;  // a password, or a key passphrase when keypath is set
+    std::string keypath; // optional, full path to a private key
+    long port = 0;       // 0 means the default: 22 for libssh2, the ssh config for OpenSSH
+    std::string home;    // optional initial directory, mandatory for sftp-only servers with libssh2
+    SFTPEngine engine = SFTPEngine::OpenSSH;
+    std::vector<std::string> ssh_arguments; // extra arguments for ssh, used by the tests only, never persisted
+};
 
 class SFTPHost final : public Host
 {
@@ -26,8 +44,11 @@ public:
              const std::string &_passwd,  // when keypath is empty passwd is password for auth, otherwise it's a
                                           // keyphrase for decrypting private key
              const std::string &_keypath, // full path to private key
-             long _port = 22,
-             const std::string &_home = "");
+             long _port = 0,
+             const std::string &_home = "",
+             SFTPEngine _engine = SFTPEngine::OpenSSH);
+
+    explicit SFTPHost(const SFTPHostOptions &_options);
 
     SFTPHost(const VFSConfiguration &_config); // should be of type VFSNetSFTPHostConfiguration
 
@@ -40,6 +61,8 @@ public:
     const std::string &Keypath() const noexcept;
 
     long Port() const noexcept;
+
+    SFTPEngine Engine() const noexcept;
 
     // core VFSHost methods
     bool IsWritable() const override;
@@ -120,13 +143,17 @@ private:
     std::expected<std::unique_ptr<sftp::Session>, Error> SpawnSession();
 
     const class SFTPHostConfiguration &Config() const;
+    sftp::OpenSSHSession::Params OpenSSHParams() const;
+    sftp::OSType DetectedOSType(sftp::Session &_session);
 
     std::vector<std::unique_ptr<sftp::Session>> m_Connections;
     std::mutex m_ConnectionsLock;
     VFSConfiguration m_Config;
     std::string m_HomeDir;
     in_addr_t m_HostAddr = 0;
+    std::mutex m_OSTypeLock;
     sftp::OSType m_OSType = sftp::OSType::Unknown;
+    bool m_OSTypeDetected = false;
 };
 
 } // namespace nc::vfs

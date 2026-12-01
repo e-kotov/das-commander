@@ -40,6 +40,7 @@
 #include "NetSFTP/KeyValidator.cpp"
 #include "NetSFTP/LibSSH2Session.cpp"
 #include "NetSFTP/OSDetector.cpp"
+#include "NetSFTP/OpenSSHSession.cpp"
 #include "NetSFTP/Protocol.cpp"
 #include "NetSFTP/SFTPHost.cpp"
 #include "NetSFTP/Session.cpp"
