@@ -1,4 +1,4 @@
-// Copyright (C) 2014-2024 Michael Kazakov. Subject to GNU General Public License version 3.
+// Copyright (C) 2014-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include <Base/CommonPaths.h>
 #include <VFS/NetSFTP.h>
 #include "SFTPConnectionSheetController.h"
@@ -14,6 +14,12 @@
 @property(nonatomic) NSString *port;
 @property(nonatomic) NSString *keypath;
 @property(nonatomic) IBOutlet NSButton *connectButton;
+@property(nonatomic) IBOutlet NSButton *builtinSSHCheckbox;
+@property(nonatomic) IBOutlet NSTextField *serverField;
+@property(nonatomic) IBOutlet NSTextField *usernameField;
+@property(nonatomic) IBOutlet NSTextField *keypathField;
+@property(nonatomic) IBOutlet NSTextField *portField;
+@property(nonatomic) bool useBuiltinSSH;
 @property(nonatomic) bool isValid;
 @property(nonatomic) bool invalidPassword;
 @property(nonatomic) bool invalidKeypath;
@@ -37,6 +43,12 @@ static bool ValidateFileExistence(const std::string &_filepath)
 @synthesize port;
 @synthesize keypath;
 @synthesize connectButton;
+@synthesize builtinSSHCheckbox;
+@synthesize serverField;
+@synthesize usernameField;
+@synthesize keypathField;
+@synthesize portField;
+@synthesize useBuiltinSSH;
 @synthesize isValid;
 @synthesize invalidPassword;
 @synthesize invalidKeypath;
@@ -45,15 +57,8 @@ static bool ValidateFileExistence(const std::string &_filepath)
 {
     self = [super init];
     if( self ) {
-
-        std::string rsa_path = g_SSHdir + "id_rsa";
-        std::string dsa_path = g_SSHdir + "id_dsa";
-
-        if( ValidateFileExistence(rsa_path) )
-            self.keypath = [NSString stringWithUTF8StdString:rsa_path];
-        else if( ValidateFileExistence(dsa_path) )
-            self.keypath = [NSString stringWithUTF8StdString:dsa_path];
-
+        // No key is preselected: by default ssh picks keys from its configuration and the agent.
+        self.useBuiltinSSH = false;
         self.isValid = false;
         self.invalidPassword = false;
         self.invalidKeypath = false;
@@ -68,15 +73,56 @@ static bool ValidateFileExistence(const std::string &_filepath)
     if( self.setupMode )
         self.connectButton.title = self.connectButton.alternateTitle;
 
+    self.builtinSSHCheckbox.title = NSLocalizedString(
+        @"Use built-in SSH (legacy)", "SFTP connection sheet, checkbox to use libssh2 instead of OpenSSH");
+    self.builtinSSHCheckbox.toolTip =
+        NSLocalizedString(@"By default the connection uses the system's OpenSSH client with your ~/.ssh/config, "
+                          @"SSH agent and known_hosts. The built-in client ignores them and will be removed in a "
+                          @"future version.",
+                          "SFTP connection sheet, tooltip for the built-in SSH checkbox");
+    self.serverField.toolTip = NSLocalizedString(@"A host name, an IP address or a Host alias from ~/.ssh/config.",
+                                                 "SFTP connection sheet, tooltip for the server field");
+
     if( m_Original ) {
         auto &c = m_Original->Get<nc::panel::NetworkConnectionsManager::SFTP>();
         self.title = [NSString stringWithUTF8StdString:c.title];
         self.server = [NSString stringWithUTF8StdString:c.host];
         self.username = [NSString stringWithUTF8StdString:c.user];
         self.keypath = [NSString stringWithUTF8StdString:c.keypath];
-        self.port = [NSString stringWithFormat:@"%li", c.port];
+        self.port = c.port > 0 ? [NSString stringWithFormat:@"%li", c.port] : @"";
+        self.useBuiltinSSH = c.builtin_ssh;
     }
 
+    [self updatePlaceholders];
+    [self validate];
+}
+
+- (void)updatePlaceholders
+{
+    if( self.useBuiltinSSH ) {
+        self.serverField.placeholderString =
+            NSLocalizedString(@"example.com", "SFTP connection sheet, server placeholder for the built-in SSH");
+        self.usernameField.placeholderString =
+            NSLocalizedString(@"required", "SFTP connection sheet, placeholder of a required field");
+        self.keypathField.placeholderString =
+            NSLocalizedString(@"none, use the password", "SFTP connection sheet, key placeholder for the built-in SSH");
+        self.portField.placeholderString = @"22";
+    }
+    else {
+        self.serverField.placeholderString =
+            NSLocalizedString(@"host or ssh config alias", "SFTP connection sheet, server placeholder for OpenSSH");
+        self.usernameField.placeholderString =
+            NSLocalizedString(@"from ssh config", "SFTP connection sheet, placeholder of a field ssh can fill in");
+        self.keypathField.placeholderString =
+            NSLocalizedString(@"from ssh config or agent", "SFTP connection sheet, key placeholder for OpenSSH");
+        self.portField.placeholderString =
+            NSLocalizedString(@"auto", "SFTP connection sheet, port placeholder for OpenSSH");
+    }
+}
+
+- (IBAction)OnBuiltinSSHChanged:(id) [[maybe_unused]] _sender
+{
+    [self updatePlaceholders];
     [self validate];
 }
 
@@ -89,11 +135,11 @@ static bool ValidateFileExistence(const std::string &_filepath)
 
     m_Connection.title = self.title.UTF8String ? self.title.UTF8String : "";
     m_Connection.host = self.server.UTF8String ? self.server.UTF8String : "";
-    m_Connection.user = self.username ? self.username.UTF8String : "";
-    m_Connection.keypath = self.keypath ? self.keypath.UTF8String : "";
-    m_Connection.port = 22;
-    if( self.port.intValue != 0 )
-        m_Connection.port = self.port.intValue;
+    m_Connection.user = self.username.UTF8String ? self.username.UTF8String : "";
+    m_Connection.keypath = self.keypath.UTF8String ? self.keypath.UTF8String : "";
+    m_Connection.builtin_ssh = self.useBuiltinSSH;
+    // An empty port lets the ssh config decide; the built-in SSH treats it as 22.
+    m_Connection.port = self.port.intValue > 0 ? self.port.intValue : 0;
 
     [self endSheet:NSModalResponseOK];
 }
@@ -143,12 +189,19 @@ static bool ValidateFileExistence(const std::string &_filepath)
 
 - (bool)validateServer
 {
-    return self.server && self.server.length > 0;
+    if( !self.server || self.server.length == 0 )
+        return false;
+    // something ssh would read as an option or that can't be a host name or an alias
+    if( [self.server hasPrefix:@"-"] )
+        return false;
+    return [self.server rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location == NSNotFound;
 }
 
 - (bool)validateUsername
 {
-    return self.username && self.username.length > 0;
+    if( self.useBuiltinSSH )
+        return self.username && self.username.length > 0;
+    return !self.username || ![self.username hasPrefix:@"-"];
 }
 
 - (bool)validatePort
@@ -173,6 +226,12 @@ static bool ValidateFileExistence(const std::string &_filepath)
 
     self.invalidKeypath = false;
 
+    if( !self.useBuiltinSSH ) {
+        // ssh gets a passphrase from the agent, the keychain or by asking, so it's not checked here
+        self.invalidPassword = false;
+        return true;
+    }
+
     nc::vfs::sftp::KeyValidator validator{self.keypath.fileSystemRepresentation,
                                           self.passwordEntered.UTF8String ? self.passwordEntered.UTF8String : ""};
     if( validator.Validate() ) {
@@ -187,6 +246,8 @@ static bool ValidateFileExistence(const std::string &_filepath)
 
 - (bool)validatePassword
 {
+    if( !self.useBuiltinSSH )
+        return true; // ssh asks when it needs a password
     const auto entered_keypath = self.keypath && self.keypath.length != 0;
     const auto entered_password = self.passwordEntered && self.passwordEntered.length != 0;
     return entered_keypath || entered_password;
