@@ -349,6 +349,7 @@ using namespace nc::panel;
 {
     m_Menu = _menu;
     _menu.delegate = self;
+    m_IsDirty = true;
     [self updateTitlesIfNeeded:_menu];
 }
 

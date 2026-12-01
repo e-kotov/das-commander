@@ -32,6 +32,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)tableView:(NSTableView *)_table didClickTableRow:(NSInteger)_row;
 - (bool)processKeyDown:(NSEvent *)_event;
 - (void)selectRowAndScrollToIt:(NSInteger)_row;
+- (void)moveSelectionBy:(long)_direction;
 @property(readonly, nonatomic) bool numericHotkeysEnabled;
 @property(readonly, nonatomic) bool spaceTypesIntoSearch;
 // The maximum width of the popover, e.g. the width of the screen it's shown on. Zero means no limit.
@@ -275,6 +276,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     }
 
     NSTableColumn *hk_col = [[NSTableColumn alloc] initWithIdentifier:@"K"];
+    hk_col.minWidth = hk_col_width; // the default minimum of 10pt would widen it beyond what the layout expects
     hk_col.width = hk_col_width;
     [m_TableView addTableColumn:hk_col];
 
@@ -899,11 +901,13 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     m_FilteredItems = new_filtered;
     [self setupHotKeysMapping];
     [m_TableView reloadData];
-    [self selectFirstSelectableRow];
 
     [self updateScrollViewHeighConstraint];
     [self.view layout];
     m_Parent.contentSize = self.view.fittingSize;
+    // Only once the list has its new height: scrolling within a list shrunk to a row or two would leave a leading
+    // section header above the visible part after it grows again.
+    [self selectFirstSelectableRow];
 
     // Again afterwards, in case the pointer was moved meanwhile while outside the list
     if( m_TableView.selectsOnlyOnMouseMovement )
@@ -974,6 +978,10 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
         else {
             NSBeep();
         }
+    }
+    else if( keycode == kVK_UpArrow || keycode == kVK_DownArrow ) {
+        // Skips section headers and separators, and keeps a leading header in view.
+        [ctrl moveSelectionBy:keycode == kVK_UpArrow ? -1 : 1];
     }
     else if( keycode == kVK_Home ) {
         const long rows = self.numberOfRows;
