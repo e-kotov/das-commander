@@ -252,6 +252,9 @@
 		DA5AC22EC6BB632FB0F674A8 /* OpenSSHSession.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenSSHSession.h; path = source/NetSFTP/OpenSSHSession.h; sourceTree = "<group>"; };
 		DA510C4F2C1EA9EBB8FAD38A /* OpenSSHSession.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = OpenSSHSession.cpp; path = source/NetSFTP/OpenSSHSession.cpp; sourceTree = "<group>"; };
 		DA520323A9C49D204126568A /* OpenSSHSession_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = OpenSSHSession_UT.cpp; path = tests/NetSFTP/OpenSSHSession_UT.cpp; sourceTree = SOURCE_ROOT; };
+		DA5C140B6392F16F9565A53B /* Askpass.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Askpass.h; path = source/NetSFTP/Askpass.h; sourceTree = "<group>"; };
+		DA52353DE68487CC9A7A4666 /* Askpass.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Askpass.cpp; path = source/NetSFTP/Askpass.cpp; sourceTree = "<group>"; };
+		DA5094457167063B2794A830 /* Askpass_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Askpass_UT.cpp; path = tests/NetSFTP/Askpass_UT.cpp; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -354,6 +357,7 @@
 		CF2343ED22CD31F300F516CB /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA5094457167063B2794A830 /* Askpass_UT.cpp */,
 				DA520323A9C49D204126568A /* OpenSSHSession_UT.cpp */,
 				DA5C23098D51F8C19D4AA0A0 /* Protocol_UT.cpp */,
 				CF2343EE22CD321300F516CB /* KeyValidator_UT.cpp */,
@@ -515,6 +519,8 @@
 		CF69D0471DA232E300992B84 /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA52353DE68487CC9A7A4666 /* Askpass.cpp */,
+				DA5C140B6392F16F9565A53B /* Askpass.h */,
 				DA510C4F2C1EA9EBB8FAD38A /* OpenSSHSession.cpp */,
 				DA5AC22EC6BB632FB0F674A8 /* OpenSSHSession.h */,
 				DA50D5710481E6A53639372C /* Protocol.cpp */,

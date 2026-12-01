@@ -138,6 +138,7 @@ public:
 
 private:
     struct AutoConnectionReturn;
+    struct AskpassState;
 
     std::expected<void, Error> DoInit();
     std::expected<std::unique_ptr<sftp::Session>, Error> SpawnSession();
@@ -151,6 +152,7 @@ private:
     VFSConfiguration m_Config;
     std::string m_HomeDir;
     in_addr_t m_HostAddr = 0;
+    std::shared_ptr<AskpassState> m_AskpassState;
     std::mutex m_OSTypeLock;
     sftp::OSType m_OSType = sftp::OSType::Unknown;
     bool m_OSTypeDetected = false;

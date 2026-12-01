@@ -35,6 +35,7 @@
 #include "NetFTP/Host.cpp"
 #include "NetFTP/Internals.cpp"
 #include "NetSFTP/AccountsFetcher.cpp"
+#include "NetSFTP/Askpass.cpp"
 #include "NetSFTP/Errors.cpp"
 #include "NetSFTP/File.cpp"
 #include "NetSFTP/KeyValidator.cpp"

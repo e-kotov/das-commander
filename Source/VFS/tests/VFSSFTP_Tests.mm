@@ -1037,3 +1037,160 @@ TEST_CASE(PREFIX "OpenSSH: an unresponsive server times out", "[docker][openssh]
     session->reset();
     CHECK(WaitUntilProcessIsGone(pid));
 }
+
+//==================================================================================================
+// The OpenSSH engine: passwords, passphrases and questions through SSH_ASKPASS
+
+namespace {
+
+// Installs an interactive askpass handler for the duration of a test.
+struct ScopedAskpassHandler {
+    std::mutex lock;
+    std::vector<sftp::AskpassRequest> requests;
+    explicit ScopedAskpassHandler(std::function<std::optional<std::string>(const sftp::AskpassRequest &)> _f)
+    {
+        sftp::SetInteractiveAskpassHandler([this, f = std::move(_f)](const sftp::AskpassRequest &_r) {
+            {
+                const auto guard = std::lock_guard{lock};
+                requests.push_back(_r);
+            }
+            return f(_r);
+        });
+    }
+    ~ScopedAskpassHandler() { sftp::SetInteractiveAskpassHandler(nullptr); }
+    size_t Count()
+    {
+        const auto guard = std::lock_guard{lock};
+        return requests.size();
+    }
+};
+
+// Connections started on the main thread never show prompts, so interactive cases connect from elsewhere.
+std::expected<std::shared_ptr<SFTPHost>, Error> ConnectOffMainThread(const SFTPHostOptions &_options)
+{
+    std::expected<std::shared_ptr<SFTPHost>, Error> result = std::unexpected(Error{Error::POSIX, EINVAL});
+    std::thread([&] {
+        try {
+            result = std::make_shared<SFTPHost>(_options);
+        } catch( const ErrorException &e ) {
+            result = std::unexpected(e.error());
+        }
+    }).join();
+    return result;
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "OpenSSH: the stored password is used", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+    options.passwd = g_Alpine_User1Passwd;
+    const auto host = std::make_shared<SFTPHost>(options);
+    CHECK(host->HomeDir() == "/home/user1");
+    TestAlpineLayoutWithHost(*host);
+}
+
+TEST_CASE(PREFIX "OpenSSH: password for an SFTP-only account", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User6;
+    options.passwd = g_Alpine_User6Passwd;
+    const auto host = std::make_shared<SFTPHost>(options);
+    CHECK(host->HomeDir() == "/home/user6");
+    TestAlpineLayoutWithHost(*host);
+}
+
+TEST_CASE(PREFIX "OpenSSH: the stored passphrase unlocks a protected key", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User9;
+    options.keypath = env.Key("user9_ed25519");
+    options.passwd = g_Alpine_User9Passwd;
+    const auto host = std::make_shared<SFTPHost>(options);
+    CHECK(host->HomeDir() == "/home/user9");
+}
+
+TEST_CASE(PREFIX "OpenSSH: a wrong password fails instead of hanging", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+    options.passwd = "wrong password";
+    const auto started = std::chrono::steady_clock::now();
+    const auto host = ConnectOffMainThread(options); // no interactive handler is installed
+    REQUIRE(!host);
+    CHECK(host.error() == Error{sftp::ErrorDomain, sftp::Errors::authentication_failed});
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(30));
+}
+
+TEST_CASE(PREFIX "OpenSSH: the user is asked when nothing is stored", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    ScopedAskpassHandler handler([](const sftp::AskpassRequest &_r) -> std::optional<std::string> {
+        if( _r.IsPasswordOrPassphrase() )
+            return g_Alpine_User1Passwd;
+        return std::nullopt;
+    });
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+    const auto host = ConnectOffMainThread(options);
+    REQUIRE(host);
+    CHECK((*host)->HomeDir() == "/home/user1");
+    REQUIRE(handler.Count() == 1);
+    CHECK(handler.requests[0].prompt.contains("password"));
+    CHECK(handler.requests[0].destination == g_Alpine_Address);
+    CHECK(handler.requests[0].attempt == 1);
+
+    // further ssh processes (here: remote commands) reuse the typed answer instead of asking again
+    std::thread([&] { CHECK((*host)->FetchUsers()); }).join();
+    CHECK(handler.Count() == 1);
+}
+
+TEST_CASE(PREFIX "OpenSSH: nobody is asked for connections started on the main thread", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    ScopedAskpassHandler handler([](const sftp::AskpassRequest &) { return std::optional<std::string>{"x"}; });
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+    REQUIRE(pthread_main_np() != 0);
+    CHECK_THROWS_AS(std::make_shared<SFTPHost>(options), ErrorException);
+    CHECK(handler.Count() == 0);
+}
+
+TEST_CASE(PREFIX "OpenSSH: an unknown host key is confirmed by the user", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    SFTPHostOptions options = env.Options("nc-alias");
+    // a command line option wins over the "accept-new" of the test configuration
+    options.ssh_arguments.insert(options.ssh_arguments.end(), {"-o", "StrictHostKeyChecking=ask"});
+
+    SECTION("accepted")
+    {
+        ScopedAskpassHandler handler([](const sftp::AskpassRequest &_r) -> std::optional<std::string> {
+            return _r.IsYesNoQuestion() ? std::optional<std::string>{"yes"} : std::nullopt;
+        });
+        const auto host = ConnectOffMainThread(options);
+        REQUIRE(host);
+        REQUIRE(handler.Count() == 1);
+        CHECK(handler.requests[0].prompt.contains("fingerprint"));
+        CHECK(std::filesystem::file_size(env.known_hosts) > 0);
+    }
+    SECTION("declined")
+    {
+        ScopedAskpassHandler handler([](const sftp::AskpassRequest &) { return std::optional<std::string>{"no"}; });
+        const auto host = ConnectOffMainThread(options);
+        REQUIRE(!host);
+        CHECK(host.error() == Error{sftp::ErrorDomain, sftp::Errors::host_key_verification_failed});
+        CHECK(std::filesystem::file_size(env.known_hosts) == 0);
+    }
+}

@@ -9,6 +9,8 @@
 #include "AccountsFetcher.h"
 #include "LibSSH2Session.h"
 #include "OpenSSHSession.h"
+#include "Askpass.h"
+#include <pthread.h>
 #include <sys/dirent.h>
 
 namespace nc::vfs {
@@ -30,6 +32,43 @@ struct SFTPHost::AutoConnectionReturn // classic RAII stuff to prevent connectio
 };
 
 const char *SFTPHost::UniqueTag = "net_sftp";
+
+// The answers that ssh gets from this host via SSH_ASKPASS.
+struct SFTPHost::AskpassState {
+    std::string stored; // the password or the key passphrase of the connection
+    std::mutex lock;
+    std::unordered_map<std::string, std::string> typed; // answers the user typed, by prompt; in memory only
+
+    std::optional<std::string> Answer(const sftp::AskpassRequest &_request)
+    {
+        using Kind = sftp::AskpassRequest::Kind;
+        const bool secret = _request.IsPasswordOrPassphrase();
+
+        // The first time a process asks, the known answer is tried. If ssh asks again, it was wrong.
+        if( secret && _request.attempt == 1 ) {
+            {
+                const auto guard = std::lock_guard{lock};
+                if( const auto it = typed.find(_request.prompt); it != typed.end() )
+                    return it->second;
+            }
+            if( !stored.empty() )
+                return stored;
+        }
+
+        if( !_request.interactive )
+            return std::nullopt;
+        const sftp::AskpassHandler handler = sftp::InteractiveAskpassHandler();
+        if( !handler )
+            return std::nullopt;
+
+        std::optional<std::string> answer = handler(_request);
+        if( answer && secret && _request.kind == Kind::Secret ) {
+            const auto guard = std::lock_guard{lock};
+            typed[_request.prompt] = *answer;
+        }
+        return answer;
+    }
+};
 
 class SFTPHostConfiguration
 {
@@ -79,6 +118,8 @@ VFSMeta SFTPHost::Meta()
 SFTPHost::SFTPHost(const VFSConfiguration &_config)
     : Host(_config.Get<SFTPHostConfiguration>().server_url, nullptr, UniqueTag), m_Config(_config)
 {
+    m_AskpassState = std::make_shared<AskpassState>();
+    m_AskpassState->stored = Config().passwd;
     if( const std::expected<void, Error> rc = DoInit(); !rc )
         throw ErrorException(rc.error());
 }
@@ -133,6 +174,8 @@ SFTPHost::SFTPHost(const std::string &_serv_url,
 SFTPHost::SFTPHost(const SFTPHostOptions &_options)
     : Host(_options.server, nullptr, UniqueTag), m_Config(ComposeConfguration(_options))
 {
+    m_AskpassState = std::make_shared<AskpassState>();
+    m_AskpassState->stored = Config().passwd;
     if( const std::expected<void, Error> rc = DoInit(); !rc )
         throw ErrorException(rc.error());
 }
@@ -573,6 +616,13 @@ sftp::OpenSSHSession::Params SFTPHost::OpenSSHParams() const
     params.port = Config().port;
     params.keypath = Config().keypath;
     params.extra_arguments = Config().ssh_arguments;
+    params.askpass = [state = m_AskpassState, destination = Config().server_url] {
+        // A prompt can't be shown while the main thread waits for the connection.
+        const bool interactive = pthread_main_np() == 0;
+        return sftp::PrepareAskpass([state](const sftp::AskpassRequest &_request) { return state->Answer(_request); },
+                                    destination,
+                                    interactive);
+    };
     return params;
 }
 
