@@ -1,4 +1,4 @@
-# Releasing a new version of Nimble Commander-Fork
+# Releasing a new version of Das Commander
 *This is a checklist of various steps to take to release a new version, after the actual work is done.*
 
 ## Step 1: Update dependencies
@@ -22,7 +22,7 @@ Go through the commits since the last release, and update `Docs/Help.md` accordi
 
 ## Step 5: Check the signing configuration
 The NonMAS build configuration signs the app and the embedded privileged helper with the
-maintainer's Apple Development identity (team `359W39ZS37`) by default - that is what makes
+maintainer's Apple Development identity (team `2MC7X68AVT`) by default - that is what makes
 Administrator Mode work in a locally built release. `Scripts/export_options.plist` uses the
 `development` export method, which needs no provisioning profile.
 
@@ -50,16 +50,16 @@ Administrator Mode, with the same wording everywhere:
   System Settings -> Privacy & Security ("Open Anyway"), or remove the quarantine attribute after
   verifying the SHA256 below. Administrator Mode is unavailable in an unsigned build: macOS
   installs the privileged helper only for an application signed with an Apple-issued certificate
-  of team 359W39ZS37 - an Apple Development or a Developer ID certificate."
+  of team 2MC7X68AVT - an Apple Development or a Developer ID certificate."
 - Apple Development / Developer ID signed build: "This build is signed with an Apple Development
-  certificate (team 359W39ZS37) and is not notarised. On the first launch allow it in System
+  certificate (team 2MC7X68AVT) and is not notarised. On the first launch allow it in System
   Settings -> Privacy & Security ("Open Anyway"), or remove the quarantine attribute after
   verifying the SHA256 below. Administrator Mode works: the privileged helper is signed with the
   same certificate."
 
 Every note offers both routes, followed by the command:
 
-    xattr -dr com.apple.quarantine "/Applications/Nimble Commander-Fork.app"
+    xattr -dr com.apple.quarantine "/Applications/Das Commander.app"
 
 (the helper's notes use `/Applications/ncrar-helper.app`). Say that the attribute records where the
 download came from, so it should only be removed after the published SHA256 has been checked. Do
@@ -76,7 +76,7 @@ for the complete matrix, the full `clang-tidy` and the integration tests.
 Create the version tag **before** building, on the exact commit that was tested, and check it out:
 
 ```sh
-git tag -a vX.Y.Z -m "Nimble Commander-Fork vX.Y.Z"
+git tag -a vX.Y.Z -m "Das Commander vX.Y.Z"
 git checkout vX.Y.Z
 ```
 
@@ -95,7 +95,7 @@ step 5). Override the expected team with `NC_EXPECTED_TEAM_ID` if you deliberate
 
 Nightly builds are already published automatically: every scheduled run that actually builds (see
 the preflight in `Docs/CI.md`) replaces the `nightly` pre-release with the unsigned DMG
-`nimble-commander-fork-nightly.dmg`. The steps below are for a versioned release.
+`das-commander-nightly.dmg`. The steps below are for a versioned release.
 
 The fork deliberately doesn't distribute prebuilt binaries that contain the UnRAR library; the
 clean variant is built locally by whoever needs it - see the README.

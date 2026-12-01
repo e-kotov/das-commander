@@ -350,10 +350,10 @@
 		CFC706582B497FB90045D2C9 /* ViewerResources.bundle in Resources */ = {isa = PBXBuildFile; fileRef = CFC706102B497D680045D2C9 /* ViewerResources.bundle */; };
 		CFC706602B4983020045D2C9 /* Sparkle.framework in CopyFiles */ = {isa = PBXBuildFile; fileRef = CFC706462B497F5C0045D2C9 /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CFC706622B49831B0045D2C9 /* Sparkle.framework in Copy Files */ = {isa = PBXBuildFile; fileRef = CFC706462B497F5C0045D2C9 /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		CFC7066A2B4986080045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 in CopyFiles */ = {isa = PBXBuildFile; fileRef = CFC705DF2B497D1A0045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		CFC7066B2B4986150045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 in CopyFiles */ = {isa = PBXBuildFile; fileRef = CFC705DF2B497D1A0045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		CF2026112700000000000002 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = CF2026112700000000000001 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist */; };
-		CF2026112700000000000003 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = CF2026112700000000000001 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist */; };
+		CFC7066A2B4986080045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper in CopyFiles */ = {isa = PBXBuildFile; fileRef = CFC705DF2B497D1A0045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		CFC7066B2B4986150045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper in CopyFiles */ = {isa = PBXBuildFile; fileRef = CFC705DF2B497D1A0045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		CF2026112700000000000002 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = CF2026112700000000000001 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist */; };
+		CF2026112700000000000003 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = CF2026112700000000000001 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist */; };
 		CFC7066E2B49AF6D0045D2C9 /* Sparkle.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CFC706462B497F5C0045D2C9 /* Sparkle.framework */; };
 		CFC762782D3C53B6000498AA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = CFC762772D3C53B6000498AA /* Localizable.xcstrings */; };
 		CFC762792D3C53B6000498AA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = CFC762772D3C53B6000498AA /* Localizable.xcstrings */; };
@@ -452,7 +452,7 @@
 			containerPortal = CF69CF961DA2003C00992B84 /* RoutedIO.xcodeproj */;
 			proxyType = 1;
 			remoteGlobalIDString = CF69CFB31DA209F000992B84;
-			remoteInfo = info.filesmanager.Files.PrivilegedIOHelperV3;
+			remoteInfo = pro.ekotov.dascommander.PrivilegedIOHelper;
 		};
 		CF5BF7132BF2B3330057C92E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -466,7 +466,7 @@
 			containerPortal = CF69CF961DA2003C00992B84 /* RoutedIO.xcodeproj */;
 			proxyType = 1;
 			remoteGlobalIDString = CF69CFB31DA209F000992B84;
-			remoteInfo = info.filesmanager.Files.PrivilegedIOHelperV3;
+			remoteInfo = pro.ekotov.dascommander.PrivilegedIOHelper;
 		};
 		CF5BF7DC2C0B8D230057C92E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -578,7 +578,7 @@
 			containerPortal = CF69CF961DA2003C00992B84 /* RoutedIO.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = CF69CFB41DA209F000992B84;
-			remoteInfo = info.filesmanager.Files.PrivilegedIOHelperV3;
+			remoteInfo = pro.ekotov.dascommander.PrivilegedIOHelper;
 		};
 		CFC705E02B497D1A0045D2C9 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -848,7 +848,7 @@
 			dstPath = Contents/Library/LaunchServices;
 			dstSubfolderSpec = 1;
 			files = (
-				CFC7066B2B4986150045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 in CopyFiles */,
+				CFC7066B2B4986150045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -869,7 +869,7 @@
 			dstPath = Contents/Library/LaunchServices;
 			dstSubfolderSpec = 1;
 			files = (
-				CFC7066A2B4986080045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 in CopyFiles */,
+				CFC7066A2B4986080045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -879,7 +879,7 @@
 			dstPath = Contents/Library/LaunchDaemons;
 			dstSubfolderSpec = 1;
 			files = (
-				CF2026112700000000000002 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist in CopyFiles */,
+				CF2026112700000000000002 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -889,7 +889,7 @@
 			dstPath = Contents/Library/LaunchDaemons;
 			dstSubfolderSpec = 1;
 			files = (
-				CF2026112700000000000003 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist in CopyFiles */,
+				CF2026112700000000000003 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1119,7 +1119,7 @@
 		AB12CD34EF5600000000002C /* ParallelContentSearch_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ParallelContentSearch_UT.mm; path = NimbleCommander/Tests/ParallelContentSearch_UT.mm; sourceTree = "<group>"; };
 		CF67F1C42954BF9400B92944 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowThemesTabAutomaticSwitchingSheet.xib; sourceTree = "<group>"; };
 		CF69CF961DA2003C00992B84 /* RoutedIO.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = RoutedIO.xcodeproj; path = ../RoutedIO/RoutedIO.xcodeproj; sourceTree = "<group>"; };
-		CF2026112700000000000001 /* info.filesmanager.Files.PrivilegedIOHelperV3.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = info.filesmanager.Files.PrivilegedIOHelperV3.plist; path = ../RoutedIO/source/info.filesmanager.Files.PrivilegedIOHelperV3.plist; sourceTree = SOURCE_ROOT; };
+		CF2026112700000000000001 /* pro.ekotov.dascommander.PrivilegedIOHelper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = pro.ekotov.dascommander.PrivilegedIOHelper.plist; path = ../RoutedIO/source/pro.ekotov.dascommander.PrivilegedIOHelper.plist; sourceTree = SOURCE_ROOT; };
 		CF69CFD61DA2250C00992B84 /* VFS.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VFS.xcodeproj; path = ../VFS/VFS.xcodeproj; sourceTree = "<group>"; };
 		CF6BF80C219140360017CECB /* PanelBriefViewFixedWidthLayout.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelBriefViewFixedWidthLayout.mm; path = NimbleCommander/States/FilePanels/Brief/PanelBriefViewFixedWidthLayout.mm; sourceTree = "<group>"; };
 		CF6BF820219140360017CECB /* PanelBriefViewFixedWidthLayout.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelBriefViewFixedWidthLayout.h; path = NimbleCommander/States/FilePanels/Brief/PanelBriefViewFixedWidthLayout.h; sourceTree = "<group>"; };
@@ -1137,7 +1137,7 @@
 		CF6BF8522197F5C80017CECB /* PanelBriefViewFixedNumberLayout.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelBriefViewFixedNumberLayout.h; path = NimbleCommander/States/FilePanels/Brief/PanelBriefViewFixedNumberLayout.h; sourceTree = "<group>"; };
 		CF6BF8532197F5C80017CECB /* PanelBriefViewFixedNumberLayout.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelBriefViewFixedNumberLayout.mm; path = NimbleCommander/States/FilePanels/Brief/PanelBriefViewFixedNumberLayout.mm; sourceTree = "<group>"; };
 		CF6BFAE42D2C645200257029 /* Actions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Actions.h; path = NimbleCommander/Bootstrap/Actions.h; sourceTree = "<group>"; };
-		CF6D997D196675290077B146 /* Nimble Commander-Fork.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nimble Commander-Fork.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF6D997D196675290077B146 /* Das Commander.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Das Commander.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF6D9D2B1966A56E0077B146 /* NimbleCommander-NonMAS-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = "NimbleCommander-NonMAS-Info.plist"; path = "NimbleCommander/Resources/NimbleCommander-NonMAS-Info.plist"; sourceTree = SOURCE_ROOT; };
 		CF6D9D2D1966A57B0077B146 /* NimbleCommander-MAS-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = "NimbleCommander-MAS-Info.plist"; path = "NimbleCommander/Resources/NimbleCommander-MAS-Info.plist"; sourceTree = SOURCE_ROOT; };
 		CF6D9D301966A5E10077B146 /* NimbleCommander-MAS.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; name = "NimbleCommander-MAS.entitlements"; path = "NimbleCommander/Resources/NimbleCommander-MAS.entitlements"; sourceTree = SOURCE_ROOT; };
@@ -1220,7 +1220,7 @@
 		CFA3B2A42DECB01F006001F9 /* PanelGalleryCollectionViewItemCarrier.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelGalleryCollectionViewItemCarrier.mm; path = NimbleCommander/States/FilePanels/Gallery/PanelGalleryCollectionViewItemCarrier.mm; sourceTree = "<group>"; };
 		CFA3D7C519625F71006A30A1 /* GTMHotKeyTextField.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GTMHotKeyTextField.h; path = ../../3rd_Party/GTMHotKeyTextField/GTMHotKeyTextField.h; sourceTree = SOURCE_ROOT; };
 		CFA3D7C619625F71006A30A1 /* GTMHotKeyTextField.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GTMHotKeyTextField.mm; path = ../../3rd_Party/GTMHotKeyTextField/GTMHotKeyTextField.mm; sourceTree = SOURCE_ROOT; };
-		CFA53A6D1D433E2A00C562A7 /* Nimble Commander-Fork.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nimble Commander-Fork.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFA53A6D1D433E2A00C562A7 /* Das Commander.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Das Commander.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CFA6C85A2015944D00CD7681 /* PanelControllerPersistency.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelControllerPersistency.h; path = NimbleCommander/States/FilePanels/PanelControllerPersistency.h; sourceTree = SOURCE_ROOT; };
 		CFA6C85B2015944D00CD7681 /* PanelControllerPersistency.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelControllerPersistency.mm; path = NimbleCommander/States/FilePanels/PanelControllerPersistency.mm; sourceTree = SOURCE_ROOT; };
 		CFA7DFF61EB6FD82001FE66C /* OpenNetworkConnection.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenNetworkConnection.h; path = NimbleCommander/States/FilePanels/Actions/OpenNetworkConnection.h; sourceTree = SOURCE_ROOT; };
@@ -1258,7 +1258,7 @@
 		CFB9F10E201AEE6200FC65D8 /* RecentlyClosedMenuDelegate.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = RecentlyClosedMenuDelegate.mm; path = NimbleCommander/States/FilePanels/Helpers/RecentlyClosedMenuDelegate.mm; sourceTree = SOURCE_ROOT; };
 		CFC4F99D1F0F40430000B3EE /* Link.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Link.h; path = NimbleCommander/States/FilePanels/Actions/Link.h; sourceTree = SOURCE_ROOT; };
 		CFC4F99E1F0F40430000B3EE /* Link.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Link.mm; path = NimbleCommander/States/FilePanels/Actions/Link.mm; sourceTree = SOURCE_ROOT; };
-		CFC5121116C4BD3D00D247EE /* Nimble Commander-Fork.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nimble Commander-Fork.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFC5121116C4BD3D00D247EE /* Das Commander.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Das Commander.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CFC705FA2B497D600045D2C9 /* VFSIcon.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = VFSIcon.xcodeproj; path = ../VFSIcon/VFSIcon.xcodeproj; sourceTree = "<group>"; };
 		CFC706462B497F5C0045D2C9 /* Sparkle.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Sparkle.framework; path = ../../../3rd_Party/Sparkle/Sparkle.framework; sourceTree = "<group>"; };
 		CFC762772D3C53B6000498AA /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = Localizable.xcstrings; path = NimbleCommander/Resources/Localizable.xcstrings; sourceTree = "<group>"; };
@@ -2163,9 +2163,9 @@
 		CFC5121216C4BD3D00D247EE /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				CFC5121116C4BD3D00D247EE /* Nimble Commander-Fork.app */,
-				CF6D997D196675290077B146 /* Nimble Commander-Fork.app */,
-				CFA53A6D1D433E2A00C562A7 /* Nimble Commander-Fork.app */,
+				CFC5121116C4BD3D00D247EE /* Das Commander.app */,
+				CF6D997D196675290077B146 /* Das Commander.app */,
+				CFA53A6D1D433E2A00C562A7 /* Das Commander.app */,
 				CF5DE07E2583E73300604DEE /* libNimbleCommanderCommon.a */,
 				CF5DE0B2258414CA00604DEE /* NimbleCommanderUT */,
 			);
@@ -2269,7 +2269,7 @@
 		CFC705D92B497D190045D2C9 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				CFC705DF2B497D1A0045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 */,
+				CFC705DF2B497D1A0045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper */,
 				CFC705E12B497D1A0045D2C9 /* libRoutedIO.a */,
 				CFC705E32B497D1A0045D2C9 /* RoutedIOResources.bundle */,
 			);
@@ -2442,7 +2442,7 @@
 			);
 			name = "NimbleCommander-MAS";
 			productName = "Files Lite";
-			productReference = CF6D997D196675290077B146 /* Nimble Commander-Fork.app */;
+			productReference = CF6D997D196675290077B146 /* Das Commander.app */;
 			productType = "com.apple.product-type.application";
 		};
 		CFA539591D433E2A00C562A7 /* NimbleCommander-Unsigned */ = {
@@ -2468,7 +2468,7 @@
 			);
 			name = "NimbleCommander-Unsigned";
 			productName = Directories;
-			productReference = CFA53A6D1D433E2A00C562A7 /* Nimble Commander-Fork.app */;
+			productReference = CFA53A6D1D433E2A00C562A7 /* Das Commander.app */;
 			productType = "com.apple.product-type.application";
 		};
 		CFC5121016C4BD3D00D247EE /* NimbleCommander-NonMAS */ = {
@@ -2495,7 +2495,7 @@
 			);
 			name = "NimbleCommander-NonMAS";
 			productName = Directories;
-			productReference = CFC5121116C4BD3D00D247EE /* Nimble Commander-Fork.app */;
+			productReference = CFC5121116C4BD3D00D247EE /* Das Commander.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -2724,10 +2724,10 @@
 			remoteRef = CFC705D72B497D110045D2C9 /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		CFC705DF2B497D1A0045D2C9 /* info.filesmanager.Files.PrivilegedIOHelperV3 */ = {
+		CFC705DF2B497D1A0045D2C9 /* pro.ekotov.dascommander.PrivilegedIOHelper */ = {
 			isa = PBXReferenceProxy;
 			fileType = "compiled.mach-o.executable";
-			path = info.filesmanager.Files.PrivilegedIOHelperV3;
+			path = pro.ekotov.dascommander.PrivilegedIOHelper;
 			remoteRef = CFC705DE2B497D1A0045D2C9 /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
@@ -3382,7 +3382,7 @@
 		};
 		CF5BF7122BF2B32A0057C92E /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = info.filesmanager.Files.PrivilegedIOHelperV3;
+			name = pro.ekotov.dascommander.PrivilegedIOHelper;
 			targetProxy = CF5BF7112BF2B32A0057C92E /* PBXContainerItemProxy */;
 		};
 		CF5BF7142BF2B3330057C92E /* PBXTargetDependency */ = {
@@ -3392,7 +3392,7 @@
 		};
 		CF5BF7162BF2B3330057C92E /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = info.filesmanager.Files.PrivilegedIOHelperV3;
+			name = pro.ekotov.dascommander.PrivilegedIOHelper;
 			targetProxy = CF5BF7152BF2B3330057C92E /* PBXContainerItemProxy */;
 		};
 		CFC706272B497E470045D2C9 /* PBXTargetDependency */ = {
@@ -3824,7 +3824,7 @@
 				);
 				INFOPLIST_FILE = "NimbleCommander/Resources/NimbleCommander-MAS-Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "info.filesmanager.Files-Lite";
-				PRODUCT_NAME = "Nimble Commander-Fork";
+				PRODUCT_NAME = "Das Commander";
 				PROVISIONING_PROFILE_SPECIFIER = "NC MAS Free Development";
 			};
 			name = Debug;
@@ -3843,7 +3843,7 @@
 				);
 				INFOPLIST_FILE = "NimbleCommander/Resources/NimbleCommander-MAS-Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "info.filesmanager.Files-Lite";
-				PRODUCT_NAME = "Nimble Commander-Fork";
+				PRODUCT_NAME = "Das Commander";
 				PROVISIONING_PROFILE_SPECIFIER = "NC MAS Free Distribution";
 			};
 			name = Release;
@@ -3858,8 +3858,8 @@
 					"__NC_VERSION_NONMAS__=1",
 				);
 				INFOPLIST_FILE = "NimbleCommander/Resources/NimbleCommander-NonMAS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = info.filesmanager.Files;
-				PRODUCT_NAME = "Nimble Commander-Fork";
+				PRODUCT_BUNDLE_IDENTIFIER = pro.ekotov.dascommander;
+				PRODUCT_NAME = "Das Commander";
 			};
 			name = Debug;
 		};
@@ -3873,8 +3873,8 @@
 					"__NC_VERSION_NONMAS__=1",
 				);
 				INFOPLIST_FILE = "NimbleCommander/Resources/NimbleCommander-NonMAS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = info.filesmanager.Files;
-				PRODUCT_NAME = "Nimble Commander-Fork";
+				PRODUCT_BUNDLE_IDENTIFIER = pro.ekotov.dascommander;
+				PRODUCT_NAME = "Das Commander";
 			};
 			name = Release;
 		};
@@ -3899,15 +3899,15 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				CONFIGURATION_BUILD_DIR = "$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)_NonMAS_Trial";
-				DEVELOPMENT_TEAM = 359W39ZS37;
+				DEVELOPMENT_TEAM = 2MC7X68AVT;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					"__NC_VERSION_NONMAS__=1",
 				);
 				INFOPLIST_FILE = "NimbleCommander/Resources/NimbleCommander-NonMAS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = info.filesmanager.Files;
-				PRODUCT_NAME = "Nimble Commander-Fork";
+				PRODUCT_BUNDLE_IDENTIFIER = pro.ekotov.dascommander;
+				PRODUCT_NAME = "Das Commander";
 			};
 			name = Debug;
 		};
@@ -3918,15 +3918,15 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				CONFIGURATION_BUILD_DIR = "$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)_NonMAS_Trial";
-				DEVELOPMENT_TEAM = 359W39ZS37;
+				DEVELOPMENT_TEAM = 2MC7X68AVT;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					"__NC_VERSION_NONMAS__=1",
 				);
 				INFOPLIST_FILE = "NimbleCommander/Resources/NimbleCommander-NonMAS-Info.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = info.filesmanager.Files;
-				PRODUCT_NAME = "Nimble Commander-Fork";
+				PRODUCT_BUNDLE_IDENTIFIER = pro.ekotov.dascommander;
+				PRODUCT_NAME = "Das Commander";
 			};
 			name = Release;
 		};

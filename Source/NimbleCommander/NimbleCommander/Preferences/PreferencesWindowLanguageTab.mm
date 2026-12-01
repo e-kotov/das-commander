@@ -52,14 +52,13 @@ struct Entry {
     title.autoresizingMask = NSViewMaxYMargin;
     [root addSubview:title];
 
-    NSTextField *const description =
-        [NSTextField wrappingLabelWithString:
-                         NSLocalizedStringFromTable(
-                             @"You can translate the interface of Nimble Commander-Fork into another language, or "
-                             @"use a translation made by someone else. Export the current language, replace the "
-                             @"text with your own translation, then import the file back and restart the app.",
-                             @"Preferences",
-                             "Language preferences tab description")];
+    NSTextField *const description = [NSTextField
+        wrappingLabelWithString:NSLocalizedStringFromTable(
+                                    @"You can translate the interface of Das Commander into another language, or "
+                                    @"use a translation made by someone else. Export the current language, replace the "
+                                    @"text with your own translation, then import the file back and restart the app.",
+                                    @"Preferences",
+                                    "Language preferences tab description")];
     description.font = [NSFont systemFontOfSize:11];
     description.textColor = NSColor.secondaryLabelColor;
     description.frame = NSMakeRect(20, 234, 540, 72);
@@ -293,7 +292,7 @@ struct Entry {
     alert.messageText =
         NSLocalizedStringFromTable(@"Restart Required", @"Preferences", "Language preferences tab restart prompt");
     alert.informativeText =
-        NSLocalizedStringFromTable(@"The interface language will change the next time Nimble Commander-Fork starts.",
+        NSLocalizedStringFromTable(@"The interface language will change the next time Das Commander starts.",
                                    @"Preferences",
                                    "Language preferences tab restart prompt");
     [alert addButtonWithTitle:NSLocalizedStringFromTable(
@@ -353,11 +352,11 @@ struct Entry {
     // the button is the deliberate way to apply a change, so ask once before dropping whatever
     // the user is doing in the other windows
     NSAlert *const alert = [[NSAlert alloc] init];
-    alert.messageText = NSLocalizedStringFromTable(@"Restart Nimble Commander-Fork to apply the new language?",
+    alert.messageText = NSLocalizedStringFromTable(@"Restart Das Commander to apply the new language?",
                                                    @"Preferences",
                                                    "Language preferences tab restart confirmation");
     alert.informativeText =
-        NSLocalizedStringFromTable(@"The interface language will change the next time Nimble Commander-Fork starts.",
+        NSLocalizedStringFromTable(@"The interface language will change the next time Das Commander starts.",
                                    @"Preferences",
                                    "Language preferences tab restart prompt");
     [alert addButtonWithTitle:NSLocalizedStringFromTable(
@@ -417,13 +416,12 @@ struct Entry {
     }
 
     NSMutableString *const message = [NSMutableString string];
-    [message
-        appendFormat:NSLocalizedStringFromTable(
-                         @"Imported %@ entries for “%@”.\n\nRestart Nimble Commander-Fork to see the new language.",
-                         @"Preferences",
-                         "Language preferences tab import result"),
-                     @(stats.imported),
-                     FromStd(stats.display_name)];
+    [message appendFormat:NSLocalizedStringFromTable(
+                              @"Imported %@ entries for “%@”.\n\nRestart Das Commander to see the new language.",
+                              @"Preferences",
+                              "Language preferences tab import result"),
+                          @(stats.imported),
+                          FromStd(stats.display_name)];
     if( stats.skipped_empty )
         [message appendFormat:@"\n\n%@",
                               [NSString stringWithFormat:NSLocalizedStringFromTable(

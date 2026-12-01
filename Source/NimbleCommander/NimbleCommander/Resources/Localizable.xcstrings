@@ -297,13 +297,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Thank you for using a registered copy of Nimble Commander-Fork! Please restart it for the changes to take effect."
+            "value" : "Thank you for using a registered copy of Das Commander! Please restart it for the changes to take effect."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "感谢你使用 Nimble Commander-Fork 的已注册副本！请重新启动以使更改生效。"
+            "value" : "感谢你使用 Das Commander 的已注册副本！请重新启动以使更改生效。"
           }
         }
       }
@@ -331,13 +331,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This is a trial version of Nimble Commander-Fork.\nTo continue using this software after the 30-day trial period, you have to either buy a license or install the paid version from Mac App Store.\nThis window appears only in the trial version."
+            "value" : "This is a trial version of Das Commander.\nTo continue using this software after the 30-day trial period, you have to either buy a license or install the paid version from Mac App Store.\nThis window appears only in the trial version."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这是 Nimble Commander-Fork 的试用版。\n30 天试用期结束后若需继续使用本软件，你必须购买许可证或从 Mac App Store 安装付费版本。\n此窗口仅在试用版中显示。"
+            "value" : "这是 Das Commander 的试用版。\n30 天试用期结束后若需继续使用本软件，你必须购买许可证或从 Mac App Store 安装付费版本。\n此窗口仅在试用版中显示。"
           }
         }
       }
@@ -483,7 +483,7 @@
       }
     },
     "Check for Updates..." : {
-      "comment" : "Menu item title for check if any Nimble Commander-Fork updates are available",
+      "comment" : "Menu item title for check if any Das Commander updates are available",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -765,13 +765,13 @@
         }
       }
     },
-    "Enable Nimble Commander-Fork in System Settings \u2192 General \u2192 Login Items & Extensions, then turn Admin Mode on again." : {
+    "Enable Das Commander in System Settings \u2192 General \u2192 Login Items & Extensions, then turn Admin Mode on again." : {
       "comment" : "Alert text explaining how to approve the privileged helper daemon in System Settings",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在“系统设置 → 通用 → 登录项与扩展”中允许 Nimble Commander-Fork，然后重新启用管理员模式。"
+            "value" : "请在“系统设置 → 通用 → 登录项与扩展”中允许 Das Commander，然后重新启用管理员模式。"
           }
         }
       }
@@ -1528,39 +1528,39 @@
         }
       }
     },
-    "Nimble Commander-Fork needs Full Disk Access to work with the Trash." : {
+    "Das Commander needs Full Disk Access to work with the Trash." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimble Commander-Fork needs Full Disk Access to work with the Trash."
+            "value" : "Das Commander needs Full Disk Access to work with the Trash."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimble Commander-Fork 需要「完全磁盘访问权限」才能操作废纸篓。"
+            "value" : "Das Commander 需要「完全磁盘访问权限」才能操作废纸篓。"
           }
         }
       }
     },
-    "Nimble Commander-Fork will copy them to a temporary location before they can be opened." : {
+    "Das Commander will copy them to a temporary location before they can be opened." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimble Commander-Fork 会先将它们拷贝到临时位置，然后才能打开。"
+            "value" : "Das Commander 会先将它们拷贝到临时位置，然后才能打开。"
           }
         }
       }
     },
-    "Nimble Commander-Fork will create a copy in a temporary location before it can be opened." : {
+    "Das Commander will create a copy in a temporary location before it can be opened." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimble Commander-Fork 会先在临时位置创建副本，然后才能打开。"
+            "value" : "Das Commander 会先在临时位置创建副本，然后才能打开。"
           }
         }
       }
@@ -2777,19 +2777,19 @@
         }
       }
     },
-    "Settings were found at:\n%@\n\nImporting replaces the current preferences and saved tabs; they are backed up first. Nimble Commander-Fork then restarts." : {
+    "Settings were found at:\n%@\n\nImporting replaces the current preferences and saved tabs; they are backed up first. Das Commander then restarts." : {
       "comment" : "Settings import explanation, %@ is the source path",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Settings were found at:\n%@\n\nImporting replaces the current preferences and saved tabs; they are backed up first. Nimble Commander-Fork then restarts."
+            "value" : "Settings were found at:\n%@\n\nImporting replaces the current preferences and saved tabs; they are backed up first. Das Commander then restarts."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在以下位置找到了设置：\n%@\n\n导入会替换当前的偏好设置和已保存的标签页；导入前会先备份。随后 Nimble Commander-Fork 会重启。"
+            "value" : "在以下位置找到了设置：\n%@\n\n导入会替换当前的偏好设置和已保存的标签页；导入前会先备份。随后 Das Commander 会重启。"
           }
         }
       }
@@ -2828,19 +2828,19 @@
         }
       }
     },
-    "Nimble Commander-Fork looked for the settings of the original Nimble Commander app but didn't find any." : {
+    "Das Commander looked for the settings of the original Nimble Commander app but didn't find any." : {
       "comment" : "Alert text when the original app's settings cannot be located",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Nimble Commander-Fork looked for the settings of the original Nimble Commander app but didn't find any."
+            "value" : "Das Commander looked for the settings of the original Nimble Commander app but didn't find any."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimble Commander-Fork 查找了原版 Nimble Commander 应用的设置，但没有找到。"
+            "value" : "Das Commander 查找了原版 Nimble Commander 应用的设置，但没有找到。"
           }
         }
       }

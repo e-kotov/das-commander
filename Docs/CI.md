@@ -34,7 +34,7 @@ The nightly cron runs at **00:23 UTC** (08:23 CST), off-peak for GitHub's macOS 
 and offset from `:00` to avoid top-of-the-hour scheduler congestion. Scheduled runs are also the
 first thing affected by GitHub's Actions incidents, and a dropped night is not retried - if a
 nightly is missing, trigger it by hand with `gh workflow run build.yml --repo
-cfanmaoli/nimble-commander --ref main -f publish_nightly=true` and check `gh run list`.
+e-kotov/das-commander --ref main -f publish_nightly=true` and check `gh run list`.
 
 A newer run on the same branch cancels the stale one (`concurrency`), and every job has a
 `timeout-minutes` cap so a stuck build cannot hold a runner indefinitely.
@@ -59,11 +59,11 @@ A newer run on the same branch cancels the stale one (`concurrency`), and every 
 - **integration-tests** - starts the docker/colima dependencies and runs
   `Scripts/run_all_integration_tests.sh` (all cases, including `[docker]`). Runs on `schedule`, or on
   `workflow_dispatch` when `run_integration_tests` or `publish_nightly` is enabled.
-- **build-unsigned** - `Scripts/build_unsigned.sh`, producing the `nimble-commander-fork-unsigned` DMG.
+- **build-unsigned** - `Scripts/build_unsigned.sh`, producing the `das-commander-unsigned` DMG.
   Runs on `schedule`, or on `workflow_dispatch` when `build_dmg` or `publish_nightly` is enabled.
 - **publish-nightly** - only on a scheduled run (or a manual dispatch with `publish_nightly` ticked):
-  recreates the rolling [`nightly` pre-release](https://github.com/cfanmaoli/nimble-commander/releases/tag/nightly)
-  with the freshly built DMG as `nimble-commander-fork-nightly.dmg` plus its `.sha256`, moves the
+  recreates the rolling [`nightly` pre-release](https://github.com/e-kotov/das-commander/releases/tag/nightly)
+  with the freshly built DMG as `das-commander-nightly.dmg` plus its `.sha256`, moves the
   `nightly` tag to the built commit, and writes the commit list since the previous nightly into the
   release notes. The DMG is unsigned and not notarised: the notes say so and point at System
   Settings → Privacy & Security and also give the `xattr -dr com.apple.quarantine` alternative

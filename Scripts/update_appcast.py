@@ -33,10 +33,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-REPO = "cfanmaoli/nimble-commander"
+REPO = "e-kotov/das-commander"
 API = f"https://api.github.com/repos/{REPO}"
 DEFAULT_KEY_FILE = Path.home() / ".sparkle-fork" / "ed25519.key"
-DEFAULT_CACHE = Path.home() / ".cache" / "nc-fork-appcast"
+DEFAULT_CACHE = Path.home() / ".cache" / "das-commander-appcast"
 
 
 def run(args, **kwargs):
@@ -114,7 +114,7 @@ def read_bundle_versions(dmg):
         for path in Path(mount).glob("*.app/Contents/Info.plist"):
             with open(path, "rb") as file:
                 info = plistlib.load(file)
-            if info.get("CFBundleIdentifier") != "info.filesmanager.Files":
+            if info.get("CFBundleIdentifier") != "pro.ekotov.dascommander":
                 continue
             return {
                 "version": str(info["CFBundleVersion"]),
@@ -189,9 +189,9 @@ def main():
         '<?xml version="1.0" encoding="utf-8"?>',
         '<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">',
         "  <channel>",
-        "    <title>Nimble Commander-Fork</title>",
+        "    <title>Das Commander</title>",
         f"    <link>https://github.com/{REPO}</link>",
-        "    <description>Update feed for Nimble Commander-Fork. The enclosures point at the DMG assets",
+        "    <description>Update feed for Das Commander. The enclosures point at the DMG assets",
         "      of the tagged GitHub releases of the fork.</description>",
         "    <language>en</language>",
     ]

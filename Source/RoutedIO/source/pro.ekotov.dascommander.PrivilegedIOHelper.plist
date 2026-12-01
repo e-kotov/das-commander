@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>info.filesmanager.Files.PrivilegedIOHelperV3</string>
+	<string>pro.ekotov.dascommander.PrivilegedIOHelper</string>
 	<key>BundleProgram</key>
-	<string>Contents/Library/LaunchServices/info.filesmanager.Files.PrivilegedIOHelperV3</string>
+	<string>Contents/Library/LaunchServices/pro.ekotov.dascommander.PrivilegedIOHelper</string>
 	<key>AssociatedBundleIdentifiers</key>
-	<string>info.filesmanager.Files</string>
+	<string>pro.ekotov.dascommander</string>
 	<key>MachServices</key>
 	<dict>
-		<key>info.filesmanager.Files.PrivilegedIOHelperV3</key>
+		<key>pro.ekotov.dascommander.PrivilegedIOHelper</key>
 		<true/>
 	</dict>
 </dict>

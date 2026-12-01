@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>info.filesmanager.Files.PrivilegedIOHelperV3</string>
+	<string>pro.ekotov.dascommander.PrivilegedIOHelper</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

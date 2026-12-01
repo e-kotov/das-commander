@@ -126,7 +126,9 @@ TEST_CASE(PREFIX "TurnOn connects to a healthy helper without touching the regis
     CHECK(f.backend->Count("unregister") == 0);
     CHECK(f.helper.Count("auth") == 1);
     CHECK(f.helper.Count("heartbeat") == 1);
-    CHECK(f.helper.Count("cleanup_legacy_v2") == 1);
+    // Das Commander has its own helper identity and must never unload or delete the helpers of
+    // other apps (e.g. the original Nimble Commander's SMJobBless V2 helper).
+    CHECK(f.helper.Count("cleanup_legacy_v2") == 0);
     CHECK(f.routed->Connection() != nullptr);
 
     // A second TurnOn is a no-op.

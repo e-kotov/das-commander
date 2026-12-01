@@ -141,8 +141,8 @@ private:
             xpc_dictionary_set_int64(reply, "protocol", mode == Mode::Outdated ? 3 : 4);
             xpc_dictionary_set_string(reply,
                                       "path",
-                                      "/Applications/Nimble Commander-Fork.app/Contents/Library/LaunchServices/"
-                                      "info.filesmanager.Files.PrivilegedIOHelperV3");
+                                      "/Applications/Das Commander.app/Contents/Library/LaunchServices/"
+                                      "pro.ekotov.dascommander.PrivilegedIOHelper");
         }
         else if( handler ) {
             send = handler(what, _message, reply);

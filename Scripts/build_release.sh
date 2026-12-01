@@ -2,7 +2,7 @@
 
 # Packaging for a signed release. The app itself (and the privileged helper inside it) is signed by
 # the Xcode archive/export with the NonMAS configuration's identity - by default the maintainer's
-# Apple Development certificate of team 359W39ZS37, which is enough for Administrator Mode.
+# Apple Development certificate of team 2MC7X68AVT, which is enough for Administrator Mode.
 # Distribution-related signing is opt-in: set NC_CODESIGN_IDENTITY to the identity that should sign
 # the DMG and NC_NOTARY_PROFILE to a 'notarytool' keychain profile (see
 # 'xcrun notarytool store-credentials'). Without them the DMG is not signed/notarised, and the
@@ -35,7 +35,7 @@ NOTARY_PROFILE="${NC_NOTARY_PROFILE:-}"
 # The default export options reference a provisioning profile by name - point NC_EXPORT_OPTIONS at
 # your own file when signing with a different one.
 EXPORT_OPTIONS="${NC_EXPORT_OPTIONS:-${SCRIPTS_DIR}/export_options.plist}"
-EXPECTED_TEAM="${NC_EXPECTED_TEAM_ID:-359W39ZS37}"
+EXPECTED_TEAM="${NC_EXPECTED_TEAM_ID:-2MC7X68AVT}"
 BUILD_DIR="${SCRIPTS_DIR}/build_release.tmp"
 ARCHIVE_PATH="${BUILD_DIR}/NC_NonMAS.xcarchive"
 BUILT_PATH="${BUILD_DIR}/built"
@@ -90,11 +90,11 @@ if [ "${ACTUAL_TEAM}" != "${EXPECTED_TEAM}" ]; then
     exit 1
 fi
 
-DMG_NAME="nimble-commander-fork-${VERSION}(${BUILD}).dmg"
+DMG_NAME="das-commander-${VERSION}(${BUILD}).dmg"
 
 # Wrap the built application into a .dmg disk image
 set -- \
- --volname "Nimble Commander-Fork" \
+ --volname "Das Commander" \
  --window-pos 200 200 \
  --window-size 610 386 \
  --background "dmg/background.png" \

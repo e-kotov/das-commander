@@ -59,7 +59,7 @@ $PBUDDY -c "Set :CFBundleVersion ${BUILD}" "${APP_NAME}/Contents/Info.plist"
 VERSION=$( $PBUDDY -c "Print CFBundleShortVersionString" "${APP_NAME}/Contents/Info.plist" )
 
 create-dmg \
- --volname "Nimble Commander-Fork Unsigned" \
+ --volname "Das Commander Unsigned" \
  --window-pos 200 200 \
  --window-size 610 386 \
  --background "dmg/background.png" \
@@ -67,5 +67,5 @@ create-dmg \
  --icon-size 128 \
  --icon "${APP_NAME}" 176 192 \
  --app-drop-link 432 192 \
- "nimble-commander-fork-unsigned-${VERSION}(${BUILD}).dmg" \
+ "das-commander-unsigned-${VERSION}(${BUILD}).dmg" \
  "${APP_NAME}"

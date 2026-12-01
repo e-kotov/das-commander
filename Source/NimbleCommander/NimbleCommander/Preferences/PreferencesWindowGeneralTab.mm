@@ -71,9 +71,9 @@ using namespace std::literals;
                                    @"Preferences",
                                    "Message text asking if user really wants to reset current file system access");
     alert.informativeText = NSLocalizedStringFromTable(
-        @"This will cause Nimble Commander-Fork to ask you for access when necessary.",
+        @"This will cause Das Commander to ask you for access when necessary.",
         @"Preferences",
-        "Informative text saying that Nimble Commander-Fork will ask for filesystem access when need "
+        "Informative text saying that Das Commander will ask for filesystem access when need "
         "it");
     [alert addButtonWithTitle:NSLocalizedString(@"OK", "")];
     [alert addButtonWithTitle:NSLocalizedString(@"Cancel", "")];

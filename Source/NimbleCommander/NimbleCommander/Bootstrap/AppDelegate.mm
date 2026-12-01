@@ -413,7 +413,7 @@ static NCAppDelegate *g_Me = nil;
         // setup Sparkle updater stuff
         NSMenuItem *item = [[NSMenuItem alloc] init];
         item.title = NSLocalizedString(@"Check for Updates...",
-                                       "Menu item title for check if any Nimble Commander-Fork updates are available");
+                                       "Menu item title for check if any Das Commander updates are available");
         item.target = NCBootstrapSharedSUUpdaterInstance();
         item.action = NCBootstrapSUUpdaterAction();
         [[NSApp.mainMenu itemAtIndex:0].submenu insertItem:item atIndex:1];
@@ -617,13 +617,13 @@ static NCAppDelegate *g_Me = nil;
 
 - (IBAction)OnShowHelp:(id) [[maybe_unused]] _sender
 {
-    const auto url = [NSURL URLWithString:@"https://github.com/cfanmaoli/nimble-commander/blob/main/Docs/Help.md"];
+    const auto url = [NSURL URLWithString:@"https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md"];
     [NSWorkspace.sharedWorkspace openURL:url];
 }
 
 - (IBAction)onMainMenuPerformGoToProductForum:(id) [[maybe_unused]] _sender
 {
-    const auto url = [NSURL URLWithString:@"https://github.com/cfanmaoli/nimble-commander/discussions"];
+    const auto url = [NSURL URLWithString:@"https://github.com/e-kotov/das-commander/discussions"];
     [NSWorkspace.sharedWorkspace openURL:url];
 }
 

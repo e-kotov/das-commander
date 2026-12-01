@@ -7,7 +7,7 @@
 #include <vector>
 
 // Support for migrating settings from the original Nimble Commander app, whose support directory is
-// "~/Library/Application Support/Nimble Commander" (the fork uses ".../Nimble Commander-Fork").
+// "~/Library/Application Support/Nimble Commander" (the fork uses ".../Das Commander").
 //
 // The running app cannot copy the files directly into its own Config/State directories: the old
 // process commits its in-memory defaults on termination and would overwrite them. Instead the data
