@@ -34,45 +34,6 @@ struct SFTPHost::AutoConnectionReturn // classic RAII stuff to prevent connectio
 
 const char *SFTPHost::UniqueTag = "net_sftp";
 
-// The answers that ssh gets from this host via SSH_ASKPASS.
-struct SFTPHost::AskpassState {
-    std::string stored;                // the password or the key passphrase of the connection
-    bool stored_is_passphrase = false; // true when the connection has a key file
-    std::mutex lock;
-    std::unordered_map<std::string, std::string> typed; // answers the user typed, by prompt; in memory only
-
-    std::optional<std::string> Answer(const sftp::AskpassRequest &_request)
-    {
-        using Kind = sftp::AskpassRequest::Kind;
-        const bool secret = _request.IsPasswordOrPassphrase();
-
-        // The first time a process asks, the known answer is tried. If ssh asks again, it was wrong.
-        if( secret && _request.attempt == 1 ) {
-            {
-                const auto guard = std::lock_guard{lock};
-                if( const auto it = typed.find(_request.prompt); it != typed.end() )
-                    return it->second;
-            }
-            // A key passphrase must never be sent to the server as a password and vice versa.
-            if( !stored.empty() && stored_is_passphrase == _request.IsKeyPassphrase() )
-                return stored;
-        }
-
-        if( !_request.interactive )
-            return std::nullopt;
-        const sftp::AskpassHandler handler = sftp::InteractiveAskpassHandler();
-        if( !handler )
-            return std::nullopt;
-
-        std::optional<std::string> answer = handler(_request);
-        if( answer && secret && _request.kind == Kind::Secret ) {
-            const auto guard = std::lock_guard{lock};
-            typed[_request.prompt] = *answer;
-        }
-        return answer;
-    }
-};
-
 class SFTPHostConfiguration
 {
 public:
@@ -84,7 +45,9 @@ public:
     long port = 0;       // 0 means the default: 22 for libssh2, the ssh config for OpenSSH
     std::string home;    // optional ftp ssh servers, mandatory for sftp-only servers
     SFTPEngine engine = SFTPEngine::OpenSSH;
-    std::vector<std::string> ssh_arguments; // extra ssh arguments, used by the tests only
+    bool interactive = true;
+    std::vector<std::string> ssh_arguments;      // extra ssh arguments, used by the tests only
+    std::vector<std::string> ignored_extensions; // used by the tests only
 
     [[nodiscard]] static const char *Tag() { return SFTPHost::UniqueTag; }
 
@@ -93,7 +56,8 @@ public:
     bool operator==(const SFTPHostConfiguration &_rhs) const
     {
         return server_url == _rhs.server_url && user == _rhs.user && passwd == _rhs.passwd && keypath == _rhs.keypath &&
-               port == _rhs.port && home == _rhs.home && engine == _rhs.engine && ssh_arguments == _rhs.ssh_arguments;
+               port == _rhs.port && home == _rhs.home && engine == _rhs.engine && interactive == _rhs.interactive &&
+               ssh_arguments == _rhs.ssh_arguments && ignored_extensions == _rhs.ignored_extensions;
     }
 
     [[nodiscard]] const char *VerboseJunction() const { return verbose.c_str(); }
@@ -110,21 +74,18 @@ VFSMeta SFTPHost::Meta()
     m.Tag = UniqueTag;
     m.SpawnWithConfig = []([[maybe_unused]] const VFSHostPtr &_parent,
                            const VFSConfiguration &_config,
-                           [[maybe_unused]] VFSCancelChecker _cancel_checker) {
-        return std::make_shared<SFTPHost>(_config);
+                           VFSCancelChecker _cancel_checker) {
+        return std::make_shared<SFTPHost>(_config, _cancel_checker);
     };
     m.error_domain = sftp::ErrorDomain;
     m.error_description_provider = std::make_shared<sftp::ErrorDescriptionProvider>();
     return m;
 }
 
-SFTPHost::SFTPHost(const VFSConfiguration &_config)
+SFTPHost::SFTPHost(const VFSConfiguration &_config, const VFSCancelChecker &_cancel_checker)
     : Host(_config.Get<SFTPHostConfiguration>().server_url, nullptr, UniqueTag), m_Config(_config)
 {
-    m_AskpassState = std::make_shared<AskpassState>();
-    m_AskpassState->stored = Config().passwd;
-    m_AskpassState->stored_is_passphrase = !Config().keypath.empty();
-    if( const std::expected<void, Error> rc = DoInit(); !rc )
+    if( const std::expected<void, Error> rc = DoInit(_cancel_checker); !rc )
         throw ErrorException(rc.error());
 }
 
@@ -141,7 +102,9 @@ static VFSConfiguration ComposeConfguration(const SFTPHostOptions &_options)
         config.user.empty() ? "sftp://"s + config.server_url : "sftp://"s + config.user + "@" + config.server_url;
     config.home = _options.home;
     config.engine = _options.engine;
+    config.interactive = _options.interactive;
     config.ssh_arguments = _options.ssh_arguments;
+    config.ignored_extensions = _options.ignored_extensions;
     return {std::move(config)};
 }
 
@@ -175,20 +138,23 @@ SFTPHost::SFTPHost(const std::string &_serv_url,
 {
 }
 
-SFTPHost::SFTPHost(const SFTPHostOptions &_options)
+SFTPHost::SFTPHost(const SFTPHostOptions &_options, const VFSCancelChecker &_cancel_checker)
     : Host(_options.server, nullptr, UniqueTag), m_Config(ComposeConfguration(_options))
 {
-    m_AskpassState = std::make_shared<AskpassState>();
-    m_AskpassState->stored = Config().passwd;
-    m_AskpassState->stored_is_passphrase = !Config().keypath.empty();
-    if( const std::expected<void, Error> rc = DoInit(); !rc )
+    if( const std::expected<void, Error> rc = DoInit(_cancel_checker); !rc )
         throw ErrorException(rc.error());
 }
 
-std::expected<void, Error> SFTPHost::DoInit()
+std::expected<void, Error> SFTPHost::DoInit(const VFSCancelChecker &_cancel_checker)
 {
     using sftp::ErrorDomain;
     using sftp::Errors;
+
+    sftp::AskpassResponder::Config askpass;
+    askpass.stored = Config().passwd;
+    askpass.keypath = Config().keypath;
+    askpass.user = Config().user;
+    m_Askpass = std::make_shared<sftp::AskpassResponder>(std::move(askpass));
 
     if( !UsesOpenSSH() ) {
         const std::expected<in_addr_t, Error> address = sftp::LibSSH2Session::Resolve(Config().server_url);
@@ -197,10 +163,12 @@ std::expected<void, Error> SFTPHost::DoInit()
         m_HostAddr = *address;
     }
 
-    std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = SpawnSession();
+    std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = SpawnSession(_cancel_checker);
     if( !exp_conn )
         return std::unexpected(exp_conn.error());
     sftp::Session &conn = **exp_conn;
+    std::optional<sftp::CancelScope> cancel_scope;
+    cancel_scope.emplace(conn, _cancel_checker);
 
     if( !UsesOpenSSH() ) {
         m_OSType = sftp::OSDetector{conn}.Detect();
@@ -231,6 +199,7 @@ std::expected<void, Error> SFTPHost::DoInit()
         }
     }
 
+    cancel_scope.reset();
     ReturnConnection(std::move(*exp_conn));
 
     AddFeatures(HostFeatures::SetOwnership | HostFeatures::SetPermissions | HostFeatures::SetTimes);
@@ -548,6 +517,11 @@ SFTPHost::Rename(std::string_view _old_path, std::string_view _new_path, const V
     const AutoConnectionReturn acr(*conn, this);
     const sftp::CancelScope cancel_scope(**conn, _cancel_checker);
 
+    // An atomic rename that replaces the target, if the server can do it.
+    if( const std::expected<void, Error> replacing = (*conn)->RenameReplacing(_old_path, _new_path);
+        replacing || replacing.error() != Error{sftp::ErrorDomain, sftp::Errors::fx_op_unsupported} )
+        return replacing;
+
     const std::expected<void, Error> rename_rc = (*conn)->Rename(_old_path, _new_path);
     if( rename_rc )
         return {};
@@ -627,21 +601,26 @@ sftp::OpenSSHSession::Params SFTPHost::OpenSSHParams() const
     params.port = Config().port;
     params.keypath = Config().keypath;
     params.extra_arguments = Config().ssh_arguments;
-    params.askpass = [state = m_AskpassState, destination = Config().server_url] {
+    params.ignored_extensions = Config().ignored_extensions;
+    params.askpass = [responder = m_Askpass, destination = Config().server_url, allowed = Config().interactive] {
         // A prompt can't be shown while the main thread waits for the connection.
-        const bool interactive = pthread_main_np() == 0;
-        return sftp::PrepareAskpass([state](const sftp::AskpassRequest &_request) { return state->Answer(_request); },
-                                    destination,
-                                    interactive);
+        const bool interactive = allowed && pthread_main_np() == 0;
+        return sftp::PrepareAskpass(
+            [responder](const sftp::AskpassRequest &_request) { return responder->Answer(_request); },
+            destination,
+            interactive);
     };
     return params;
 }
 
-sftp::OSType SFTPHost::DetectedOSType(sftp::Session &_session)
+std::expected<sftp::OSType, Error> SFTPHost::DetectedOSType(sftp::Session &_session)
 {
     const auto lock = std::lock_guard{m_OSTypeLock};
     if( !m_OSTypeDetected ) {
-        m_OSType = sftp::OSDetector{_session}.Detect();
+        const std::expected<sftp::OSType, Error> detected = sftp::OSDetector{_session}.TryDetect();
+        if( !detected )
+            return detected; // e.g. cancelled or the connection failed: tried again next time
+        m_OSType = *detected;
         m_OSTypeDetected = true;
     }
     return m_OSType;
@@ -763,11 +742,13 @@ std::expected<std::vector<VFSUser>, Error> SFTPHost::FetchUsers(const VFSCancelC
     const AutoConnectionReturn acr(*conn, this);
     const sftp::CancelScope cancel_scope(**conn, _cancel_checker);
 
-    const sftp::OSType os_type = DetectedOSType(**conn);
-    if( os_type == sftp::OSType::Unknown )
+    const std::expected<sftp::OSType, Error> os_type = DetectedOSType(**conn);
+    if( !os_type )
+        return std::unexpected(os_type.error());
+    if( *os_type == sftp::OSType::Unknown )
         return std::unexpected(Error{Error::POSIX, ENODEV});
 
-    sftp::AccountsFetcher fetcher{**conn, os_type};
+    sftp::AccountsFetcher fetcher{**conn, *os_type};
     std::expected<std::vector<VFSUser>, Error> result = fetcher.FetchUsers();
     if( result && UsesOpenSSH() ) {
         const auto lock = std::lock_guard{m_OSTypeLock};
@@ -792,11 +773,13 @@ std::expected<std::vector<VFSGroup>, Error> SFTPHost::FetchGroups(const VFSCance
     const AutoConnectionReturn acr(*conn, this);
     const sftp::CancelScope cancel_scope(**conn, _cancel_checker);
 
-    const sftp::OSType os_type = DetectedOSType(**conn);
-    if( os_type == sftp::OSType::Unknown )
+    const std::expected<sftp::OSType, Error> os_type = DetectedOSType(**conn);
+    if( !os_type )
+        return std::unexpected(os_type.error());
+    if( *os_type == sftp::OSType::Unknown )
         return std::unexpected(Error{Error::POSIX, ENODEV});
 
-    sftp::AccountsFetcher fetcher{**conn, os_type};
+    sftp::AccountsFetcher fetcher{**conn, *os_type};
     std::expected<std::vector<VFSGroup>, Error> result = fetcher.FetchGroups();
     if( result && UsesOpenSSH() ) {
         const auto lock = std::lock_guard{m_OSTypeLock};

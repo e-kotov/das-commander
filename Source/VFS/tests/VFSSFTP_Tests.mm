@@ -796,6 +796,50 @@ TEST_CASE(PREFIX "OpenSSH: rename, also over an existing file", "[docker][openss
     REQUIRE(host->Unlink("/home/user4/c.txt"));
 }
 
+TEST_CASE(PREFIX "OpenSSH: rename over an existing file without posix-rename", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    const auto write = [](SFTPHost &_host, const std::string &_path, std::string_view _content) {
+        const VFSFilePtr file = _host.CreateFile(_path).value();
+        REQUIRE(file->Open(VFSFlags::OF_Write | VFSFlags::OF_Create | VFSFlags::OF_Truncate | S_IRUSR | S_IWUSR));
+        REQUIRE(file->Write(_content.data(), _content.size()) == _content.size());
+        REQUIRE(file->Close());
+    };
+
+    // the session level: the server offers posix-rename, which replaces the target atomically
+    {
+        auto session = sftp::OpenSSHSession::Connect(env.SessionParams());
+        REQUIRE(session);
+        CHECK((*session)->ServerVersion().HasExtension("posix-rename@openssh.com"));
+        const auto host = env.Host();
+        write(*host, "/home/user4/pr-a.txt", "AAA");
+        write(*host, "/home/user4/pr-b.txt", "BBBBB");
+        CHECK(!(*session)->Rename("/home/user4/pr-a.txt", "/home/user4/pr-b.txt")); // plain SFTP refuses
+        REQUIRE((*session)->RenameReplacing("/home/user4/pr-a.txt", "/home/user4/pr-b.txt"));
+        CHECK(host->Stat("/home/user4/pr-b.txt", 0).value().size == 3);
+        CHECK(!host->Exists("/home/user4/pr-a.txt"));
+        REQUIRE(host->Unlink("/home/user4/pr-b.txt"));
+    }
+
+    // a server without it: the host falls back to "rm + mv"
+    SFTPHostOptions options = env.Options("nc-alias");
+    options.ignored_extensions = {"posix-rename@openssh.com"};
+    const auto host = std::make_shared<SFTPHost>(options);
+    {
+        auto conn = host->GetConnection();
+        REQUIRE(conn);
+        CHECK((*conn)->RenameReplacing("/home/user4/x", "/home/user4/y").error() ==
+              Error{sftp::ErrorDomain, sftp::Errors::fx_op_unsupported});
+        host->ReturnConnection(std::move(*conn));
+    }
+    write(*host, "/home/user4/fb-a.txt", "AAA");
+    write(*host, "/home/user4/fb-c.txt", "CCCCC");
+    REQUIRE(host->Rename("/home/user4/fb-a.txt", "/home/user4/fb-c.txt"));
+    CHECK(!host->Exists("/home/user4/fb-a.txt"));
+    CHECK(host->Stat("/home/user4/fb-c.txt", 0).value().size == 3);
+    REQUIRE(host->Unlink("/home/user4/fb-c.txt"));
+}
+
 TEST_CASE(PREFIX "OpenSSH: directories", "[docker][openssh]")
 {
     const OpenSSHEnv env;
@@ -1211,7 +1255,7 @@ TEST_CASE(PREFIX "OpenSSH: the user is asked when nothing is stored", "[docker][
 {
     const OpenSSHEnv env;
     ScopedAskpassHandler handler([](const sftp::AskpassRequest &_r) -> std::optional<std::string> {
-        if( _r.IsPasswordOrPassphrase() )
+        if( sftp::ClassifyPrompt(_r.prompt).category == sftp::PromptCategory::Password )
             return g_Alpine_User1Passwd;
         return std::nullopt;
     });
@@ -1253,7 +1297,9 @@ TEST_CASE(PREFIX "OpenSSH: an unknown host key is confirmed by the user", "[dock
     SECTION("accepted")
     {
         ScopedAskpassHandler handler([](const sftp::AskpassRequest &_r) -> std::optional<std::string> {
-            return _r.IsYesNoQuestion() ? std::optional<std::string>{"yes"} : std::nullopt;
+            return sftp::ClassifyPrompt(_r.prompt).category == sftp::PromptCategory::HostKey
+                       ? std::optional<std::string>{"yes"}
+                       : std::nullopt;
         });
         const auto host = ConnectOffMainThread(options);
         REQUIRE(host);
@@ -1269,6 +1315,88 @@ TEST_CASE(PREFIX "OpenSSH: an unknown host key is confirmed by the user", "[dock
         CHECK(host.error() == Error{sftp::ErrorDomain, sftp::Errors::host_key_verification_failed});
         CHECK(std::filesystem::file_size(env.known_hosts) == 0);
     }
+}
+
+TEST_CASE(PREFIX "OpenSSH: a ProxyJump hop never gets the stored password", "[docker][openssh]")
+{
+    // The hop is the same password-only account, so its ssh asks exactly what the destination's one asks.
+    const OpenSSHEnv env;
+    {
+        std::ofstream cfg{env.config, std::ios::app};
+        cfg << "Host nc-hop\n"
+            << "    HostName " << g_Alpine_Address << "\n"
+            << "    Port " << g_Alpine_Port << "\n"
+            << "    User " << g_Alpine_User1 << "\n";
+    }
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+    options.passwd = g_Alpine_User1Passwd;
+    // like ProxyJump, but through a remote command: the test server doesn't allow TCP forwarding
+    options.ssh_arguments.insert(
+        options.ssh_arguments.end(),
+        {"-o", "ProxyCommand=/usr/bin/ssh -F " + env.config.native() + " nc-hop nc 127.0.0.1 22"});
+
+    SECTION("the user is asked for the hop")
+    {
+        ScopedAskpassHandler handler([](const sftp::AskpassRequest &) -> std::optional<std::string> {
+            return g_Alpine_User1Passwd; // the user types the hop's password
+        });
+        const auto host = ConnectOffMainThread(options);
+        if( !host )
+            FAIL(host.error().Description());
+        CHECK((*host)->HomeDir() == "/home/user1");
+        REQUIRE(handler.Count() == 1);
+        CHECK(handler.requests[0].prompt.contains("password"));
+        CHECK(!handler.requests[0].from_destination);
+        CHECK(handler.requests[0].attempt == 1);
+    }
+    SECTION("nobody to ask: the hop fails")
+    {
+        const auto host = ConnectOffMainThread(options);
+        CHECK(!host);
+    }
+}
+
+TEST_CASE(PREFIX "OpenSSH: cancelling a connection closes its open question", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    std::atomic_bool asking = false;
+    std::atomic_bool saw_abandoned = false;
+    ScopedAskpassHandler handler([&](const sftp::AskpassRequest &_r) -> std::optional<std::string> {
+        asking = true;
+        // a dialog that waits for the user, who never answers
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};
+        while( !_r.IsAbandoned() && std::chrono::steady_clock::now() < deadline )
+            std::this_thread::sleep_for(std::chrono::milliseconds{10});
+        saw_abandoned = _r.IsAbandoned();
+        return std::nullopt;
+    });
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+
+    std::atomic_bool cancel = false;
+    std::expected<std::shared_ptr<SFTPHost>, Error> result = std::unexpected(Error{Error::POSIX, EINVAL});
+    std::thread connecting([&] {
+        try {
+            result = std::make_shared<SFTPHost>(options, [&] { return cancel.load(); });
+        } catch( const ErrorException &e ) {
+            result = std::unexpected(e.error());
+        }
+    });
+    for( int i = 0; i < 1000 && !asking; ++i )
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    REQUIRE(asking);
+    const auto cancelled_at = std::chrono::steady_clock::now();
+    cancel = true;
+    connecting.join();
+    CHECK(std::chrono::steady_clock::now() - cancelled_at < std::chrono::seconds{5});
+    REQUIRE(!result);
+    CHECK(result.error() == Error{Error::POSIX, ECANCELED});
+    for( int i = 0; i < 500 && !saw_abandoned; ++i )
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    CHECK(saw_abandoned);
 }
 
 //==================================================================================================

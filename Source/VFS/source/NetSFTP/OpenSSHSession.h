@@ -14,9 +14,10 @@ namespace nc::vfs::sftp {
 
 // Everything a spawned ssh process needs to route its password prompts back to the application.
 struct AskpassSetup {
-    std::vector<std::string> environment; // "NAME=value" entries added to the environment of ssh
-    std::shared_ptr<void> keepalive;      // kept alive for as long as the ssh process runs
-    std::function<bool()> prompt_active;  // true while a prompt is waiting for the user
+    std::vector<std::string> environment;       // "NAME=value" entries added to the environment of ssh
+    std::shared_ptr<void> keepalive;            // kept alive for as long as the ssh process runs
+    std::function<bool()> prompt_active;        // true while a prompt is waiting for the user
+    std::function<void(pid_t)> process_started; // told the process ID of ssh once it runs
 };
 
 // The SFTP engine that runs over the system OpenSSH client.
@@ -27,11 +28,12 @@ class OpenSSHSession final : public Session
 public:
     struct Params {
         std::string ssh_path = "/usr/bin/ssh";
-        std::string destination;                  // a host name, an address or an alias from the ssh config
-        std::string user;                         // optional, "-l user"
-        long port = 0;                            // optional, "-p port"; 0 lets the ssh config decide
-        std::string keypath;                      // optional, "-i keypath"
-        std::vector<std::string> extra_arguments; // inserted before the destination, used by the tests
+        std::string destination;                     // a host name, an address or an alias from the ssh config
+        std::string user;                            // optional, "-l user"
+        long port = 0;                               // optional, "-p port"; 0 lets the ssh config decide
+        std::string keypath;                         // optional, "-i keypath"
+        std::vector<std::string> extra_arguments;    // inserted before the destination, used by the tests
+        std::vector<std::string> ignored_extensions; // server extensions treated as absent, used by the tests
         std::chrono::milliseconds timeout = std::chrono::seconds{60}; // inactivity timeout
         // Called before every spawn of an ssh process. When not set, ssh can't ask for anything.
         std::function<std::expected<AskpassSetup, Error>()> askpass;
@@ -49,6 +51,14 @@ public:
     // Without a command the SFTP subsystem is requested.
     static std::expected<std::vector<std::string>, Error> BuildArguments(const Params &_params,
                                                                          const std::string *_command);
+
+    // The sizes of single READ and WRITE requests for the limits announced via limits@openssh.com: each request
+    // and each reply, headers included, must fit into the server's maximum packet length.
+    struct ChunkSizes {
+        size_t read = DefaultChunkSize;
+        size_t write = DefaultChunkSize;
+    };
+    static ChunkSizes ChunkSizesForLimits(const proto::Limits &_limits) noexcept;
 
     // Maps the diagnostics printed by ssh to an error code of sftp::ErrorDomain.
     static long ErrorCodeForDiagnostics(std::string_view _stderr, long _default_code) noexcept;
@@ -75,6 +85,7 @@ public:
     std::expected<void, Error> Close(Handle _handle) override;
     std::expected<void, Error> Unlink(std::string_view _path) override;
     std::expected<void, Error> Rename(std::string_view _old_path, std::string_view _new_path) override;
+    std::expected<void, Error> RenameReplacing(std::string_view _old_path, std::string_view _new_path) override;
     std::expected<void, Error> MakeDirectory(std::string_view _path, uint32_t _mode) override;
     std::expected<void, Error> RemoveDirectory(std::string_view _path) override;
     std::expected<std::string, Error> ReadLink(std::string_view _path) override;
@@ -89,6 +100,10 @@ public:
     static constexpr size_t MaxRequestsInFlight = 64;
     static constexpr size_t MaxBytesInFlight = 8 * 1024 * 1024;
     static constexpr size_t DefaultChunkSize = 32768;
+    static constexpr size_t MaxChunkSize = 255 * 1024;
+    // Room for the headers of a READ reply or a WRITE request (length, type, id, a handle of up to 256 bytes,
+    // offset and data length) within the maximum packet length.
+    static constexpr size_t PacketOverhead = 512;
     // The I/O size offered to callers. The copying operation reads this much into its 2 MB buffers without
     // clamping it, so it must never exceed 2 MB.
     static constexpr size_t PreferredIOSizeBytes = 2 * 1024 * 1024;
@@ -106,6 +121,7 @@ private:
     void ReadInput(int &_fd, std::string *_stderr_sink);
     void ParseIncoming();
     void Fail(Error _error);
+    void ReleaseAskpass(); // no more questions from ssh will be answered
     Error ErrorFromStderr(long _default_code) const;
 
     uint32_t Send(const std::function<std::vector<uint8_t>(uint32_t _id)> &_encoder);

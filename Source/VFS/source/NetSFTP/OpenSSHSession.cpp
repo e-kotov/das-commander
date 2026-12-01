@@ -7,6 +7,7 @@
 #include <csignal>
 #include <cstring>
 #include <deque>
+#include <limits>
 #include <fcntl.h>
 #include <poll.h>
 #include <spawn.h>
@@ -24,8 +25,12 @@ using proto::Type;
 using Clock = std::chrono::steady_clock;
 
 // Environment variables which must not leak from the application's environment into ssh.
-static constexpr std::string_view g_DroppedEnvironment[] =
-    {"SSH_ASKPASS=", "SSH_ASKPASS_REQUIRE=", "DISPLAY=", "NC_SFTP_ASKPASS_SOCKET=", "NC_SFTP_ASKPASS_TOKEN="};
+static constexpr std::string_view g_DroppedEnvironment[] = {"SSH_ASKPASS=",
+                                                            "SSH_ASKPASS_REQUIRE=",
+                                                            "SSH_ASKPASS_PROMPT=",
+                                                            "DISPLAY=",
+                                                            "NC_SFTP_ASKPASS_SOCKET=",
+                                                            "NC_SFTP_ASKPASS_TOKEN="};
 
 static constexpr size_t g_MaxStderr = 16 * 1024;
 static constexpr size_t g_MaxCommandOutput = 64 * 1024 * 1024;
@@ -251,12 +256,19 @@ struct OpenSSHSession::Process {
     }
 };
 
+static bool HasSpaceOrControl(std::string_view _s) noexcept
+{
+    return std::ranges::any_of(_s, [](char _c) { return static_cast<unsigned char>(_c) <= ' ' || _c == '\x7F'; });
+}
+
 static bool IsValidDestination(std::string_view _destination) noexcept
 {
-    if( _destination.empty() || _destination.front() == '-' )
-        return false;
-    return std::ranges::none_of(_destination,
-                                [](char _c) { return static_cast<unsigned char>(_c) <= ' ' || _c == '\x7F'; });
+    return !_destination.empty() && _destination.front() != '-' && !HasSpaceOrControl(_destination);
+}
+
+static bool IsValidUser(std::string_view _user) noexcept
+{
+    return _user.empty() || (_user.front() != '-' && !HasSpaceOrControl(_user));
 }
 
 std::expected<std::vector<std::string>, Error> OpenSSHSession::BuildArguments(const Params &_params,
@@ -264,7 +276,7 @@ std::expected<std::vector<std::string>, Error> OpenSSHSession::BuildArguments(co
 {
     if( !IsValidDestination(_params.destination) )
         return std::unexpected(Error{ErrorDomain, Errors::couldnt_resolve});
-    if( !_params.user.empty() && _params.user.front() == '-' )
+    if( !IsValidUser(_params.user) || _params.port < 0 || _params.port > 65535 )
         return std::unexpected(Error{ErrorDomain, Errors::inval});
 
     std::vector<std::string> args;
@@ -293,6 +305,10 @@ std::expected<std::vector<std::string>, Error> OpenSSHSession::BuildArguments(co
         args.emplace_back(std::to_string(_params.port));
     }
     if( !_params.keypath.empty() ) {
+        // only this key, not the agent's or the config's others first: a server may close the connection after
+        // too many attempts
+        args.emplace_back("-o");
+        args.emplace_back("IdentitiesOnly=yes");
         args.emplace_back("-i");
         args.emplace_back(_params.keypath);
     }
@@ -335,6 +351,8 @@ std::expected<std::unique_ptr<OpenSSHSession::Process>, Error> OpenSSHSession::S
         Process::Spawn(_params.ssh_path, *args, askpass.environment);
     if( !process )
         return std::unexpected(process.error());
+    if( askpass.process_started )
+        askpass.process_started((*process)->pid);
     (*process)->askpass_keepalive = std::move(askpass.keepalive);
     (*process)->prompt_active = std::move(askpass.prompt_active);
     return process;
@@ -358,6 +376,8 @@ std::expected<std::unique_ptr<OpenSSHSession>, Error> OpenSSHSession::Connect(co
     const CancelScope cancel_scope(*session, _cancel_checker);
     if( std::expected<void, Error> rc = session->Handshake(); !rc )
         return std::unexpected(rc.error());
+    // Authenticated: ssh won't ask anything else, and nobody may answer in its name any longer.
+    session->ReleaseAskpass();
     return std::move(session);
 }
 
@@ -378,6 +398,8 @@ std::expected<void, Error> OpenSSHSession::Handshake()
         return std::unexpected(*m_Failure);
     }
     m_Version = std::move(*version);
+    std::erase_if(m_Version.extensions,
+                  [&](const auto &_ext) { return std::ranges::contains(m_Params.ignored_extensions, _ext.first); });
 
     // Servers announcing OpenSSH's extensions (OpenSSH itself, ProFTPD's mod_sftp) also follow OpenSSH's
     // reversed order of the SSH_FXP_SYMLINK arguments.
@@ -390,15 +412,30 @@ std::expected<void, Error> OpenSSHSession::Handshake()
             return std::unexpected(reply.error());
         if( reply->type == Type::ExtendedReply )
             if( const std::optional<proto::Limits> limits = proto::DecodeLimits(reply->body) ) {
-                // The chunk is kept a bit below the limit to leave room for the packet headers.
-                constexpr size_t max_chunk = 255 * 1024;
-                if( limits->max_read_length >= 1024 )
-                    m_MaxReadChunk = std::min<size_t>(limits->max_read_length, max_chunk);
-                if( limits->max_write_length >= 1024 )
-                    m_MaxWriteChunk = std::min<size_t>(limits->max_write_length, max_chunk);
+                const ChunkSizes sizes = ChunkSizesForLimits(*limits);
+                m_MaxReadChunk = sizes.read;
+                m_MaxWriteChunk = sizes.write;
             }
     }
     return {};
+}
+
+OpenSSHSession::ChunkSizes OpenSSHSession::ChunkSizesForLimits(const proto::Limits &_limits) noexcept
+{
+    constexpr uint64_t min_chunk = 1024;
+    ChunkSizes sizes;
+    if( _limits.max_read_length >= min_chunk )
+        sizes.read = static_cast<size_t>(std::min<uint64_t>(_limits.max_read_length, MaxChunkSize));
+    if( _limits.max_write_length >= min_chunk )
+        sizes.write = static_cast<size_t>(std::min<uint64_t>(_limits.max_write_length, MaxChunkSize));
+    // 0 means "no limit"; an absurdly small value is ignored like the lengths above
+    if( _limits.max_packet_length >= PacketOverhead + min_chunk ) {
+        const size_t fitting = static_cast<size_t>(
+            std::min<uint64_t>(_limits.max_packet_length - PacketOverhead, std::numeric_limits<size_t>::max()));
+        sizes.read = std::min(sizes.read, fitting);
+        sizes.write = std::min(sizes.write, fitting);
+    }
+    return sizes;
 }
 
 bool OpenSSHSession::Alive() const
@@ -442,6 +479,15 @@ void OpenSSHSession::Fail(Error _error)
     if( m_Process ) {
         m_Process->Terminate();
         m_Process->CloseInput();
+    }
+    ReleaseAskpass(); // a question still waiting for the user is abandoned
+}
+
+void OpenSSHSession::ReleaseAskpass()
+{
+    if( m_Process ) {
+        m_Process->askpass_keepalive.reset();
+        m_Process->prompt_active = nullptr;
     }
 }
 
@@ -804,19 +850,17 @@ std::expected<size_t, Error> OpenSSHSession::Read(Handle _handle, uint64_t _offs
             continue; // draining
         if( reply->type == Type::Data ) {
             const std::optional<std::string_view> data = proto::DecodeData(reply->body);
-            if( !data ) {
-                error = ReplyError(Packet{});
-                stop = true;
-                continue;
-            }
+            if( !data )
+                return std::unexpected(ReplyError(Packet{})); // a garbled stream, the session is dead now
             const size_t n = std::min(data->size(), request.length);
             std::memcpy(buf + request.buf_offset, data->data(), n);
             done += n;
             if( n < request.length )
                 stop = true; // a short read, the following data would leave a gap
         }
-        else if( reply->type == Type::Status && proto::DecodeStatus(reply->body) &&
-                 proto::DecodeStatus(reply->body)->code == static_cast<uint32_t>(proto::StatusCode::Eof) ) {
+        else if( const std::optional<proto::StatusInfo> status =
+                     reply->type == Type::Status ? proto::DecodeStatus(reply->body) : std::nullopt;
+                 status && status->code == static_cast<uint32_t>(proto::StatusCode::Eof) ) {
             stop = true;
         }
         else {
@@ -829,6 +873,10 @@ std::expected<size_t, Error> OpenSSHSession::Read(Handle _handle, uint64_t _offs
         issue();
     }
 
+    // A protocol failure while draining the remaining replies makes the whole read fail: the data received
+    // so far can't be trusted to be what was asked for.
+    if( m_Failure )
+        return std::unexpected(*m_Failure);
     if( done == 0 && error )
         return std::unexpected(*error);
     return done;
@@ -875,6 +923,8 @@ std::expected<size_t, Error> OpenSSHSession::Write(Handle _handle, uint64_t _off
         issue();
     }
 
+    if( m_Failure )
+        return std::unexpected(*m_Failure);
     if( error )
         return std::unexpected(*error);
     return _size;
@@ -907,6 +957,19 @@ std::expected<void, Error> OpenSSHSession::Rename(std::string_view _old_path, st
     // to "rm + mv" then.
     const auto reply =
         Transact([&](uint32_t _id) { return proto::EncodeTwoPathsRequest(Type::Rename, _id, _old_path, _new_path); });
+    if( !reply )
+        return std::unexpected(reply.error());
+    return ExpectStatusOk(*reply);
+}
+
+std::expected<void, Error> OpenSSHSession::RenameReplacing(std::string_view _old_path, std::string_view _new_path)
+{
+    if( !m_Version.HasExtension("posix-rename@openssh.com") )
+        return std::unexpected(Error{ErrorDomain, Errors::fx_op_unsupported});
+    const auto reply = Transact([&](uint32_t _id) {
+        const std::string_view args[] = {_old_path, _new_path};
+        return proto::EncodeExtended(_id, "posix-rename@openssh.com", args);
+    });
     if( !reply )
         return std::unexpected(reply.error());
     return ExpectStatusOk(*reply);
@@ -1056,8 +1119,14 @@ OpenSSHSession::RunCommand(const Params &_params, const std::string &_command, c
     int status = 0;
     pid_t rc = -1;
     const auto deadline = Clock::now() + 2s;
-    while( (rc = waitpid(process.pid, &status, WNOHANG)) == 0 && Clock::now() < deadline )
+    while( true ) {
+        rc = waitpid(process.pid, &status, WNOHANG);
+        if( rc < 0 && errno == EINTR )
+            continue;
+        if( rc != 0 || Clock::now() >= deadline )
+            break;
         std::this_thread::sleep_for(5ms);
+    }
     if( rc == process.pid )
         process.pid = -1; // reaped
     if( rc == -1 || rc == 0 )

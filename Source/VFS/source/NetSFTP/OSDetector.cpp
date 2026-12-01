@@ -17,9 +17,14 @@ OSDetector::OSDetector(Session &_session) : m_Session(_session)
 
 OSType OSDetector::Detect()
 {
+    return TryDetect().value_or(OSType::Unknown);
+}
+
+std::expected<OSType, Error> OSDetector::TryDetect()
+{
     const std::expected<std::string, Error> output = m_Session.Execute("uname -s");
-    if( !output || output->empty() )
-        return OSType::Unknown;
+    if( !output )
+        return std::unexpected(output.error());
     return FromUname(*output);
 }
 

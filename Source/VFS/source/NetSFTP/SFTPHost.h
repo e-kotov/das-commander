@@ -8,6 +8,7 @@
 #include "OSType.h"
 #include "Session.h"
 #include "OpenSSHSession.h"
+#include "Askpass.h"
 
 namespace nc::vfs {
 
@@ -25,7 +26,10 @@ struct SFTPHostOptions {
     long port = 0;       // 0 means the default: 22 for libssh2, the ssh config for OpenSSH
     std::string home;    // optional initial directory, mandatory for sftp-only servers with libssh2
     SFTPEngine engine = SFTPEngine::OpenSSH;
-    std::vector<std::string> ssh_arguments; // extra arguments for ssh, used by the tests only, never persisted
+    // false: ssh may use the stored password or passphrase only, the user is never asked (OpenSSH)
+    bool interactive = true;
+    std::vector<std::string> ssh_arguments;      // extra arguments for ssh, used by the tests only, never persisted
+    std::vector<std::string> ignored_extensions; // server extensions treated as absent, used by the tests only
 };
 
 class SFTPHost final : public Host
@@ -48,9 +52,11 @@ public:
              const std::string &_home = "",
              SFTPEngine _engine = SFTPEngine::OpenSSH);
 
-    explicit SFTPHost(const SFTPHostOptions &_options);
+    // _cancel_checker can stop the connection while it's being set up.
+    explicit SFTPHost(const SFTPHostOptions &_options, const VFSCancelChecker &_cancel_checker = {});
 
-    SFTPHost(const VFSConfiguration &_config); // should be of type VFSNetSFTPHostConfiguration
+    // should be of type VFSNetSFTPHostConfiguration
+    SFTPHost(const VFSConfiguration &_config, const VFSCancelChecker &_cancel_checker = {});
 
     const std::string &HomeDir() const; // no guarantees about trailing slash
 
@@ -141,21 +147,21 @@ public:
 
 private:
     struct AutoConnectionReturn;
-    struct AskpassState;
 
-    std::expected<void, Error> DoInit();
+    std::expected<void, Error> DoInit(const VFSCancelChecker &_cancel_checker);
     std::expected<std::unique_ptr<sftp::Session>, Error> SpawnSession(const VFSCancelChecker &_cancel_checker = {});
 
     const class SFTPHostConfiguration &Config() const;
     sftp::OpenSSHSession::Params OpenSSHParams() const;
-    sftp::OSType DetectedOSType(sftp::Session &_session);
+    // A failed detection, e.g. a cancelled one, isn't remembered.
+    std::expected<sftp::OSType, Error> DetectedOSType(sftp::Session &_session);
 
     std::vector<std::unique_ptr<sftp::Session>> m_Connections;
     std::mutex m_ConnectionsLock;
     VFSConfiguration m_Config;
     std::string m_HomeDir;
     in_addr_t m_HostAddr = 0;
-    std::shared_ptr<AskpassState> m_AskpassState;
+    std::shared_ptr<sftp::AskpassResponder> m_Askpass;
     std::mutex m_OSTypeLock;
     sftp::OSType m_OSType = sftp::OSType::Unknown;
     bool m_OSTypeDetected = false;

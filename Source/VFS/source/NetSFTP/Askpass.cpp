@@ -2,6 +2,9 @@
 #include "Askpass.h"
 #include "Errors.h"
 #include <Base/algo.h>
+#include <Base/CommonPaths.h>
+#include <libproc.h>
+#include <sys/proc_info.h>
 #include <algorithm>
 #include <arpa/inet.h>
 #include <atomic>
@@ -13,7 +16,9 @@
 #include <fcntl.h>
 #include <fmt/format.h>
 #include <mach-o/dyld.h>
+#include <map>
 #include <mutex>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -108,23 +113,96 @@ static std::string Lowercase(std::string_view _s)
     return s;
 }
 
-bool AskpassRequest::IsPasswordOrPassphrase() const noexcept
+bool AskpassRequest::IsAbandoned() const
 {
-    if( kind != Kind::Secret || IsYesNoQuestion() )
+    return abandoned && abandoned();
+}
+
+// Words in a server's keyboard-interactive question that mark something else than the account password, which
+// must neither be answered with the stored password nor be remembered.
+static constexpr std::string_view g_NotThePassword[] = {"one-time",
+                                                        "one time",
+                                                        "onetime",
+                                                        "otp",
+                                                        "verification",
+                                                        "token",
+                                                        "code",
+                                                        "pin",
+                                                        "passcode",
+                                                        "new",
+                                                        "old",
+                                                        "retype",
+                                                        "re-enter",
+                                                        "current",
+                                                        "change",
+                                                        "expired"};
+
+PromptClassification ClassifyPrompt(std::string_view _prompt)
+{
+    PromptClassification result;
+
+    // OpenSSH's own questions, see sshconnect.c and sshconnect2.c.
+    if( _prompt.contains("Are you sure you want to continue connecting (yes/no") ) {
+        result.category = PromptCategory::HostKey;
+        return result;
+    }
+    if( _prompt.contains("(yes/no") ) {
+        result.category = PromptCategory::YesNo;
+        return result;
+    }
+
+    // "Enter passphrase for key '%.100s': "
+    constexpr std::string_view passphrase_prefix = "Enter passphrase for key '";
+    constexpr std::string_view passphrase_suffix = "': ";
+    if( _prompt.starts_with(passphrase_prefix) && _prompt.ends_with(passphrase_suffix) &&
+        _prompt.size() > passphrase_prefix.size() + passphrase_suffix.size() ) {
+        result.category = PromptCategory::KeyPassphrase;
+        result.keypath = _prompt.substr(passphrase_prefix.size(),
+                                        _prompt.size() - passphrase_prefix.size() - passphrase_suffix.size());
+        return result;
+    }
+
+    // "%s@%s's password: ", the password authentication. The password change prompts ("Enter %s@%s's old
+    // password: " etc.) have a different ending.
+    constexpr std::string_view password_suffix = "'s password: ";
+    if( _prompt.ends_with(password_suffix) ) {
+        const std::string_view login = _prompt.substr(0, _prompt.size() - password_suffix.size());
+        if( login.contains('@') && !login.contains(' ') && !login.contains('\n') ) {
+            result.category = PromptCategory::Password;
+            result.login = login;
+            return result;
+        }
+    }
+
+    // "(%s@%s) %s", a keyboard-interactive question chosen by the server, e.g. "Password: " from PAM.
+    if( _prompt.starts_with('(') ) {
+        if( const size_t close = _prompt.find(") "); close != std::string_view::npos ) {
+            const std::string_view login = _prompt.substr(1, close - 1);
+            const std::string question = Lowercase(_prompt.substr(close + 2));
+            if( login.contains('@') && question.contains("password") &&
+                std::ranges::none_of(g_NotThePassword, [&](std::string_view _w) { return question.contains(_w); }) ) {
+                result.category = PromptCategory::Password;
+                result.login = login;
+                return result;
+            }
+        }
+    }
+
+    return result;
+}
+
+bool KeyPathMatches(std::string_view _printed, std::string_view _configured)
+{
+    if( _printed.empty() || _configured.empty() )
         return false;
-    const std::string p = Lowercase(prompt);
-    return p.contains("password") || p.contains("passphrase");
-}
-
-bool AskpassRequest::IsKeyPassphrase() const noexcept
-{
-    // ssh's own question, the answer never leaves the Mac
-    return kind == Kind::Secret && prompt.starts_with("Enter passphrase for key");
-}
-
-bool AskpassRequest::IsYesNoQuestion() const noexcept
-{
-    return prompt.contains("(yes/no");
+    std::string configured(_configured);
+    if( configured.starts_with("~/") ) // ssh expands a tilde in -i
+        configured = base::CommonPaths::Home() + configured.substr(2);
+    if( _printed == configured )
+        return true;
+    // ssh prints at most 100 characters of the path
+    constexpr size_t printed_max = 100;
+    return _printed.size() == printed_max && configured.size() > printed_max && configured.starts_with(_printed);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -200,9 +278,36 @@ struct Client {
     bool interactive = true;
     AskpassHandler responder;
     std::mutex lock;
-    std::unordered_map<std::string, int> attempts;
-    std::atomic_int active = 0;
+    std::map<std::pair<pid_t, std::string>, int> attempts; // by the asking process and the question
+    std::atomic_int active = 0;                            // questions being answered right now
+    std::atomic_bool registered = true; // false once the ssh process is gone or doesn't need answers any longer
+    std::atomic<pid_t> ssh_pid = 0;     // the ssh process the client was set up for, 0 until it's started
 };
+
+// True when the other end of a connected socket has closed it, e.g. the helper was terminated.
+bool PeerHasGone(int _fd) noexcept
+{
+    pollfd pfd{.fd = _fd, .events = POLLIN, .revents = 0};
+    if( poll(&pfd, 1, 0) <= 0 )
+        return false;
+    if( pfd.revents & (POLLHUP | POLLERR | POLLNVAL) )
+        return true;
+    char c = 0;
+    return recv(_fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) == 0;
+}
+
+// The parent of the process at the other end of a Unix socket, i.e. the ssh process that started the helper.
+pid_t PeerParentPID(int _fd) noexcept
+{
+    pid_t peer = 0;
+    socklen_t length = sizeof(peer);
+    if( getsockopt(_fd, SOL_LOCAL, LOCAL_PEERPID, &peer, &length) != 0 || peer <= 0 )
+        return 0;
+    proc_bsdinfo info{};
+    if( proc_pidinfo(peer, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != static_cast<int>(sizeof(info)) )
+        return 0;
+    return static_cast<pid_t>(info.pbi_ppid);
+}
 
 class Server
 {
@@ -272,8 +377,11 @@ private:
         strlcpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path));
 
         const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-        if( fd < 0 )
-            return std::unexpected(Error{Error::POSIX, errno});
+        if( fd < 0 ) {
+            const int err = errno;
+            rmdir(dir.c_str());
+            return std::unexpected(Error{Error::POSIX, err});
+        }
         fcntl(fd, F_SETFD, FD_CLOEXEC);
         if( bind(fd, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)) != 0 || listen(fd, 16) != 0 ) {
             const int err = errno;
@@ -285,7 +393,7 @@ private:
         m_Listen = fd;
         m_SocketPath = path;
         m_Directory = dir;
-        std::atexit([] { Server::Instance().Cleanup(); });
+        [[maybe_unused]] static const bool cleanup_registered = std::atexit([] { Server::Instance().Cleanup(); }) == 0;
         std::thread([this, fd] { AcceptLoop(fd); }).detach();
         return {};
     }
@@ -299,6 +407,19 @@ private:
             rmdir(m_Directory.c_str());
     }
 
+    // The listening socket is unusable: it's dropped, and the next ssh process gets a new one.
+    void Stop(int _listen)
+    {
+        const auto lock = std::lock_guard{m_Lock};
+        if( m_Listen != _listen )
+            return;
+        close(m_Listen);
+        Cleanup();
+        m_Listen = -1;
+        m_SocketPath.clear();
+        m_Directory.clear();
+    }
+
     void AcceptLoop(int _listen)
     {
         while( true ) {
@@ -306,6 +427,12 @@ private:
             if( fd < 0 ) {
                 if( errno == EINTR || errno == ECONNABORTED )
                     continue;
+                if( errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM ) {
+                    // out of descriptors or memory for a moment: the pending helper waits in the backlog
+                    std::this_thread::sleep_for(std::chrono::milliseconds{50});
+                    continue;
+                }
+                Stop(_listen);
                 return;
             }
             fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -352,16 +479,25 @@ private:
         request.prompt = std::move(prompt);
         request.destination = client->destination;
         request.interactive = client->interactive;
+        // ssh processes started by the destination's one, e.g. a ProxyJump hop, inherit its askpass setup
+        const pid_t ssh_pid = client->ssh_pid.load();
+        const pid_t asking_pid = PeerParentPID(_fd);
+        request.from_destination = ssh_pid > 0 && asking_pid == ssh_pid;
+        request.abandoned = [&client, _fd] { return !client->registered.load() || PeerHasGone(_fd); };
         {
             const auto lock = std::lock_guard{client->lock};
-            request.attempt = ++client->attempts[request.prompt];
+            request.attempt = ++client->attempts[{asking_pid, request.prompt}];
         }
 
-        ++client->active;
-        std::optional<std::string> answer = client->responder ? client->responder(request) : std::nullopt;
-        --client->active;
+        std::optional<std::string> answer;
+        if( client->responder && client->registered ) {
+            ++client->active;
+            const auto inactive = at_scope_end([&] { --client->active; });
+            answer = client->responder(request);
+        }
 
-        if( !answer || request.kind == AskpassRequest::Kind::Notice ) {
+        // an answer that arrives after its ssh process has gone is dropped
+        if( !answer || request.kind == AskpassRequest::Kind::Notice || !client->registered ) {
             decline();
             return;
         }
@@ -382,7 +518,11 @@ struct Registration {
     Registration(const Registration &) = delete;
     Registration &operator=(const Registration &) = delete;
     explicit Registration(std::shared_ptr<Client> _client) : client(std::move(_client)) {}
-    ~Registration() { Server::Instance().Remove(client->token); }
+    ~Registration()
+    {
+        client->registered = false; // questions still waiting for the user are abandoned
+        Server::Instance().Remove(client->token);
+    }
 };
 
 std::string RandomToken()
@@ -424,8 +564,90 @@ PrepareAskpass(AskpassHandler _responder, std::string _destination, bool _intera
                          std::string(g_SocketEnv) + "=" + *socket_path,
                          std::string(g_TokenEnv) + "=" + client->token};
     setup.prompt_active = [client] { return client->active.load() > 0; };
+    setup.process_started = [client](pid_t _pid) { client->ssh_pid = _pid; };
     setup.keepalive = std::make_shared<Registration>(std::move(client));
     return setup;
+}
+
+//--------------------------------------------------------------------------------------------------
+// Answering
+
+AskpassResponder::AskpassResponder(Config _config) : m_Config(std::move(_config))
+{
+}
+
+bool AskpassResponder::IsRememberable(const PromptClassification &_class) noexcept
+{
+    return _class.category == PromptCategory::Password || _class.category == PromptCategory::KeyPassphrase;
+}
+
+bool AskpassResponder::StoredSecretAnswers(const AskpassRequest &_request,
+                                           const PromptClassification &_class) const noexcept
+{
+    // Only the first question of a kind per process: if ssh asks again, the stored secret was wrong.
+    if( m_Config.stored.empty() || _request.kind != AskpassRequest::Kind::Secret || _request.attempt != 1 )
+        return false;
+    // Never for questions of other ssh processes, e.g. of a ProxyJump hop, which can't be told apart by the text.
+    if( !_request.from_destination )
+        return false;
+    const bool stored_is_passphrase = !m_Config.keypath.empty();
+    if( _class.category == PromptCategory::Password ) {
+        // a key passphrase must never be sent to the server
+        if( stored_is_passphrase )
+            return false;
+        return m_Config.user.empty() || _class.login.starts_with(m_Config.user + "@");
+    }
+    if( _class.category == PromptCategory::KeyPassphrase )
+        return stored_is_passphrase && KeyPathMatches(_class.keypath, m_Config.keypath);
+    return false;
+}
+
+std::optional<std::string> AskpassResponder::Remembered(const std::string &_prompt)
+{
+    const auto lock = std::lock_guard{m_Lock};
+    if( const auto it = m_Typed.find(_prompt); it != m_Typed.end() )
+        return it->second;
+    return std::nullopt;
+}
+
+std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_request)
+{
+    const PromptClassification cls =
+        _request.kind == AskpassRequest::Kind::Secret ? ClassifyPrompt(_request.prompt) : PromptClassification{};
+    const bool rememberable = _request.kind == AskpassRequest::Kind::Secret && IsRememberable(cls);
+
+    if( rememberable && _request.attempt == 1 )
+        if( auto typed = Remembered(_request.prompt) )
+            return typed;
+    if( StoredSecretAnswers(_request, cls) )
+        return m_Config.stored;
+
+    if( !_request.interactive )
+        return std::nullopt;
+    const AskpassHandler ask = m_Config.ask ? m_Config.ask : InteractiveAskpassHandler();
+    if( !ask )
+        return std::nullopt;
+
+    if( _request.kind == AskpassRequest::Kind::Notice ) {
+        std::ignore = ask(_request); // shown until ssh ends the helper, nothing to answer
+        return std::nullopt;
+    }
+
+    // One question at a time: parallel operations start several ssh processes that may ask the same.
+    auto prompt_lock = std::unique_lock{m_PromptLock, std::defer_lock};
+    while( !prompt_lock.try_lock_for(m_Config.poll) )
+        if( _request.IsAbandoned() )
+            return std::nullopt;
+    if( rememberable && _request.attempt == 1 )
+        if( auto typed = Remembered(_request.prompt) ) // answered for another process meanwhile
+            return typed;
+
+    std::optional<std::string> answer = ask(_request);
+    if( answer && rememberable ) {
+        const auto lock = std::lock_guard{m_Lock};
+        m_Typed[_request.prompt] = *answer;
+    }
+    return answer;
 }
 
 //--------------------------------------------------------------------------------------------------

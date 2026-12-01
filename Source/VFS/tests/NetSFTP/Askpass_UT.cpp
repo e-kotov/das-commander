@@ -2,8 +2,13 @@
 #include "../Tests.h"
 #include "../../source/NetSFTP/Askpass.h"
 #include <spawn.h>
+#include <csignal>
+#include <functional>
 #include <sys/wait.h>
 #include <atomic>
+#include <future>
+#include <mutex>
+#include <thread>
 
 #define PREFIX "nc::vfs::sftp::Askpass "
 
@@ -64,25 +69,227 @@ static HelperResult RunHelper(const std::vector<std::string> &_env, const std::s
 
 TEST_CASE(PREFIX "classification of prompts")
 {
+    using enum PromptCategory;
+    const auto category = [](std::string_view _p) { return ClassifyPrompt(_p).category; };
+
+    // OpenSSH's password authentication
+    CHECK(category("user1@127.0.0.1's password: ") == Password);
+    CHECK(ClassifyPrompt("user1@127.0.0.1's password: ").login == "user1@127.0.0.1");
+    // keyboard-interactive, the question comes from the server
+    CHECK(category("(user@host) Password: ") == Password);
+    CHECK(ClassifyPrompt("(user@host) Password: ").login == "user@host");
+    CHECK(category("(user@host) Password for user@EXAMPLE.ORG: ") == Password);
+    // one-time codes and the like are never the stored password
+    CHECK(category("(user@host) Verification code: ") == Other);
+    CHECK(category("(user@host) One-time password (OATH) for `user': ") == Other);
+    CHECK(category("(user@host) OTP password: ") == Other);
+    CHECK(category("(user@host) Token password: ") == Other);
+    CHECK(category("(user@host) Duo two-factor login for user\n\nPasscode or option (1-3): ") == Other);
+    CHECK(category("Verification code: ") == Other);
+    CHECK(category("Password: ") == Other); // no idea who asks
+    // expired passwords
+    CHECK(category("Enter user@host's old password: ") == Other);
+    CHECK(category("Enter user@host's new password: ") == Other);
+    CHECK(category("Retype user@host's new password: ") == Other);
+    CHECK(category("(user@host) Current password: ") == Other);
+    CHECK(category("(user@host) New password: ") == Other);
+    CHECK(category("(user@host) Retype new password: ") == Other);
+    CHECK(category("(user@host) You are required to change your password immediately (administrator enforced)\n"
+                   "Current password: ") == Other);
+    // security keys
+    CHECK(category("Enter PIN for ED25519-SK key /Users/u/.ssh/id_ed25519_sk: ") == Other);
+    // key passphrases
+    CHECK(category("Enter passphrase for key '/Users/u/.ssh/id_ed25519': ") == KeyPassphrase);
+    CHECK(ClassifyPrompt("Enter passphrase for key '/Users/u/.ssh/id_ed25519': ").keypath ==
+          "/Users/u/.ssh/id_ed25519");
+    // yes/no questions
+    CHECK(category("The authenticity of host '[127.0.0.1]:9022 ([127.0.0.1]:9022)' can't be established.\n"
+                   "ED25519 key fingerprint is SHA256:abc.\n"
+                   "This key is not known by any other names.\n"
+                   "Are you sure you want to continue connecting (yes/no/[fingerprint])? ") == HostKey);
+    CHECK(category("Warning: the ED25519 host key for 'h' differs from the key for the IP address '1.2.3.4'\n"
+                   "Are you sure you want to continue connecting (yes/no)? ") == HostKey);
+    CHECK(category("Accept updated hostkeys? (yes/no): ") == YesNo);
+    CHECK(category("Do you want a password (yes/no)? ") == YesNo);
+}
+
+TEST_CASE(PREFIX "key paths in passphrase prompts")
+{
+    CHECK(KeyPathMatches("/Users/u/.ssh/id", "/Users/u/.ssh/id"));
+    CHECK(!KeyPathMatches("/Users/u/.ssh/id_other", "/Users/u/.ssh/id"));
+    CHECK(!KeyPathMatches("/Users/u/.ssh/id", "/Users/u/.ssh/id_rsa"));
+    CHECK(!KeyPathMatches("", ""));
+    // ssh prints at most 100 characters
+    const std::string long_path = "/Users/u/" + std::string(120, 'k');
+    CHECK(KeyPathMatches(long_path.substr(0, 100), long_path));
+    CHECK(!KeyPathMatches(long_path.substr(0, 99), long_path));
+    CHECK(!KeyPathMatches(long_path.substr(0, 100),
+                          "/Users/u/" + std::string(80, 'k') + "/other" + std::string(40, 'k')));
+}
+
+namespace {
+
+// Plays the user: counts the questions and answers them as configured.
+struct FakeUser {
+    std::mutex lock;
+    std::vector<std::string> asked;
+    std::optional<std::string> reply = "typed";
+
+    AskpassHandler Handler()
+    {
+        return [this](const AskpassRequest &_r) -> std::optional<std::string> {
+            const auto guard = std::lock_guard{lock};
+            asked.push_back(_r.prompt);
+            return reply;
+        };
+    }
+};
+
+AskpassRequest Request(std::string _prompt, int _attempt = 1, bool _from_destination = true)
+{
     AskpassRequest r;
-    r.prompt = "user1@127.0.0.1's password: ";
-    CHECK(r.IsPasswordOrPassphrase());
-    CHECK(!r.IsKeyPassphrase());
-    r.prompt = "Enter passphrase for key '/Users/u/.ssh/id_ed25519': ";
-    CHECK(r.IsPasswordOrPassphrase());
-    CHECK(r.IsKeyPassphrase());
-    r.prompt = "(user@host) Password: ";
-    CHECK(r.IsPasswordOrPassphrase());
-    r.prompt = "Verification code: ";
-    CHECK(!r.IsPasswordOrPassphrase());
-    r.prompt = "The authenticity of host '[127.0.0.1]:9022' can't be established.\n"
-               "ED25519 key fingerprint is SHA256:abc.\n"
-               "Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
-    CHECK(r.IsYesNoQuestion());
-    CHECK(!r.IsPasswordOrPassphrase());
-    r.prompt = "Allow use of key? Password";
-    r.kind = AskpassRequest::Kind::Confirm;
-    CHECK(!r.IsPasswordOrPassphrase());
+    r.prompt = std::move(_prompt);
+    r.attempt = _attempt;
+    r.from_destination = _from_destination;
+    return r;
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "the stored password answers only the destination's password prompt")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "pw", .keypath = "", .user = "", .ask = user.Handler()}};
+
+    CHECK(responder.Answer(Request("joe@example.com's password: ")) == "pw");
+    CHECK(responder.Answer(Request("(joe@example.com) Password: ")) == "pw");
+    CHECK(user.asked.empty());
+
+    // a ProxyJump hop's ssh asks the same way, but isn't the destination
+    CHECK(responder.Answer(Request("joe@jump.example.com's password: ", 1, false)) == "typed");
+    // a second attempt means that the stored password was rejected
+    CHECK(responder.Answer(Request("bob@example.com's password: ", 2)) == "typed");
+    // one-time codes, password changes and passphrases never get it
+    CHECK(responder.Answer(Request("(joe@example.com) Verification code: ")) == "typed");
+    CHECK(responder.Answer(Request("Enter joe@example.com's new password: ")) == "typed");
+    CHECK(responder.Answer(Request("Enter passphrase for key '/k': ")) == "typed");
+    CHECK(user.asked.size() == 5);
+}
+
+TEST_CASE(PREFIX "a configured user must match the prompt")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "pw", .keypath = "", .user = "joe", .ask = user.Handler()}};
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "pw");
+    CHECK(responder.Answer(Request("joel@h's password: ")) == "typed");
+    CHECK(responder.Answer(Request("(root@h) Password: ")) == "typed");
+}
+
+TEST_CASE(PREFIX "the stored passphrase answers only the configured key's prompt")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "phrase", .keypath = "/Users/u/.ssh/id", .user = "", .ask = user.Handler()}};
+    CHECK(responder.Answer(Request("Enter passphrase for key '/Users/u/.ssh/id': ")) == "phrase");
+    CHECK(responder.Answer(Request("Enter passphrase for key '/Users/u/.ssh/other': ")) == "typed");
+    // never sent to the server as a password
+    CHECK(responder.Answer(Request("u@h's password: ")) == "typed");
+    CHECK(user.asked.size() == 2);
+}
+
+TEST_CASE(PREFIX "typed passwords are replayed, one-time codes are not")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "", .keypath = "", .user = "", .ask = user.Handler()}};
+
+    user.reply = "secret1";
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "secret1");
+    user.reply = "other";
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "secret1");  // another ssh process, same question
+    CHECK(responder.Answer(Request("joe@h's password: ", 2)) == "other"); // the remembered one was wrong
+    CHECK(responder.Answer(Request("bob@h's password: ")) == "other");    // another question
+
+    user.reply = "123456";
+    CHECK(responder.Answer(Request("(joe@h) Verification code: ")) == "123456");
+    user.reply = "654321";
+    CHECK(responder.Answer(Request("(joe@h) Verification code: ")) == "654321");
+    user.reply = "newpw";
+    CHECK(responder.Answer(Request("Enter joe@h's new password: ")) == "newpw");
+    user.reply = "x";
+    CHECK(responder.Answer(Request("Enter joe@h's new password: ")) == "x");
+    CHECK(user.asked.size() == 7);
+}
+
+TEST_CASE(PREFIX "a non-interactive question gets only what is stored")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "pw", .keypath = "", .user = "", .ask = user.Handler()}};
+    AskpassRequest r = Request("joe@h's password: ");
+    r.interactive = false;
+    CHECK(responder.Answer(r) == "pw");
+    r.attempt = 2;
+    CHECK(responder.Answer(r) == std::nullopt);
+    CHECK(user.asked.empty());
+}
+
+TEST_CASE(PREFIX "concurrent questions are asked one at a time and answered once")
+{
+    std::atomic_int calls = 0;
+    std::atomic_int concurrent = 0;
+    std::atomic_int max_concurrent = 0;
+    AskpassResponder responder{{.stored = "",
+                                .keypath = "",
+                                .user = "",
+                                .ask = [&](const AskpassRequest &) -> std::optional<std::string> {
+                                    ++calls;
+                                    max_concurrent = std::max(max_concurrent.load(), ++concurrent);
+                                    std::this_thread::sleep_for(std::chrono::milliseconds{50});
+                                    --concurrent;
+                                    return "pw";
+                                },
+                                .poll = std::chrono::milliseconds{5}}};
+    std::vector<std::thread> threads;
+    std::atomic_int answered = 0;
+    for( int i = 0; i < 4; ++i )
+        threads.emplace_back([&] {
+            if( responder.Answer(Request("joe@h's password: ")) == "pw" )
+                ++answered;
+        });
+    for( auto &t : threads )
+        t.join();
+    CHECK(answered == 4);
+    CHECK(calls == 1);
+    CHECK(max_concurrent == 1);
+}
+
+TEST_CASE(PREFIX "a question waiting for another one is dropped when abandoned")
+{
+    std::atomic_bool release = false;
+    std::atomic_bool first_asking = false;
+    AskpassResponder responder{{.stored = "",
+                                .keypath = "",
+                                .user = "",
+                                .ask = [&](const AskpassRequest &) -> std::optional<std::string> {
+                                    first_asking = true;
+                                    while( !release )
+                                        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                                    return "pw";
+                                },
+                                .poll = std::chrono::milliseconds{5}}};
+    std::thread first([&] { responder.Answer(Request("joe@h's password: ")); });
+    while( !first_asking )
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+
+    AskpassRequest second = Request("(joe@h) Verification code: ");
+    std::atomic_bool abandoned = false;
+    second.abandoned = [&] { return abandoned.load(); };
+    auto result = std::async(std::launch::async, [&] { return responder.Answer(second); });
+    CHECK(result.wait_for(std::chrono::milliseconds{50}) == std::future_status::timeout);
+    abandoned = true;
+    const bool returned = result.wait_for(std::chrono::seconds{5}) == std::future_status::ready;
+    release = true;
+    first.join();
+    REQUIRE(returned);
+    CHECK(result.get() == std::nullopt);
 }
 
 TEST_CASE(PREFIX "a secret travels over the socket and is printed for ssh")
@@ -176,6 +383,148 @@ TEST_CASE(PREFIX "confirmations are answered by the exit status")
     const HelperResult no = RunHelper(env, "Allow use of key?");
     CHECK(no.exit_code == 1);
     CHECK(all_confirm);
+}
+
+namespace {
+
+// Starts the helper without waiting for it.
+struct RunningHelper {
+    pid_t pid = -1;
+    int exit_code = -1;
+
+    RunningHelper(const std::vector<std::string> &_env, const std::string &_prompt)
+    {
+        std::vector<std::string> env_storage;
+        for( char **e = environ; e && *e; ++e )
+            env_storage.emplace_back(*e);
+        env_storage.insert(env_storage.end(), _env.begin(), _env.end());
+        std::vector<char *> envp;
+        for( auto &e : env_storage )
+            envp.push_back(e.data());
+        envp.push_back(nullptr);
+        std::string helper = AskpassHelperPath();
+        std::string prompt = _prompt;
+        char *argv[] = {helper.data(), prompt.data(), nullptr};
+        REQUIRE(posix_spawn(&pid, helper.c_str(), nullptr, nullptr, argv, envp.data()) == 0);
+    }
+
+    // true if the helper has exited within the timeout
+    bool Wait(std::chrono::milliseconds _timeout)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + _timeout;
+        while( std::chrono::steady_clock::now() < deadline ) {
+            int status = 0;
+            if( waitpid(pid, &status, WNOHANG) == pid ) {
+                exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+                pid = -1;
+                return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
+        return false;
+    }
+
+    ~RunningHelper()
+    {
+        if( pid > 0 ) {
+            kill(pid, SIGKILL);
+            waitpid(pid, nullptr, 0);
+        }
+    }
+};
+
+bool WaitFor(const std::function<bool()> &_condition, std::chrono::milliseconds _timeout = std::chrono::seconds{5})
+{
+    const auto deadline = std::chrono::steady_clock::now() + _timeout;
+    while( !_condition() ) {
+        if( std::chrono::steady_clock::now() >= deadline )
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds{2});
+    }
+    return true;
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "questions are attributed to the ssh process they come from")
+{
+    std::mutex lock;
+    std::vector<bool> from_destination;
+    auto setup = PrepareAskpass(
+        [&](const AskpassRequest &_r) -> std::optional<std::string> {
+            const auto guard = std::lock_guard{lock};
+            from_destination.push_back(_r.from_destination);
+            return "x";
+        },
+        "h",
+        true);
+    REQUIRE(setup);
+    REQUIRE(setup->process_started);
+
+    // nothing started yet: whoever asks isn't the destination's ssh
+    CHECK(RunHelper(setup->environment, "Password: ").exit_code == 0);
+    // here the test runner plays ssh and is the parent of the helper
+    setup->process_started(getpid());
+    CHECK(RunHelper(setup->environment, "Password: ").exit_code == 0);
+    // another process, e.g. a ProxyJump hop's ssh started by the destination's one
+    setup->process_started(getpid() + 1);
+    CHECK(RunHelper(setup->environment, "Password: ").exit_code == 0);
+
+    CHECK(from_destination == std::vector<bool>{false, true, false});
+}
+
+TEST_CASE(PREFIX "a question is abandoned when its ssh process goes away")
+{
+    std::atomic_bool asking = false;
+    std::atomic_bool saw_abandoned = false;
+    auto setup = PrepareAskpass(
+        [&](const AskpassRequest &_r) -> std::optional<std::string> {
+            asking = true;
+            const bool abandoned = WaitFor([&] { return _r.IsAbandoned(); });
+            saw_abandoned = abandoned;
+            return "too late";
+        },
+        "h",
+        true);
+    REQUIRE(setup);
+    RunningHelper helper(setup->environment, "Password: ");
+    REQUIRE(WaitFor([&] { return asking.load(); }));
+    CHECK(setup->prompt_active());
+    setup->keepalive.reset(); // e.g. the connection was cancelled
+    REQUIRE(helper.Wait(std::chrono::seconds{5}));
+    CHECK(saw_abandoned);
+    CHECK(helper.exit_code == 1); // the late answer isn't passed on
+}
+
+TEST_CASE(PREFIX "a notice lasts until ssh terminates the helper")
+{
+    std::atomic_bool showing = false;
+    std::atomic_bool ended = false;
+    std::atomic_bool was_notice = false;
+    auto setup = PrepareAskpass(
+        [&](const AskpassRequest &_r) -> std::optional<std::string> {
+            was_notice = _r.kind == AskpassRequest::Kind::Notice;
+            showing = true;
+            ended = WaitFor([&] { return _r.IsAbandoned(); }, std::chrono::seconds{10});
+            showing = false;
+            return std::nullopt;
+        },
+        "h",
+        true);
+    REQUIRE(setup);
+    std::vector<std::string> env = setup->environment;
+    env.emplace_back("SSH_ASKPASS_PROMPT=none");
+    RunningHelper helper(env, "Confirm user presence for key ED25519-SK SHA256:abc");
+    REQUIRE(WaitFor([&] { return showing.load(); }));
+    // ssh keeps the notice up while it waits for the touch
+    CHECK(!helper.Wait(std::chrono::milliseconds{100}));
+    CHECK(showing);
+    // then ends it, see notify_complete() in OpenSSH's readpass.c
+    kill(helper.pid, SIGTERM);
+    REQUIRE(helper.Wait(std::chrono::seconds{5}));
+    REQUIRE(WaitFor([&] { return !showing.load(); }));
+    CHECK(ended);
+    CHECK(was_notice);
 }
 
 TEST_CASE(PREFIX "without a helper executable ssh is told not to ask")

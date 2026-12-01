@@ -102,6 +102,10 @@ public:
     // Plain SFTP rename. The caller is responsible for the fallbacks if the target exists.
     virtual std::expected<void, Error> Rename(std::string_view _old_path, std::string_view _new_path) = 0;
 
+    // A rename that atomically replaces an existing target, like rename(2) (posix-rename@openssh.com).
+    // Fails with Errors::fx_op_unsupported if the server doesn't offer it, the default.
+    virtual std::expected<void, Error> RenameReplacing(std::string_view _old_path, std::string_view _new_path);
+
     virtual std::expected<void, Error> MakeDirectory(std::string_view _path, uint32_t _mode) = 0;
 
     virtual std::expected<void, Error> RemoveDirectory(std::string_view _path) = 0;

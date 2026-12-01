@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Session.h"
+#include "Errors.h"
 
 namespace nc::vfs::sftp {
 
@@ -8,6 +9,12 @@ Session::~Session() = default;
 size_t Session::PreferredIOSize() const noexcept
 {
     return 0;
+}
+
+std::expected<void, Error> Session::RenameReplacing([[maybe_unused]] std::string_view _old_path,
+                                                    [[maybe_unused]] std::string_view _new_path)
+{
+    return std::unexpected(Error{ErrorDomain, Errors::fx_op_unsupported});
 }
 
 void Session::SetCancelChecker(const VFSCancelChecker *_checker) noexcept
