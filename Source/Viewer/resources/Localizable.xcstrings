@@ -3,219 +3,75 @@
   "strings" : {
     "Case-sensitive search" : {
       "comment" : "Menu item option in internal viewer search",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "区分大小写的搜索"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Clear Recents" : {
       "comment" : "Menu item title in internal viewer search",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除最近记录"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "File encoding" : {
       "comment" : "Tooltip for the footer element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件编码"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "File position" : {
       "comment" : "Tooltip for the footer element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件位置"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "File size" : {
       "comment" : "Tooltip for the footer element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件大小"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "File View - %@" : {
       "comment" : "Window title for internal file viewer",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件查看 - %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Find whole phrase" : {
       "comment" : "Menu item option in internal viewer search",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查找整个短语"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Hex" : {
       "comment" : "Tooltip for menu element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "十六进制"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Language highlighting" : {
       "comment" : "Tooltip for the footer element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语言高亮"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Opening file..." : {
       "comment" : "Title for process sheet when opening a vfs file",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在打开文件…"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Plain Text" : {
       "comment" : "Menu element of language selection",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "纯文本"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Preview" : {
       "comment" : "Tooltip for menu element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Recent Searches" : {
       "comment" : "Menu item title in internal viewer search",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近的搜索"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Recents" : {
       "comment" : "Menu item title in internal viewer search",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近使用"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Search in file" : {
       "comment" : "Placeholder for search text field in internal viewer",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在文件中搜索"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Text" : {
       "comment" : "Tooltip for menu element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "View mode" : {
       "comment" : "Tooltip for the footer element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示模式"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Wrap lines" : {
       "comment" : "Tooltip for the footer element",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动换行"
-          }
-        }
-      }
+      "extractionState" : "manual"
     }
   },
   "version" : "1.0"

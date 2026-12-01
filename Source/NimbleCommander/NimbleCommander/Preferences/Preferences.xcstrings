@@ -9,12 +9,6 @@
             "state" : "new",
             "value" : "%@ (%@) · built-in"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@（%@）· 内置"
-          }
         }
       }
     },
@@ -25,12 +19,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%@ (%@) · language pack · %@ entries"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@（%@）· 语言包 · %@ 条"
           }
         }
       }
@@ -43,12 +31,6 @@
             "state" : "new",
             "value" : "%@ (%@) · language pack · %@ entries · %@ translated"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@（%@）· 语言包 · %@ 条 · 已翻译 %@ 条"
-          }
         }
       }
     },
@@ -59,12 +41,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%@ of them are identical to the text of the current language and probably aren’t translated yet."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其中 %@ 条与当前语言的文本相同，看起来还没有翻译。"
           }
         }
       }
@@ -77,12 +53,6 @@
             "state" : "new",
             "value" : "A restart is required for a language change to take effect."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改语言后需要重启应用才会生效。"
-          }
         }
       }
     },
@@ -93,12 +63,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Active background"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "活动背景"
           }
         }
       }
@@ -111,12 +75,6 @@
             "state" : "new",
             "value" : "Active text color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "活动文字颜色"
-          }
         }
       }
     },
@@ -127,12 +85,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 0 (black)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 0（黑色）"
           }
         }
       }
@@ -145,12 +97,6 @@
             "state" : "new",
             "value" : "ANSI color 1 (red)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 1（红色）"
-          }
         }
       }
     },
@@ -161,12 +107,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 2 (green)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 2（绿色）"
           }
         }
       }
@@ -179,12 +119,6 @@
             "state" : "new",
             "value" : "ANSI color 3 (yellow)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 3（黄色）"
-          }
         }
       }
     },
@@ -195,12 +129,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 4 (blue)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 4（蓝色）"
           }
         }
       }
@@ -213,12 +141,6 @@
             "state" : "new",
             "value" : "ANSI color 5 (magenta)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 5（洋红色）"
-          }
         }
       }
     },
@@ -229,12 +151,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 6 (cyan)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 6（青色）"
           }
         }
       }
@@ -247,12 +163,6 @@
             "state" : "new",
             "value" : "ANSI color 7 (white)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 7（白色）"
-          }
         }
       }
     },
@@ -263,12 +173,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 8 (bright black)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 8（亮黑色）"
           }
         }
       }
@@ -281,12 +185,6 @@
             "state" : "new",
             "value" : "ANSI color 9 (bright red)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 9（亮红色）"
-          }
         }
       }
     },
@@ -297,12 +195,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 10 (bright green)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 10（亮绿色）"
           }
         }
       }
@@ -315,12 +207,6 @@
             "state" : "new",
             "value" : "ANSI color 11 (bright yellow)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 11（亮黄色）"
-          }
         }
       }
     },
@@ -331,12 +217,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 12 (bright blue)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 12（亮蓝色）"
           }
         }
       }
@@ -349,12 +229,6 @@
             "state" : "new",
             "value" : "ANSI color 13 (bright magenta)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 13（亮洋红色）"
-          }
         }
       }
     },
@@ -365,12 +239,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "ANSI color 14 (bright cyan)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 14（亮青色）"
           }
         }
       }
@@ -383,26 +251,12 @@
             "state" : "new",
             "value" : "ANSI color 15 (bright white)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANSI 颜色 15（亮白色）"
-          }
         }
       }
     },
     "Are you sure you want to clear saved file states?" : {
       "comment" : "Message text asking if user really wants to clear saved viewer file states",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要清除已存储的文件状态吗？"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Are you sure you want to remove the language pack “%@”?" : {
       "comment" : "Language preferences tab confirmation",
@@ -412,38 +266,16 @@
             "state" : "new",
             "value" : "Are you sure you want to remove the language pack “%@”?"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要移除语言包“%@”吗？"
-          }
         }
       }
     },
     "Are you sure you want to reset granted filesystem access?" : {
       "comment" : "Message text asking if user really wants to reset current file system access",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要重置已授予的文件系统访问权限吗？"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Are you sure you want to reset hotkeys to defaults?" : {
       "comment" : "Message text asking if user really wants to reset hotkeys to defaults",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要将快捷键重置为默认值吗？"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Background" : {
       "comment" : "Theme settings entry title",
@@ -452,12 +284,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Background"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "背景"
           }
         }
       }
@@ -470,12 +296,6 @@
             "state" : "new",
             "value" : "Background color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "背景颜色"
-          }
         }
       }
     },
@@ -486,12 +306,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Brief mode"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "简要模式"
           }
         }
       }
@@ -504,12 +318,6 @@
             "state" : "new",
             "value" : "Cancel"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
         }
       }
     },
@@ -520,12 +328,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Compression"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压缩"
           }
         }
       }
@@ -538,12 +340,6 @@
             "state" : "new",
             "value" : "Cursor color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "光标颜色"
-          }
         }
       }
     },
@@ -554,12 +350,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Custom"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自定义"
           }
         }
       }
@@ -572,38 +362,16 @@
             "state" : "new",
             "value" : "Drop border color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拖放边框颜色"
-          }
         }
       }
     },
     "edit" : {
       "comment" : "Coloring rules edit button title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Editors" : {
       "comment" : "General preferences tab title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑器"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Even row background" : {
       "comment" : "Theme settings entry title",
@@ -612,12 +380,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Even row background"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "偶数行背景"
           }
         }
       }
@@ -630,12 +392,6 @@
             "state" : "new",
             "value" : "Export Complete"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出完成"
-          }
         }
       }
     },
@@ -646,12 +402,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Export Current Language"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出当前语言"
           }
         }
       }
@@ -664,12 +414,6 @@
             "state" : "new",
             "value" : "Export Current Language…"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出当前语言…"
-          }
         }
       }
     },
@@ -680,12 +424,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Exported %@ entries to:\n%@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已导出 %@ 条到：\n%@"
           }
         }
       }
@@ -698,12 +436,6 @@
             "state" : "new",
             "value" : "File panels"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板"
-          }
         }
       }
     },
@@ -714,12 +446,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Filenames coloring rules"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件名着色规则"
           }
         }
       }
@@ -732,12 +458,6 @@
             "state" : "new",
             "value" : "Focused item background, active"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "聚焦项目背景（活动）"
-          }
         }
       }
     },
@@ -748,12 +468,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Focused item background, inactive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "聚焦项目背景（非活动）"
           }
         }
       }
@@ -766,12 +480,6 @@
             "state" : "new",
             "value" : "Follow System"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跟随系统"
-          }
         }
       }
     },
@@ -782,12 +490,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Footer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "页脚"
           }
         }
       }
@@ -800,12 +502,6 @@
             "state" : "new",
             "value" : "Foreground bold color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前景粗体颜色"
-          }
         }
       }
     },
@@ -816,12 +512,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Foreground color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前景颜色"
           }
         }
       }
@@ -834,12 +524,6 @@
             "state" : "new",
             "value" : "Format"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "格式"
-          }
         }
       }
     },
@@ -851,26 +535,12 @@
             "state" : "new",
             "value" : "Gallery mode"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画廊模式"
-          }
         }
       }
     },
     "General" : {
       "comment" : "General preferences tab title\nTheme settings group title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通用"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Grid color" : {
       "comment" : "Theme settings entry title",
@@ -879,12 +549,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Grid color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网格颜色"
           }
         }
       }
@@ -897,12 +561,6 @@
             "state" : "new",
             "value" : "Header"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "表头"
-          }
         }
       }
     },
@@ -913,12 +571,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Header background"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "表头背景"
           }
         }
       }
@@ -931,12 +583,6 @@
             "state" : "new",
             "value" : "Header font"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "表头字体"
-          }
         }
       }
     },
@@ -947,12 +593,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Header separator"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "表头分隔线"
           }
         }
       }
@@ -965,26 +605,12 @@
             "state" : "new",
             "value" : "Header text color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "表头文字颜色"
-          }
         }
       }
     },
     "Hotkeys" : {
       "comment" : "General preferences tab title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快捷键"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Import Complete" : {
       "comment" : "Language preferences tab import result",
@@ -993,12 +619,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Import Complete"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入完成"
           }
         }
       }
@@ -1011,12 +631,6 @@
             "state" : "new",
             "value" : "Import Language File"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入语言文件"
-          }
         }
       }
     },
@@ -1027,12 +641,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Import Language File…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入语言文件…"
           }
         }
       }
@@ -1045,12 +653,6 @@
             "state" : "new",
             "value" : "Imported %@ entries for “%@”.\n\nRestart Das Commander to see the new language."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已导入 %@ 条（%@）。\n\n重启 Das Commander 后即可看到新语言。"
-          }
         }
       }
     },
@@ -1061,12 +663,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "in use"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用中"
           }
         }
       }
@@ -1079,12 +675,6 @@
             "state" : "new",
             "value" : "Inactive background"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "非活动背景"
-          }
         }
       }
     },
@@ -1095,12 +685,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Interface language:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "界面语言："
           }
         }
       }
@@ -1113,12 +697,6 @@
             "state" : "new",
             "value" : "Language"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语言"
-          }
         }
       }
     },
@@ -1129,12 +707,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Language pack:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语言包："
           }
         }
       }
@@ -1147,12 +719,6 @@
             "state" : "new",
             "value" : "Language Packs"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语言包"
-          }
         }
       }
     },
@@ -1163,12 +729,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Later"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "稍后"
           }
         }
       }
@@ -1181,12 +741,6 @@
             "state" : "new",
             "value" : "Layout #%ld"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局 #%ld"
-          }
         }
       }
     },
@@ -1197,12 +751,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Level"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "级别"
           }
         }
       }
@@ -1215,12 +763,6 @@
             "state" : "new",
             "value" : "List mode"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列表模式"
-          }
         }
       }
     },
@@ -1231,12 +773,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "None"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无"
           }
         }
       }
@@ -1249,12 +785,6 @@
             "state" : "new",
             "value" : "Odd row background"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "奇数行背景"
-          }
         }
       }
     },
@@ -1265,12 +795,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "OK"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
           }
         }
       }
@@ -1283,26 +807,12 @@
             "state" : "new",
             "value" : "Overlay color"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "叠加颜色"
-          }
         }
       }
     },
     "Panels" : {
       "comment" : "General preferences tab title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "面板"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Pictogram" : {
       "comment" : "Theme settings entry title",
@@ -1311,12 +821,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Pictogram"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图标"
           }
         }
       }
@@ -1329,12 +833,6 @@
             "state" : "new",
             "value" : "Regular"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常规"
-          }
         }
       }
     },
@@ -1345,12 +843,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Regular & key window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常规 & 主窗口"
           }
         }
       }
@@ -1363,12 +855,6 @@
             "state" : "new",
             "value" : "Regular & key window & hover"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常规 & 主窗口 & 悬停"
-          }
         }
       }
     },
@@ -1379,12 +865,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Regular text color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常规文字颜色"
           }
         }
       }
@@ -1397,12 +877,6 @@
             "state" : "new",
             "value" : "Remove"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除"
-          }
         }
       }
     },
@@ -1413,12 +887,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Removed the language pack “%@”."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语言包“%@”已删除。"
           }
         }
       }
@@ -1431,12 +899,6 @@
             "state" : "new",
             "value" : "Restart Das Commander to apply the new language?"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要重启 Das Commander 以应用新的语言吗？"
-          }
         }
       }
     },
@@ -1447,12 +909,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Restart Now"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "立即重启"
           }
         }
       }
@@ -1465,12 +921,6 @@
             "state" : "new",
             "value" : "Restart Required"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "需要重启"
-          }
         }
       }
     },
@@ -1481,12 +931,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Restart to Apply"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重启以生效"
           }
         }
       }
@@ -1499,12 +943,6 @@
             "state" : "new",
             "value" : "Row vertical padding"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "行垂直边距"
-          }
         }
       }
     },
@@ -1515,12 +953,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Secondary text opacity (%)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次要文字不透明度 (%)"
           }
         }
       }
@@ -1533,12 +965,6 @@
             "state" : "new",
             "value" : "Selected"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择"
-          }
         }
       }
     },
@@ -1549,12 +975,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Selected & key window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 & 主窗口"
           }
         }
       }
@@ -1567,12 +987,6 @@
             "state" : "new",
             "value" : "Selected & key window & active"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 & 主窗口 & 活动"
-          }
         }
       }
     },
@@ -1583,12 +997,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Selected item background"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选项目背景"
           }
         }
       }
@@ -1601,12 +1009,6 @@
             "state" : "new",
             "value" : "Selection"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选内容"
-          }
         }
       }
     },
@@ -1617,12 +1019,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Selection color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选内容颜色"
           }
         }
       }
@@ -1635,12 +1031,6 @@
             "state" : "new",
             "value" : "Separator"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分隔线"
-          }
         }
       }
     },
@@ -1651,12 +1041,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Skipped %@ entries whose format specifiers (%%, %%@, %%d …) don’t match the original text."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已跳过 %@ 条格式占位符（%%、%%@、%%d 等）与原文不一致的条目。"
           }
         }
       }
@@ -1669,12 +1053,6 @@
             "state" : "new",
             "value" : "Skipped %@ entries without a translation."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已跳过 %@ 条没有译文的条目。"
-          }
         }
       }
     },
@@ -1685,12 +1063,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Skipped %@ malformed entries."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已跳过 %@ 条格式错误的条目。"
           }
         }
       }
@@ -1703,12 +1075,6 @@
             "state" : "new",
             "value" : "Skipped %@ entries that aren’t part of this app’s localization."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已跳过 %@ 条不属于本应用本地化的条目。"
-          }
         }
       }
     },
@@ -1719,12 +1085,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Splitter color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分隔条颜色"
           }
         }
       }
@@ -1737,12 +1097,6 @@
             "state" : "new",
             "value" : "Standard"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标准"
-          }
         }
       }
     },
@@ -1753,12 +1107,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Syntax color - comment"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 注释"
           }
         }
       }
@@ -1771,12 +1119,6 @@
             "state" : "new",
             "value" : "Syntax color - identifier"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 标识符"
-          }
         }
       }
     },
@@ -1787,12 +1129,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Syntax color - keyword"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 关键字"
           }
         }
       }
@@ -1805,12 +1141,6 @@
             "state" : "new",
             "value" : "Syntax color - number"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 数字"
-          }
         }
       }
     },
@@ -1821,12 +1151,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Syntax color - operator"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 运算符"
           }
         }
       }
@@ -1839,12 +1163,6 @@
             "state" : "new",
             "value" : "Syntax color - preprocessor"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 预处理指令"
-          }
         }
       }
     },
@@ -1855,12 +1173,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Syntax color - string"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语法颜色 - 字符串"
           }
         }
       }
@@ -1873,26 +1185,12 @@
             "state" : "new",
             "value" : "Tabs"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签页"
-          }
         }
       }
     },
     "Terminal" : {
       "comment" : "General preferences tab title\nTheme settings group title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "终端"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Text color" : {
       "comment" : "Theme settings entry title",
@@ -1901,12 +1199,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Text color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文字颜色"
           }
         }
       }
@@ -1919,12 +1211,6 @@
             "state" : "new",
             "value" : "Text font"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文字字体"
-          }
         }
       }
     },
@@ -1935,12 +1221,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The interface language will change the next time Das Commander starts."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重启 Das Commander 后界面语言才会改变。"
           }
         }
       }
@@ -1953,26 +1233,12 @@
             "state" : "new",
             "value" : "Theme title"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "主题标题"
-          }
         }
       }
     },
     "Themes" : {
       "comment" : "General preferences tab title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "主题"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "This can’t be undone." : {
       "comment" : "Language preferences tab confirmation",
@@ -1982,62 +1248,24 @@
             "state" : "new",
             "value" : "This can’t be undone."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作无法撤销。"
-          }
         }
       }
     },
     "This will cause Das Commander to ask you for access when necessary." : {
       "comment" : "Informative text saying that Das Commander will ask for filesystem access when need it",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这会使 Das Commander 在需要时向你请求访问权限。"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "This will clear any custom hotkeys." : {
       "comment" : "Informative text when user wants to reset hotkeys to defaults",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这将清除所有自定义快捷键。"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "This will erase stored positions, encodings, selections, etc." : {
       "comment" : "Informative text displayed when the user is going to clear saved file state",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这将清除已存储的位置、编码、选择等内容。"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Tools" : {
       "comment" : "Tools preferences tab title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Top separator color" : {
       "comment" : "Theme settings entry title",
@@ -2046,12 +1274,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Top separator color"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "顶部分隔线颜色"
           }
         }
       }
@@ -2064,12 +1286,6 @@
             "state" : "new",
             "value" : "UI Appearance"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "界面外观"
-          }
         }
       }
     },
@@ -2081,26 +1297,12 @@
             "state" : "new",
             "value" : "Unable to use this file"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法使用此文件"
-          }
         }
       }
     },
     "Viewer" : {
       "comment" : "General preferences tab title\nTheme settings group title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "You can translate the interface of Das Commander into another language, or use a translation made by someone else. Export the current language, replace the text with your own translation, then import the file back and restart the app." : {
       "comment" : "Language preferences tab description",
@@ -2109,12 +1311,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "You can translate the interface of Das Commander into another language, or use a translation made by someone else. Export the current language, replace the text with your own translation, then import the file back and restart the app."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "把 Das Commander 的界面翻译成其它语言，也可以使用别人做好的翻译。先导出当前语言，把内容替换成你的译文，再导入回来并重启应用。"
           }
         }
       }
@@ -2127,12 +1323,6 @@
             "state" : "new",
             "value" : "Algorithm"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "算法"
-          }
         }
       }
     },
@@ -2143,12 +1333,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Use the ncrar-helper component for RAR archives"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用 ncrar-helper 组件处理 RAR"
           }
         }
       }
@@ -2161,12 +1345,6 @@
             "state" : "new",
             "value" : "Defaults"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认设置"
-          }
         }
       }
     },
@@ -2177,12 +1355,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Disabled"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已禁用"
           }
         }
       }
@@ -2195,12 +1367,6 @@
             "state" : "new",
             "value" : "Not installed - the built-in RAR reader is used"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未安装（使用内置 RAR 读取器）"
-          }
         }
       }
     },
@@ -2211,12 +1377,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Installed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已安装"
           }
         }
       }
@@ -2229,12 +1389,6 @@
             "state" : "new",
             "value" : "Installed · version %@"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已安装 · 版本 %@"
-          }
         }
       }
     },
@@ -2246,12 +1400,6 @@
             "state" : "new",
             "value" : "Import Settings:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入设置："
-          }
         }
       }
     },
@@ -2262,12 +1410,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Import…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入…"
           }
         }
       }

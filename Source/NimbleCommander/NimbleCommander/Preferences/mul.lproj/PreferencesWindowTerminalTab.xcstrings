@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Supported shells: bash, zsh and [t]csh"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "支持的 shell：bash、zsh 和 [t]csh"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Default login shell"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认登录 shell"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "▁ Underline"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "▁ 下划线"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "█ Block"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "█ 方块"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Cursor:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "光标："
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Open shell with: "
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用以下方式打开 shell："
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : " ▏Vertical Bar"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " ▏竖线"
-          }
         }
       }
     },
@@ -135,18 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Terminal in opposite panel follows the panel's folder"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Терминал в соседней панели следует за папкой панели"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "另一面板中的终端跟随面板的文件夹"
           }
         }
       }
@@ -160,12 +106,6 @@
             "state" : "new",
             "value" : "Hide scrollbar"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏滚动条"
-          }
         }
       }
     },
@@ -177,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Command (complete path):"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "命令（完整路径）："
           }
         }
       }

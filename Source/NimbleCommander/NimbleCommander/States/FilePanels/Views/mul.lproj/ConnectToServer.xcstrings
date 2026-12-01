@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Connect"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Connection Path"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接路径"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "SFTP Server"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SFTP 服务器"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "FTP Server"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FTP 服务器"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "WebDAV Server"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebDAV 服务器"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Network Share"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网络共享"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Dropbox Account"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dropbox 账户"
-          }
         }
       }
     },
@@ -136,12 +94,6 @@
             "state" : "new",
             "value" : "Title"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标题"
-          }
         }
       }
     },
@@ -152,12 +104,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^A"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^A"
           }
         }
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "^X, ⌫"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^X, ⌫"
-          }
         }
       }
     },
@@ -188,12 +128,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^E"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^E"
           }
         }
@@ -207,12 +141,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Close"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭"
           }
         }
       }

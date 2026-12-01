@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Delete, move to Trash"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除、移到废纸篓"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Choose which operation should be queued. "
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择哪些操作应排队。"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Create directory"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建目录"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Compress"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压缩"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Batch rename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "批量重命名"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Change attributes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改属性"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Copy, move, rename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝、移动、重命名"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "OK"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
           }
         }
       }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "Not checked operations will always start immediately."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未勾选的操作将始终立即开始。"
-          }
         }
       }
     },
@@ -171,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Link"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "链接"
           }
         }
       }

@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Trash"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "废纸篓"
-          }
         }
       }
     },
@@ -28,12 +22,6 @@
             "state" : "new",
             "value" : "Put Back"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "放回原处"
-          }
         }
       }
     },
@@ -44,12 +32,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "5"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "5"
           }
         }
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "Show Logs..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示日志…"
-          }
         }
       }
     },
@@ -81,12 +57,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Go"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前往"
           }
         }
       }
@@ -100,12 +70,6 @@
             "state" : "new",
             "value" : "Move To Trash"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移到废纸篓"
-          }
         }
       }
     },
@@ -117,12 +81,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Always Open With"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "始终以此方式打开"
           }
         }
       }
@@ -136,12 +94,6 @@
             "state" : "new",
             "value" : "Debug"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "调试"
-          }
         }
       }
     },
@@ -153,12 +105,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Bring All to Front"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部置于顶层"
           }
         }
       }
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "Reveal In Opposite Panel Tab"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在对面面板标签页中显示"
-          }
         }
       }
     },
@@ -189,12 +129,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "New Folder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建文件夹"
           }
         }
       }
@@ -208,12 +142,6 @@
             "state" : "new",
             "value" : "Back"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "后退"
-          }
         }
       }
     },
@@ -225,12 +153,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Recently Closed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近关闭"
           }
         }
       }
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "Add to Favorites"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加到收藏夹"
-          }
         }
       }
     },
@@ -261,12 +177,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Brief System Overview"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统简要概览"
           }
         }
       }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "Go"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前往"
-          }
         }
       }
     },
@@ -297,12 +201,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "New Tab"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建标签页"
           }
         }
       }
@@ -316,12 +214,6 @@
             "state" : "new",
             "value" : "Switch Dual/Single Pane"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "切换双窗格/单窗格"
-          }
         }
       }
     },
@@ -333,12 +225,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Applications"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用程序"
           }
         }
       }
@@ -352,12 +238,6 @@
             "state" : "new",
             "value" : "Manage Favorites..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理收藏夹…"
-          }
         }
       }
     },
@@ -369,12 +249,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Help"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帮助"
           }
         }
       }
@@ -388,12 +262,6 @@
             "state" : "new",
             "value" : "Sort by Accessed Time"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按访问时间排序"
-          }
         }
       }
     },
@@ -405,12 +273,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "窗口"
           }
         }
       }
@@ -424,12 +286,6 @@
             "state" : "new",
             "value" : "Minimize"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最小化"
-          }
         }
       }
     },
@@ -442,12 +298,6 @@
             "state" : "new",
             "value" : "Window"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "窗口"
-          }
         }
       }
     },
@@ -458,12 +308,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "AMainMenu"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "AMainMenu"
           }
         }
@@ -478,12 +322,6 @@
             "state" : "new",
             "value" : "Das Commander"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Commander"
-          }
         }
       }
     },
@@ -494,12 +332,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Das Commander"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "Das Commander"
           }
         }
@@ -514,12 +346,6 @@
             "state" : "new",
             "value" : "About Das Commander"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关于 Das Commander"
-          }
         }
       }
     },
@@ -531,12 +357,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Enter"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进入"
           }
         }
       }
@@ -550,12 +370,6 @@
             "state" : "new",
             "value" : "Close"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭"
-          }
         }
       }
     },
@@ -567,12 +381,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "File"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件"
           }
         }
       }
@@ -586,12 +394,6 @@
             "state" : "new",
             "value" : "New Window"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建窗口"
-          }
         }
       }
     },
@@ -603,12 +405,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "File"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件"
           }
         }
       }
@@ -622,12 +418,6 @@
             "state" : "new",
             "value" : "Preferences…"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "偏好设置…"
-          }
         }
       }
     },
@@ -639,12 +429,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Services"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务"
           }
         }
       }
@@ -658,12 +442,6 @@
             "state" : "new",
             "value" : "Services"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务"
-          }
         }
       }
     },
@@ -675,12 +453,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Hide Das Commander"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏 Das Commander"
           }
         }
       }
@@ -694,12 +466,6 @@
             "state" : "new",
             "value" : "Quit Das Commander"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退出 Das Commander"
-          }
         }
       }
     },
@@ -711,12 +477,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Hide Others"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏其他"
           }
         }
       }
@@ -730,12 +490,6 @@
             "state" : "new",
             "value" : "Show All"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部显示"
-          }
         }
       }
     },
@@ -747,12 +501,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Copy"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝"
           }
         }
       }
@@ -766,12 +514,6 @@
             "state" : "new",
             "value" : "Select All"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全选"
-          }
         }
       }
     },
@@ -783,12 +525,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Paste"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粘贴"
           }
         }
       }
@@ -802,12 +538,6 @@
             "state" : "new",
             "value" : "Edit"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑"
-          }
         }
       }
     },
@@ -819,12 +549,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Edit"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑"
           }
         }
       }
@@ -838,12 +562,6 @@
             "state" : "new",
             "value" : "Zoom"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "缩放"
-          }
         }
       }
     },
@@ -855,12 +573,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "View"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示"
           }
         }
       }
@@ -874,12 +586,6 @@
             "state" : "new",
             "value" : "View"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示"
-          }
         }
       }
     },
@@ -891,12 +597,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Help"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帮助"
           }
         }
       }
@@ -910,12 +610,6 @@
             "state" : "new",
             "value" : "Help"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帮助"
-          }
         }
       }
     },
@@ -927,12 +621,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Sync Panels"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同步面板"
           }
         }
       }
@@ -946,12 +634,6 @@
             "state" : "new",
             "value" : "Swap Panels"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "交换面板"
-          }
         }
       }
     },
@@ -963,12 +645,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Command"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "命令"
           }
         }
       }
@@ -982,12 +658,6 @@
             "state" : "new",
             "value" : "Command"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "命令"
-          }
         }
       }
     },
@@ -999,12 +669,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "File Attributes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件属性"
           }
         }
       }
@@ -1018,12 +682,6 @@
             "state" : "new",
             "value" : "Detailed Volume Information"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宗卷详细信息"
-          }
         }
       }
     },
@@ -1035,12 +693,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Delete..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除…"
           }
         }
       }
@@ -1054,12 +706,6 @@
             "state" : "new",
             "value" : "Create Directory..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建目录…"
-          }
         }
       }
     },
@@ -1071,12 +717,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Copy To..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝到…"
           }
         }
       }
@@ -1090,12 +730,6 @@
             "state" : "new",
             "value" : "Copy As..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝为…"
-          }
         }
       }
     },
@@ -1107,12 +741,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Rename/Move To..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重命名/移动到…"
           }
         }
       }
@@ -1126,12 +754,6 @@
             "state" : "new",
             "value" : "Rename/Move As..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重命名/移动为…"
-          }
         }
       }
     },
@@ -1143,12 +765,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Enter Full Screen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进入全屏幕"
           }
         }
       }
@@ -1162,12 +778,6 @@
             "state" : "new",
             "value" : "Sorting"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排序"
-          }
         }
       }
     },
@@ -1179,12 +789,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Sorting"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排序"
           }
         }
       }
@@ -1198,12 +802,6 @@
             "state" : "new",
             "value" : "Sort by Name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按名称排序"
-          }
         }
       }
     },
@@ -1215,12 +813,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Sort by Extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按扩展名排序"
           }
         }
       }
@@ -1234,12 +826,6 @@
             "state" : "new",
             "value" : "Sort by Modified Time"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按修改时间排序"
-          }
         }
       }
     },
@@ -1251,12 +837,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Sort by Size"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按大小排序"
           }
         }
       }
@@ -1270,12 +850,6 @@
             "state" : "new",
             "value" : "Sort by Creation Time"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按创建时间排序"
-          }
         }
       }
     },
@@ -1287,12 +861,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Separate Folders from Files"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹与文件分开显示"
           }
         }
       }
@@ -1306,12 +874,6 @@
             "state" : "new",
             "value" : "View Mode"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示模式"
-          }
         }
       }
     },
@@ -1324,12 +886,6 @@
             "state" : "new",
             "value" : "View Mode"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示模式"
-          }
         }
       }
     },
@@ -1340,12 +896,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "1"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "1"
           }
         }
@@ -1360,12 +910,6 @@
             "state" : "new",
             "value" : "2"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2"
-          }
         }
       }
     },
@@ -1376,12 +920,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "3"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "3"
           }
         }
@@ -1396,12 +934,6 @@
             "state" : "new",
             "value" : "4"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4"
-          }
         }
       }
     },
@@ -1413,12 +945,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Preview"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览"
           }
         }
       }
@@ -1432,12 +958,6 @@
             "state" : "new",
             "value" : "Refresh"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "刷新"
-          }
         }
       }
     },
@@ -1449,12 +969,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Deselect All"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消全选"
           }
         }
       }
@@ -1468,12 +982,6 @@
             "state" : "new",
             "value" : "Case-Insensitive Comparison"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不区分大小写比较"
-          }
         }
       }
     },
@@ -1485,12 +993,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Internal Viewer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内置查看器"
           }
         }
       }
@@ -1504,12 +1006,6 @@
             "state" : "new",
             "value" : "Links"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "链接"
-          }
         }
       }
     },
@@ -1521,12 +1017,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Links"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "链接"
           }
         }
       }
@@ -1540,12 +1030,6 @@
             "state" : "new",
             "value" : "Create Symbolic Link"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建符号链接"
-          }
         }
       }
     },
@@ -1557,12 +1041,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Edit Symbolic Link"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑符号链接"
           }
         }
       }
@@ -1576,12 +1054,6 @@
             "state" : "new",
             "value" : "Create Hard Link"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建硬链接"
-          }
         }
       }
     },
@@ -1593,12 +1065,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Select by Mask..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按掩码选择…"
           }
         }
       }
@@ -1612,12 +1078,6 @@
             "state" : "new",
             "value" : "Deselect by Mask..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按掩码取消选择…"
-          }
         }
       }
     },
@@ -1629,12 +1089,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Delete Permanently..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "永久删除…"
           }
         }
       }
@@ -1648,12 +1102,6 @@
             "state" : "new",
             "value" : "Network Share..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网络共享…"
-          }
         }
       }
     },
@@ -1665,12 +1113,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Redo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重做"
           }
         }
       }
@@ -1684,12 +1126,6 @@
             "state" : "new",
             "value" : "Tags"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签"
-          }
         }
       }
     },
@@ -1700,12 +1136,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "10"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "10"
           }
         }
@@ -1720,12 +1150,6 @@
             "state" : "new",
             "value" : "Move Up"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上移"
-          }
         }
       }
     },
@@ -1737,12 +1161,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "SFTP Server..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SFTP 服务器…"
           }
         }
       }
@@ -1756,12 +1174,6 @@
             "state" : "new",
             "value" : "Utilities"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "实用工具"
-          }
         }
       }
     },
@@ -1773,12 +1185,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Close Other Tabs"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭其他标签页"
           }
         }
       }
@@ -1792,12 +1198,6 @@
             "state" : "new",
             "value" : "Compress..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压缩…"
-          }
         }
       }
     },
@@ -1809,18 +1209,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Compare Folders"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сравнить папки"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "比较文件夹"
           }
         }
       }
@@ -1834,12 +1222,6 @@
             "state" : "new",
             "value" : "Open With"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开方式"
-          }
         }
       }
     },
@@ -1852,12 +1234,6 @@
             "state" : "new",
             "value" : "Compress To..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压缩到…"
-          }
         }
       }
     },
@@ -1868,12 +1244,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "6"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "6"
           }
         }
@@ -1888,12 +1258,6 @@
             "state" : "new",
             "value" : "Desktop"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "桌面"
-          }
         }
       }
     },
@@ -1905,12 +1269,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Move Down"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下移"
           }
         }
       }
@@ -1924,12 +1282,6 @@
             "state" : "new",
             "value" : "Rename In Place"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "原地重命名"
-          }
         }
       }
     },
@@ -1941,12 +1293,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Case-Sensitive Comparison"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "区分大小写比较"
           }
         }
       }
@@ -1960,12 +1306,6 @@
             "state" : "new",
             "value" : "New File"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建文件"
-          }
         }
       }
     },
@@ -1977,12 +1317,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Close Window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭窗口"
           }
         }
       }
@@ -1996,12 +1330,6 @@
             "state" : "new",
             "value" : "Invert Selection"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "反向选择"
-          }
         }
       }
     },
@@ -2013,12 +1341,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cut"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "剪切"
           }
         }
       }
@@ -2032,12 +1354,6 @@
             "state" : "new",
             "value" : "Turn Admin Mode On"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开管理员模式"
-          }
         }
       }
     },
@@ -2049,12 +1365,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Calculate Folders Sizes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "计算文件夹大小"
           }
         }
       }
@@ -2068,12 +1378,6 @@
             "state" : "new",
             "value" : "Duplicate"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制"
-          }
         }
       }
     },
@@ -2084,12 +1388,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "8"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "8"
           }
         }
@@ -2104,12 +1402,6 @@
             "state" : "new",
             "value" : "Downloads"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下载"
-          }
         }
       }
     },
@@ -2121,12 +1413,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "FTP Server..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FTP 服务器…"
           }
         }
       }
@@ -2140,12 +1426,6 @@
             "state" : "new",
             "value" : "Visit the Forum"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问论坛"
-          }
         }
       }
     },
@@ -2157,12 +1437,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show/Hide Toolbar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示/隐藏工具栏"
           }
         }
       }
@@ -2176,12 +1450,6 @@
             "state" : "new",
             "value" : "Find..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查找…"
-          }
         }
       }
     },
@@ -2193,12 +1461,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "External Editor"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "外部编辑器"
           }
         }
       }
@@ -2212,12 +1474,6 @@
             "state" : "new",
             "value" : "Das Commander Help"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Commander 帮助"
-          }
         }
       }
     },
@@ -2229,12 +1485,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Home"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "个人文件夹"
           }
         }
       }
@@ -2248,12 +1498,6 @@
             "state" : "new",
             "value" : "Manage Connections..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理连接…"
-          }
         }
       }
     },
@@ -2265,12 +1509,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Dropbox Storage..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dropbox 存储…"
           }
         }
       }
@@ -2284,12 +1522,6 @@
             "state" : "new",
             "value" : "Copy Item Directory"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝项目所在目录"
-          }
         }
       }
     },
@@ -2301,12 +1533,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Frequently Visited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常访问"
           }
         }
       }
@@ -2320,12 +1546,6 @@
             "state" : "new",
             "value" : "Right Panel..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右侧面板…"
-          }
         }
       }
     },
@@ -2337,12 +1557,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Debug"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "调试"
           }
         }
       }
@@ -2356,12 +1570,6 @@
             "state" : "new",
             "value" : "Find with Spotlight..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用 Spotlight 查找…"
-          }
         }
       }
     },
@@ -2373,12 +1581,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Reveal In Opposite Panel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在对面面板中显示"
           }
         }
       }
@@ -2392,12 +1594,6 @@
             "state" : "new",
             "value" : "Documents"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文稿"
-          }
         }
       }
     },
@@ -2409,12 +1605,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Connections"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接"
           }
         }
       }
@@ -2428,12 +1618,6 @@
             "state" : "new",
             "value" : "Deselect by Extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按扩展名取消选择"
-          }
         }
       }
     },
@@ -2445,12 +1629,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Copy Item Path"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝项目路径"
           }
         }
       }
@@ -2464,12 +1642,6 @@
             "state" : "new",
             "value" : "Enclosing Folder"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上层文件夹"
-          }
         }
       }
     },
@@ -2481,12 +1653,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Move Right"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右移"
           }
         }
       }
@@ -2500,12 +1666,6 @@
             "state" : "new",
             "value" : "WebDAV Server..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebDAV 服务器…"
-          }
         }
       }
     },
@@ -2517,12 +1677,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Favorites"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹"
           }
         }
       }
@@ -2536,12 +1690,6 @@
             "state" : "new",
             "value" : "Clear Menu"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除菜单"
-          }
         }
       }
     },
@@ -2553,12 +1701,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Restore Closed Tab"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复关闭的标签页"
           }
         }
       }
@@ -2572,12 +1714,6 @@
             "state" : "new",
             "value" : "Move Item Here"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将项目移动到这里"
-          }
         }
       }
     },
@@ -2589,12 +1725,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Favorites"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹"
           }
         }
       }
@@ -2608,12 +1738,6 @@
             "state" : "new",
             "value" : "New Folder with Selection"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用所选项新建文件夹"
-          }
         }
       }
     },
@@ -2625,12 +1749,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Quick Lists"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快速列表"
           }
         }
       }
@@ -2644,12 +1762,6 @@
             "state" : "new",
             "value" : "Open"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开"
-          }
         }
       }
     },
@@ -2661,12 +1773,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show/Hide Tab Bar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示/隐藏标签页栏"
           }
         }
       }
@@ -2680,12 +1786,6 @@
             "state" : "new",
             "value" : "Open Extended Attributes"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开扩展属性"
-          }
         }
       }
     },
@@ -2697,12 +1797,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Follow Symlink"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跟随符号链接"
           }
         }
       }
@@ -2716,12 +1810,6 @@
             "state" : "new",
             "value" : "Processes List"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进程列表"
-          }
         }
       }
     },
@@ -2733,12 +1821,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Undo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撤销"
           }
         }
       }
@@ -2752,12 +1834,6 @@
             "state" : "new",
             "value" : "Batch Rename..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "批量重命名…"
-          }
         }
       }
     },
@@ -2770,26 +1846,12 @@
             "state" : "new",
             "value" : "Show/Hide Panels"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示/隐藏面板"
-          }
         }
       }
     },
     "Pid-lQ-zTt.title" : {
       "comment" : "Class = \"NSMenuItem\"; title = \"Show VFS List\"; ObjectID = \"Pid-lQ-zTt\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示 VFS 列表"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "PPi-Oe-OXM.title" : {
       "comment" : "Class = \"NSMenuItem\"; title = \"Recent Connections\"; ObjectID = \"PPi-Oe-OXM\";",
@@ -2799,12 +1861,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Recent Connections"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近的连接"
           }
         }
       }
@@ -2818,12 +1874,6 @@
             "state" : "new",
             "value" : "Calculate All Folders Sizes"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "计算所有文件夹大小"
-          }
         }
       }
     },
@@ -2835,12 +1885,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Frequently Visited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常访问"
           }
         }
       }
@@ -2854,12 +1898,6 @@
             "state" : "new",
             "value" : "Panels Position"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "面板位置"
-          }
         }
       }
     },
@@ -2871,12 +1909,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Volumes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宗卷"
           }
         }
       }
@@ -2890,12 +1922,6 @@
             "state" : "new",
             "value" : "Eject Volume"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "推出宗卷"
-          }
         }
       }
     },
@@ -2907,12 +1933,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Connect To"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接到"
           }
         }
       }
@@ -2926,12 +1946,6 @@
             "state" : "new",
             "value" : "Go To Folder..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前往文件夹…"
-          }
         }
       }
     },
@@ -2943,12 +1957,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Extensionless Folders"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无扩展名的文件夹"
           }
         }
       }
@@ -2962,12 +1970,6 @@
             "state" : "new",
             "value" : "Forward"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前进"
-          }
         }
       }
     },
@@ -2979,12 +1981,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Into Folder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进入文件夹"
           }
         }
       }
@@ -2998,12 +1994,6 @@
             "state" : "new",
             "value" : "Select by Extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按扩展名选择"
-          }
         }
       }
     },
@@ -3015,12 +2005,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show Next Tab"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示下一个标签页"
           }
         }
       }
@@ -3034,12 +2018,6 @@
             "state" : "new",
             "value" : "Root"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "根目录"
-          }
         }
       }
     },
@@ -3051,12 +2029,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Natural Comparison"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自然排序比较"
           }
         }
       }
@@ -3070,12 +2042,6 @@
             "state" : "new",
             "value" : "Quick Lists"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快速列表"
-          }
         }
       }
     },
@@ -3087,18 +2053,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show Terminal in Opposite Panel"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать терминал в соседней панели"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在另一面板中显示终端"
           }
         }
       }
@@ -3112,18 +2066,6 @@
             "state" : "new",
             "value" : "Sync Terminal Folder with Panel"
           }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизировать папку терминала с панелью"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将终端文件夹与面板同步"
-          }
         }
       }
     },
@@ -3135,12 +2077,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "History"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "历史记录"
           }
         }
       }
@@ -3154,12 +2090,6 @@
             "state" : "new",
             "value" : "Sort by Added Time"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按添加时间排序"
-          }
         }
       }
     },
@@ -3171,12 +2101,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Tools"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具"
           }
         }
       }
@@ -3190,12 +2114,6 @@
             "state" : "new",
             "value" : "Favorites"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹"
-          }
         }
       }
     },
@@ -3207,12 +2125,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Connect To"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接到"
           }
         }
       }
@@ -3226,12 +2138,6 @@
             "state" : "new",
             "value" : "Show Previous Tab"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示上一个标签页"
-          }
         }
       }
     },
@@ -3243,12 +2149,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Create Directory In Opposite Panel..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在对面面板中新建目录…"
           }
         }
       }
@@ -3262,12 +2162,6 @@
             "state" : "new",
             "value" : "Tools"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具"
-          }
         }
       }
     },
@@ -3279,12 +2173,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Paste Filenames to Terminal..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将文件名粘贴到终端…"
           }
         }
       }
@@ -3298,12 +2186,6 @@
             "state" : "new",
             "value" : "Show/Hide Terminal"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示/隐藏终端"
-          }
         }
       }
     },
@@ -3315,12 +2197,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Copy Item Name"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝项目名称"
           }
         }
       }
@@ -3334,12 +2210,6 @@
             "state" : "new",
             "value" : "Paste Filename to Terminal"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将文件名粘贴到终端"
-          }
         }
       }
     },
@@ -3352,12 +2222,6 @@
             "state" : "new",
             "value" : "Move Left"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "左移"
-          }
         }
       }
     },
@@ -3368,12 +2232,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "9"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "9"
           }
         }
@@ -3388,12 +2246,6 @@
             "state" : "new",
             "value" : "7"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "7"
-          }
         }
       }
     },
@@ -3405,12 +2257,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Library"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "资源库"
           }
         }
       }
@@ -3424,12 +2270,6 @@
             "state" : "new",
             "value" : "Focus Overlapped Terminal"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "聚焦重叠的终端"
-          }
         }
       }
     },
@@ -3441,12 +2281,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Left Panel..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "左侧面板…"
           }
         }
       }
@@ -3460,12 +2294,6 @@
             "state" : "new",
             "value" : "Parent Folders"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "父文件夹"
-          }
         }
       }
     },
@@ -3477,12 +2305,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Recently Closed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近关闭"
           }
         }
       }
@@ -3496,12 +2318,6 @@
             "state" : "new",
             "value" : "Show Hidden Files"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示隐藏文件"
-          }
         }
       }
     },
@@ -3513,12 +2329,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Flat View"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "平铺"
           }
         }
       }
@@ -3532,12 +2342,6 @@
             "state" : "new",
             "value" : "Panels Position"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "面板位置"
-          }
         }
       }
     },
@@ -3549,60 +2353,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Find Next"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查找下一个"
-          }
-        }
-      }
-    },
-    "TOp-pn-Trm.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Show Terminal in Opposite Panel\"; ObjectID = \"TOp-pn-Trm\";",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Show Terminal in Opposite Panel"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать терминал в соседней панели"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在另一面板中显示终端"
-          }
-        }
-      }
-    },
-    "TSy-nc-Trm.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Sync Terminal Folder with Panel\"; ObjectID = \"TSy-nc-Trm\";",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Sync Terminal Folder with Panel"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизировать папку терминала с панелью"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将终端文件夹与面板同步"
           }
         }
       }

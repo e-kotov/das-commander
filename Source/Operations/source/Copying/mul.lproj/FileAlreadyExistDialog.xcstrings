@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "^K"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^K"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Otherwise the item will be skipped"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "否则将跳过该项目"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Otherwise the item will be skipped"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "否则将跳过该项目"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Overwrite Older"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "覆盖较旧的"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Keep Both"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保留两者"
-          }
         }
       }
     },
@@ -100,12 +70,6 @@
             "state" : "new",
             "value" : "Overwrite"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "覆盖"
-          }
         }
       }
     },
@@ -116,12 +80,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^S"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^S"
           }
         }
@@ -136,12 +94,6 @@
             "state" : "new",
             "value" : "Skip"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跳过"
-          }
         }
       }
     },
@@ -152,12 +104,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^P"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^P"
           }
         }
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "Append"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "追加"
-          }
         }
       }
     },
@@ -188,12 +128,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "⌘⎋"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "⌘⎋"
           }
         }
@@ -208,12 +142,6 @@
             "state" : "new",
             "value" : "Abort"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "中止"
-          }
         }
       }
     },
@@ -225,12 +153,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Hold Shift to apply to all (^A)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按住 Shift 以应用到全部 (^A)"
           }
         }
       }
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "Apply to all"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用到全部"
-          }
         }
       }
     },
@@ -261,12 +177,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "New:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建："
           }
         }
       }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "Existing:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "现有："
-          }
         }
       }
     },
@@ -298,12 +202,6 @@
             "state" : "new",
             "value" : "File already exists"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件已存在"
-          }
         }
       }
     },
@@ -314,12 +212,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^O"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^O"
           }
         }

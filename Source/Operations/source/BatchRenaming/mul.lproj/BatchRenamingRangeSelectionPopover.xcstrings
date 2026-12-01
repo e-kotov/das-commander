@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "OK"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
-          }
         }
       }
     },
@@ -28,12 +22,6 @@
             "state" : "new",
             "value" : "Select the characters to insert:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择要插入的字符："
-          }
         }
       }
     },
@@ -45,12 +33,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cancel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
           }
         }
       }

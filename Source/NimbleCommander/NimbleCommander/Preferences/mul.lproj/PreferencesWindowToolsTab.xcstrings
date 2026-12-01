@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Run in Terminal"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在终端中运行"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Run Detached"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "独立运行"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Tool title:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具标题："
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%F\t\tSource filenames as parameters"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%F\t\t源文件名作为参数"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "%-p\tTarget item path"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-p\t目标项目路径"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "…"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Please note that command-line external tools are not supported in MacAppStore versions"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请注意，Mac App Store 版本不支持命令行外部工具"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Insert Current Item"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入当前项目"
           }
         }
       }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "%-F \tTarget filenames as parameters"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-F \t目标文件名作为参数"
-          }
         }
       }
     },
@@ -171,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%f\tSource item filename"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%f\t源项目文件名"
           }
         }
       }
@@ -190,12 +130,6 @@
             "state" : "new",
             "value" : "%10F\tSource filenames as parameters, limited"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%10F\t源文件名作为参数（数量受限）"
-          }
         }
       }
     },
@@ -207,12 +141,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-P \tTarget filepaths as parameters"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-P \t目标文件路径作为参数"
           }
         }
       }
@@ -226,12 +154,6 @@
             "state" : "new",
             "value" : "Automatic"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动"
-          }
         }
       }
     },
@@ -243,12 +165,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%10P\tSource filepaths as parameters, limited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%10P\t源文件路径作为参数（数量受限）"
           }
         }
       }
@@ -262,12 +178,6 @@
             "state" : "new",
             "value" : "Other"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
-          }
         }
       }
     },
@@ -279,12 +189,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%5T Limit the total number of output files"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%5T 限制输出文件的总数"
           }
         }
       }
@@ -298,12 +202,6 @@
             "state" : "new",
             "value" : "Application:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用程序："
-          }
         }
       }
     },
@@ -315,12 +213,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-e\tTarget item extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-e\t目标项目扩展名"
           }
         }
       }
@@ -334,12 +226,6 @@
             "state" : "new",
             "value" : "%LF\t\tSource filenames in a text file"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%LF\t\t文本文件中的源文件名"
-          }
         }
       }
     },
@@ -351,12 +237,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Insert Current Item"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入当前项目"
           }
         }
       }
@@ -370,12 +250,6 @@
             "state" : "new",
             "value" : "%p\tSource item path"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%p\t源项目路径"
-          }
         }
       }
     },
@@ -387,12 +261,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Startup Mode:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启动方式："
           }
         }
       }
@@ -406,12 +274,6 @@
             "state" : "new",
             "value" : "%10LF \tSource filenames in a text file, limited"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%10LF \t文本文件中的源文件名（数量受限）"
-          }
         }
       }
     },
@@ -423,12 +285,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Ask For Value"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "询问值"
           }
         }
       }
@@ -442,12 +298,6 @@
             "state" : "new",
             "value" : "%\"Option name\"? Enter the value of the parameter named"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%\"Option name\"? 输入所指定参数的值"
-          }
         }
       }
     },
@@ -459,12 +309,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%% Insert the % character"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%% 插入 % 字符"
           }
         }
       }
@@ -478,12 +322,6 @@
             "state" : "new",
             "value" : "Insert Selected Items"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入所选项"
-          }
         }
       }
     },
@@ -495,12 +333,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-f\tTarget item filename"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-f\t目标项目文件名"
           }
         }
       }
@@ -514,12 +346,6 @@
             "state" : "new",
             "value" : "Parameters:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "参数："
-          }
         }
       }
     },
@@ -531,12 +357,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%10LP \tSource filepaths in a text file, limited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%10LP \t文本文件中的源文件路径（数量受限）"
           }
         }
       }
@@ -550,12 +370,6 @@
             "state" : "new",
             "value" : "Other"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
-          }
         }
       }
     },
@@ -567,12 +381,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Insert Selected Items"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入所选项"
           }
         }
       }
@@ -586,12 +394,6 @@
             "state" : "new",
             "value" : "%P\t\tSource filepaths as parameters"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%P\t\t源文件路径作为参数"
-          }
         }
       }
     },
@@ -603,12 +405,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-10LP \tTarget filepaths in a text file, limited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-10LP \t文本文件中的目标文件路径（数量受限）"
           }
         }
       }
@@ -622,12 +418,6 @@
             "state" : "new",
             "value" : "%e\tSource item extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%e\t源项目扩展名"
-          }
         }
       }
     },
@@ -639,12 +429,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-r\tTarget panel path"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-r\t目标面板路径"
           }
         }
       }
@@ -658,12 +442,6 @@
             "state" : "new",
             "value" : "%-n\tTarget item filename without extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-n\t不含扩展名的目标项目文件名"
-          }
         }
       }
     },
@@ -675,12 +453,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%LP\t\tSource filepaths in a text file"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%LP\t\t文本文件中的源文件路径"
           }
         }
       }
@@ -694,12 +466,6 @@
             "state" : "new",
             "value" : "%- Use left/right panels instead of source/target"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%- 使用左/右面板代替源/目标"
-          }
         }
       }
     },
@@ -711,12 +477,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%n\tSource item filename without extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%n\t不含扩展名的源项目文件名"
           }
         }
       }
@@ -730,12 +490,6 @@
             "state" : "new",
             "value" : "%r\tSource panel path"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%r\t源面板路径"
-          }
         }
       }
     },
@@ -747,12 +501,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-10F \tTarget filenames as parameters, limited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-10F \t目标文件名作为参数（数量受限）"
           }
         }
       }
@@ -766,12 +514,6 @@
             "state" : "new",
             "value" : "%? Enter the value of the parameter"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%? 输入参数的值"
-          }
         }
       }
     },
@@ -783,12 +525,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-LP \tTarget filepaths in a text file"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-LP \t文本文件中的目标文件路径"
           }
         }
       }
@@ -802,12 +538,6 @@
             "state" : "new",
             "value" : "%-LF \tTarget filenames in a text file"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-LF \t文本文件中的目标文件名"
-          }
         }
       }
     },
@@ -819,12 +549,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Ask For Value"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "询问值"
           }
         }
       }
@@ -838,12 +562,6 @@
             "state" : "new",
             "value" : "%-10LF \tTarget filenames in a text file, limited"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-10LF \t文本文件中的目标文件名（数量受限）"
-          }
         }
       }
     },
@@ -855,12 +573,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%-10P \tTarget filepaths as parameters, limited"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%-10P \t目标文件路径作为参数（数量受限）"
           }
         }
       }

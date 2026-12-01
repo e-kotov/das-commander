@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "⎋"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⎋"
-          }
         }
       }
     },
@@ -26,12 +20,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "0"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "0"
           }
         }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "^M"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^M"
-          }
         }
       }
     },
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "The filename mask is invalid"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件名掩码无效"
-          }
         }
       }
     },
@@ -80,12 +56,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "="
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "="
           }
         }
@@ -100,12 +70,6 @@
             "state" : "new",
             "value" : "^I"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^I"
-          }
         }
       }
     },
@@ -117,12 +81,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Look in archives"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在压缩包中查找"
           }
         }
       }
@@ -136,12 +94,6 @@
             "state" : "new",
             "value" : "Files and folders"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件和文件夹"
-          }
         }
       }
     },
@@ -152,12 +104,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^S"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^S"
           }
         }
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "Panel"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "面板"
-          }
         }
       }
     },
@@ -189,12 +129,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Location"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "位置"
           }
         }
       }
@@ -208,12 +142,6 @@
             "state" : "new",
             "value" : "Mb"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MB"
-          }
         }
       }
     },
@@ -225,12 +153,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Modify time"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "修改时间"
           }
         }
       }
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "View"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示"
-          }
         }
       }
     },
@@ -261,12 +177,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Folders"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹"
           }
         }
       }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "Filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件名"
-          }
         }
       }
     },
@@ -296,12 +200,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "0"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "0"
           }
         }
@@ -316,12 +214,6 @@
             "state" : "new",
             "value" : "^P"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^P"
-          }
         }
       }
     },
@@ -333,12 +225,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Search for:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索内容："
           }
         }
       }
@@ -352,26 +238,12 @@
             "state" : "new",
             "value" : "Files"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件"
-          }
         }
       }
     },
     "jtt-0L-3Vf.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Text Cell\"; ObjectID = \"jtt-0L-3Vf\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本单元格"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "kY9-vv-6NZ.headerCell.title" : {
       "comment" : "Class = \"NSTableColumn\"; headerCell.title = \"Size\"; ObjectID = \"kY9-vv-6NZ\";",
@@ -381,12 +253,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Size"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小"
           }
         }
       }
@@ -400,38 +266,16 @@
             "state" : "new",
             "value" : "Look in subdirectories"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在子目录中查找"
-          }
         }
       }
     },
     "MOD-fH-Yh6.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Text Cell\"; ObjectID = \"MOD-fH-Yh6\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本单元格"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "NaU-Re-Nxc.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Text Cell\"; ObjectID = \"NaU-Re-Nxc\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本单元格"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "NVP-CR-YO4.ibShadowedToolTip" : {
       "comment" : "Class = \"NSButton\"; ibShadowedToolTip = \"^G\"; ObjectID = \"NVP-CR-YO4\";",
@@ -440,12 +284,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^G"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^G"
           }
         }
@@ -460,12 +298,6 @@
             "state" : "new",
             "value" : "Stop"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停止"
-          }
         }
       }
     },
@@ -477,12 +309,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Search"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索"
           }
         }
       }
@@ -496,12 +322,6 @@
             "state" : "new",
             "value" : "Gb"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GB"
-          }
         }
       }
     },
@@ -513,12 +333,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Close"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭"
           }
         }
       }
@@ -532,26 +346,12 @@
             "state" : "new",
             "value" : "Search for items using mask:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用掩码搜索项目："
-          }
         }
       }
     },
     "ROy-iE-OqK.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Text Cell\"; ObjectID = \"ROy-iE-OqK\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本单元格"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "sq9-fx-uq3.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Containing text:\"; ObjectID = \"sq9-fx-uq3\";",
@@ -561,12 +361,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Containing text:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "包含文本："
           }
         }
       }
@@ -578,12 +372,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^T"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^T"
           }
         }
@@ -598,12 +386,6 @@
             "state" : "new",
             "value" : "b"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "B"
-          }
         }
       }
     },
@@ -614,12 +396,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "≤"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "≤"
           }
         }
@@ -634,12 +410,6 @@
             "state" : "new",
             "value" : "Go To"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前往"
-          }
         }
       }
     },
@@ -652,12 +422,6 @@
             "state" : "new",
             "value" : "Kb"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KB"
-          }
         }
       }
     },
@@ -668,12 +432,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^V"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^V"
           }
         }
@@ -688,12 +446,6 @@
             "state" : "new",
             "value" : "⚠️"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⚠️"
-          }
         }
       }
     },
@@ -704,12 +456,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "≥"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "≥"
           }
         }
@@ -724,12 +470,6 @@
             "state" : "new",
             "value" : "With size:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小："
-          }
         }
       }
     },
@@ -741,12 +481,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Items found:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "找到的项目："
           }
         }
       }

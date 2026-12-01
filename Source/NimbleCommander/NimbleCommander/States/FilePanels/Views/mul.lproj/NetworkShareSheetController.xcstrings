@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "local-server"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "local-server"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "arbitrary title"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意标题"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "…"
-          }
         }
       }
     },
@@ -62,12 +44,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "NFS"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "NFS"
           }
         }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Protocol:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "协议："
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Title:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标题："
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "arbitrary title"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意标题"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cancel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
           }
         }
       }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "passwd"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码"
-          }
         }
       }
     },
@@ -171,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "guest"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访客"
           }
         }
       }
@@ -190,12 +130,6 @@
             "state" : "new",
             "value" : "Share:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共享："
-          }
         }
       }
     },
@@ -206,12 +140,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "shared_folder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "shared_folder"
           }
         }
@@ -226,12 +154,6 @@
             "state" : "new",
             "value" : "local-server"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "local-server"
-          }
         }
       }
     },
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "Password:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码："
-          }
         }
       }
     },
@@ -260,12 +176,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SMB"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SMB"
           }
         }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "Connect to network share:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接到网络共享："
-          }
         }
       }
     },
@@ -296,12 +200,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "shared_folder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "shared_folder"
           }
         }
@@ -316,12 +214,6 @@
             "state" : "new",
             "value" : "Username:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户名："
-          }
         }
       }
     },
@@ -333,12 +225,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Save"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存储"
           }
         }
       }
@@ -352,12 +238,6 @@
             "state" : "new",
             "value" : "Connect"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接"
-          }
         }
       }
     },
@@ -369,12 +249,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "automatic"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动"
           }
         }
       }
@@ -388,12 +262,6 @@
             "state" : "new",
             "value" : "guest"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访客"
-          }
         }
       }
     },
@@ -405,12 +273,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "passwd"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码"
           }
         }
       }
@@ -424,12 +286,6 @@
             "state" : "new",
             "value" : "Mount path:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "装载路径："
-          }
         }
       }
     },
@@ -441,12 +297,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Server:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器："
           }
         }
       }
@@ -460,12 +310,6 @@
             "state" : "new",
             "value" : "automatic"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动"
-          }
         }
       }
     },
@@ -476,12 +320,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "AFP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "AFP"
           }
         }

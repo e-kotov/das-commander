@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Reset to defaults"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复默认设置"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Settings:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设置："
           }
         }
       }
@@ -46,18 +34,6 @@
             "state" : "new",
             "value" : "Save changes to files opened from archives"
           }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранять изменения в файлах, открытых из архивов"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将对从归档中打开的文件所做的更改存回归档"
-          }
         }
       }
     },
@@ -69,18 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Archives:"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Архивы:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "归档："
           }
         }
       }
@@ -94,12 +58,6 @@
             "state" : "new",
             "value" : "Reset"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置"
-          }
         }
       }
     },
@@ -111,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Granted filesystem access:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已授予的文件系统访问权限："
           }
         }
       }

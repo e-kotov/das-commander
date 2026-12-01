@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Created Time ↓"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建时间 ↓"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Created Time ↑"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建时间 ↑"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Added Time ↑"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加时间 ↑"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Options"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选项"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Extension ↓"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扩展名 ↓"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Accessed Time ↑"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问时间 ↑"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Case-Insensitive"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不区分大小写"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Modified Time ↓"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "修改时间 ↓"
           }
         }
       }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "Size ↓"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小 ↓"
-          }
         }
       }
     },
@@ -171,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Natural"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自然"
           }
         }
       }
@@ -190,12 +130,6 @@
             "state" : "new",
             "value" : "Size ↑"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小 ↑"
-          }
         }
       }
     },
@@ -207,12 +141,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Case-Sensitive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "区分大小写"
           }
         }
       }
@@ -226,12 +154,6 @@
             "state" : "new",
             "value" : "Modified Time ↑"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "修改时间 ↑"
-          }
         }
       }
     },
@@ -243,12 +165,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Name ↑"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名称 ↑"
           }
         }
       }
@@ -262,12 +178,6 @@
             "state" : "new",
             "value" : "Separate Folders from Files"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹与文件分开显示"
-          }
         }
       }
     },
@@ -279,12 +189,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Accessed Time ↓"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问时间 ↓"
           }
         }
       }
@@ -298,12 +202,6 @@
             "state" : "new",
             "value" : "Extension ↑"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扩展名 ↑"
-          }
         }
       }
     },
@@ -315,12 +213,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Sort by"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排序方式"
           }
         }
       }
@@ -334,12 +226,6 @@
             "state" : "new",
             "value" : "Added Time ↓"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加时间 ↓"
-          }
         }
       }
     },
@@ -351,12 +237,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Name ↓"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名称 ↓"
           }
         }
       }
@@ -370,12 +250,6 @@
             "state" : "new",
             "value" : "Comparison"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "比较方式"
-          }
         }
       }
     },
@@ -387,12 +261,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Extensionless Folders"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无扩展名的文件夹"
           }
         }
       }

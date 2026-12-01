@@ -9,12 +9,6 @@
             "state" : "translated",
             "value" : "Please authenticate as an Administrator to provide Das Commander additional rights"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请以管理员身份进行认证，以向 Das Commander 提供额外权限"
-          }
         }
       }
     },
@@ -25,12 +19,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Please authenticate as an Administrator to allow Das Commander install additional components."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请以管理员身份进行认证，以允许 Das Commander 安装附加组件。"
           }
         }
       }

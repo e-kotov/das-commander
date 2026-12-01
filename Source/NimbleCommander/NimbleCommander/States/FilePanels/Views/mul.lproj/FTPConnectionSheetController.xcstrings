@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Connect to FTP server:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接到 FTP 服务器："
-          }
         }
       }
     },
@@ -26,12 +20,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "anonymous@domain.com"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "anonymous@domain.com"
           }
         }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Title:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标题："
-          }
         }
       }
     },
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "Remote port:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "远程端口："
-          }
         }
       }
     },
@@ -80,12 +56,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "ftp.example.com"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "ftp.example.com"
           }
         }
@@ -100,12 +70,6 @@
             "state" : "new",
             "value" : "Active mode"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "主动模式"
-          }
         }
       }
     },
@@ -117,12 +81,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Remote path:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "远程路径："
           }
         }
       }
@@ -136,12 +94,6 @@
             "state" : "new",
             "value" : "Cancel"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
         }
       }
     },
@@ -152,12 +104,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "/"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "/"
           }
         }
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "anonymous@domain.com"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "anonymous@domain.com"
-          }
         }
       }
     },
@@ -188,12 +128,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "/"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "/"
           }
         }
@@ -208,12 +142,6 @@
             "state" : "new",
             "value" : "anonymous"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "anonymous"
-          }
         }
       }
     },
@@ -224,12 +152,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "21"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "21"
           }
         }
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "anonymous"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "anonymous"
-          }
         }
       }
     },
@@ -260,12 +176,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "ftp.example.com"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "ftp.example.com"
           }
         }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "21"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "21"
-          }
         }
       }
     },
@@ -297,12 +201,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Username:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户名："
           }
         }
       }
@@ -316,12 +214,6 @@
             "state" : "new",
             "value" : "Save"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存储"
-          }
         }
       }
     },
@@ -333,12 +225,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Connect"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接"
           }
         }
       }
@@ -352,12 +238,6 @@
             "state" : "new",
             "value" : "arbitrary title"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意标题"
-          }
         }
       }
     },
@@ -370,12 +250,6 @@
             "state" : "new",
             "value" : "Password:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码："
-          }
         }
       }
     },
@@ -387,12 +261,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Server:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器："
           }
         }
       }

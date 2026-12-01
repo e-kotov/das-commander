@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Enter a hardlink name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "输入硬链接名称"
-          }
         }
       }
     },
@@ -28,12 +22,6 @@
             "state" : "new",
             "value" : "Create"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建"
-          }
         }
       }
     },
@@ -45,12 +33,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cancel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
           }
         }
       }

@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Date Added"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加日期"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Date Created"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建日期"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扩展名"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Date Modified"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "修改日期"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Tags"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签"
-          }
         }
       }
     },
@@ -100,12 +70,6 @@
             "state" : "new",
             "value" : "Date Accessed"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问日期"
-          }
         }
       }
     },
@@ -117,12 +81,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Size"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小"
           }
         }
       }

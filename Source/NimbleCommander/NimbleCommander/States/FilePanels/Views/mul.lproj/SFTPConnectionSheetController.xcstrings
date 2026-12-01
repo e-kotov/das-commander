@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Save"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存储"
-          }
         }
       }
     },
@@ -28,12 +22,6 @@
             "state" : "new",
             "value" : "Connect"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接"
-          }
         }
       }
     },
@@ -44,12 +32,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "root"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "root"
           }
         }
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "Connect to SFTP server:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接到 SFTP 服务器："
-          }
         }
       }
     },
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Password:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码："
-          }
         }
       }
     },
@@ -98,12 +68,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "example.com"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "example.com"
           }
         }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "example.com"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "example.com"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "path"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路径"
           }
         }
       }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "path"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路径"
-          }
         }
       }
     },
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "Remote port:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "远程端口："
-          }
         }
       }
     },
@@ -188,12 +128,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "22"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "22"
           }
         }
@@ -208,12 +142,6 @@
             "state" : "new",
             "value" : "Cancel"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
         }
       }
     },
@@ -225,12 +153,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Username:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户名："
           }
         }
       }
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "server password or key passphrase"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器密码或密钥口令"
-          }
         }
       }
     },
@@ -260,12 +176,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "22"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "22"
           }
         }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "arbitrary title"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意标题"
-          }
         }
       }
     },
@@ -298,12 +202,6 @@
             "state" : "new",
             "value" : "Title:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标题："
-          }
         }
       }
     },
@@ -314,12 +212,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "root"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "root"
           }
         }
@@ -334,12 +226,6 @@
             "state" : "new",
             "value" : "🔑"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "🔑"
-          }
         }
       }
     },
@@ -351,12 +237,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Server:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器："
           }
         }
       }
@@ -370,12 +250,6 @@
             "state" : "new",
             "value" : "passwd"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码"
-          }
         }
       }
     },
@@ -387,12 +261,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Key file:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密钥文件："
           }
         }
       }

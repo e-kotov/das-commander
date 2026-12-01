@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "[A x-y] Characters from the xth to the yth, padded with spaces"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[A x-y] 从第 x 到第 y 个字符，用空格填充"
-          }
         }
       }
     },
@@ -26,12 +20,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "7"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "7"
           }
         }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "^O"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^O"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Nx-y] Characters from the xth to the yth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Nx-y] 从第 x 到第 y 个字符"
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "[E0x-y] Characters from the xth to the yth, padded with zeros"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E0x-y] 从第 x 到第 y 个字符，用零填充"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[N0x-y] Characters from the xth to the yth, padded with zeros"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N0x-y] 从第 x 到第 y 个字符，用零填充"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Insert Extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入扩展名"
-          }
         }
       }
     },
@@ -136,12 +94,6 @@
             "state" : "new",
             "value" : "[s] Seconds in 2-digit format"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[s] 两位数的秒"
-          }
         }
       }
     },
@@ -152,12 +104,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "⌘↩"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "⌘↩"
           }
         }
@@ -172,12 +118,6 @@
             "state" : "new",
             "value" : "[Gx-] Characters starting from the xth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Gx-] 从第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -188,12 +128,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "4"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "4"
           }
         }
@@ -208,12 +142,6 @@
             "state" : "new",
             "value" : "[N-x-] Characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N-x-] 从倒数第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -225,12 +153,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[M] Month in 2-digit format"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[M] 两位数的月份"
           }
         }
       }
@@ -244,12 +166,6 @@
             "state" : "new",
             "value" : "[C] Counter"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[C] 计数器"
-          }
         }
       }
     },
@@ -260,12 +176,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^T"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^T"
           }
         }
@@ -280,12 +190,6 @@
             "state" : "new",
             "value" : "[Gx-y] Characters from the xth to the yth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Gx-y] 从第 x 到第 y 个字符"
-          }
         }
       }
     },
@@ -297,12 +201,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "OK"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
           }
         }
       }
@@ -316,12 +214,6 @@
             "state" : "new",
             "value" : "[Nx--y] Characters from the xth to the yth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Nx--y] 从第 x 个到倒数第 y 个字符"
-          }
         }
       }
     },
@@ -333,12 +225,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[YMD] Date"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[YMD] 日期"
           }
         }
       }
@@ -352,12 +238,6 @@
             "state" : "new",
             "value" : "[m] Minutes in 2-digit format"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[m] 两位数的分钟"
-          }
         }
       }
     },
@@ -368,12 +248,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^D"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^D"
           }
         }
@@ -388,12 +262,6 @@
             "state" : "new",
             "value" : "Unchanged"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保持不变"
-          }
         }
       }
     },
@@ -406,12 +274,6 @@
             "state" : "new",
             "value" : "Insert Name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入名称"
-          }
         }
       }
     },
@@ -422,12 +284,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "[E]"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "[E]"
           }
         }
@@ -442,12 +298,6 @@
             "state" : "new",
             "value" : "[Px--y] Characters from the xth to the yth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Px--y] 从第 x 个到倒数第 y 个字符"
-          }
         }
       }
     },
@@ -458,12 +308,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "5"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "5"
           }
         }
@@ -478,12 +322,6 @@
             "state" : "new",
             "value" : "Change Case"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改大小写"
-          }
         }
       }
     },
@@ -494,12 +332,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "8"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "8"
           }
         }
@@ -514,12 +346,6 @@
             "state" : "new",
             "value" : "Cancel"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
         }
       }
     },
@@ -531,12 +357,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Nx,y] y characters starting from the xth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Nx,y] 从第 x 个字符开始的 y 个字符"
           }
         }
       }
@@ -550,12 +370,6 @@
             "state" : "new",
             "value" : "[Cx+y/z:w] -\"\"-, with width w"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Cx+y/z:w] -\"\"-，宽度为 w"
-          }
         }
       }
     },
@@ -566,12 +380,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^A"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^A"
           }
         }
@@ -586,12 +394,6 @@
             "state" : "new",
             "value" : "Step by:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "步长："
-          }
         }
       }
     },
@@ -603,12 +405,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[E] Extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E] 扩展名"
           }
         }
       }
@@ -622,12 +418,6 @@
             "state" : "new",
             "value" : "[Px] xth character of the filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Px] 文件名的第 x 个字符"
-          }
         }
       }
     },
@@ -639,12 +429,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "]] Closing square bracket"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "]] 右方括号"
           }
         }
       }
@@ -658,12 +442,6 @@
             "state" : "new",
             "value" : "[G-x-] Characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[G-x-] 从倒数第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -675,12 +453,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Renamed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已重命名"
           }
         }
       }
@@ -694,12 +466,6 @@
             "state" : "new",
             "value" : "[A0x-y] Characters from the xth to the yth, padded with zeros"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[A0x-y] 从第 x 到第 y 个字符，用零填充"
-          }
         }
       }
     },
@@ -711,12 +477,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Start at:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "起始于："
           }
         }
       }
@@ -730,12 +490,6 @@
             "state" : "new",
             "value" : "[Px-] Characters starting from the xth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Px-] 从第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -747,12 +501,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Px-y] Characters from the xth to the yth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Px-y] 从第 x 到第 y 个字符"
           }
         }
       }
@@ -766,12 +514,6 @@
             "state" : "new",
             "value" : "[U] UPPERCASE"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[U] 大写"
-          }
         }
       }
     },
@@ -782,12 +524,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^R"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^R"
           }
         }
@@ -802,12 +538,6 @@
             "state" : "new",
             "value" : "Remove Item"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除项目"
-          }
         }
       }
     },
@@ -818,12 +548,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^N"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^N"
           }
         }
@@ -838,12 +562,6 @@
             "state" : "new",
             "value" : "[E-x-] Characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E-x-] 从倒数第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -855,12 +573,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Insert Extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入扩展名"
           }
         }
       }
@@ -874,12 +586,6 @@
             "state" : "new",
             "value" : "Insert Filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入文件名"
-          }
         }
       }
     },
@@ -891,12 +597,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[P x-y] Characters from the xth to the yth, padded with spaces"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[P x-y] 从第 x 到第 y 个字符，用空格填充"
           }
         }
       }
@@ -910,12 +610,6 @@
             "state" : "new",
             "value" : "[y] Year in 2-digit format"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[y] 两位数的年份"
-          }
         }
       }
     },
@@ -927,12 +621,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[E] Extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E] 扩展名"
           }
         }
       }
@@ -946,12 +634,6 @@
             "state" : "new",
             "value" : "Insert Counter"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入计数器"
-          }
         }
       }
     },
@@ -963,12 +645,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ex-] Characters starting from the xth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ex-] 从第 x 个字符开始的字符"
           }
         }
       }
@@ -982,12 +658,6 @@
             "state" : "new",
             "value" : "[Ax-y] Characters from the xth to the yth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ax-y] 从第 x 到第 y 个字符"
-          }
         }
       }
     },
@@ -999,12 +669,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ax--y] Characters from the xth to the yth-last"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ax--y] 从第 x 个到倒数第 y 个字符"
           }
         }
       }
@@ -1018,12 +682,6 @@
             "state" : "new",
             "value" : "[F] Capitalize Each Word"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[F] 每个单词首字母大写"
-          }
         }
       }
     },
@@ -1035,12 +693,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ax] xth character of the filename"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ax] 文件名的第 x 个字符"
           }
         }
       }
@@ -1054,12 +706,6 @@
             "state" : "new",
             "value" : "[N x-y] Characters from the xth to the yth, padded with spaces"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N x-y] 从第 x 到第 y 个字符，用空格填充"
-          }
         }
       }
     },
@@ -1071,12 +717,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Digits:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "位数："
           }
         }
       }
@@ -1090,12 +730,6 @@
             "state" : "new",
             "value" : "[Gx] xth character of the filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Gx] 文件名的第 x 个字符"
-          }
         }
       }
     },
@@ -1108,12 +742,6 @@
             "state" : "new",
             "value" : "Original"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "原始"
-          }
         }
       }
     },
@@ -1124,12 +752,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "1x"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "1x"
           }
         }
@@ -1144,12 +766,6 @@
             "state" : "new",
             "value" : "1"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1"
-          }
         }
       }
     },
@@ -1161,12 +777,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Search for:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索内容："
           }
         }
       }
@@ -1180,12 +790,6 @@
             "state" : "new",
             "value" : "Rename pattern"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重命名模式"
-          }
         }
       }
     },
@@ -1197,12 +801,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[n] Original case"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[n] 原始大小写"
           }
         }
       }
@@ -1216,12 +814,6 @@
             "state" : "new",
             "value" : "[G x-y] Characters from the xth to the yth, padded with spaces"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[G x-y] 从第 x 到第 y 个字符，用空格填充"
-          }
         }
       }
     },
@@ -1233,12 +825,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[N-x-y] Characters from the x-last to the y-last character"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N-x-y] 从倒数第 x 到倒数第 y 个字符"
           }
         }
       }
@@ -1252,12 +838,6 @@
             "state" : "new",
             "value" : "[C] Default counter"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[C] 默认计数器"
-          }
         }
       }
     },
@@ -1269,12 +849,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Search & replace"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索并替换"
           }
         }
       }
@@ -1288,12 +862,6 @@
             "state" : "new",
             "value" : "[d] Localized date"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[d] 本地化日期"
-          }
         }
       }
     },
@@ -1305,12 +873,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ax-] Characters starting from the xth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ax-] 从第 x 个字符开始的字符"
           }
         }
       }
@@ -1324,12 +886,6 @@
             "state" : "new",
             "value" : "Uppercase/lowercase"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大写/小写"
-          }
         }
       }
     },
@@ -1341,12 +897,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ax,y] y characters starting from the xth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ax,y] 从第 x 个字符开始的 y 个字符"
           }
         }
       }
@@ -1360,12 +910,6 @@
             "state" : "new",
             "value" : "[P-x-y] Characters from the xth-last to the yth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[P-x-y] 从倒数第 x 到倒数第 y 个字符"
-          }
         }
       }
     },
@@ -1376,12 +920,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Aa"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "Aa"
           }
         }
@@ -1396,12 +934,6 @@
             "state" : "new",
             "value" : "[E-x-y] Characters from the xth-last to the yth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E-x-y] 从倒数第 x 到倒数第 y 个字符"
-          }
         }
       }
     },
@@ -1413,12 +945,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[hms] Time"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[hms] 时间"
           }
         }
       }
@@ -1432,12 +958,6 @@
             "state" : "new",
             "value" : "[Nx] The xth character of the name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Nx] 名称的第 x 个字符"
-          }
         }
       }
     },
@@ -1449,12 +969,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[P-x-] Characters starting from the xth-last"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[P-x-] 从倒数第 x 个字符开始的字符"
           }
         }
       }
@@ -1468,12 +982,6 @@
             "state" : "new",
             "value" : "Insert Counter"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入计数器"
-          }
         }
       }
     },
@@ -1484,12 +992,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^L"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^L"
           }
         }
@@ -1504,12 +1006,6 @@
             "state" : "new",
             "value" : "[Cx+y] -\"\"-, stepping by y "
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Cx+y] -\"\"-，步长为 y "
-          }
         }
       }
     },
@@ -1521,12 +1017,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Define counter"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "定义计数器"
           }
         }
       }
@@ -1540,12 +1030,6 @@
             "state" : "new",
             "value" : "Insert Time"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入时间"
-          }
         }
       }
     },
@@ -1557,12 +1041,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[N-x,y] y characters starting from the xth-last"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N-x,y] 从倒数第 x 个字符开始的 y 个字符"
           }
         }
       }
@@ -1576,12 +1054,6 @@
             "state" : "new",
             "value" : "[N] Name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N] 名称"
-          }
         }
       }
     },
@@ -1592,12 +1064,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "2"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "2"
           }
         }
@@ -1612,12 +1078,6 @@
             "state" : "new",
             "value" : "Insert Parent Filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入父文件名"
-          }
         }
       }
     },
@@ -1630,12 +1090,6 @@
             "state" : "new",
             "value" : "[D] Day in 2-digit format"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[D] 两位数的日"
-          }
         }
       }
     },
@@ -1646,12 +1100,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "9"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "9"
           }
         }
@@ -1666,12 +1114,6 @@
             "state" : "new",
             "value" : "Insert Name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入名称"
-          }
         }
       }
     },
@@ -1684,12 +1126,6 @@
             "state" : "new",
             "value" : "UPPERCASE"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大写"
-          }
         }
       }
     },
@@ -1700,12 +1136,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^E"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^E"
           }
         }
@@ -1720,12 +1150,6 @@
             "state" : "new",
             "value" : "Insert Filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入文件名"
-          }
         }
       }
     },
@@ -1737,12 +1161,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ex--y] Characters from the xth to the yth-last"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ex--y] 从第 x 个到倒数第 y 个字符"
           }
         }
       }
@@ -1756,12 +1174,6 @@
             "state" : "new",
             "value" : "Insert Grandparent Filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入祖父文件名"
-          }
         }
       }
     },
@@ -1772,12 +1184,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^P"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^P"
           }
         }
@@ -1792,12 +1198,6 @@
             "state" : "new",
             "value" : "6"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "6"
-          }
         }
       }
     },
@@ -1809,12 +1209,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[P] Parent filename"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[P] 父文件名"
           }
         }
       }
@@ -1828,12 +1222,6 @@
             "state" : "new",
             "value" : "[G] Grandparent filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[G] 祖父文件名"
-          }
         }
       }
     },
@@ -1845,12 +1233,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Cx+y/z] -\"\"-, every z files"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Cx+y/z] -\"\"-，每 z 个文件"
           }
         }
       }
@@ -1864,12 +1246,6 @@
             "state" : "new",
             "value" : "Insert Parent Filename"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入父文件名"
-          }
         }
       }
     },
@@ -1881,12 +1257,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Insert Grandparent Filename"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入祖父文件名"
           }
         }
       }
@@ -1900,12 +1270,6 @@
             "state" : "new",
             "value" : "Replace with:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "替换为："
-          }
         }
       }
     },
@@ -1918,12 +1282,6 @@
             "state" : "new",
             "value" : "Insert Time"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "插入时间"
-          }
         }
       }
     },
@@ -1934,12 +1292,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "[E]"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "[E]"
           }
         }
@@ -1954,12 +1306,6 @@
             "state" : "new",
             "value" : "RegEx"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则"
-          }
         }
       }
     },
@@ -1970,12 +1316,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^W"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^W"
           }
         }
@@ -1990,12 +1330,6 @@
             "state" : "new",
             "value" : "lowercase"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "小写"
-          }
         }
       }
     },
@@ -2007,12 +1341,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[h] Hours in 2-digit, 24-hour format"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[h] 两位数的 24 小时制小时"
           }
         }
       }
@@ -2026,12 +1354,6 @@
             "state" : "new",
             "value" : "[P-x,y] y characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[P-x,y] 从倒数第 x 个字符开始的 y 个字符"
-          }
         }
       }
     },
@@ -2043,12 +1365,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Px,y] y characters starting from the xth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Px,y] 从第 x 个字符开始的 y 个字符"
           }
         }
       }
@@ -2062,12 +1378,6 @@
             "state" : "new",
             "value" : "[Gx--y] Characters from the xth to the yth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Gx--y] 从第 x 个到倒数第 y 个字符"
-          }
         }
       }
     },
@@ -2078,12 +1388,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^I"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^I"
           }
         }
@@ -2098,12 +1402,6 @@
             "state" : "new",
             "value" : "[E-x,y] y characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E-x,y] 从倒数第 x 个字符开始的 y 个字符"
-          }
         }
       }
     },
@@ -2116,12 +1414,6 @@
             "state" : "new",
             "value" : "[E x-y] Characters from the xth to the yth, padded with spaces"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[E x-y] 从第 x 到第 y 个字符，用空格填充"
-          }
         }
       }
     },
@@ -2132,12 +1424,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^S"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^S"
           }
         }
@@ -2152,12 +1438,6 @@
             "state" : "new",
             "value" : "[Ex] xth character of the extension"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ex] 扩展名的第 x 个字符"
-          }
         }
       }
     },
@@ -2169,12 +1449,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[A] Filename"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[A] 文件名"
           }
         }
       }
@@ -2188,12 +1462,6 @@
             "state" : "new",
             "value" : "[Y] Year in 4-digit format"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Y] 四位数的年份"
-          }
         }
       }
     },
@@ -2204,12 +1472,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^C"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^C"
           }
         }
@@ -2224,12 +1486,6 @@
             "state" : "new",
             "value" : "[P0x-y] Characters from the xth to the yth, padded with zeros"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[P0x-y] 从第 x 到第 y 个字符，用零填充"
-          }
         }
       }
     },
@@ -2241,12 +1497,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[G-x-y] Characters from the xth-last to the yth-last"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[G-x-y] 从倒数第 x 到倒数第 y 个字符"
           }
         }
       }
@@ -2260,12 +1510,6 @@
             "state" : "new",
             "value" : "[Nx-] Characters starting from the xth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Nx-] 从第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -2277,12 +1521,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[Ex,y] y characters starting from the xth"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ex,y] 从第 x 个字符开始的 y 个字符"
           }
         }
       }
@@ -2296,12 +1534,6 @@
             "state" : "new",
             "value" : "[[ Opening square bracket"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[[ 左方括号"
-          }
         }
       }
     },
@@ -2314,12 +1546,6 @@
             "state" : "new",
             "value" : "[A-x-] Characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[A-x-] 从倒数第 x 个字符开始的字符"
-          }
         }
       }
     },
@@ -2330,12 +1556,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "3"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "3"
           }
         }
@@ -2350,12 +1570,6 @@
             "state" : "new",
             "value" : "^U"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^U"
-          }
         }
       }
     },
@@ -2367,12 +1581,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[L] lowercase"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[L] 小写"
           }
         }
       }
@@ -2386,12 +1594,6 @@
             "state" : "new",
             "value" : "[A-x-y] Characters from the xth-last to the yth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[A-x-y] 从倒数第 x 到倒数第 y 个字符"
-          }
         }
       }
     },
@@ -2403,12 +1605,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[G-x,y] y characters starting from the xth-last"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[G-x,y] 从倒数第 x 个字符开始的 y 个字符"
           }
         }
       }
@@ -2422,12 +1618,6 @@
             "state" : "new",
             "value" : "Capitalize Each Word"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每个单词首字母大写"
-          }
         }
       }
     },
@@ -2438,12 +1628,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "10"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "10"
           }
         }
@@ -2458,12 +1642,6 @@
             "state" : "new",
             "value" : "Other"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
-          }
         }
       }
     },
@@ -2475,12 +1653,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[t] Localized time"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[t] 本地化时间"
           }
         }
       }
@@ -2494,12 +1666,6 @@
             "state" : "new",
             "value" : "[Cx] Counter starting at x"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Cx] 从 x 开始的计数器"
-          }
         }
       }
     },
@@ -2511,12 +1677,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Change Case"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改大小写"
           }
         }
       }
@@ -2530,12 +1690,6 @@
             "state" : "new",
             "value" : "[Gx,y] y characters starting from the xth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Gx,y] 从第 x 个字符开始的 y 个字符"
-          }
         }
       }
     },
@@ -2547,12 +1701,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Other"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
           }
         }
       }
@@ -2566,12 +1714,6 @@
             "state" : "new",
             "value" : "[Ex-y] Characters from the xth to the yth"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Ex-y] 从第 x 到第 y 个字符"
-          }
         }
       }
     },
@@ -2583,12 +1725,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[N#-#] Range"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N#-#] 范围"
           }
         }
       }
@@ -2602,12 +1738,6 @@
             "state" : "new",
             "value" : "[A-x,y] y characters starting from the xth-last"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[A-x,y] 从倒数第 x 个字符开始的 y 个字符"
-          }
         }
       }
     },
@@ -2620,12 +1750,6 @@
             "state" : "new",
             "value" : "[G0x-y] Characters from the xth to the yth, padded with zeros"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[G0x-y] 从第 x 到第 y 个字符，用零填充"
-          }
         }
       }
     },
@@ -2637,12 +1761,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "[N] Name"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[N] 名称"
           }
         }
       }

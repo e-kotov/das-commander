@@ -2,125 +2,37 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%1$@ matches | %2$@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 个匹配 | %2$@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "1 match | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "2 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "3 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "4 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "5 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "5 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "6 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "6 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "7 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "7 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "8 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "9 matches | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "9 个匹配 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Not found | %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 | %@"
-          }
-        }
-      }
+      "extractionState" : "manual"
     }
   },
   "version" : "1.0"

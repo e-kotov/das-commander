@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Dark theme: "
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "深色主题："
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cancel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "OK"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
-          }
         }
       }
     },
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "Light theme: "
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "浅色主题："
-          }
         }
       }
     },
@@ -81,12 +57,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Switch when macOS appearance changes:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS 外观更改时切换："
           }
         }
       }

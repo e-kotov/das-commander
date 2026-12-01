@@ -1,264 +1,48 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ %@ items to “%@”" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ %2$@ 个项目至“%3$@”"
-          }
-        }
-      }
-    },
-    "%@ of %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ / %2$@"
-          }
-        }
-      }
-    },
-    "%@ of %@ - %@/s" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ / %2$@ - %3$@/秒"
-          }
-        }
-      }
-    },
-    "%@ of %@ - %@/s, %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ / %2$@ - %3$@/秒，%4$@"
-          }
-        }
-      }
-    },
-    "%@ of %@ - Paused" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ / %2$@ - 已暂停"
-          }
-        }
-      }
-    },
-    "%@ of %@, %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ / %2$@，%3$@"
-          }
-        }
-      }
-    },
+    "%@ %@ items to “%@”" : {},
+    "%@ of %@" : {},
+    "%@ of %@ - %@/s" : {},
+    "%@ of %@ - %@/s, %@" : {},
+    "%@ of %@ - Paused" : {},
+    "%@ of %@, %@" : {},
     "%@ to “%@”" : {
-      "comment" : "Compressing “%@”",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 至 “%2$@”"
-          }
-        }
-      }
+      "comment" : "Compressing “%@”"
     },
-    "%@ “%@” to “%@”" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ “%2$@”至“%3$@”"
-          }
-        }
-      }
-    },
-    "Abort" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "中止"
-          }
-        }
-      }
-    },
-    "Altering a symbolic link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在更改符号链接"
-          }
-        }
-      }
-    },
+    "%@ “%@” to “%@”" : {},
+    "Abort" : {},
+    "Altering a symbolic link" : {},
     "Altering file attributes" : {
-      "comment" : "Title for attributes changing operation",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在更改文件属性"
-          }
-        }
-      }
+      "comment" : "Title for attributes changing operation"
     },
     "Apply to all" : {
-      "comment" : "Checkbox title in operation error dialogs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部应用"
-          }
-        }
-      }
+      "comment" : "Checkbox title in operation error dialogs"
     },
     "Batch renaming %@ items" : {
-      "comment" : "Operation title batch renaming",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在批量重命名 %@ 个项目"
-          }
-        }
-      }
+      "comment" : "Operation title batch renaming"
     },
-    "Cannot delete a locked item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法删除已锁定的项目"
-          }
-        }
-      }
-    },
-    "Cannot move a locked item to Trash" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法将已锁定的项目移到废纸篓"
-          }
-        }
-      }
-    },
-    "Cannot open a locked item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法打开已锁定的项目"
-          }
-        }
-      }
-    },
+    "Cannot delete a locked item" : {},
+    "Cannot move a locked item to Trash" : {},
+    "Cannot open a locked item" : {},
     "Cannot remove the last item being renamed" : {
-      "comment" : "Alert shown when a user tries to remove all item from a Batch Rename dialog",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法移除正在重命名的最后一个项目"
-          }
-        }
-      }
+      "comment" : "Alert shown when a user tries to remove all item from a Batch Rename dialog"
     },
-    "Cannot rename a locked item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法重命名已锁定的项目"
-          }
-        }
-      }
-    },
+    "Cannot rename a locked item" : {},
     "Change file attributes for %@ selected items" : {
-      "comment" : "Title for file attributes sheet, multiple items",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改 %@ 个所选项目的文件属性"
-          }
-        }
-      }
+      "comment" : "Title for file attributes sheet, multiple items"
     },
     "Change file attributes for “%@”" : {
-      "comment" : "Title for file attributes sheet, single item",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改“%@”的文件属性"
-          }
-        }
-      }
+      "comment" : "Title for file attributes sheet, single item"
     },
-    "Checksum verification failed" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "校验和验证失败"
-          }
-        }
-      }
-    },
-    "Cleaning up.." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在清理…"
-          }
-        }
-      }
-    },
-    "Close" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭"
-          }
-        }
-      }
-    },
+    "Checksum verification failed" : {},
+    "Cleaning up.." : {},
+    "Close" : {},
     "Compress %@ items to:" : {
-      "comment" : "Compress files sheet prompt, compressing many files",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 %@ 个项目压缩到："
-          }
-        }
-      }
+      "comment" : "Compress files sheet prompt, compressing many files"
     },
     "Compress “%@” to:" : {
-      "comment" : "Compress files sheet prompt, compressing single file",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将“%@”压缩到："
-          }
-        }
-      }
+      "comment" : "Compress files sheet prompt, compressing single file"
     },
     "Compressing %d items" : {
       "comment" : "Compressing %d items",
@@ -289,623 +73,104 @@
               }
             }
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在压缩 %d 个项目"
-          }
         }
       }
     },
     "Compressing “%@”" : {
-      "comment" : "Compressing “%@”",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在压缩“%@”"
-          }
-        }
-      }
+      "comment" : "Compressing “%@”"
     },
-    "Continue" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "继续"
-          }
-        }
-      }
-    },
+    "Continue" : {},
     "Copy %@ items to:" : {
-      "comment" : "Copy files sheet prompt, copying many files",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 %@ 个项目拷贝到："
-          }
-        }
-      }
+      "comment" : "Copy files sheet prompt, copying many files"
     },
     "Copy “%@” to:" : {
-      "comment" : "Copy files sheet prompt, copying single file",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将“%@”拷贝到："
-          }
-        }
-      }
+      "comment" : "Copy files sheet prompt, copying single file"
     },
     "Copying" : {
-      "comment" : "Prefix of a file operation",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在拷贝"
-          }
-        }
-      }
+      "comment" : "Prefix of a file operation"
     },
-    "Create a hardlink of '%@' to:" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建“%@”的硬链接到："
-          }
-        }
-      }
-    },
+    "Create a hardlink of '%@' to:" : {},
     "Creating a directory “%@”" : {
-      "comment" : "Creating a directory “%@”",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在新建目录“%@”"
-          }
-        }
-      }
+      "comment" : "Creating a directory “%@”"
     },
-    "Creating a new hard link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在新建硬链接"
-          }
-        }
-      }
-    },
-    "Creating a new symbolic link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在新建符号链接"
-          }
-        }
-      }
-    },
+    "Creating a new hard link" : {},
+    "Creating a new symbolic link" : {},
     "Delete Permanently" : {
-      "comment" : "Menu item title in file deletion sheet",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "永久删除"
-          }
-        }
-      }
+      "comment" : "Menu item title in file deletion sheet"
     },
     "Deleting %@ items" : {
-      "comment" : "Operation title for multiple items deletion",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在删除 %@ 个项目"
-          }
-        }
-      }
+      "comment" : "Operation title for multiple items deletion"
     },
     "Deleting “%@”" : {
-      "comment" : "Operation title for single item deletion",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在删除“%@”"
-          }
-        }
-      }
+      "comment" : "Operation title for single item deletion"
     },
     "Do you want to delete %@ items?" : {
-      "comment" : "Asking user to delete multiple files",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要删除 %@ 个项目吗？"
-          }
-        }
-      }
+      "comment" : "Asking user to delete multiple files"
     },
     "Do you want to delete “%@”?" : {
-      "comment" : "Asking user to delete a file",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要删除“%@”吗？"
-          }
-        }
-      }
+      "comment" : "Asking user to delete a file"
     },
     "Error:" : {
-      "comment" : "Label for error description in operation error dialogs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "错误："
-          }
-        }
-      }
+      "comment" : "Label for error description in operation error dialogs"
     },
-    "Failed to access a directory" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法访问目录"
-          }
-        }
-      }
-    },
-    "Failed to access a file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法访问文件"
-          }
-        }
-      }
-    },
-    "Failed to access an item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法访问项目"
-          }
-        }
-      }
-    },
-    "Failed to alter a symbolic link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法更改符号链接"
-          }
-        }
-      }
-    },
-    "Failed to create a directory" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法新建目录"
-          }
-        }
-      }
-    },
-    "Failed to create a hard link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法创建硬链接"
-          }
-        }
-      }
-    },
-    "Failed to create a symbolic link" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法创建符号链接"
-          }
-        }
-      }
-    },
-    "Failed to delete a destination file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法删除目标文件"
-          }
-        }
-      }
-    },
-    "Failed to delete a directory" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法删除目录"
-          }
-        }
-      }
-    },
-    "Failed to delete a file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法删除文件"
-          }
-        }
-      }
-    },
-    "Failed to delete a source item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法删除源项目"
-          }
-        }
-      }
-    },
-    "Failed to move an item to Trash" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法将项目移到废纸篓"
-          }
-        }
-      }
-    },
-    "Failed to open a destination file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法打开目标文件"
-          }
-        }
-      }
-    },
-    "Failed to perform chflags" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法执行 chflags"
-          }
-        }
-      }
-    },
-    "Failed to perform chmod" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法执行 chmod"
-          }
-        }
-      }
-    },
-    "Failed to perform chown" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法执行 chown"
-          }
-        }
-      }
-    },
-    "Failed to read a destination file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取目标文件"
-          }
-        }
-      }
-    },
-    "Failed to read a file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取文件"
-          }
-        }
-      }
-    },
-    "Failed to read a source file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取源文件"
-          }
-        }
-      }
-    },
-    "Failed to rename an item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法重命名项目"
-          }
-        }
-      }
-    },
-    "Failed to set file time" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法设置文件时间"
-          }
-        }
-      }
-    },
-    "Failed to unlock an item" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法解锁项目"
-          }
-        }
-      }
-    },
-    "Failed to write a file" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法写入文件"
-          }
-        }
-      }
-    },
-    "Failed to write an archive" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法写入归档"
-          }
-        }
-      }
-    },
+    "Failed to access a directory" : {},
+    "Failed to access a file" : {},
+    "Failed to access an item" : {},
+    "Failed to alter a symbolic link" : {},
+    "Failed to create a directory" : {},
+    "Failed to create a hard link" : {},
+    "Failed to create a symbolic link" : {},
+    "Failed to delete a destination file" : {},
+    "Failed to delete a directory" : {},
+    "Failed to delete a file" : {},
+    "Failed to delete a source item" : {},
+    "Failed to move an item to Trash" : {},
+    "Failed to open a destination file" : {},
+    "Failed to perform chflags" : {},
+    "Failed to perform chmod" : {},
+    "Failed to perform chown" : {},
+    "Failed to read a destination file" : {},
+    "Failed to read a file" : {},
+    "Failed to read a source file" : {},
+    "Failed to rename an item" : {},
+    "Failed to set file time" : {},
+    "Failed to unlock an item" : {},
+    "Failed to write a file" : {},
+    "Failed to write an archive" : {},
     "Hold Shift to apply to all" : {
-      "comment" : "Checkbox tooltip in operation error dialogs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按住 Shift 键以全部应用"
-          }
-        }
-      }
+      "comment" : "Checkbox tooltip in operation error dialogs"
     },
-    "Item is not a directory" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "项目不是目录"
-          }
-        }
-      }
-    },
+    "Item is not a directory" : {},
     "Move to Trash" : {
-      "comment" : "Menu item title in file deletion sheet",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移到废纸篓"
-          }
-        }
-      }
+      "comment" : "Menu item title in file deletion sheet"
     },
     "Moving" : {
-      "comment" : "Prefix of a file operation",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在移动"
-          }
-        }
-      }
+      "comment" : "Prefix of a file operation"
     },
     "Only the Zip format can protect the archive with a password." : {
-      "comment" : "Compress files sheet, the password controls are disabled for non-zip formats",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只有 Zip 格式可以用密码保护归档。"
-          }
-        }
-      }
+      "comment" : "Compress files sheet, the password controls are disabled for non-zip formats"
     },
-    "Overwrite" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "覆盖"
-          }
-        }
-      }
-    },
+    "Overwrite" : {},
     "Path:" : {
-      "comment" : "Label for file path in operation error dialogs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路径："
-          }
-        }
-      }
+      "comment" : "Label for file path in operation error dialogs"
     },
-    "Preparing to copy %@ items" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在准备拷贝 %@ 个项目"
-          }
-        }
-      }
-    },
-    "Preparing to copy “%@”" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在准备拷贝“%@”"
-          }
-        }
-      }
-    },
-    "Preparing to move %@ items" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在准备移动 %@ 个项目"
-          }
-        }
-      }
-    },
-    "Preparing to move “%@”" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在准备移动“%@”"
-          }
-        }
-      }
-    },
+    "Preparing to copy %@ items" : {},
+    "Preparing to copy “%@”" : {},
+    "Preparing to move %@ items" : {},
+    "Preparing to move “%@”" : {},
     "Rename/move %@ items to:" : {
-      "comment" : "Move files sheet prompt, moving many files",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 %@ 个项目重命名/移动到："
-          }
-        }
-      }
+      "comment" : "Move files sheet prompt, moving many files"
     },
     "Rename/move “%@” to:" : {
-      "comment" : "Move files sheet prompt, moving single file",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将“%@”重命名/移动到："
-          }
-        }
-      }
+      "comment" : "Move files sheet prompt, moving single file"
     },
-    "Retry" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重试"
-          }
-        }
-      }
-    },
-    "Skip" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跳过"
-          }
-        }
-      }
-    },
-    "Skip All" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部跳过"
-          }
-        }
-      }
-    },
-    "Symbolic link '%@' points at:" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "符号链接“%@”指向："
-          }
-        }
-      }
-    },
-    "Unlock" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "解锁"
-          }
-        }
-      }
-    },
-    "Verifying operation result.." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在验证操作结果…"
-          }
-        }
-      }
-    },
-    "Waiting in the queue..." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在队列中等待…"
-          }
-        }
-      }
-    }
+    "Retry" : {},
+    "Skip" : {},
+    "Skip All" : {},
+    "Symbolic link '%@' points at:" : {},
+    "Unlock" : {},
+    "Verifying operation result.." : {},
+    "Waiting in the queue..." : {}
   },
   "version" : "1.0"
 }

@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Search for new tags..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索新标签…"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Title:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标题："
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Disabled"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已停用"
-          }
         }
       }
     },
@@ -63,12 +45,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Verify copied files:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "校验拷贝的文件："
           }
         }
       }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Presentation"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "呈现方式"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "No modifiers"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无修饰键"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Gallery"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画廊"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show Preview as a:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将预览显示为："
           }
         }
       }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "Icon Size:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图标大小："
-          }
         }
       }
     },
@@ -171,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Layout"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局"
           }
         }
       }
@@ -190,12 +130,6 @@
             "state" : "new",
             "value" : "None"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无"
-          }
         }
       }
     },
@@ -207,12 +141,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Quick Search"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快速查找"
           }
         }
       }
@@ -226,12 +154,6 @@
             "state" : "new",
             "value" : "Enable Tags"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启用标签"
-          }
         }
       }
     },
@@ -242,12 +164,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "2"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "2"
           }
         }
@@ -262,12 +178,6 @@
             "state" : "new",
             "value" : "Text Lines:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文本行数："
-          }
         }
       }
     },
@@ -279,12 +189,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Redirect keyboard input to the overlapped terminal"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将键盘输入重定向到重叠的终端"
           }
         }
       }
@@ -298,12 +202,6 @@
             "state" : "new",
             "value" : "Fixed columns amount"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "固定列数"
-          }
         }
       }
     },
@@ -315,12 +213,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Behaviour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "行为"
           }
         }
       }
@@ -334,12 +226,6 @@
             "state" : "new",
             "value" : "Never"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从不"
-          }
         }
       }
     },
@@ -351,12 +237,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "When moving"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移动时"
           }
         }
       }
@@ -370,12 +250,6 @@
             "state" : "new",
             "value" : "10 seconds"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 秒"
-          }
         }
       }
     },
@@ -387,12 +261,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Ignore directories when selecting by mask"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按掩码选择时忽略目录"
           }
         }
       }
@@ -406,12 +274,6 @@
             "state" : "new",
             "value" : "1 minute"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 分钟"
-          }
         }
       }
     },
@@ -423,12 +285,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Restore last state"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复上次状态"
           }
         }
       }
@@ -442,12 +298,6 @@
             "state" : "new",
             "value" : "5 minutes"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "5 分钟"
-          }
         }
       }
     },
@@ -459,12 +309,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Brief"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "简要"
           }
         }
       }
@@ -478,12 +322,6 @@
             "state" : "new",
             "value" : "Choose operations..."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择操作…"
-          }
         }
       }
     },
@@ -495,12 +333,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show only matching items"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅显示匹配的项目"
           }
         }
       }
@@ -514,12 +346,6 @@
             "state" : "new",
             "value" : "Show other windows’ paths"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示其他窗口的路径"
-          }
         }
       }
     },
@@ -532,12 +358,6 @@
             "state" : "new",
             "value" : "Notifications:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通知："
-          }
         }
       }
     },
@@ -548,12 +368,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "1"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "1"
           }
         }
@@ -568,12 +382,6 @@
             "state" : "new",
             "value" : "Allow dragging and dropping into folders"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许拖放到文件夹中"
-          }
         }
       }
     },
@@ -586,12 +394,6 @@
             "state" : "new",
             "value" : "30 minutes"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "30 分钟"
-          }
         }
       }
     },
@@ -602,12 +404,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "4"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "4"
           }
         }
@@ -622,12 +418,6 @@
             "state" : "new",
             "value" : "1"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1"
-          }
         }
       }
     },
@@ -639,12 +429,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show all items"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示所有项目"
           }
         }
       }
@@ -658,12 +442,6 @@
             "state" : "new",
             "value" : "Key modifier:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按键修饰符："
-          }
         }
       }
     },
@@ -676,12 +454,6 @@
             "state" : "new",
             "value" : "Disabled"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已停用"
-          }
         }
       }
     },
@@ -692,12 +464,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "10"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "10"
           }
         }
@@ -712,12 +478,6 @@
             "state" : "new",
             "value" : "Where to search:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索位置："
-          }
         }
       }
     },
@@ -729,12 +489,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "disabled"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已停用"
           }
         }
       }
@@ -748,12 +502,6 @@
             "state" : "new",
             "value" : "Column"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列"
-          }
         }
       }
     },
@@ -766,26 +514,12 @@
             "state" : "new",
             "value" : "Folder change menu:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹切换菜单："
-          }
         }
       }
     },
     "FXa-o4-dhn.title" : {
       "comment" : "Class = \"NSMenu\"; title = \"OtherViews\"; ObjectID = \"FXa-o4-dhn\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OtherViews"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "gkd-Xc-4OI.label" : {
       "comment" : "Class = \"NSTabViewItem\"; label = \"Tags\"; ObjectID = \"gkd-Xc-4OI\";",
@@ -795,12 +529,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Tags"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签"
           }
         }
       }
@@ -814,12 +542,6 @@
             "state" : "new",
             "value" : "Default paths (L/R):"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认路径（左/右）："
-          }
         }
       }
     },
@@ -831,12 +553,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "simultaneous file operations per window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每个窗口同时进行的文件操作数"
           }
         }
       }
@@ -850,12 +566,6 @@
             "state" : "new",
             "value" : "Ending"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "结尾"
-          }
         }
       }
     },
@@ -867,12 +577,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Directory listing:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目录列表："
           }
         }
       }
@@ -886,26 +590,12 @@
             "state" : "new",
             "value" : "Trim filenames at the"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "截断文件名于"
-          }
         }
       }
     },
     "hwd-Vk-Rmi.title" : {
       "comment" : "Class = \"NSMenu\"; title = \"OtherViews\"; ObjectID = \"hwd-Vk-Rmi\";",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OtherViews"
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "INa-Tf-bNT.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"File size format:\"; ObjectID = \"INa-Tf-bNT\";",
@@ -915,12 +605,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "File size format:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件大小格式："
           }
         }
       }
@@ -934,12 +618,6 @@
             "state" : "new",
             "value" : "Amount:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "数量："
-          }
         }
       }
     },
@@ -952,12 +630,6 @@
             "state" : "new",
             "value" : "Beginning or ending"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开头或结尾"
-          }
         }
       }
     },
@@ -968,12 +640,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "4"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "4"
           }
         }
@@ -988,12 +654,6 @@
             "state" : "new",
             "value" : "10 minutes"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 分钟"
-          }
         }
       }
     },
@@ -1005,12 +665,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Icon Size:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图标大小："
           }
         }
       }
@@ -1024,12 +678,6 @@
             "state" : "new",
             "value" : "Dynamic columns width"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "动态列宽"
-          }
         }
       }
     },
@@ -1042,12 +690,6 @@
             "state" : "new",
             "value" : "Icon Size:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图标大小："
-          }
         }
       }
     },
@@ -1058,12 +700,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "5"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "5"
           }
         }
@@ -1078,12 +714,6 @@
             "state" : "new",
             "value" : "Middle"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "中间"
-          }
         }
       }
     },
@@ -1094,12 +724,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "2"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "2"
           }
         }
@@ -1114,12 +738,6 @@
             "state" : "new",
             "value" : "2"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2"
-          }
         }
       }
     },
@@ -1131,12 +749,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Disabled"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已停用"
           }
         }
       }
@@ -1150,12 +762,6 @@
             "state" : "new",
             "value" : "Show when NC is active"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当 NC 处于活动状态时显示"
-          }
         }
       }
     },
@@ -1166,12 +772,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "⌃⌥"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "⌃⌥"
           }
         }
@@ -1186,12 +786,6 @@
             "state" : "new",
             "value" : "3"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3"
-          }
         }
       }
     },
@@ -1203,12 +797,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Floating Window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "浮动窗口"
           }
         }
       }
@@ -1222,12 +810,6 @@
             "state" : "new",
             "value" : "Brief"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "简要"
-          }
         }
       }
     },
@@ -1239,12 +821,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Show"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示"
           }
         }
       }
@@ -1258,12 +834,6 @@
             "state" : "new",
             "value" : "5 seconds"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "5 秒"
-          }
         }
       }
     },
@@ -1275,12 +845,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Selection size format:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择大小格式："
           }
         }
       }
@@ -1294,12 +858,6 @@
             "state" : "new",
             "value" : "Beginning"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开头"
-          }
         }
       }
     },
@@ -1310,12 +868,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "3"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "3"
           }
         }
@@ -1330,12 +882,6 @@
             "state" : "new",
             "value" : "Allow up to:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最多允许："
-          }
         }
       }
     },
@@ -1347,12 +893,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Behaviour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "行为"
           }
         }
       }
@@ -1366,12 +906,6 @@
             "state" : "new",
             "value" : "Layout"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局"
-          }
         }
       }
     },
@@ -1383,12 +917,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Presentation"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "呈现方式"
           }
         }
       }
@@ -1402,12 +930,6 @@
             "state" : "new",
             "value" : "Quick Search"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快速查找"
-          }
         }
       }
     },
@@ -1420,12 +942,6 @@
             "state" : "new",
             "value" : "Tags"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签"
-          }
         }
       }
     },
@@ -1436,12 +952,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "⇧⌥"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "⇧⌥"
           }
         }
@@ -1456,12 +966,6 @@
             "state" : "new",
             "value" : "Maximum width:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最大宽度："
-          }
         }
       }
     },
@@ -1473,12 +977,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Ignore characters:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "忽略字符："
           }
         }
       }
@@ -1492,12 +990,6 @@
             "state" : "new",
             "value" : "Regex"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则表达式"
-          }
         }
       }
     },
@@ -1508,12 +1000,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "3"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "3"
           }
         }
@@ -1528,12 +1014,6 @@
             "state" : "new",
             "value" : "0"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "0"
-          }
         }
       }
     },
@@ -1545,12 +1025,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Equalize widths"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "均分宽度"
           }
         }
       }
@@ -1564,12 +1038,6 @@
             "state" : "new",
             "value" : "Deselect items after file operations"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件操作后取消选择项目"
-          }
         }
       }
     },
@@ -1580,12 +1048,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "1"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "1"
           }
         }
@@ -1600,12 +1062,6 @@
             "state" : "new",
             "value" : "Show localized filenames"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示本地化的文件名"
-          }
         }
       }
     },
@@ -1617,12 +1073,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Layout type:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局类型："
           }
         }
       }
@@ -1636,12 +1086,6 @@
             "state" : "new",
             "value" : "Panel Overlay"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "面板叠加"
-          }
         }
       }
     },
@@ -1654,12 +1098,6 @@
             "state" : "new",
             "value" : "Show “..” entry in directory listing"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在目录列表中显示“..”项"
-          }
         }
       }
     },
@@ -1670,12 +1108,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "⌥"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "⌥"
           }
         }
@@ -1690,12 +1122,6 @@
             "state" : "new",
             "value" : "1"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1"
-          }
         }
       }
     },
@@ -1707,12 +1133,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "30 seconds"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "30 秒"
           }
         }
       }
@@ -1726,12 +1146,6 @@
             "state" : "new",
             "value" : "Layouts"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局"
-          }
         }
       }
     },
@@ -1743,12 +1157,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "network connections"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网络连接"
           }
         }
       }
@@ -1762,12 +1170,6 @@
             "state" : "new",
             "value" : "List"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列表"
-          }
         }
       }
     },
@@ -1779,12 +1181,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Always"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "始终"
           }
         }
       }
@@ -1798,12 +1194,6 @@
             "state" : "new",
             "value" : "Fuzzy"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "模糊"
-          }
         }
       }
     },
@@ -1815,12 +1205,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Width:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宽度："
           }
         }
       }
@@ -1834,12 +1218,6 @@
             "state" : "new",
             "value" : "End"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "末端"
-          }
         }
       }
     },
@@ -1851,12 +1229,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Display the query"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示查询"
           }
         }
       }
@@ -1870,12 +1242,6 @@
             "state" : "new",
             "value" : "Beginning"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开头"
-          }
         }
       }
     },
@@ -1887,12 +1253,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "When searching:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索时："
           }
         }
       }
@@ -1906,12 +1266,6 @@
             "state" : "new",
             "value" : "disabled"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已停用"
-          }
         }
       }
     },
@@ -1923,12 +1277,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Initial window:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "初始窗口："
           }
         }
       }
@@ -1942,12 +1290,6 @@
             "state" : "new",
             "value" : "Gallery"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画廊"
-          }
         }
       }
     },
@@ -1959,12 +1301,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Fixed column width"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "固定列宽"
           }
         }
       }
@@ -1978,12 +1314,6 @@
             "state" : "new",
             "value" : "List"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列表"
-          }
         }
       }
     },
@@ -1996,12 +1326,6 @@
             "state" : "new",
             "value" : "Anywhere"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意位置"
-          }
         }
       }
     },
@@ -2012,12 +1336,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "2"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "2"
           }
         }
@@ -2032,12 +1350,6 @@
             "state" : "new",
             "value" : "disabled"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已停用"
-          }
         }
       }
     },
@@ -2050,12 +1362,6 @@
             "state" : "new",
             "value" : "Minimum width:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最小宽度："
-          }
         }
       }
     },
@@ -2067,12 +1373,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Minimum operation time:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最短操作时间："
           }
         }
       }

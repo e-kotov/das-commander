@@ -2,26 +2,12 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%@ available" : {
-      "comment" : "Panels bottom volume bar, showing amount of bytes available",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可用 %@"
-          }
-        }
-      }
+      "comment" : "Panels bottom volume bar, showing amount of bytes available"
     },
     "__BYTECOUNTFORMATTER_BYTE_POSTFIX" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "B"
-          }
-        },
-        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "B"
@@ -37,12 +23,6 @@
             "state" : "translated",
             "value" : "bytes"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "字节"
-          }
         }
       }
     },
@@ -50,12 +30,6 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " KMGTP"
-          }
-        },
-        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : " KMGTP"
@@ -71,12 +45,6 @@
             "state" : "translated",
             "value" : "Folder"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹"
-          }
         }
       }
     },
@@ -87,12 +55,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "    Up"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "    向上"
           }
         }
       }
@@ -105,12 +67,6 @@
             "state" : "translated",
             "value" : "Folder"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹"
-          }
         }
       }
     },
@@ -122,12 +78,6 @@
             "state" : "translated",
             "value" : "Up"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "向上"
-          }
         }
       }
     },
@@ -137,12 +87,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Date Accessed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问日期"
           }
         }
       }
@@ -154,12 +98,6 @@
             "state" : "translated",
             "value" : "Date Added"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加日期"
-          }
         }
       }
     },
@@ -169,12 +107,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Date Created"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建日期"
           }
         }
       }
@@ -186,12 +118,6 @@
             "state" : "translated",
             "value" : "Date Modified"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "修改日期"
-          }
         }
       }
     },
@@ -201,12 +127,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Extension"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扩展名"
           }
         }
       }
@@ -218,12 +138,6 @@
             "state" : "translated",
             "value" : "Name"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名称"
-          }
         }
       }
     },
@@ -233,12 +147,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Size"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小"
           }
         }
       }
@@ -250,12 +158,6 @@
             "state" : "translated",
             "value" : "Tags"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签"
-          }
         }
       }
     },
@@ -266,12 +168,6 @@
             "state" : "translated",
             "value" : "Temporary Panel: %@"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "临时面板：%@"
-          }
         }
       }
     },
@@ -281,12 +177,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temporary Panel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "临时面板"
           }
         }
       }
@@ -299,12 +189,6 @@
             "state" : "translated",
             "value" : "Thank you for using a registered copy of Das Commander! Please restart it for the changes to take effect."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "感谢你使用 Das Commander 的已注册副本！请重新启动以使更改生效。"
-          }
         }
       }
     },
@@ -315,12 +199,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activated successfully"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "激活成功"
           }
         }
       }
@@ -333,487 +211,131 @@
             "state" : "translated",
             "value" : "This is a trial version of Das Commander.\nTo continue using this software after the 30-day trial period, you have to either buy a license or install the paid version from Mac App Store.\nThis window appears only in the trial version."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这是 Das Commander 的试用版。\n30 天试用期结束后若需继续使用本软件，你必须购买许可证或从 Mac App Store 安装付费版本。\n此窗口仅在试用版中显示。"
-          }
         }
       }
     },
     "Allow Access" : {
-      "comment" : "Asking user for granting file system access for NC - button title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许访问"
-          }
-        }
-      }
+      "comment" : "Asking user for granting file system access for NC - button title"
     },
     "App:" : {
-      "comment" : "Brief System Information app label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用程序："
-          }
-        }
-      }
+      "comment" : "Brief System Information app label title"
     },
     "Are you sure you want to delete this connection?" : {
-      "comment" : "Asking user if he really wants to delete information about a stored connection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要删除此连接吗？"
-          }
-        }
-      }
+      "comment" : "Asking user if he really wants to delete information about a stored connection"
     },
     "Are you sure you want to remove this editor?" : {
-      "comment" : "Asking the user for confirmation on deleting the external editor - message",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要移除此编辑器吗？"
-          }
-        }
-      }
+      "comment" : "Asking the user for confirmation on deleting the external editor - message"
     },
     "Are you sure you want to remove this theme?" : {
-      "comment" : "Asking user for confirmation on erasing custom theme - message",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要移除此主题吗？"
-          }
-        }
-      }
+      "comment" : "Asking user for confirmation on erasing custom theme - message"
     },
     "Are you sure you want to remove this tool?" : {
-      "comment" : "Asking the user for confirmation on deleting the external tool - message",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要移除此工具吗？"
-          }
-        }
-      }
+      "comment" : "Asking the user for confirmation on deleting the external tool - message"
     },
     "Are you sure you want to reset settings to defaults?" : {
-      "comment" : "Asking user for confirmation on erasing custom settings - message",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要将设置重置为默认值吗？"
-          }
-        }
-      }
+      "comment" : "Asking user for confirmation on erasing custom settings - message"
     },
     "Are you sure you want to revert the changes of this theme?" : {
-      "comment" : "Asking user for confirmation on reverting a standard theme - message",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确定要还原此主题的更改吗？"
-          }
-        }
-      }
+      "comment" : "Asking user for confirmation on reverting a standard theme - message"
     },
-    "Blue" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "蓝色"
-          }
-        }
-      }
-    },
+    "Blue" : {},
     "Brief System Information" : {
-      "comment" : "Brief System Information overlay title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统简要信息"
-          }
-        }
-      }
+      "comment" : "Brief System Information overlay title"
     },
     "Cache:" : {
-      "comment" : "Brief System Information cache label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "缓存："
-          }
-        }
-      }
+      "comment" : "Brief System Information cache label title"
     },
-    "Cancel" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
-        }
-      }
-    },
-    "Case Sensitive" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "区分大小写"
-          }
-        }
-      }
-    },
+    "Cancel" : {},
+    "Case Sensitive" : {},
     "Check for Updates..." : {
-      "comment" : "Menu item title for check if any Das Commander updates are available",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查更新…"
-          }
-        }
-      }
+      "comment" : "Menu item title for check if any Das Commander updates are available"
     },
-    "Clear Recents" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除最近记录"
-          }
-        }
-      }
-    },
+    "Clear Recents" : {},
     "Click “Allow Access” to grant access to files in the selected directory" : {
-      "comment" : "Asking the user to grant filesystem access for NC",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "点按“允许访问”以授予对所选目录中文件的访问权限"
-          }
-        }
-      }
+      "comment" : "Asking the user to grant filesystem access for NC"
     },
     "Close" : {
-      "comment" : "User action to close a window",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭"
-          }
-        }
-      }
+      "comment" : "User action to close a window"
     },
-    "Close Other Tabs" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭其他标签页"
-          }
-        }
-      }
-    },
+    "Close Other Tabs" : {},
     "Close Tab" : {
-      "comment" : "Menu item title for closing current tab",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭标签页"
-          }
-        }
-      }
+      "comment" : "Menu item title for closing current tab"
     },
     "Close Viewer" : {
-      "comment" : "Menu item title for closing internal viewer state",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭查看器"
-          }
-        }
-      }
+      "comment" : "Menu item title for closing internal viewer state"
     },
     "Close Window" : {
-      "comment" : "Menu item title\nMenu item title for closing current window",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭窗口"
-          }
-        }
-      }
+      "comment" : "Menu item title\nMenu item title for closing current window"
     },
     "Closing this window will terminate the running processes: " : {
-      "comment" : "Informing when closing with running terminal processes",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭此窗口将终止正在运行的进程："
-          }
-        }
-      }
+      "comment" : "Informing when closing with running terminal processes"
     },
     "Compressed:" : {
-      "comment" : "Brief System Information compressed label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压缩后："
-          }
-        }
-      }
+      "comment" : "Brief System Information compressed label title"
     },
     "Computer Name:" : {
-      "comment" : "Brief System Information computer name label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "电脑名称："
-          }
-        }
-      }
+      "comment" : "Brief System Information computer name label title"
     },
-    "Conflicts (%@)" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "冲突 (%@)"
-          }
-        }
-      }
-    },
+    "Conflicts (%@)" : {},
     "Connections" : {
-      "comment" : "Connections popup menu title in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接"
-          }
-        }
-      }
+      "comment" : "Connections popup menu title in file panels"
     },
     "CPU" : {
-      "comment" : "Brief System Information cpu box title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CPU"
-          }
-        }
-      }
+      "comment" : "Brief System Information cpu box title"
     },
-    "Delete Tag" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除标签"
-          }
-        }
-      }
-    },
+    "Delete Tag" : {},
     "Disable Admin Mode" : {
-      "comment" : "Menu item title for disabling an admin mode",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭管理员模式"
-          }
-        }
-      }
+      "comment" : "Menu item title for disabling an admin mode"
     },
     "Display all items with the tag “%@”" : {
-      "comment" : "Tooltip for a quick list menu shown for each finder tag",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示所有带有“%@”标签的项目"
-          }
-        }
-      }
+      "comment" : "Tooltip for a quick list menu shown for each finder tag"
     },
     "Do you want to close this window?" : {
-      "comment" : "Asking to close window with processes running",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要关闭此窗口吗？"
-          }
-        }
-      }
+      "comment" : "Asking to close window with processes running"
     },
     "Do you want to delete tag “%@”?" : {
-      "comment" : "Alert shown when a user removes a tag",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要删除标签“%@”吗？"
-          }
-        }
-      }
+      "comment" : "Alert shown when a user removes a tag"
     },
     "Dropbox connection error:" : {
       "comment" : "Showing error when connecting to Dropbox service",
       "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dropbox 连接错误："
-          }
-        }
-      },
       "shouldTranslate" : false
     },
     "Enable Admin Mode" : {
-      "comment" : "Menu item title for enabling an admin mode",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开管理员模式"
-          }
-        }
-      }
+      "comment" : "Menu item title for enabling an admin mode"
     },
-    "Encoding" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编码"
-          }
-        }
-      }
-    },
+    "Encoding" : {},
     "Enter “%@”" : {
-      "comment" : "Enter a directory",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进入“%@”"
-          }
-        }
-      }
+      "comment" : "Enter a directory"
     },
     "Execute “%@”" : {
-      "comment" : "Execute a binary",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "执行“%@”"
-          }
-        }
-      }
+      "comment" : "Execute a binary"
     },
     "exit - end session" : {
-      "comment" : "Hint below the terminal in the opposite panel",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "exit - завершить сеанс"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "exit - 结束会话"
-          }
-        }
-      }
+      "comment" : "Hint below the terminal in the opposite panel"
     },
     "Failed to access the dragged item:" : {
-      "comment" : "Showing error when failed to access the dragged items",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法访问拖入的项目："
-          }
-        }
-      }
+      "comment" : "Showing error when failed to access the dragged items"
     },
     "Approval Required for Admin Mode" : {
-      "comment" : "Alert title when SMAppService privileged daemon requires approval",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理员模式需要系统批准"
-          }
-        }
-      }
+      "comment" : "Alert title when SMAppService privileged daemon requires approval"
     },
-    "Enable Das Commander in System Settings \u2192 General \u2192 Login Items & Extensions, then turn Admin Mode on again." : {
-      "comment" : "Alert text explaining how to approve the privileged helper daemon in System Settings",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在“系统设置 → 通用 → 登录项与扩展”中允许 Das Commander，然后重新启用管理员模式。"
-          }
-        }
-      }
+    "Enable Das Commander in System Settings → General → Login Items & Extensions, then turn Admin Mode on again." : {
+      "comment" : "Alert text explaining how to approve the privileged helper daemon in System Settings"
     },
     "Open System Settings" : {
-      "comment" : "Button to open System Settings Login Items for daemon approval",
+      "extractionState" : "manual",
       "localizations" : {
-        "zh-Hans" : {
+        "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开系统设置"
+            "value" : "Open System Settings"
           }
         }
       }
     },
     "Failed to access the privileged helper." : {
-      "comment" : "Information that toggling admin mode on has failed",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法访问特权辅助程序。"
-          }
-        }
-      }
+      "comment" : "Information that toggling admin mode on has failed"
     },
     "Failed to access the Trash." : {
       "extractionState" : "manual",
@@ -823,36 +345,14 @@
             "state" : "translated",
             "value" : "Failed to access the Trash."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法访问废纸篓。"
-          }
         }
       }
     },
     "Failed to create an empty file:" : {
-      "comment" : "Showing error when trying to create an empty file",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法创建空文件："
-          }
-        }
-      }
+      "comment" : "Showing error when trying to create an empty file"
     },
     "Failed to open extended attributes" : {
-      "comment" : "Alert message text when failed to open xattr vfs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法打开扩展属性"
-          }
-        }
-      }
+      "comment" : "Alert message text when failed to open xattr vfs"
     },
     "Failed to put back an item." : {
       "extractionState" : "manual",
@@ -861,12 +361,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Failed to put back an item."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "放回原处失败。"
           }
         }
       }
@@ -879,464 +373,72 @@
             "state" : "translated",
             "value" : "Failed to put back some of the items."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "部分项目放回原处失败。"
-          }
         }
       }
     },
     "Failed to retreive Finder's Favorites" : {
-      "comment" : "Showing an error when NC isn't able to get Finder Favorites",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法获取访达的收藏夹"
-          }
-        }
-      }
+      "comment" : "Showing an error when NC isn't able to get Finder Favorites"
     },
     "Favorites" : {
-      "comment" : "Favorites popup menu subtitle in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹"
-          }
-        }
-      }
+      "comment" : "Favorites popup menu subtitle in file panels"
     },
-    "File Panels ▶ Focus Left Panel" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 聚焦左侧面板"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Focus Right Panel" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 聚焦右侧面板"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Go Into Folder" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 进入文件夹"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Go to Enclosing Folder" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 前往上层文件夹"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Go to Home ~ Directory" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 前往个人文件夹 ~ 目录"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Go to Root / Directory" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 前往根目录 /"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move Down" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 下移"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move Left" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 左移"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move Right" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 右移"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move to the First Element" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 移到第一个项目"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move to the Last Element" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 移到最后一个项目"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move to the Next Page" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 移到下一页"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move to the Previous Page" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 移到上一页"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Move Up" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 上移"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Scroll to the First Element" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 滚动到第一个项目"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Scroll to the Last Element" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 滚动到最后一个项目"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Scroll to the Next Page" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 滚动到下一页"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Scroll to the Previous Page" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 滚动到上一页"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Context Menu" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示上下文菜单"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Next Tab" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示下一个标签页"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Preview" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示预览"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Previous Tab" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示上一个标签页"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №1" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №1"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №10" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №10"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №2" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №2"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №3" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №3"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №4" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №4"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №5" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №5"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №6" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №6"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №7" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №7"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №8" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №8"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Show Tab №9" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 显示标签页 №9"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Toggle Selection" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 切换选择"
-          }
-        }
-      }
-    },
-    "File Panels ▶ Toggle Selection and Move Down" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件面板 ▶ 切换选择并下移"
-          }
-        }
-      }
-    },
+    "File Panels ▶ Focus Left Panel" : {},
+    "File Panels ▶ Focus Right Panel" : {},
+    "File Panels ▶ Go Into Folder" : {},
+    "File Panels ▶ Go to Enclosing Folder" : {},
+    "File Panels ▶ Go to Home ~ Directory" : {},
+    "File Panels ▶ Go to Root / Directory" : {},
+    "File Panels ▶ Move Down" : {},
+    "File Panels ▶ Move Left" : {},
+    "File Panels ▶ Move Right" : {},
+    "File Panels ▶ Move to the First Element" : {},
+    "File Panels ▶ Move to the Last Element" : {},
+    "File Panels ▶ Move to the Next Page" : {},
+    "File Panels ▶ Move to the Previous Page" : {},
+    "File Panels ▶ Move Up" : {},
+    "File Panels ▶ Scroll to the First Element" : {},
+    "File Panels ▶ Scroll to the Last Element" : {},
+    "File Panels ▶ Scroll to the Next Page" : {},
+    "File Panels ▶ Scroll to the Previous Page" : {},
+    "File Panels ▶ Show Context Menu" : {},
+    "File Panels ▶ Show Next Tab" : {},
+    "File Panels ▶ Show Preview" : {},
+    "File Panels ▶ Show Previous Tab" : {},
+    "File Panels ▶ Show Tab №1" : {},
+    "File Panels ▶ Show Tab №10" : {},
+    "File Panels ▶ Show Tab №2" : {},
+    "File Panels ▶ Show Tab №3" : {},
+    "File Panels ▶ Show Tab №4" : {},
+    "File Panels ▶ Show Tab №5" : {},
+    "File Panels ▶ Show Tab №6" : {},
+    "File Panels ▶ Show Tab №7" : {},
+    "File Panels ▶ Show Tab №8" : {},
+    "File Panels ▶ Show Tab №9" : {},
+    "File Panels ▶ Toggle Selection" : {},
+    "File Panels ▶ Toggle Selection and Move Down" : {},
     "Focus File Panels" : {
-      "comment" : "Menu item for focusing file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "聚焦文件面板"
-          }
-        }
-      }
+      "comment" : "Menu item for focusing file panels"
     },
     "Focus Overlapped Terminal" : {
-      "comment" : "Menu item for focusing an overlapped terminal",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "聚焦重叠的终端"
-          }
-        }
-      }
+      "comment" : "Menu item for focusing an overlapped terminal"
     },
     "Follow “%@”" : {
-      "comment" : "Follow a symlink",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跟随“%@”"
-          }
-        }
-      }
+      "comment" : "Follow a symlink"
     },
     "Free Bytes:" : {
-      "comment" : "Brief System Information free bytes label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空闲字节数："
-          }
-        }
-      }
+      "comment" : "Brief System Information free bytes label title"
     },
     "Frequently Visited" : {
-      "comment" : "Frequently Visited popup menu subtitle in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常访问"
-          }
-        }
-      }
+      "comment" : "Frequently Visited popup menu subtitle in file panels"
     },
     "FTP connection error:" : {
-      "comment" : "Showing error when connecting to FTP server",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FTP 连接错误："
-          }
-        }
-      }
+      "comment" : "Showing error when connecting to FTP server"
     },
     "General" : {
-      "comment" : "Brief System Information general box title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通用"
-          }
-        }
-      }
+      "comment" : "Brief System Information general box title"
     },
     "Go to" : {
-      "comment" : "Goto popup menu title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前往"
-          }
-        }
-      }
+      "comment" : "Goto popup menu title"
     },
     "Grant access in System Settings → Privacy & Security → Full Disk Access and try again." : {
       "extractionState" : "manual",
@@ -1346,134 +448,34 @@
             "state" : "translated",
             "value" : "Grant access in System Settings → Privacy & Security → Full Disk Access and try again."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中授予权限后重试。"
-          }
         }
       }
     },
-    "Gray" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "灰色"
-          }
-        }
-      }
-    },
-    "Green" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "绿色"
-          }
-        }
-      }
-    },
+    "Gray" : {},
+    "Green" : {},
     "Hide Panels" : {
-      "comment" : "Menu item for hiding panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏面板"
-          }
-        }
-      }
+      "comment" : "Menu item for hiding panels"
     },
     "Hide Tab Bar" : {
-      "comment" : "Menu item title for hiding tab bar",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏标签页栏"
-          }
-        }
-      }
+      "comment" : "Menu item title for hiding tab bar"
     },
     "Hide terminal" : {
-      "comment" : "Hint below the terminal in the opposite panel",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрыть терминал"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏终端"
-          }
-        }
-      }
+      "comment" : "Hint below the terminal in the opposite panel"
     },
     "Hide Terminal" : {
-      "comment" : "Menu item title for hiding terminal",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏终端"
-          }
-        }
-      }
+      "comment" : "Menu item title for hiding terminal"
     },
     "Hide Terminal in Opposite Panel" : {
-      "comment" : "Menu item title for hiding the terminal shown in place of the inactive panel",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрыть терминал в соседней панели"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏另一面板中的终端"
-          }
-        }
-      }
+      "comment" : "Menu item title for hiding the terminal shown in place of the inactive panel"
     },
     "Hide Toolbar" : {
-      "comment" : "Menu item title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏工具栏"
-          }
-        }
-      }
+      "comment" : "Menu item title"
     },
     "History" : {
-      "comment" : "History popup menu title in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "历史记录"
-          }
-        }
-      }
+      "comment" : "History popup menu title in file panels"
     },
     "Idle:" : {
-      "comment" : "Brief System Information idle label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空闲："
-          }
-        }
-      }
+      "comment" : "Brief System Information idle label title"
     },
     "Layout #%d" : {
       "comment" : "Fallback name for an unnamed layout",
@@ -1483,102 +485,30 @@
             "state" : "new",
             "value" : "Layout #%d"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局 #%d"
-          }
         }
       }
     },
     "Left GoTo" : {
-      "comment" : "Toolbar palette",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "左侧前往"
-          }
-        }
-      }
+      "comment" : "Toolbar palette"
     },
     "Load:" : {
-      "comment" : "Brief System Information load label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "负载："
-          }
-        }
-      }
+      "comment" : "Brief System Information load label title"
     },
     "Mac Model:" : {
       "comment" : "Brief System Information mac model label title",
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac 型号："
-          }
-        }
-      }
+      "extractionState" : "stale"
     },
     "Mask “%@”" : {
-      "comment" : "Find file masks history - plain mask",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "掩码“%@”"
-          }
-        }
-      }
+      "comment" : "Find file masks history - plain mask"
     },
     "Mask: *, or *.t?t, or *.txt,*.jpg" : {
-      "comment" : "Placeholder prompt for a filemask",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "掩码：*、或 *.t?t、或 *.txt,*.jpg"
-          }
-        }
-      }
+      "comment" : "Placeholder prompt for a filemask"
     },
-    "N/A" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不适用"
-          }
-        }
-      }
-    },
+    "N/A" : {},
     "New Folder with Items" : {
-      "comment" : "Name for freshly created folder by hotkey with items",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用项目新建文件夹"
-          }
-        }
-      }
+      "comment" : "Name for freshly created folder by hotkey with items"
     },
-    "New Tab" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建标签页"
-          }
-        }
-      }
-    },
+    "New Tab" : {},
     "Das Commander needs Full Disk Access to work with the Trash." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1587,173 +517,32 @@
             "state" : "translated",
             "value" : "Das Commander needs Full Disk Access to work with the Trash."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Commander 需要「完全磁盘访问权限」才能操作废纸篓。"
-          }
         }
       }
     },
-    "Das Commander will copy them to a temporary location before they can be opened." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Commander 会先将它们拷贝到临时位置，然后才能打开。"
-          }
-        }
-      }
-    },
-    "Das Commander will create a copy in a temporary location before it can be opened." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Commander 会先在临时位置创建副本，然后才能打开。"
-          }
-        }
-      }
-    },
-    "No" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "否"
-          }
-        }
-      }
-    },
-    "No Colour" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无颜色"
-          }
-        }
-      }
-    },
+    "Das Commander will copy them to a temporary location before they can be opened." : {},
+    "Das Commander will create a copy in a temporary location before it can be opened." : {},
+    "No" : {},
+    "No Colour" : {},
     "No differences found" : {
-      "comment" : "Result of comparing the folders of two panels",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Различий не найдено"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未发现差异"
-          }
-        }
-      }
+      "comment" : "Result of comparing the folders of two panels"
     },
     "No new tags were found." : {
-      "comment" : "Information shown when no new tags were found after searching the fs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到新标签。"
-          }
-        }
-      }
+      "comment" : "Information shown when no new tags were found after searching the fs"
     },
-    "Not Containing" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不包含"
-          }
-        }
-      }
-    },
-    "OK" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
-          }
-        }
-      }
-    },
-    "Open System Settings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open System Settings"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开系统设置"
-          }
-        }
-      }
-    },
+    "Not Containing" : {},
+    "OK" : {},
     "Open “%@”" : {
-      "comment" : "Open an item",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开“%@”"
-          }
-        }
-      }
+      "comment" : "Open an item"
     },
     "Operation is complete" : {
-      "comment" : "Notification text",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "操作已完成"
-          }
-        }
-      }
+      "comment" : "Notification text"
     },
     "Operations" : {
-      "comment" : "Toolbar palette",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "操作"
-          }
-        }
-      }
+      "comment" : "Toolbar palette"
     },
-    "Options" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选项"
-          }
-        }
-      }
-    },
-    "Orange" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "橙色"
-          }
-        }
-      }
-    },
+    "Options" : {},
+    "Orange" : {},
     "Parameter #%d:" : {
       "comment" : "Fallback parameter label",
       "localizations" : {
@@ -1762,427 +551,107 @@
             "state" : "new",
             "value" : "Parameter #%d:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "参数 #%d："
-          }
         }
       }
     },
     "Parent Folders" : {
-      "comment" : "Upper-dirs popup menu title in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "父文件夹"
-          }
-        }
-      }
+      "comment" : "Upper-dirs popup menu title in file panels"
     },
-    "Please provide parameters to run \"%@\"" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请提供运行“%@”所需的参数"
-          }
-        }
-      }
-    },
+    "Please provide parameters to run \"%@\"" : {},
     "Processes:" : {
-      "comment" : "Brief System Information processes label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进程："
-          }
-        }
-      }
+      "comment" : "Brief System Information processes label title"
     },
-    "Purple" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "紫色"
-          }
-        }
-      }
-    },
+    "Purple" : {},
     "RAM" : {
-      "comment" : "Brief System Information ram box title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内存"
-          }
-        }
-      }
+      "comment" : "Brief System Information ram box title"
     },
-    "Recent Searches" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近的搜索"
-          }
-        }
-      }
-    },
-    "Recently Closed" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近关闭"
-          }
-        }
-      }
-    },
-    "Red" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "红色"
-          }
-        }
-      }
-    },
+    "Recent Searches" : {},
+    "Recently Closed" : {},
+    "Red" : {},
     "RegEx “%@”" : {
-      "comment" : "Find file masks history - regex",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则“%@”"
-          }
-        }
-      }
+      "comment" : "Find file masks history - regex"
     },
     "Regular expression" : {
-      "comment" : "Placeholder prompt for a regex",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则表达式"
-          }
-        }
-      }
+      "comment" : "Placeholder prompt for a regex"
     },
-    "Regular Expression" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则表达式"
-          }
-        }
-      }
-    },
+    "Regular Expression" : {},
     "Right GoTo" : {
-      "comment" : "Toolbar palette",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右侧前往"
-          }
-        }
-      }
+      "comment" : "Toolbar palette"
     },
     "Selected %@ in %@ files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %1$@，共 %2$@ 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 1 file" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 1 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 2 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 2 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 3 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 3 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 4 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 4 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 5 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 5 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 6 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 6 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 7 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 7 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 8 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 8 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "Selected %@ in 9 files" : {
-      "comment" : "Informative text for a bottom information bar in panels, showing size of selection",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择 %@，共 9 个文件"
-          }
-        }
-      }
+      "comment" : "Informative text for a bottom information bar in panels, showing size of selection"
     },
     "SFTP connection error:" : {
-      "comment" : "Showing error when connecting to SFTP server",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SFTP 连接错误："
-          }
-        }
-      }
+      "comment" : "Showing error when connecting to SFTP server"
     },
     "Show Panels" : {
-      "comment" : "Menu item for showing panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示面板"
-          }
-        }
-      }
+      "comment" : "Menu item for showing panels"
     },
     "Show Tab Bar" : {
-      "comment" : "Menu item title for showing tab bar",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示标签页栏"
-          }
-        }
-      }
+      "comment" : "Menu item title for showing tab bar"
     },
     "Show Terminal" : {
-      "comment" : "Menu item title for showing terminal",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示终端"
-          }
-        }
-      }
+      "comment" : "Menu item title for showing terminal"
     },
     "Show Terminal in Opposite Panel" : {
-      "comment" : "Menu item title for showing a terminal in place of the inactive panel",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать терминал в соседней панели"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在另一面板中显示终端"
-          }
-        }
-      }
+      "comment" : "Menu item title for showing a terminal in place of the inactive panel"
     },
     "Show Toolbar" : {
-      "comment" : "Menu item title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示工具栏"
-          }
-        }
-      }
+      "comment" : "Menu item title"
     },
     "Some items were restored, but the copies in the Trash couldn't be removed." : {
-      "comment" : "Message text when a put-back restored the items but the trash copies stayed behind",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "部分项目已放回原处，但无法从废纸篓中删除对应副本。"
-          }
-        }
-      }
+      "comment" : "Message text when a put-back restored the items but the trash copies stayed behind"
     },
     "Specify a regular expression to match filenames with. (^M)" : {
-      "comment" : "Tooltip for a regex filename match",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "指定用于匹配文件名的正则表达式。(^M)"
-          }
-        }
-      }
+      "comment" : "Tooltip for a regex filename match"
     },
     "Stop and Close" : {
-      "comment" : "User action to stop running actions and close window",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停止并关闭"
-          }
-        }
-      }
+      "comment" : "User action to stop running actions and close window"
     },
     "Stop and Quit" : {
-      "comment" : "Asking user for quitting app with activity - confirmation",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停止并退出"
-          }
-        }
-      }
+      "comment" : "Asking user for quitting app with activity - confirmation"
     },
     "Storage" : {
-      "comment" : "Brief System Information storage box title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存储"
-          }
-        }
-      }
+      "comment" : "Brief System Information storage box title"
     },
     "Swap:" : {
-      "comment" : "Brief System Information swap label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "交换空间："
-          }
-        }
-      }
+      "comment" : "Brief System Information swap label title"
     },
     "Switch between terminal and panel" : {
-      "comment" : "Hint below the terminal in the opposite panel",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Переключение между терминалом и панелью"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在终端和面板之间切换"
-          }
-        }
-      }
+      "comment" : "Hint below the terminal in the opposite panel"
     },
     "System:" : {
-      "comment" : "Brief System Information system label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统："
-          }
-        }
-      }
+      "comment" : "Brief System Information system label title"
     },
     "Tags" : {
-      "comment" : "Tags popup menu title in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签"
-          }
-        }
-      }
+      "comment" : "Tags popup menu title in file panels"
     },
     "Temporary Panel (%@)" : {
       "comment" : "Temporary panel menu title with item count",
@@ -2192,36 +661,14 @@
             "state" : "new",
             "value" : "Temporary Panel (%@)"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "临时面板 (%@)"
-          }
         }
       }
     },
     "Terminate and Close" : {
-      "comment" : "User confirmation on message box",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "终止并关闭"
-          }
-        }
-      }
+      "comment" : "User confirmation on message box"
     },
     "The application has running operations. Do you want to stop all operations and quit?" : {
-      "comment" : "Asking user for quitting app with activity",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用程序有正在运行的操作。是否要停止所有操作并退出？"
-          }
-        }
-      }
+      "comment" : "Asking user for quitting app with activity"
     },
     "The flat view is incomplete" : {
       "comment" : "Title of the alert shown when the flat view had to drop entries because the subtree is too big",
@@ -2232,148 +679,36 @@
             "state" : "translated",
             "value" : "The flat view is incomplete"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "平铺视图显示不完整"
-          }
         }
       }
     },
     "The following tags were added: %@." : {
-      "comment" : "Information shown when new tags were found after searching the fs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已添加以下标签：%@。"
-          }
-        }
-      }
+      "comment" : "Information shown when new tags were found after searching the fs"
     },
     "The item was restored, but the copy in the Trash couldn't be removed." : {
-      "comment" : "Message text when a put-back restored the item but the trash copy stayed behind",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "项目已放回原处，但无法从废纸篓中删除对应副本。"
-          }
-        }
-      }
+      "comment" : "Message text when a put-back restored the item but the trash copy stayed behind"
     },
-    "Restoring items…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在恢复项目…"
-          }
-        }
-      }
-    },
-    "The items are being moved back to their original locations." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这些项目正在被移回它们原来的位置。"
-          }
-        }
-      }
-    },
-    "The put back was cancelled." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已取消放回。"
-          }
-        }
-      }
-    },
+    "Restoring items…" : {},
+    "The items are being moved back to their original locations." : {},
+    "The put back was cancelled." : {},
     "The items in both panels have the same names, sizes and modification dates." : {
-      "comment" : "Result of comparing the folders of two panels",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Элементы в обеих панелях имеют одинаковые имена, размеры и даты изменения."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "两个面板中的项目具有相同的名称、大小和修改日期。"
-          }
-        }
-      }
+      "comment" : "Result of comparing the folders of two panels"
     },
     "The name “%@” can’t be used." : {
-      "comment" : "Message text when user is entering an invalid filename",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法使用名称“%@”。"
-          }
-        }
-      }
+      "comment" : "Message text when user is entering an invalid filename"
     },
     "The name “%@” is already taken.\nPlease choose a different name." : {
-      "comment" : "Alert shown when a user tries to enter a tag label that is already in use",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名称“%@”已被使用。\n请选择其他名称。"
-          }
-        }
-      }
+      "comment" : "Alert shown when a user tries to enter a tag label that is already in use"
     },
-    "The selected items are %@ in size.\nAre you sure you want to open them?" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选内容的大小为 %@。\n确定要打开它们吗？"
-          }
-        }
-      }
-    },
+    "The selected items are %@ in size.\nAre you sure you want to open them?" : {},
     "The window has %@ tabs. Are you sure you want to close this window?" : {
-      "comment" : "Asking user to close window with additional tabs",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此窗口有 %@ 个标签页。确定要关闭此窗口吗？"
-          }
-        }
-      }
+      "comment" : "Asking user to close window with additional tabs"
     },
     "The window has running operations. Do you want to stop them and close the window?" : {
-      "comment" : "Asking user to close window with some operations running",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此窗口有正在运行的操作。是否要停止它们并关闭窗口？"
-          }
-        }
-      }
+      "comment" : "Asking user to close window with some operations running"
     },
     "Theme" : {
-      "comment" : "Preferences window themes list",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "主题"
-          }
-        }
-      }
+      "comment" : "Preferences window themes list"
     },
     "There are too many entries under this directory - only the first %ld are shown. The limit can be raised with the filePanel.general.flatViewMaxItems setting." : {
       "comment" : "Body of the alert shown when the flat view had to drop entries; %ld is the number of entries that fit",
@@ -2384,144 +719,40 @@
             "state" : "translated",
             "value" : "There are too many entries under this directory - only the first %ld are shown. The limit can be raised with the filePanel.general.flatViewMaxItems setting."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此目录下的条目过多——只显示了前 %ld 项。可以在设置项 filePanel.general.flatViewMaxItems 中提高上限。"
-          }
         }
       }
     },
     "This operation is not reversible." : {
-      "comment" : "Asking the user for confirmation on deleting the external editor - informative text\nAsking the user for confirmation on deleting the external tool - message",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作不可撤销。"
-          }
-        }
-      }
+      "comment" : "Asking the user for confirmation on deleting the external editor - informative text\nAsking the user for confirmation on deleting the external tool - message"
     },
     "This will erase all your custom settings." : {
-      "comment" : "Asking user for confirmation on erasing custom settings - informative text",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这将清除你的所有自定义设置。"
-          }
-        }
-      }
+      "comment" : "Asking user for confirmation on erasing custom settings - informative text"
     },
     "Threads:" : {
-      "comment" : "Brief System Information threads label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "线程："
-          }
-        }
-      }
+      "comment" : "Brief System Information threads label title"
     },
     "Toggle Dual-Pane Mode" : {
-      "comment" : "Menu item title for switching to dual-pane mode",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "切换到双窗格模式"
-          }
-        }
-      }
+      "comment" : "Menu item title for switching to dual-pane mode"
     },
     "Toggle Single-Pane Mode" : {
-      "comment" : "Menu item title for switching to single-pane mode",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "切换到单窗格模式"
-          }
-        }
-      }
+      "comment" : "Menu item title for switching to single-pane mode"
     },
-    "Tool #%u" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具 #%u"
-          }
-        }
-      }
-    },
-    "Tools ▶ %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工具 ▶ %@"
-          }
-        }
-      }
-    },
+    "Tool #%u" : {},
+    "Tools ▶ %@" : {},
     "Total Bytes:" : {
-      "comment" : "Brief System Information total bytes label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "总字节数："
-          }
-        }
-      }
+      "comment" : "Brief System Information total bytes label title"
     },
     "Total:" : {
-      "comment" : "Brief System Information total label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "总计："
-          }
-        }
-      }
+      "comment" : "Brief System Information total label title"
     },
     "Try using a name with fewer characters or without punctuation marks." : {
-      "comment" : "Informative text when user is entering an invalid filename",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请尝试使用字符更少或不含标点符号的名称。"
-          }
-        }
-      }
+      "comment" : "Informative text when user is entering an invalid filename"
     },
     "Unable to connect to a network share" : {
-      "comment" : "Informing a user that NC can't connect to network share",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法连接到网络共享"
-          }
-        }
-      }
+      "comment" : "Informing a user that NC can't connect to network share"
     },
     "Unable to run the external tool \"%s\"" : {
-      "comment" : "Message text alerting the inability to run an external tool",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法运行外部工具“%s”"
-          }
-        }
-      }
+      "comment" : "Message text alerting the inability to run an external tool"
     },
     "Unexpected exception was caught:" : {
       "comment" : "Alert message for an unhandled exception",
@@ -2530,12 +761,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Unexpected exception was caught:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "捕获到意外异常："
           }
         }
       }
@@ -2548,247 +773,56 @@
             "state" : "new",
             "value" : "Unknown exception"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未知异常"
-          }
         }
       }
     },
     "Untitled" : {
-      "comment" : "Name of a newly created tag",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未命名"
-          }
-        }
-      }
+      "comment" : "Name of a newly created tag"
     },
     "untitled folder" : {
-      "comment" : "Name for freshly create folder by hotkey",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未命名文件夹"
-          }
-        }
-      }
+      "comment" : "Name for freshly create folder by hotkey"
     },
     "untitled.txt" : {
-      "comment" : "Name for freshly created file by hotkey",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未命名.txt"
-          }
-        }
-      }
+      "comment" : "Name for freshly created file by hotkey"
     },
     "Uptime:" : {
-      "comment" : "Brief System Information uptime label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "运行时间："
-          }
-        }
-      }
+      "comment" : "Brief System Information uptime label title"
     },
     "Use \"*\" for multiple-character wildcard, \"?\" for single-character wildcard and \",\" to specify more than one mask. (^M)" : {
-      "comment" : "Tooltip for mask filename match",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用“*”作为多字符通配符，“?”作为单字符通配符，并使用“,”指定多个掩码。(^M)"
-          }
-        }
-      }
+      "comment" : "Tooltip for mask filename match"
     },
     "Used:" : {
-      "comment" : "Brief System Information used label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已用："
-          }
-        }
-      }
+      "comment" : "Brief System Information used label title"
     },
     "User Name:" : {
-      "comment" : "Brief System Information user name label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户名："
-          }
-        }
-      }
+      "comment" : "Brief System Information user name label title"
     },
     "User:" : {
-      "comment" : "Brief System Information user label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户："
-          }
-        }
-      }
+      "comment" : "Brief System Information user label title"
     },
-    "Viewer ▶ Refresh" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器 ▶ 刷新"
-          }
-        }
-      }
-    },
-    "Viewer ▶ Show GoTo" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器 ▶ 显示“前往”"
-          }
-        }
-      }
-    },
-    "Viewer ▶ Show Settings" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器 ▶ 显示设置"
-          }
-        }
-      }
-    },
-    "Viewer ▶ Toggle Hex" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器 ▶ 切换十六进制"
-          }
-        }
-      }
-    },
-    "Viewer ▶ Toggle Preview" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器 ▶ 切换预览"
-          }
-        }
-      }
-    },
-    "Viewer ▶ Toggle Text" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看器 ▶ 切换文本"
-          }
-        }
-      }
-    },
+    "Viewer ▶ Refresh" : {},
+    "Viewer ▶ Show GoTo" : {},
+    "Viewer ▶ Show Settings" : {},
+    "Viewer ▶ Toggle Hex" : {},
+    "Viewer ▶ Toggle Preview" : {},
+    "Viewer ▶ Toggle Text" : {},
     "Volume Name:" : {
-      "comment" : "Brief System Information volume name label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宗卷名称："
-          }
-        }
-      }
+      "comment" : "Brief System Information volume name label title"
     },
     "Volumes" : {
-      "comment" : "Volumes popup menu title in file panels",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "宗卷"
-          }
-        }
-      }
+      "comment" : "Volumes popup menu title in file panels"
     },
     "WebDAV connection error:" : {
-      "comment" : "Showing error when connecting to WebDAV server",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebDAV 连接错误："
-          }
-        }
-      }
+      "comment" : "Showing error when connecting to WebDAV server"
     },
-    "Whole Phrase" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整个短语"
-          }
-        }
-      }
-    },
+    "Whole Phrase" : {},
     "Wired:" : {
-      "comment" : "Brief System Information wired label title",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "联动："
-          }
-        }
-      }
+      "comment" : "Brief System Information wired label title"
     },
-    "Yellow" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "黄色"
-          }
-        }
-      }
-    },
-    "Yes" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "是"
-          }
-        }
-      }
-    },
+    "Yellow" : {},
+    "Yes" : {},
     "You can’t undo this action." : {
-      "comment" : "Alert shown when a user removes a tag - message\nAsking user for confirmation on erasing custom theme - informative text\nAsking user for confirmation on reverting a standard theme - informative text",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你无法撤销此操作。"
-          }
-        }
-      }
+      "comment" : "Alert shown when a user removes a tag - message\nAsking user for confirmation on erasing custom theme - informative text\nAsking user for confirmation on reverting a standard theme - informative text"
     },
     "“%@” is %@ in size.\nAre you sure you want to open it?" : {
       "localizations" : {
@@ -2797,35 +831,11 @@
             "state" : "new",
             "value" : "“%1$@” is %2$@ in size.\nAre you sure you want to open it?"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%1$@”的大小为 %2$@。\n确定要打开它吗？"
-          }
         }
       }
     },
-    "⏎" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⏎"
-          }
-        }
-      }
-    },
-    "␛" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "␛"
-          }
-        }
-      }
-    },
+    "⏎" : {},
+    "␛" : {},
     "Scanning took too long, so only the first %ld entries are shown. Some directories (usually ones synced by a cloud provider) answer very slowly. The time limit can be raised with the filePanel.general.flatViewMaxSeconds setting." : {
       "comment" : "Body of the alert shown when the flat scan hit its time budget; %ld is the number of entries that fit",
       "extractionState" : "manual",
@@ -2834,12 +844,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scanning took too long, so only the first %ld entries are shown. Some directories (usually ones synced by a cloud provider) answer very slowly. The time limit can be raised with the filePanel.general.flatViewMaxSeconds setting."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扫描耗时过长，因此只显示了前 %ld 项。有些目录（通常是云服务同步的目录）响应非常慢。可以在设置项 filePanel.general.flatViewMaxSeconds 中提高时间上限。"
           }
         }
       }
@@ -2853,12 +857,6 @@
             "state" : "translated",
             "value" : "Cloud-synced directories (Library/CloudStorage and Library/Mobile Documents) are skipped in the flat view, so their contents are not listed. That can be changed with the filePanel.general.flatViewSkipCloudStorage setting."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "平铺视图会跳过云同步目录（Library/CloudStorage 与 Library/Mobile Documents），因此不显示其中的内容。可以在设置项 filePanel.general.flatViewSkipCloudStorage 中修改此行为。"
-          }
         }
       }
     },
@@ -2869,12 +867,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Couldn't import the settings"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法导入设置"
           }
         }
       }
@@ -2887,12 +879,6 @@
             "state" : "new",
             "value" : "Import settings from Nimble Commander?"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要从 Nimble Commander 导入设置吗？"
-          }
         }
       }
     },
@@ -2903,12 +889,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Settings were found at:\n%@\n\nImporting replaces the current preferences and saved tabs; they are backed up first. Das Commander then restarts."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在以下位置找到了设置：\n%@\n\n导入会替换当前的偏好设置和已保存的标签页；导入前会先备份。随后 Das Commander 会重启。"
           }
         }
       }
@@ -2921,12 +901,6 @@
             "state" : "new",
             "value" : "Import and Restart"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入并重启"
-          }
         }
       }
     },
@@ -2938,12 +912,6 @@
             "state" : "new",
             "value" : "No Nimble Commander settings found"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 Nimble Commander 的设置"
-          }
         }
       }
     },
@@ -2954,12 +922,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Das Commander looked for the settings of the original Nimble Commander app but didn't find any."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Commander 查找了原版 Nimble Commander 应用的设置，但没有找到。"
           }
         }
       }

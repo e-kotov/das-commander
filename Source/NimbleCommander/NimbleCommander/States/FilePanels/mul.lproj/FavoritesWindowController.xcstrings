@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "Title"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标题"
-          }
         }
       }
     },
@@ -26,12 +20,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^V"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^V"
           }
         }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "^X"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "^X"
-          }
         }
       }
     },
@@ -62,12 +44,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "^O"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "^O"
           }
         }
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Favorites"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收藏夹"
-          }
         }
       }
     },
@@ -99,12 +69,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Reset to Default Favorites"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置为默认收藏夹"
           }
         }
       }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Location"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "位置"
-          }
         }
       }
     },
@@ -135,12 +93,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Reset to Finder's Favorites"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置为访达的收藏夹"
           }
         }
       }

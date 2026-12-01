@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "How do you wish to import this theme?"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你希望如何导入此主题？"
-          }
         }
       }
     },
@@ -27,12 +21,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cancel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
           }
         }
       }
@@ -46,12 +34,6 @@
             "state" : "new",
             "value" : "Overwrite current theme settings"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "覆盖当前主题设置"
-          }
         }
       }
     },
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "Import as a new theme:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "作为新主题导入："
-          }
         }
       }
     },
@@ -81,12 +57,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Import"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入"
           }
         }
       }

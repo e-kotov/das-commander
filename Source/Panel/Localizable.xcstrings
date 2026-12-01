@@ -2,147 +2,43 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Clear Recents" : {
-      "comment" : "Title for clear recents menu item in selection by mask popup",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除最近记录"
-          }
-        }
-      }
+      "comment" : "Title for clear recents menu item in selection by mask popup"
     },
     "Deselect files by mask:" : {
-      "comment" : "Title for deselection by mask popup",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按掩码取消选择文件："
-          }
-        }
-      }
+      "comment" : "Title for deselection by mask popup"
     },
     "Mask “%@”" : {
-      "comment" : "Find file masks history - plain mask",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "掩码“%@”"
-          }
-        }
-      }
+      "comment" : "Find file masks history - plain mask"
     },
     "Mask: *, or *.t?t, or *.txt,*.jpg" : {
-      "comment" : "Placeholder prompt for a filemask",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "掩码：*、或 *.t?t、或 *.txt,*.jpg"
-          }
-        }
-      }
+      "comment" : "Placeholder prompt for a filemask"
     },
     "New Tool" : {
-      "comment" : "A placeholder title for a new external tool",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建工具"
-          }
-        }
-      }
+      "comment" : "A placeholder title for a new external tool"
     },
     "Options" : {
-      "comment" : "Title for options menu item in selection by mask popup",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选项"
-          }
-        }
-      }
+      "comment" : "Title for options menu item in selection by mask popup"
     },
     "Recent Searches" : {
-      "comment" : "Title for recent searches menu item in selection by mask popup",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近的搜索"
-          }
-        }
-      }
+      "comment" : "Title for recent searches menu item in selection by mask popup"
     },
     "RegEx “%@”" : {
-      "comment" : "Find file masks history - regex",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则“%@”"
-          }
-        }
-      }
+      "comment" : "Find file masks history - regex"
     },
     "Regular expression" : {
-      "comment" : "Placeholder prompt for a regex",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则表达式"
-          }
-        }
-      }
+      "comment" : "Placeholder prompt for a regex"
     },
     "Regular Expression" : {
-      "comment" : "Title for regular expression option in selection by mask popup",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正则表达式"
-          }
-        }
-      }
+      "comment" : "Title for regular expression option in selection by mask popup"
     },
     "Select files by mask:" : {
-      "comment" : "Title for selection by mask popup",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按掩码选择文件："
-          }
-        }
-      }
+      "comment" : "Title for selection by mask popup"
     },
     "Specify a regular expression to match filenames with." : {
-      "comment" : "Tooltip for a regex filename match",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "指定用于匹配文件名的正则表达式。"
-          }
-        }
-      }
+      "comment" : "Tooltip for a regex filename match"
     },
     "Use \"*\" for multiple-character wildcard, \"?\" for single-character wildcard and \",\" to specify more than one mask." : {
-      "comment" : "Tooltip for mask filename match",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用“*”作为多字符通配符，“?”作为单字符通配符，并使用“,”指定多个掩码。"
-          }
-        }
-      }
+      "comment" : "Tooltip for mask filename match"
     }
   },
   "version" : "1.0"

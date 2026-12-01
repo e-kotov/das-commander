@@ -10,12 +10,6 @@
             "state" : "new",
             "value" : "UF_APPEND"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UF_APPEND"
-          }
         }
       }
     },
@@ -28,12 +22,6 @@
             "state" : "new",
             "value" : "Additional access rights"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "附加访问权限"
-          }
         }
       }
     },
@@ -44,12 +32,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SF_FIRMLINK"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SF_FIRMLINK"
           }
         }
@@ -64,12 +46,6 @@
             "state" : "new",
             "value" : "Tracked"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "受跟踪"
-          }
         }
       }
     },
@@ -82,12 +58,6 @@
             "state" : "new",
             "value" : "Process subfolders"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "处理子文件夹"
-          }
         }
       }
     },
@@ -98,12 +68,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SF_IMMUTABLE"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SF_IMMUTABLE"
           }
         }
@@ -118,12 +82,6 @@
             "state" : "new",
             "value" : "Set UID on execution"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "执行时设置 UID"
-          }
         }
       }
     },
@@ -134,12 +92,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Firmlink"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "Firmlink"
           }
         }
@@ -154,12 +106,6 @@
             "state" : "new",
             "value" : "←"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "←"
-          }
         }
       }
     },
@@ -171,12 +117,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Ok"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好"
           }
         }
       }
@@ -190,12 +130,6 @@
             "state" : "new",
             "value" : "Archived"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已归档"
-          }
         }
       }
     },
@@ -207,12 +141,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Restricted"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "受限制"
           }
         }
       }
@@ -226,12 +154,6 @@
             "state" : "new",
             "value" : "Hidden"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏"
-          }
         }
       }
     },
@@ -243,12 +165,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Compressed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已压缩"
           }
         }
       }
@@ -262,12 +178,6 @@
             "state" : "new",
             "value" : "Group:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "群组："
-          }
         }
       }
     },
@@ -279,12 +189,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Read"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "读取"
           }
         }
       }
@@ -298,12 +202,6 @@
             "state" : "new",
             "value" : "Cancel"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
         }
       }
     },
@@ -314,12 +212,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SF_NOUNLINK"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SF_NOUNLINK"
           }
         }
@@ -334,12 +226,6 @@
             "state" : "new",
             "value" : "Dataless"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无数据"
-          }
         }
       }
     },
@@ -351,12 +237,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Modify time:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "修改时间："
           }
         }
       }
@@ -370,12 +250,6 @@
             "state" : "new",
             "value" : "Sticky bit"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粘滞位"
-          }
         }
       }
     },
@@ -386,12 +260,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "UF_DATAVAULT"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "UF_DATAVAULT"
           }
         }
@@ -406,12 +274,6 @@
             "state" : "new",
             "value" : "SF_RESTRICTED"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SF_RESTRICTED"
-          }
         }
       }
     },
@@ -423,12 +285,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Set GID on execution"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "执行时设置 GID"
           }
         }
       }
@@ -442,12 +298,6 @@
             "state" : "new",
             "value" : "Append-only"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅追加"
-          }
         }
       }
     },
@@ -458,12 +308,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "UF_NODUMP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "UF_NODUMP"
           }
         }
@@ -478,12 +322,6 @@
             "state" : "new",
             "value" : "Immutable"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不可变"
-          }
         }
       }
     },
@@ -495,12 +333,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "User flags"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用户标志"
           }
         }
       }
@@ -514,12 +346,6 @@
             "state" : "new",
             "value" : "Opaque"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不透明"
-          }
         }
       }
     },
@@ -532,12 +358,6 @@
             "state" : "new",
             "value" : "Create time:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建时间："
-          }
         }
       }
     },
@@ -548,12 +368,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "UF_TRACKED"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "UF_TRACKED"
           }
         }
@@ -568,12 +382,6 @@
             "state" : "new",
             "value" : "Exec"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "执行"
-          }
         }
       }
     },
@@ -585,12 +393,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Change time:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改时间："
           }
         }
       }
@@ -604,12 +406,6 @@
             "state" : "new",
             "value" : "Data vault"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "数据保险库"
-          }
         }
       }
     },
@@ -621,12 +417,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Others:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他："
           }
         }
       }
@@ -640,12 +430,6 @@
             "state" : "new",
             "value" : "Owner:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有者："
-          }
         }
       }
     },
@@ -656,12 +440,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "UF_HIDDEN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "UF_HIDDEN"
           }
         }
@@ -676,12 +454,6 @@
             "state" : "new",
             "value" : "Write"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写入"
-          }
         }
       }
     },
@@ -692,12 +464,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SF_DATALESS"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SF_DATALESS"
           }
         }
@@ -712,12 +478,6 @@
             "state" : "new",
             "value" : "UF_OPAQUE"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UF_OPAQUE"
-          }
         }
       }
     },
@@ -729,12 +489,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Immutable"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不可变"
           }
         }
       }
@@ -748,12 +502,6 @@
             "state" : "new",
             "value" : "Owner:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有者："
-          }
         }
       }
     },
@@ -764,12 +512,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "←"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "←"
           }
         }
@@ -784,12 +526,6 @@
             "state" : "new",
             "value" : "UF_IMMUTABLE"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UF_IMMUTABLE"
-          }
         }
       }
     },
@@ -800,12 +536,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SF_ARCHIVED"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SF_ARCHIVED"
           }
         }
@@ -820,12 +550,6 @@
             "state" : "new",
             "value" : "Group:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "群组："
-          }
         }
       }
     },
@@ -838,12 +562,6 @@
             "state" : "new",
             "value" : "Access time:"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "访问时间："
-          }
         }
       }
     },
@@ -854,12 +572,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "←"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "←"
           }
         }
@@ -874,12 +586,6 @@
             "state" : "new",
             "value" : "Append-only"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅追加"
-          }
         }
       }
     },
@@ -892,12 +598,6 @@
             "state" : "new",
             "value" : "No unlink"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不可移除链接"
-          }
         }
       }
     },
@@ -908,12 +608,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SF_APPEND"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "SF_APPEND"
           }
         }
@@ -928,12 +622,6 @@
             "state" : "new",
             "value" : "System flags"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统标志"
-          }
         }
       }
     },
@@ -944,12 +632,6 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "UF_COMPRESSED"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "UF_COMPRESSED"
           }
         }
@@ -964,12 +646,6 @@
             "state" : "new",
             "value" : "←"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "←"
-          }
         }
       }
     },
@@ -981,12 +657,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "No dump"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不转储"
           }
         }
       }
