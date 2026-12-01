@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include <Panel/DeepFolderComparison.h>
+#include <Base/algo.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <algorithm>
 #include <cerrno>
@@ -16,7 +17,7 @@ struct Item {
     Kind kind = Kind::RegularFile;
     std::optional<uint64_t> size;
     std::optional<time_t> mtime;
-    std::string symlink_target;
+    std::optional<std::string> symlink_target;
 };
 
 std::string Join(const std::string &_dir, std::string_view _name)
@@ -46,9 +47,15 @@ std::string MatchingKey(std::string_view _name, bool _fold_case)
         return std::string(_name);
     const CFMutableStringRef key = CFStringCreateMutableCopy(nullptr, 0, source);
     CFRelease(source);
+    if( key == nullptr )
+        return std::string(_name);
+    const auto release_key = at_scope_end([key] { CFRelease(key); });
     CFStringNormalize(key, kCFStringNormalizationFormC);
-    if( _fold_case )
+    if( _fold_case ) {
         CFStringFold(key, kCFCompareCaseInsensitive, nullptr);
+        // Folding can leave a sequence that is no longer in form C (canonical caseless matching).
+        CFStringNormalize(key, kCFStringNormalizationFormC);
+    }
     const CFIndex length = CFStringGetLength(key);
     CFIndex bytes = 0;
     CFStringGetBytes(key, CFRangeMake(0, length), kCFStringEncodingUTF8, 0, false, nullptr, 0, &bytes);
@@ -61,7 +68,6 @@ std::string MatchingKey(std::string_view _name, bool _fold_case)
                      reinterpret_cast<UInt8 *>(result.data()),
                      bytes,
                      nullptr);
-    CFRelease(key);
     return result;
 }
 
@@ -145,7 +151,10 @@ struct Walker {
             const Error error = left ? right.error() : left.error();
             if( _is_root || IsCancelled(error) )
                 return std::unexpected(error);
-            // Report the unreadable folder and go on with the rest of the tree.
+            // Report the unreadable folder and go on with the rest of the tree. With report_common_folders, the
+            // caller has just listed this folder as Same: turn that entry into this one instead of adding another.
+            if( !result.empty() && result.back().path == _left_rel && result.back().difference == Difference::Same )
+                result.pop_back();
             Entry entry{.path = _left_rel,
                         .difference = Difference::Unreadable,
                         .left = Side{.path = _left_rel, .kind = Kind::Folder},
@@ -165,8 +174,11 @@ struct Walker {
         for( const auto &[key, group] : groups ) {
             if( Cancelled() )
                 return std::unexpected(Error{Error::POSIX, ECANCELED});
-            const auto &[l, r] = group;
+            auto [l, r] = group;
             if( l.size() > 1 || r.size() > 1 ) {
+                const auto by_name = [](const Item *_a, const Item *_b) { return _a->name < _b->name; };
+                std::ranges::sort(l, by_name);
+                std::ranges::sort(r, by_name);
                 // Names the other side can't tell apart: never pair them up or copy them.
                 for( const Item *item : l )
                     result.push_back(Entry{.path = JoinRelative(_left_rel, item->name),
@@ -224,8 +236,13 @@ struct Walker {
                     break;
                 }
                 case Kind::Symlink:
-                    entry.difference =
-                        li.symlink_target == ri.symlink_target ? Difference::Same : Difference::LinkDiffers;
+                    if( !li.symlink_target || !ri.symlink_target ) {
+                        entry.difference = Difference::Unreadable;
+                        entry.error = "The symlink target could not be read.";
+                    }
+                    else
+                        entry.difference =
+                            *li.symlink_target == *ri.symlink_target ? Difference::Same : Difference::LinkDiffers;
                     result.push_back(std::move(entry));
                     break;
                 case Kind::Special:

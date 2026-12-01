@@ -25,7 +25,7 @@ enum class Difference : uint8_t {
     TypeDiffers,    // different kinds of items: folder, regular file, symlink or a special file
     NameClash,      // one side has several items whose names differ only in case or Unicode normalization,
                     // which the other side cannot tell apart
-    Unreadable,     // a folder present on both sides could not be read on at least one of them
+    Unreadable,     // a folder, a file (content check) or a symlink target present on both sides could not be read
     Same            // no difference found: same files, same symlink targets, or folders on both sides
 };
 
@@ -42,7 +42,7 @@ struct Side {
     Kind kind = Kind::RegularFile;
     std::optional<uint64_t> size;
     std::optional<time_t> mtime;
-    std::string symlink_target; // only for symlinks
+    std::optional<std::string> symlink_target; // only for symlinks; empty if it could not be read
 };
 
 struct Entry {

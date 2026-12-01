@@ -7,8 +7,10 @@
 #include <Panel/DeepFolderComparison.h>
 #include <Utility/StringExtras.h>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <map>
+#include <set>
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
@@ -28,9 +30,10 @@ enum class Direction : uint8_t {
 struct PlannedCopy {
     Direction direction;
     dc::ExistingItemPolicy policy;
-    std::string source_dir;      // relative, source side spelling
-    std::string source_name;     // item name on the source side
-    std::string destination_dir; // relative, destination side spelling
+    std::string source_dir;       // relative, source side spelling
+    std::string source_name;      // item name on the source side
+    std::string destination_dir;  // relative, destination side spelling
+    std::string destination_name; // the item's name at the destination
 };
 
 // One copy operation: items of one source folder copied into one destination folder with one policy.
@@ -140,7 +143,23 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
                        .policy = dc::PolicyForCopy(_entry.difference),
                        .source_dir = source_dir,
                        .source_name = source_name,
-                       .destination_dir = destination_dir};
+                       .destination_dir = destination_dir,
+                       .destination_name = destination ? SplitParent(destination->path).second : source_name};
+}
+
+// Whether an entry can be copied in _direction at all. Special files aren't copied by the copy operation, and
+// a pair whose names differ in case or Unicode form would be copied as a second item next to the existing one on
+// a case-sensitive destination instead of replacing it.
+bool CanCopy(const dc::Entry &_entry, Direction _direction)
+{
+    const bool to_right = _direction == Direction::ToRight;
+    const std::optional<dc::Side> &source = to_right ? _entry.left : _entry.right;
+    const std::optional<dc::Side> &destination = to_right ? _entry.right : _entry.left;
+    if( !source || source->kind == dc::Kind::Special )
+        return false;
+    if( destination && SplitParent(destination->path).second != SplitParent(source->path).second )
+        return false;
+    return true;
 }
 
 } // namespace
@@ -177,6 +196,8 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
     bool m_Scanning;
     bool m_Preparing;
     int m_PendingOperations;
+    bool m_ScanFailed;                          // the status line shows why the last scan failed
+    bool m_Closed;                              // the window was closed: start nothing new
     NCDeepCompareWindowController *m_KeepAlive; // nothing else owns the window while it is shown
 
     NSTableView *m_Table;
@@ -224,6 +245,8 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
     m_Scanning = false;
     m_Preparing = false;
     m_PendingOperations = 0;
+    m_ScanFailed = false;
+    m_Closed = false;
     m_DateFormatter = [[NSDateFormatter alloc] init];
     m_DateFormatter.dateStyle = NSDateFormatterShortStyle;
     m_DateFormatter.timeStyle = NSDateFormatterShortStyle;
@@ -401,10 +424,14 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
 
 - (void)windowWillClose:(NSNotification *) [[maybe_unused]] _notification
 {
+    m_Closed = true;
     if( m_Scan )
-        m_Scan->cancelled = true;
-    // Copies already started keep running; the panels refresh through the operations themselves.
-    m_KeepAlive = nil;
+        m_Scan->cancelled = true; // stops a scan or a copy preparation
+    m_Table.dataSource = nil;
+    m_Table.delegate = nil;
+    // Copies already started keep running; the panels refresh through the operations themselves. Let go of the
+    // controller only after the window has finished closing.
+    dispatch_to_main_queue([self] { m_KeepAlive = nil; });
 }
 
 #pragma mark - Scanning
@@ -416,8 +443,9 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
 
 - (void)rescan
 {
-    if( m_Preparing || m_PendingOperations != 0 )
+    if( m_Closed || m_Preparing || m_PendingOperations != 0 )
         return;
+    m_ScanFailed = false;
     if( m_Scan )
         m_Scan->cancelled = true;
     m_Scan = std::make_shared<ScanState>();
@@ -474,6 +502,7 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
     m_Scanning = false;
     [m_Spinner stopAnimation:self];
     if( !_result ) {
+        m_ScanFailed = true;
         m_Status.stringValue = [NSString
             stringWithFormat:NSLocalizedString(@"The comparison failed: %@", "Compare Folders in Detail: status"),
                              ToNS(_result.error().LocalizedFailureReason())];
@@ -497,7 +526,7 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
             m_Visible.push_back(i);
     }
     [m_Table reloadData];
-    if( !m_Scanning ) {
+    if( !self.busy && !m_ScanFailed ) {
         if( differences == 0 )
             m_Status.stringValue = NSLocalizedString(@"No differences", "Compare Folders in Detail: status");
         else if( differences == 1 )
@@ -536,7 +565,7 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
         case dc::Kind::Folder:
             return NSLocalizedString(@"Folder", "Compare Folders in Detail: kind of item");
         case dc::Kind::Symlink:
-            return [NSString stringWithFormat:@"→ %@", ToNS(_side->symlink_target)];
+            return [NSString stringWithFormat:@"→ %@", _side->symlink_target ? ToNS(*_side->symlink_target) : @"?"];
         case dc::Kind::Special:
             return NSLocalizedString(@"Special file", "Compare Folders in Detail: kind of item");
         case dc::Kind::RegularFile:
@@ -632,38 +661,46 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
 - (void)onCopyToRight:(id) [[maybe_unused]] _sender
 {
     std::vector<PlannedCopy> plan;
+    size_t skipped = 0;
     for( const dc::Entry *e : [self targetEntries] )
-        if( dc::CopiesToRight(e->difference) && e->left )
-            plan.push_back(Plan(*e, Direction::ToRight));
-    [self confirmAndCopy:std::move(plan)];
+        if( dc::CopiesToRight(e->difference) ) {
+            if( CanCopy(*e, Direction::ToRight) )
+                plan.push_back(Plan(*e, Direction::ToRight));
+            else
+                ++skipped;
+        }
+    [self confirmAndCopy:std::move(plan) skipped:skipped];
 }
 
 - (void)onCopyToLeft:(id) [[maybe_unused]] _sender
 {
     std::vector<PlannedCopy> plan;
+    size_t skipped = 0;
     for( const dc::Entry *e : [self targetEntries] )
-        if( dc::CopiesToLeft(e->difference) && e->right )
-            plan.push_back(Plan(*e, Direction::ToLeft));
-    [self confirmAndCopy:std::move(plan)];
+        if( dc::CopiesToLeft(e->difference) ) {
+            if( CanCopy(*e, Direction::ToLeft) )
+                plan.push_back(Plan(*e, Direction::ToLeft));
+            else
+                ++skipped;
+        }
+    [self confirmAndCopy:std::move(plan) skipped:skipped];
 }
 
 - (void)onSyncBothWays:(id) [[maybe_unused]] _sender
 {
     std::vector<PlannedCopy> plan;
-    for( const dc::Entry *e : [self targetEntries] )
-        switch( dc::SyncBothWays(e->difference) ) {
-            case dc::SyncDirection::ToRight:
-                if( e->left )
-                    plan.push_back(Plan(*e, Direction::ToRight));
-                break;
-            case dc::SyncDirection::ToLeft:
-                if( e->right )
-                    plan.push_back(Plan(*e, Direction::ToLeft));
-                break;
-            case dc::SyncDirection::None:
-                break;
-        }
-    [self confirmAndCopy:std::move(plan)];
+    size_t skipped = 0;
+    for( const dc::Entry *e : [self targetEntries] ) {
+        const dc::SyncDirection sync = dc::SyncBothWays(e->difference);
+        if( sync == dc::SyncDirection::None )
+            continue;
+        const Direction direction = sync == dc::SyncDirection::ToRight ? Direction::ToRight : Direction::ToLeft;
+        if( CanCopy(*e, direction) )
+            plan.push_back(Plan(*e, direction));
+        else
+            ++skipped;
+    }
+    [self confirmAndCopy:std::move(plan) skipped:skipped];
 }
 
 - (void)showMessage:(NSString *)_message details:(NSString *)_details
@@ -677,16 +714,19 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
                   }];
 }
 
-- (void)confirmAndCopy:(std::vector<PlannedCopy>)_plan
+- (void)confirmAndCopy:(std::vector<PlannedCopy>)_plan skipped:(size_t)_skipped
 {
-    if( self.busy )
+    if( m_Closed || self.busy )
         return;
     if( _plan.empty() ) {
-        [self showMessage:NSLocalizedString(@"Nothing to copy", "Compare Folders in Detail: alert")
-                  details:NSLocalizedString(@"None of these rows can be copied in this direction. Items that are newer "
-                                            @"on the other side, items of different kinds, name clashes and "
-                                            @"unreadable folders are never copied.",
-                                            "Compare Folders in Detail: alert")];
+        [self
+            showMessage:NSLocalizedString(@"Nothing to copy", "Compare Folders in Detail: alert")
+                details:
+                    NSLocalizedString(
+                        @"None of these rows can be copied in this direction. Items that are newer on the other side, "
+                        @"items of different kinds, name clashes, unreadable items, special files "
+                        @"and pairs whose names differ only in case are never copied.",
+                        "Compare Folders in Detail: alert")];
         return;
     }
     size_t to_right = 0;
@@ -702,12 +742,22 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
             : [NSString stringWithFormat:NSLocalizedString(@"Copy %zu items?", "Compare Folders in Detail: alert"),
                                          _plan.size()];
     alert.informativeText = [NSString
-        stringWithFormat:NSLocalizedString(@"%zu to the right, %zu to the left. Items missing on the other side are "
-                                           @"copied unless something with that name appeared meanwhile; newer files "
-                                           @"replace older ones only; for files of the same date you'll be asked.",
-                                           "Compare Folders in Detail: alert"),
+        stringWithFormat:NSLocalizedString(
+                             @"%zu to the right, %zu to the left. Items missing on the other side are "
+                             @"copied unless something with that name appeared meanwhile; newer files "
+                             @"replace older ones only; for files of the same date and changed links you'll be asked.",
+                             "Compare Folders in Detail: alert"),
                          to_right,
                          to_left];
+    if( _skipped != 0 )
+        alert.informativeText = [alert.informativeText
+            stringByAppendingFormat:@"\n\n%@",
+                                    [NSString
+                                        stringWithFormat:NSLocalizedString(@"%zu selected items will be left alone: "
+                                                                           @"special files, or pairs whose names "
+                                                                           @"differ only in case.",
+                                                                           "Compare Folders in Detail: alert"),
+                                                         _skipped]];
     [alert addButtonWithTitle:NSLocalizedString(@"Copy", "Compare Folders in Detail: alert button")];
     [alert addButtonWithTitle:NSLocalizedString(@"Cancel", "")];
     __weak NCDeepCompareWindowController *weak_self = self;
@@ -715,7 +765,7 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
     [alert beginSheetModalForWindow:self.window
                   completionHandler:^(NSModalResponse _response) {
                     if( _response == NSAlertFirstButtonReturn )
-                        if( NCDeepCompareWindowController *const me = weak_self )
+                        if( NCDeepCompareWindowController *const me = weak_self; me && !me->m_Closed )
                             [me prepareCopying:plan];
                   }];
 }
@@ -740,26 +790,41 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
                             right_path = m_RightPath] {
         // Group by direction, policy, source folder and destination folder; read each source folder once.
         using Key = std::tuple<Direction, dc::ExistingItemPolicy, std::string, std::string>;
-        std::map<Key, std::vector<std::string>> groups;
+        std::map<Key, std::vector<const PlannedCopy *>> groups;
         for( const PlannedCopy &p : *plan )
-            groups[{p.direction, p.policy, p.source_dir, p.destination_dir}].push_back(p.source_name);
+            groups[{p.direction, p.policy, p.source_dir, p.destination_dir}].push_back(&p);
 
         std::vector<CopyJob> jobs;
-        std::vector<std::string> missing;
+        std::vector<std::string> changed; // items that are gone, or appeared where only a copy should go
         std::map<std::pair<Direction, std::string>, VFSListingPtr> listings;
+        std::set<std::pair<Direction, std::string>> unreadable;
         const VFSCancelChecker cancel = [scan] { return scan && scan->cancelled.load(); };
-        for( const auto &[key, names] : groups ) {
+        const auto relative = [](const std::string &_dir, const std::string &_name) {
+            return _dir.empty() ? _name : _dir + "/" + _name;
+        };
+        for( const auto &[key, items] : groups ) {
+            if( cancel() )
+                break;
             const auto &[direction, policy, source_dir, destination_dir] = key;
             const bool to_right = direction == Direction::ToRight;
             const VFSHostPtr &source_host = to_right ? left_host : right_host;
-            const std::string source_abs = AbsoluteDir(to_right ? left_path : right_path, source_dir);
+            const VFSHostPtr &destination_host = to_right ? right_host : left_host;
+            const std::string destination_abs = AbsoluteDir(to_right ? right_path : left_path, destination_dir);
+            if( unreadable.contains({direction, source_dir}) ) {
+                for( const PlannedCopy *p : items )
+                    changed.push_back(relative(source_dir, p->source_name));
+                continue;
+            }
             auto &listing = listings[{direction, source_dir}];
             if( !listing ) {
-                auto fetched = source_host->FetchDirectoryListing(
-                    source_abs, VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh, cancel);
+                auto fetched =
+                    source_host->FetchDirectoryListing(AbsoluteDir(to_right ? left_path : right_path, source_dir),
+                                                       VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh,
+                                                       cancel);
                 if( !fetched ) {
-                    for( const auto &name : names )
-                        missing.push_back(source_dir.empty() ? name : source_dir + "/" + name);
+                    unreadable.insert({direction, source_dir});
+                    for( const PlannedCopy *p : items )
+                        changed.push_back(relative(source_dir, p->source_name));
                     continue;
                 }
                 listing = *fetched;
@@ -767,49 +832,65 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
             std::unordered_map<std::string_view, unsigned> by_name;
             for( unsigned i = 0, e = listing->Count(); i != e; ++i )
                 by_name.emplace(listing->Filename(i), i);
-            CopyJob job{.items = {},
-                        .destination = AbsoluteDir(to_right ? right_path : left_path, destination_dir),
-                        .destination_host = to_right ? right_host : left_host,
-                        .policy = policy};
-            for( const auto &name : names ) {
-                if( const auto it = by_name.find(name); it != by_name.end() )
-                    job.items.emplace_back(listing, it->second);
-                else
-                    missing.push_back(source_dir.empty() ? name : source_dir + "/" + name);
+            CopyJob job{
+                .items = {}, .destination = destination_abs, .destination_host = destination_host, .policy = policy};
+            for( const PlannedCopy *p : items ) {
+                const auto it = by_name.find(p->source_name);
+                if( it == by_name.end() ) {
+                    changed.push_back(relative(source_dir, p->source_name));
+                    continue;
+                }
+                if( policy == dc::ExistingItemPolicy::Skip ) {
+                    // The item was missing at the destination. The copy would skip a file that appeared meanwhile,
+                    // but merge into a folder, so check up front.
+                    const std::string target = destination_abs + p->destination_name; // ends with '/'
+
+                    const auto st = destination_host->Stat(target, VFSFlags::F_NoFollow, cancel);
+                    if( st || st.error().Domain() != Error::POSIX || st.error().Code() != ENOENT ) {
+                        changed.push_back(relative(destination_dir, p->destination_name));
+                        continue;
+                    }
+                }
+                job.items.emplace_back(listing, it->second);
             }
             if( !job.items.empty() )
                 jobs.push_back(std::move(job));
         }
-        dispatch_to_main_queue([weak_self, jobs = std::move(jobs), missing = std::move(missing)] {
+        dispatch_to_main_queue([weak_self, jobs = std::move(jobs), changed = std::move(changed)] {
             if( NCDeepCompareWindowController *const me = weak_self )
-                [me runJobs:jobs missing:missing];
+                [me runJobs:jobs changed:changed];
         });
     });
 }
 
-- (void)runJobs:(const std::vector<CopyJob> &)_jobs missing:(const std::vector<std::string> &)_missing
+- (void)runJobs:(const std::vector<CopyJob> &)_jobs changed:(const std::vector<std::string> &)_changed
 {
     m_Preparing = false;
     [m_Spinner stopAnimation:self];
-    if( !_missing.empty() ) {
+    if( m_Closed )
+        return;
+    if( m_Scan && m_Scan->cancelled ) {
+        [self updateControls];
+        m_Status.stringValue = NSLocalizedString(@"Nothing was copied", "Compare Folders in Detail: status");
+        return;
+    }
+    if( !_changed.empty() ) {
         // Copy nothing rather than a part: the folders changed since the comparison.
         [self updateControls];
         m_Status.stringValue = NSLocalizedString(@"Nothing was copied", "Compare Folders in Detail: status");
-        [self showMessage:NSLocalizedString(@"Some items could not be found", "Compare Folders in Detail: alert")
-                  details:[NSString stringWithFormat:NSLocalizedString(@"The folders changed since the comparison, so "
-                                                                       @"nothing was copied. Rescan and try again. "
-                                                                       @"First missing item: %@",
+        [self showMessage:NSLocalizedString(@"The folders changed since the comparison",
+                                            "Compare Folders in Detail: alert")
+                  details:[NSString stringWithFormat:NSLocalizedString(@"Nothing was copied. Rescan and try again. "
+                                                                       @"First changed item: %@",
                                                                        "Compare Folders in Detail: alert"),
-                                                     ToNS(_missing.front())]];
-        return;
-    }
-    if( !self.enqueueOperation ) {
-        [self updateControls];
+                                                     ToNS(_changed.front())]];
         return;
     }
     auto opts = panel::MakeDefaultFileCopyOptions();
     __weak NCDeepCompareWindowController *weak_self = self;
     for( const auto &job : _jobs ) {
+        if( !self.enqueueOperation )
+            break;
         opts.exist_behavior = ToExistBehavior(job.policy);
         const auto op = std::make_shared<ops::Copying>(job.items, job.destination, job.destination_host, opts);
         op->ObserveUnticketed(ops::Operation::NotifyAboutFinish, [weak_self] {
@@ -825,6 +906,12 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
         m_Status.stringValue = NSLocalizedString(@"Copying…", "Compare Folders in Detail: status");
         [m_Spinner startAnimation:self];
     }
+    else {
+        m_Status.stringValue = NSLocalizedString(@"Nothing was copied", "Compare Folders in Detail: status");
+        [self showMessage:NSLocalizedString(@"The copy could not be started", "Compare Folders in Detail: alert")
+                  details:NSLocalizedString(@"The main window of these panels is no longer available.",
+                                            "Compare Folders in Detail: alert")];
+    }
     [self updateControls];
 }
 
@@ -835,6 +922,8 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
     if( m_PendingOperations > 0 )
         return;
     [m_Spinner stopAnimation:self];
+    if( m_Closed )
+        return;
     [self rescan];
 }
 

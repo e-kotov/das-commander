@@ -1,10 +1,13 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <Panel/DeepFolderComparison.h>
+#include <Base/algo.h>
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <unistd.h>
 
 using namespace nc::panel::deep_compare;
 namespace fs = std::filesystem;
@@ -154,17 +157,56 @@ TEST_CASE(PREFIX "matches names regardless of case and Unicode normalization")
     CHECK(sensitive.at("report.txt") == Difference::RightOnly);
 }
 
+TEST_CASE(PREFIX "keeps each side's spelling of a folder matched regardless of case")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "Docs" / "a.txt", "a", t0);
+    Write(dir.directory / "r" / "docs" / "b.txt", "b", t0);
+    auto &host = *TestEnv().vfs_native;
+    const auto result = Compare(host, (dir.directory / "l").native(), host, (dir.directory / "r").native(), Options{});
+    REQUIRE(result);
+    const auto find = [&](std::string_view _path) {
+        const auto it = std::ranges::find_if(*result, [&](const Entry &_e) { return _e.path == _path; });
+        REQUIRE(it != result->end());
+        return *it;
+    };
+    const Entry left_only = find("Docs/a.txt");
+    CHECK(left_only.difference == Difference::LeftOnly);
+    CHECK(left_only.left->path == "Docs/a.txt");
+    CHECK(left_only.other_side_dir == "docs"); // a copy goes into the right's existing "docs"
+    const Entry right_only = find("docs/b.txt");
+    CHECK(right_only.difference == Difference::RightOnly);
+    CHECK(right_only.right->path == "docs/b.txt");
+    CHECK(right_only.other_side_dir == "Docs");
+}
+
 TEST_CASE(PREFIX "reports an unreadable subfolder and goes on")
 {
+    if( geteuid() == 0 )
+        SKIP("Permissions don't stop root from reading a folder");
     const TempTestDir dir;
     Write(dir.directory / "l" / "locked" / "f", "x", t0);
     Write(dir.directory / "r" / "locked" / "f", "x", t0);
     Write(dir.directory / "l" / "other.txt", "x", t0);
-    fs::permissions(dir.directory / "l" / "locked", fs::perms::none);
-    const auto result = Run(dir.directory / "l", dir.directory / "r");
-    fs::permissions(dir.directory / "l" / "locked", fs::perms::owner_all);
-    CHECK(result.at("locked") == Difference::Unreadable);
-    CHECK(result.at("other.txt") == Difference::LeftOnly);
+    const fs::path locked = dir.directory / "l" / "locked";
+    fs::permissions(locked, fs::perms::none);
+    const auto restore = at_scope_end([&] { fs::permissions(locked, fs::perms::owner_all); });
+    auto &host = *TestEnv().vfs_native;
+    for( const bool report_common_folders : {false, true} ) {
+        const auto result = Compare(host,
+                                    (dir.directory / "l").native(),
+                                    host,
+                                    (dir.directory / "r").native(),
+                                    Options{.report_common_folders = report_common_folders});
+        REQUIRE(result);
+        // Exactly one entry for the folder, even when common folders are listed too.
+        CHECK(std::ranges::count_if(*result, [](const Entry &_e) { return _e.path == "locked"; }) == 1);
+        const auto it = std::ranges::find_if(*result, [](const Entry &_e) { return _e.path == "locked"; });
+        REQUIRE(it != result->end());
+        CHECK(it->difference == Difference::Unreadable);
+        CHECK(std::ranges::any_of(
+            *result, [](const Entry &_e) { return _e.path == "other.txt" && _e.difference == Difference::LeftOnly; }));
+    }
 }
 
 TEST_CASE(PREFIX "finds a content difference past the first read chunk")

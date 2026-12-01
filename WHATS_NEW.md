@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New: Compare Folders in Detail (`Edit > Compare Folders in Detail…`, `Shift + Alt + F2`) compares two folder trees recursively in a sheet, optionally by contents, and copies the differences to the right, to the left or both ways. The quick Compare Folders (`Shift + F2`) stays.
+- New: Compare Folders in Detail (`Edit > Compare Folders in Detail…`, `Shift + Alt + F2`) compares two folder trees recursively in its own window, optionally by contents, and copies the differences to the right, to the left or both ways. The quick Compare Folders (`Shift + F2`) stays.
 
 ## Version 2.1.0 (1 Dec 2026)
 
