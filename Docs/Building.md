@@ -67,7 +67,7 @@ launchctl print system/pro.ekotov.dascommander.PrivilegedIOHelper
 # did the helper accept or reject a connection?
 log show --last 10m --style compact --predicate 'process == "pro.ekotov.dascommander.PrivilegedIOHelper"'
 
-# unregister the SMAppService daemon (and remove any legacy 1.9.x SMJobBless helper when run with sudo)
+# unregister the SMAppService daemon
 sudo "/Applications/Das Commander.app/Contents/MacOS/Das Commander" --uninstall-privileged-helper
 ```
 

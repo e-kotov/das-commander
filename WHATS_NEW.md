@@ -1,3 +1,34 @@
+# What's New in Das Commander
+
+## Unreleased
+
+Das Commander continues Nimble Commander-Fork 2.0.2 (plus its 1 Dec 2026 archive editing work) under
+its own name, bundle ID (`pro.ekotov.dascommander`) and settings folder, so it runs side by side with
+Nimble Commander and Nimble Commander-Fork.
+
+### Ported from Dextra Commander (by Alexey Irkhin)
+- Open With picker: press `Esc` in a file panel to open the selected items with a recently used or any
+  installed application, from the keyboard.
+- Network shares can be mounted on a non-standard port by giving the server as `host:port`.
+- Pressing `Space` on a folder calculates its size instead of showing an empty preview.
+- Compare Folders (`Shift + F2`, `Edit > Compare Folders`) selects the items that differ between the two
+  panels. It refuses while a huge folder is still streaming into a panel.
+- A terminal in the opposite panel (`Opt + Cmd + O`) that follows the active panel's folder, keeps its
+  session while hidden and is reached with `Ctrl + Tab`; the full-window terminal moved to
+  `Shift + Opt + Cmd + O`.
+- Changes to files opened from ZIP, 7z and tar archives are saved back into the archive
+  (`Settings > General`, on by default).
+
+### Changes
+- Editing archive contents in panels is now an experimental option, off by default
+  (`Settings > General > Allow editing archive contents`). Edited archives are flushed to disk before
+  they replace the original.
+- English only: the Chinese translation and documentation were removed.
+- Admin Mode uses its own privileged helper and no longer touches the helper of the original Nimble
+  Commander.
+- Updates come from this project's releases. Until the first signed release, `Check for Updates...` is
+  disabled.
+
 # What's New in Nimble Commander-Fork
 
 ## Version 2.0.2 (30 Nov 2026)

@@ -656,6 +656,12 @@ In these cases Das Commander tells you that the archive can't be updated and sho
 
 To turn this behavior off, uncheck `Save changes to files opened from archives` in `Das Commander > Settings > General`.
 
+### Editing Archive Contents (Experimental)
+Below that setting, `Allow editing archive contents (experimental)` turns on a more powerful archive editing engine, taken over from Nimble Commander-Fork.
+With it, archives (ZIP, including AES-encrypted ZIP, the tar family and unencrypted 7z) behave like regular folders: you can copy items into them, delete, rename and create folders, also inside archives on remote servers and in nested archives.
+The engine also takes over saving changed files back for every archive it can write to; the setting above then only applies to archives the engine can't edit.
+It is new and off by default; keep backups of archives you edit with it.
+
 # External Editors
 Configure a list of editor applications under `Preferences > Editors`.
 Press `F4` or select `Command > External Editor` to open the currently focused file with the matching editor based on its filename mask/extension.
