@@ -267,6 +267,34 @@ TEST_CASE(PREFIX "asks for folder listings with a trailing slash")
             CHECK(path.ends_with('/'));
 }
 
+TEST_CASE(PREFIX "SideOf describes items as the comparison does")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "sub" / "f.txt", "abc", t0);
+    Write(dir.directory / "r" / "sub" / "f.txt", "abcd", t0);
+    fs::create_symlink("target", dir.directory / "l" / "sub" / "link");
+    fs::create_symlink("other", dir.directory / "r" / "sub" / "link");
+    auto &host = *TestEnv().vfs_native;
+    const auto result = Compare(host, (dir.directory / "l").native(), host, (dir.directory / "r").native(), {});
+    REQUIRE(result);
+    const auto listing = host.FetchDirectoryListing((dir.directory / "l" / "sub").native() + "/", VFSFlags::F_NoDotDot);
+    REQUIRE(listing);
+    size_t checked = 0;
+    for( unsigned i = 0, e = (*listing)->Count(); i != e; ++i ) {
+        const Side side = SideOf(**listing, i, "sub");
+        const auto it = std::ranges::find_if(*result, [&](const Entry &_e) { return _e.path == side.path; });
+        REQUIRE(it != result->end());
+        REQUIRE(it->left);
+        CHECK(it->left->path == side.path);
+        CHECK(it->left->kind == side.kind);
+        CHECK(it->left->size == side.size);
+        CHECK(it->left->mtime == side.mtime);
+        CHECK(it->left->symlink_target == side.symlink_target);
+        ++checked;
+    }
+    CHECK(checked == 2);
+}
+
 TEST_CASE(PREFIX "matching keys")
 {
     CHECK(MatchingKey("caf\u00e9", false) == MatchingKey("cafe\u0301", false)); // composed and decomposed

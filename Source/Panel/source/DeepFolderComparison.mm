@@ -45,6 +45,33 @@ std::string MatchingKey(std::string_view _name, bool _fold_case)
     return result;
 }
 
+static Kind KindOf(const VFSListing &_listing, unsigned _ind)
+{
+    if( _listing.IsSymlink(_ind) )
+        return Kind::Symlink;
+    const mode_t mode = _listing.UnixMode(_ind);
+    if( S_ISDIR(mode) || _listing.IsDir(_ind) )
+        return Kind::Folder;
+    if( S_ISREG(mode) || (mode & S_IFMT) == 0 )
+        return Kind::RegularFile; // some VFS don't report a type for plain files
+    return Kind::Special;
+}
+
+Side SideOf(const VFSListing &_listing, unsigned _index, const std::string &_relative_dir)
+{
+    Side side;
+    side.path = _relative_dir.empty() ? std::string(_listing.Filename(_index))
+                                      : _relative_dir + "/" + std::string(_listing.Filename(_index));
+    side.kind = KindOf(_listing, _index);
+    if( side.kind == Kind::RegularFile && _listing.HasSize(_index) )
+        side.size = _listing.Size(_index);
+    if( _listing.HasMTime(_index) )
+        side.mtime = _listing.MTime(_index);
+    if( side.kind == Kind::Symlink && _listing.HasSymlink(_index) )
+        side.symlink_target = _listing.Symlink(_index);
+    return side;
+}
+
 namespace {
 
 struct Item {
@@ -69,18 +96,6 @@ std::string JoinRelative(const std::string &_relative_dir, std::string_view _nam
     return _relative_dir.empty() ? std::string(_name) : _relative_dir + "/" + std::string(_name);
 }
 
-Kind KindOf(const VFSListing &_listing, unsigned _ind)
-{
-    if( _listing.IsSymlink(_ind) )
-        return Kind::Symlink;
-    const mode_t mode = _listing.UnixMode(_ind);
-    if( S_ISDIR(mode) || _listing.IsDir(_ind) )
-        return Kind::Folder;
-    if( S_ISREG(mode) || (mode & S_IFMT) == 0 )
-        return Kind::RegularFile; // some VFS don't report a type for plain files
-    return Kind::Special;
-}
-
 std::expected<std::vector<Item>, Error>
 ReadFolder(VFSHost &_host, const std::string &_dir, const VFSCancelChecker &_cancel)
 {
@@ -94,16 +109,12 @@ ReadFolder(VFSHost &_host, const std::string &_dir, const VFSCancelChecker &_can
     std::vector<Item> items;
     items.reserve(l.Count());
     for( unsigned i = 0, e = l.Count(); i != e; ++i ) {
-        Item item;
-        item.name = std::string(l.Filename(i));
-        item.kind = KindOf(l, i);
-        if( item.kind == Kind::RegularFile && l.HasSize(i) )
-            item.size = l.Size(i);
-        if( l.HasMTime(i) )
-            item.mtime = l.MTime(i);
-        if( item.kind == Kind::Symlink && l.HasSymlink(i) )
-            item.symlink_target = l.Symlink(i);
-        items.push_back(std::move(item));
+        Side side = SideOf(l, i, {});
+        items.push_back(Item{.name = std::move(side.path),
+                             .kind = side.kind,
+                             .size = side.size,
+                             .mtime = side.mtime,
+                             .symlink_target = std::move(side.symlink_target)});
     }
     return items;
 }

@@ -7,14 +7,12 @@
 #include <Panel/DeepFolderComparison.h>
 #include <Utility/StringExtras.h>
 #include <atomic>
-#include <cerrno>
 #include <chrono>
+#include <deque>
 #include <map>
-#include <set>
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 using namespace nc;
@@ -31,11 +29,22 @@ enum class Direction : uint8_t {
 struct PlannedCopy {
     Direction direction;
     dc::ExistingItemPolicy policy;
-    std::string source_dir;       // relative, source side spelling
-    std::string source_name;      // item name on the source side
-    std::string destination_dir;  // relative, destination side spelling
-    std::string destination_name; // the item's name at the destination
+    std::string source_dir;              // relative, source side spelling
+    std::string source_name;             // item name on the source side
+    std::string destination_dir;         // relative, destination side spelling
+    std::string destination_name;        // the item's name at the destination
+    dc::Side source;                     // the source item as the comparison saw it
+    std::optional<dc::Side> destination; // the destination item as the comparison saw it, if there was one
 };
+
+// Whether an item still is what the comparison saw: same kind, size, time and link target. Folders count as
+// unchanged regardless of their time, which changes with their contents.
+bool Unchanged(const dc::Side &_now, const dc::Side &_then)
+{
+    if( _now.kind != _then.kind || _now.size != _then.size || _now.symlink_target != _then.symlink_target )
+        return false;
+    return _now.kind == dc::Kind::Folder || _now.mtime == _then.mtime;
+}
 
 // One copy operation: items of one source folder copied into one destination folder with one policy.
 struct CopyJob {
@@ -145,7 +154,9 @@ PlannedCopy Plan(const dc::Entry &_entry, Direction _direction)
                        .source_dir = source_dir,
                        .source_name = source_name,
                        .destination_dir = destination_dir,
-                       .destination_name = destination ? SplitParent(destination->path).second : source_name};
+                       .destination_name = destination ? SplitParent(destination->path).second : source_name,
+                       .source = source,
+                       .destination = destination};
 }
 
 // Whether an entry can be copied in _direction at all. Special files aren't copied by the copy operation, and
@@ -197,8 +208,9 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     bool m_Scanning;
     bool m_Preparing;
     int m_PendingOperations;
-    bool m_ScanFailed;                          // the status line shows why the last scan failed
-    bool m_Closed;                              // the window was closed: start nothing new
+    std::deque<CopyJob> m_QueuedJobs; // copies run one after another, so that they never write to one place at once
+    bool m_ScanFailed;                // the status line shows why the last scan failed
+    bool m_Closed;                    // the window was closed: start nothing new
     NCDeepCompareWindowController *m_KeepAlive; // nothing else owns the window while it is shown
 
     NSTableView *m_Table;
@@ -430,16 +442,18 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
         m_Scan->cancelled = true; // stops a scan or a copy preparation
     m_Table.dataSource = nil;
     m_Table.delegate = nil;
-    // Copies already started keep running; the panels refresh through the operations themselves. Let go of the
-    // controller only after the window has finished closing.
-    dispatch_to_main_queue([self] { m_KeepAlive = nil; });
+    // Copies already confirmed keep running one after another, and the panels refresh through the operations
+    // themselves; the controller stays alive until the last one has finished. Otherwise let go of it once the
+    // window has finished closing.
+    if( m_PendingOperations == 0 && m_QueuedJobs.empty() )
+        dispatch_to_main_queue([self] { m_KeepAlive = nil; });
 }
 
 #pragma mark - Scanning
 
 - (bool)busy
 {
-    return m_Scanning || m_Preparing || m_PendingOperations != 0;
+    return m_Scanning || m_Preparing || m_PendingOperations != 0 || !m_QueuedJobs.empty();
 }
 
 - (void)rescan
@@ -800,12 +814,25 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
             groups[{p.direction, p.policy, p.source_dir, p.destination_dir}].push_back(&p);
 
         std::vector<CopyJob> jobs;
-        std::vector<std::string> changed; // items that are gone, or appeared where only a copy should go
-        std::map<std::pair<Direction, std::string>, VFSListingPtr> listings;
-        std::set<std::pair<Direction, std::string>> unreadable;
-        // Matching keys of the names in each destination folder, read fresh; nullopt if it couldn't be read.
-        std::map<std::pair<Direction, std::string>, std::optional<std::unordered_set<std::string>>> destination_keys;
+        std::vector<std::string> changed; // items that are gone, changed, or appeared where only a copy should go
+        // Fresh listings of the folders involved, by side and relative folder; null if a folder couldn't be read.
+        std::map<std::pair<bool, std::string>, VFSListingPtr> listings;
         const VFSCancelChecker cancel = [scan] { return scan && scan->cancelled.load(); };
+        // The host of each side and its root folder.
+        const auto fetch = [&](bool _left, const std::string &_relative_dir) -> VFSListingPtr {
+            auto &listing = listings[{_left, _relative_dir}];
+            if( !listing ) {
+                const VFSHostPtr &host = _left ? left_host : right_host;
+                // Read afresh: FTP and WebDAV would otherwise answer from the listings cached by the scan, and the
+                // copy decides about existing items by what the host reports.
+                if( auto fetched =
+                        host->FetchDirectoryListing(AbsoluteDir(_left ? left_path : right_path, _relative_dir),
+                                                    VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh,
+                                                    cancel) )
+                    listing = *fetched;
+            }
+            return listing;
+        };
         const auto relative = [](const std::string &_dir, const std::string &_name) {
             return _dir.empty() ? _name : _dir + "/" + _name;
         };
@@ -815,62 +842,44 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                 break;
             const auto &[direction, policy, source_dir, destination_dir] = key;
             const bool to_right = direction == Direction::ToRight;
-            const VFSHostPtr &source_host = to_right ? left_host : right_host;
-            const VFSHostPtr &destination_host = to_right ? right_host : left_host;
-            const std::string destination_abs = AbsoluteDir(to_right ? right_path : left_path, destination_dir);
-            if( unreadable.contains({direction, source_dir}) ) {
-                for( const PlannedCopy *p : items )
-                    changed.push_back(relative(source_dir, p->source_name));
-                continue;
+            const VFSListingPtr source_listing = fetch(to_right, source_dir);
+            const VFSListingPtr destination_listing = fetch(!to_right, destination_dir);
+            if( !source_listing || !destination_listing ) {
+                changed.push_back(!source_listing ? source_dir : destination_dir);
+                break;
             }
-            auto &listing = listings[{direction, source_dir}];
-            if( !listing ) {
-                auto fetched =
-                    source_host->FetchDirectoryListing(AbsoluteDir(to_right ? left_path : right_path, source_dir),
-                                                       VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh,
-                                                       cancel);
-                if( !fetched ) {
-                    unreadable.insert({direction, source_dir});
-                    for( const PlannedCopy *p : items )
-                        changed.push_back(relative(source_dir, p->source_name));
-                    continue;
-                }
-                listing = *fetched;
-            }
-            std::unordered_map<std::string_view, unsigned> by_name;
-            for( unsigned i = 0, e = listing->Count(); i != e; ++i )
-                by_name.emplace(listing->Filename(i), i);
-            CopyJob job{
-                .items = {}, .destination = destination_abs, .destination_host = destination_host, .policy = policy};
+            std::unordered_map<std::string_view, unsigned> sources;
+            for( unsigned i = 0, e = source_listing->Count(); i != e; ++i )
+                sources.emplace(source_listing->Filename(i), i);
+            std::unordered_map<std::string, unsigned> destinations; // by matching key, as the comparison matched
+            for( unsigned i = 0, e = destination_listing->Count(); i != e; ++i )
+                destinations.emplace(dc::MatchingKey(destination_listing->Filename(i), case_insensitive), i);
+
+            CopyJob job{.items = {},
+                        .destination = AbsoluteDir(to_right ? right_path : left_path, destination_dir),
+                        .destination_host = to_right ? right_host : left_host,
+                        .policy = policy};
             for( const PlannedCopy *p : items ) {
-                const auto it = by_name.find(p->source_name);
-                if( it == by_name.end() ) {
+                const auto source = sources.find(p->source_name);
+                if( source == sources.end() ||
+                    dc::SideOf(*source_listing, source->second, {}).kind != p->source.kind ) {
                     changed.push_back(relative(source_dir, p->source_name));
                     break;
                 }
-                if( policy == dc::ExistingItemPolicy::Skip ) {
-                    // The item was missing at the destination. The copy would skip a file that appeared meanwhile,
-                    // but merge into a folder, so check up front. A listing rather than a stat: hosts report a
-                    // missing item with different errors, and some answer stat from a cache.
-                    auto known = destination_keys.find({direction, destination_dir});
-                    if( known == destination_keys.end() ) {
-                        std::optional<std::unordered_set<std::string>> keys;
-                        if( auto fetched = destination_host->FetchDirectoryListing(
-                                destination_abs, VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh, cancel) ) {
-                            keys.emplace();
-                            for( unsigned i = 0, e = (*fetched)->Count(); i != e; ++i )
-                                keys->insert(dc::MatchingKey((*fetched)->Filename(i), case_insensitive));
-                        }
-                        known =
-                            destination_keys.emplace(std::make_pair(direction, destination_dir), std::move(keys)).first;
-                    }
-                    if( !known->second ||
-                        known->second->contains(dc::MatchingKey(p->destination_name, case_insensitive)) ) {
-                        changed.push_back(relative(destination_dir, p->destination_name));
-                        break;
-                    }
+                // A missing item must still be missing: the copy would skip a file that appeared meanwhile, but
+                // merge into a folder. An existing one must be unchanged, since the copy replaces it by its date or
+                // asks about it, and either was decided on what the comparison saw.
+                const auto destination = destinations.find(dc::MatchingKey(p->destination_name, case_insensitive));
+                const bool still_as_seen =
+                    p->destination
+                        ? destination != destinations.end() &&
+                              Unchanged(dc::SideOf(*destination_listing, destination->second, {}), *p->destination)
+                        : destination == destinations.end();
+                if( !still_as_seen ) {
+                    changed.push_back(relative(destination_dir, p->destination_name));
+                    break;
                 }
-                job.items.emplace_back(listing, it->second);
+                job.items.emplace_back(source_listing, source->second);
             }
             if( !job.items.empty() )
                 jobs.push_back(std::move(job));
@@ -905,23 +914,8 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                                                      ToNS(_changed.front())]];
         return;
     }
-    auto opts = panel::MakeDefaultFileCopyOptions();
-    __weak NCDeepCompareWindowController *weak_self = self;
-    for( const auto &job : _jobs ) {
-        if( !self.enqueueOperation )
-            break;
-        opts.exist_behavior = ToExistBehavior(job.policy);
-        const auto op = std::make_shared<ops::Copying>(job.items, job.destination, job.destination_host, opts);
-        op->ObserveUnticketed(ops::Operation::NotifyAboutFinish, [weak_self] {
-            dispatch_to_main_queue([weak_self] {
-                if( NCDeepCompareWindowController *const me = weak_self )
-                    [me operationFinished];
-            });
-        });
-        if( self.enqueueOperation(op) )
-            ++m_PendingOperations;
-    }
-    if( m_PendingOperations != 0 ) {
+    m_QueuedJobs.assign(_jobs.begin(), _jobs.end());
+    if( [self startNextJob] ) {
         m_Status.stringValue = NSLocalizedString(@"Copying…", "Compare Folders in Detail: status");
         [m_Spinner startAnimation:self];
     }
@@ -934,15 +928,58 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     [self updateControls];
 }
 
-- (void)operationFinished
+// Starts the next queued copy. Returns false, dropping the queue, if there was none or it couldn't be started.
+- (bool)startNextJob
+{
+    if( m_QueuedJobs.empty() )
+        return false;
+    const CopyJob job = std::move(m_QueuedJobs.front());
+    m_QueuedJobs.pop_front();
+    if( !self.enqueueOperation ) {
+        m_QueuedJobs.clear();
+        return false;
+    }
+    auto opts = panel::MakeDefaultFileCopyOptions();
+    opts.exist_behavior = ToExistBehavior(job.policy);
+    const auto op = std::make_shared<ops::Copying>(job.items, job.destination, job.destination_host, opts);
+    __weak NCDeepCompareWindowController *weak_self = self;
+    const auto observe = [&](uint64_t _what, bool _stopped) {
+        op->ObserveUnticketed(_what, [weak_self, _stopped] {
+            dispatch_to_main_queue([weak_self, _stopped] {
+                if( NCDeepCompareWindowController *const me = weak_self )
+                    [me operationFinished:_stopped];
+            });
+        });
+    };
+    observe(ops::Operation::NotifyAboutCompletion, false);
+    observe(ops::Operation::NotifyAboutStop, true);
+    if( !self.enqueueOperation(op) ) {
+        m_QueuedJobs.clear();
+        return false;
+    }
+    ++m_PendingOperations;
+    return true;
+}
+
+- (void)operationFinished:(bool)_stopped
 {
     if( m_PendingOperations > 0 )
         --m_PendingOperations;
+    if( _stopped && !m_QueuedJobs.empty() ) {
+        // The user stopped a copy: don't start the rest.
+        m_QueuedJobs.clear();
+        if( !m_Closed )
+            m_Status.stringValue = NSLocalizedString(@"Copying was stopped", "Compare Folders in Detail: status");
+    }
+    if( m_PendingOperations == 0 && [self startNextJob] )
+        return;
     if( m_PendingOperations > 0 )
         return;
     [m_Spinner stopAnimation:self];
-    if( m_Closed )
+    if( m_Closed ) {
+        m_KeepAlive = nil; // the last copy confirmed before the window was closed has finished
         return;
+    }
     [self rescan];
 }
 

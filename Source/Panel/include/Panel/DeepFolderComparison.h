@@ -91,6 +91,10 @@ std::expected<std::vector<Entry>, Error> Compare(VFSHost &_left_host,
 // _fold_case. Names that aren't valid UTF-8 are matched byte by byte.
 std::string MatchingKey(std::string_view _name, bool _fold_case);
 
+// What the comparison records about item _index of a listing, by the same rules as Compare(), e.g. to check
+// later whether the item changed. _relative_dir is prepended to its name to form Side::path.
+Side SideOf(const VFSListing &_listing, unsigned _index, const std::string &_relative_dir);
+
 // True for the differences which "Copy to the right" acts upon: items missing on the right, newer on the left,
 // or of the same time but different size, contents or symlink target. Items newer on the right, type clashes,
 // name clashes and unreadable folders are never copied.
