@@ -6,6 +6,10 @@
 #include <Panel/PanelDataSelection.h>
 #include "../Views/FilePanelMainSplitView.h"
 #include <NimbleCommander/Core/Alert.h>
+#include <Base/dispatch_cpp.h>
+#include <Operations/Operation.h>
+#include <NimbleCommander/States/MainWindowController.h>
+#include "../Views/DeepCompareWindowController.h"
 
 namespace nc::panel::actions {
 
@@ -104,6 +108,72 @@ void CompareFolders::Perform(MainWindowFilePanelState *_target, id /*_sender*/) 
                       completionHandler:^([[maybe_unused]] NSModalResponse _response){
                       }];
     }
+}
+
+bool CompareFoldersInDetail::Predicate(MainWindowFilePanelState *_target) const
+{
+    if( _target.splitView.anyCollapsedOrOverlayed )
+        return false;
+    const auto left = _target.leftPanelController;
+    const auto right = _target.rightPanelController;
+    // Both panels must show a regular folder: temporary panels list items from many folders.
+    return left && right && left.isUniform && right.isUniform;
+}
+
+void CompareFoldersInDetail::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    if( !Predicate(_target) )
+        return;
+    const auto left = _target.leftPanelController;
+    const auto right = _target.rightPanelController;
+    const std::string left_path = left.currentDirectoryPath;
+    const std::string right_path = right.currentDirectoryPath;
+
+    // A folder compared with one of its own subfolders would be copied into itself. Compare with trailing slashes,
+    // so that "/a/b" is not mistaken for a parent of "/a/bc".
+    const auto with_slash = [](std::string _path) {
+        if( _path.empty() || _path.back() != '/' )
+            _path += '/';
+        return _path;
+    };
+    const std::string left_dir = with_slash(left_path);
+    const std::string right_dir = with_slash(right_path);
+    if( left.vfs == right.vfs && (left_dir.starts_with(right_dir) || right_dir.starts_with(left_dir)) ) {
+        Alert *const alert = [[Alert alloc] init];
+        alert.messageText = NSLocalizedString(@"These folders can't be compared in detail",
+                                              "Compare Folders in Detail: refusing to compare nested folders");
+        alert.informativeText =
+            NSLocalizedString(@"One panel shows the same folder as the other, or a folder inside it.",
+                              "Compare Folders in Detail: refusing to compare nested folders");
+        [alert addButtonWithTitle:NSLocalizedString(@"OK", "")];
+        [alert beginSheetModalForWindow:_target.window
+                      completionHandler:^([[maybe_unused]] NSModalResponse _response){
+                      }];
+        return;
+    }
+
+    NCDeepCompareWindowController *const window = [[NCDeepCompareWindowController alloc] initWithLeftHost:left.vfs
+                                                                                                 leftPath:left_path
+                                                                                                rightHost:right.vfs
+                                                                                                rightPath:right_path];
+    __weak MainWindowFilePanelState *weak_target = _target;
+    window.enqueueOperation = [weak_target](const std::shared_ptr<nc::ops::Operation> &_operation) {
+        MainWindowFilePanelState *const target = weak_target;
+        if( !target || !target.mainWindowController )
+            return false;
+        // Refresh both panels when the copy is done, even if the comparison window was closed meanwhile.
+        _operation->ObserveUnticketed(nc::ops::Operation::NotifyAboutFinish, [weak_target] {
+            dispatch_to_main_queue([weak_target] {
+                if( MainWindowFilePanelState *const t = weak_target ) {
+                    [t.leftPanelController refreshPanel];
+                    [t.rightPanelController refreshPanel];
+                }
+            });
+        });
+        [target.mainWindowController enqueueOperation:_operation];
+        return true;
+    };
+    [window showOverWindow:_target.window];
 }
 
 } // namespace nc::panel::actions

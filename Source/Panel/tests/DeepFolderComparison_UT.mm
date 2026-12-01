@@ -1,0 +1,224 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#include "Tests.h"
+#include <Panel/DeepFolderComparison.h>
+#include <fstream>
+#include <map>
+#include <sys/stat.h>
+#include <sys/time.h>
+
+using namespace nc::panel::deep_compare;
+namespace fs = std::filesystem;
+
+#define PREFIX "nc::panel::deep_compare "
+
+namespace {
+
+void Write(const fs::path &_path, std::string_view _contents, time_t _mtime)
+{
+    fs::create_directories(_path.parent_path());
+    std::ofstream(_path, std::ios::binary) << _contents;
+    const timeval times[2] = {{.tv_sec = _mtime, .tv_usec = 0}, {.tv_sec = _mtime, .tv_usec = 0}};
+    REQUIRE(utimes(_path.c_str(), times) == 0);
+}
+
+std::map<std::string, Difference> Run(const fs::path &_left, const fs::path &_right, const Options &_options = {})
+{
+    auto &host = *TestEnv().vfs_native;
+    const auto result = Compare(host, _left.native(), host, _right.native(), _options);
+    REQUIRE(result);
+    std::map<std::string, Difference> map;
+    for( const auto &entry : *result )
+        map.emplace(entry.path, entry.difference);
+    return map;
+}
+
+constexpr time_t t0 = 1'700'000'000;
+
+} // namespace
+
+TEST_CASE(PREFIX "classifies the items of two trees")
+{
+    const TempTestDir dir;
+    const auto left = dir.directory / "left";
+    const auto right = dir.directory / "right";
+    Write(left / "same.txt", "abc", t0);
+    Write(right / "same.txt", "abc", t0);
+    Write(left / "only-left.txt", "x", t0);
+    Write(right / "only-right.txt", "x", t0);
+    Write(left / "newer-left.txt", "x", t0 + 100);
+    Write(right / "newer-left.txt", "x", t0);
+    Write(left / "newer-right.txt", "x", t0);
+    Write(right / "newer-right.txt", "x", t0 + 100);
+    Write(left / "size.txt", "abc", t0);
+    Write(right / "size.txt", "abcdef", t0);
+    Write(left / "clash", "x", t0);
+    fs::create_directories(right / "clash");
+    Write(left / "sub" / "deep" / "a.txt", "a", t0 + 50);
+    Write(right / "sub" / "deep" / "a.txt", "a", t0);
+    Write(left / "left-folder" / "inner.txt", "i", t0);
+
+    const auto result = Run(left, right);
+    CHECK(result.at("same.txt") == Difference::Same);
+    CHECK(result.at("only-left.txt") == Difference::LeftOnly);
+    CHECK(result.at("only-right.txt") == Difference::RightOnly);
+    CHECK(result.at("newer-left.txt") == Difference::LeftNewer);
+    CHECK(result.at("newer-right.txt") == Difference::RightNewer);
+    CHECK(result.at("size.txt") == Difference::SizeDiffers);
+    CHECK(result.at("clash") == Difference::TypeDiffers);
+    CHECK(result.at("sub/deep/a.txt") == Difference::LeftNewer);
+    // A folder on one side only is one entry; its contents are not listed.
+    CHECK(result.at("left-folder") == Difference::LeftOnly);
+    CHECK(!result.contains("left-folder/inner.txt"));
+    // Common folders are not reported unless asked to.
+    CHECK(!result.contains("sub"));
+    CHECK(Run(left, right, Options{.report_common_folders = true}).at("sub") == Difference::Same);
+}
+
+TEST_CASE(PREFIX "treats close modification times as equal")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "f", "x", t0 + 1);
+    Write(dir.directory / "r" / "f", "x", t0);
+    CHECK(Run(dir.directory / "l", dir.directory / "r").at("f") == Difference::Same);
+    CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.time_tolerance = 0}).at("f") == Difference::LeftNewer);
+}
+
+TEST_CASE(PREFIX "compares contents only when asked to")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "f", "abc", t0);
+    Write(dir.directory / "r" / "f", "abd", t0);
+    CHECK(Run(dir.directory / "l", dir.directory / "r").at("f") == Difference::Same);
+    CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("f") ==
+          Difference::ContentDiffers);
+
+    // Equal contents larger than one read chunk.
+    const std::string big(600 * 1024, 'q');
+    Write(dir.directory / "l" / "big", big, t0);
+    Write(dir.directory / "r" / "big", big, t0);
+    CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("big") ==
+          Difference::Same);
+}
+
+TEST_CASE(PREFIX "compares symlinks by target and never follows them")
+{
+    const TempTestDir dir;
+    const auto left = dir.directory / "l";
+    const auto right = dir.directory / "r";
+    Write(left / "target" / "f", "x", t0);
+    Write(right / "file-vs-link", "x", t0);
+    fs::create_directories(right);
+    fs::create_directory_symlink(left / "target", left / "link");
+    fs::create_directory_symlink(left / "target", right / "link");
+    fs::create_symlink("one", left / "retargeted");
+    fs::create_symlink("two", right / "retargeted");
+    fs::create_symlink("nowhere", left / "dangling");
+    fs::create_symlink("nowhere", right / "dangling");
+    fs::create_symlink("x", left / "file-vs-link");
+
+    // With content comparison on, symlinks (including dangling ones) must not be opened.
+    const auto result = Run(left, right, Options{.compare_contents = true});
+    CHECK(!result.contains("link/f"));
+    CHECK(result.at("link") == Difference::Same);
+    CHECK(result.at("retargeted") == Difference::LinkDiffers);
+    CHECK(result.at("dangling") == Difference::Same);
+    CHECK(result.at("file-vs-link") == Difference::TypeDiffers);
+}
+
+TEST_CASE(PREFIX "never opens special files")
+{
+    const TempTestDir dir;
+    fs::create_directories(dir.directory / "l");
+    fs::create_directories(dir.directory / "r");
+    REQUIRE(mkfifo((dir.directory / "l" / "pipe").c_str(), 0600) == 0);
+    REQUIRE(mkfifo((dir.directory / "r" / "pipe").c_str(), 0600) == 0);
+    // Opening a FIFO for reading would block forever.
+    CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("pipe") ==
+          Difference::Same);
+}
+
+TEST_CASE(PREFIX "matches names regardless of case and Unicode normalization")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "Report.txt", "a", t0);
+    Write(dir.directory / "r" / "report.txt", "a", t0 + 100);
+    Write(dir.directory / "l" / "caf\u00e9.txt", "a", t0);  // composed é
+    Write(dir.directory / "r" / "cafe\u0301.txt", "a", t0); // e + combining acute accent
+    const auto insensitive = Run(dir.directory / "l", dir.directory / "r");
+    CHECK(insensitive.at("Report.txt") == Difference::RightNewer);
+    CHECK(!insensitive.contains("report.txt"));
+    CHECK(insensitive.at("caf\u00e9.txt") == Difference::Same);
+
+    const auto sensitive = Run(dir.directory / "l", dir.directory / "r", Options{.case_insensitive = false});
+    CHECK(sensitive.at("Report.txt") == Difference::LeftOnly);
+    CHECK(sensitive.at("report.txt") == Difference::RightOnly);
+}
+
+TEST_CASE(PREFIX "reports an unreadable subfolder and goes on")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "locked" / "f", "x", t0);
+    Write(dir.directory / "r" / "locked" / "f", "x", t0);
+    Write(dir.directory / "l" / "other.txt", "x", t0);
+    fs::permissions(dir.directory / "l" / "locked", fs::perms::none);
+    const auto result = Run(dir.directory / "l", dir.directory / "r");
+    fs::permissions(dir.directory / "l" / "locked", fs::perms::owner_all);
+    CHECK(result.at("locked") == Difference::Unreadable);
+    CHECK(result.at("other.txt") == Difference::LeftOnly);
+}
+
+TEST_CASE(PREFIX "finds a content difference past the first read chunk")
+{
+    const TempTestDir dir;
+    std::string a(600 * 1024, 'q');
+    std::string b = a;
+    b[300 * 1024] = 'z';
+    Write(dir.directory / "l" / "big", a, t0);
+    Write(dir.directory / "r" / "big", b, t0);
+    CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("big") ==
+          Difference::ContentDiffers);
+}
+
+TEST_CASE(PREFIX "stops when cancelled and reports missing folders")
+{
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "a" / "f", "x", t0);
+    Write(dir.directory / "r" / "a" / "f", "x", t0);
+    auto &host = *TestEnv().vfs_native;
+    const auto cancelled =
+        Compare(host, (dir.directory / "l").native(), host, (dir.directory / "r").native(), Options{.cancel = [] {
+                    return true;
+                }});
+    REQUIRE(!cancelled);
+    CHECK(cancelled.error() == nc::Error{nc::Error::POSIX, ECANCELED});
+
+    const auto missing =
+        Compare(host, (dir.directory / "nope").native(), host, (dir.directory / "r").native(), Options{});
+    CHECK(!missing);
+}
+
+TEST_CASE(PREFIX "copy and sync rules")
+{
+    CHECK(CopiesToRight(Difference::LeftOnly));
+    CHECK(CopiesToRight(Difference::LeftNewer));
+    CHECK(CopiesToRight(Difference::SizeDiffers));
+    CHECK(CopiesToRight(Difference::ContentDiffers));
+    CHECK(CopiesToRight(Difference::LinkDiffers));
+    CHECK_FALSE(CopiesToRight(Difference::RightNewer));
+    CHECK_FALSE(CopiesToRight(Difference::TypeDiffers));
+    CHECK_FALSE(CopiesToRight(Difference::NameClash));
+    CHECK_FALSE(CopiesToRight(Difference::Unreadable));
+    CHECK_FALSE(CopiesToRight(Difference::Same));
+    CHECK(CopiesToLeft(Difference::RightOnly));
+    CHECK(CopiesToLeft(Difference::ContentDiffers));
+    CHECK_FALSE(CopiesToLeft(Difference::LeftNewer));
+    CHECK(SyncBothWays(Difference::LeftNewer) == SyncDirection::ToRight);
+    CHECK(SyncBothWays(Difference::RightOnly) == SyncDirection::ToLeft);
+    CHECK(SyncBothWays(Difference::SizeDiffers) == SyncDirection::None);
+    CHECK(SyncBothWays(Difference::TypeDiffers) == SyncDirection::None);
+    CHECK(PolicyForCopy(Difference::LeftOnly) == ExistingItemPolicy::Skip);
+    CHECK(PolicyForCopy(Difference::RightNewer) == ExistingItemPolicy::ReplaceIfOlder);
+    CHECK(PolicyForCopy(Difference::ContentDiffers) == ExistingItemPolicy::Ask);
+}
+
+#undef PREFIX
