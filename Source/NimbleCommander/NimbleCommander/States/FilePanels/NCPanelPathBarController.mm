@@ -152,9 +152,11 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         return;
     [self removeOutsideClickMonitorIfNeeded];
     _fullPathSelectionActive = false;
-    [m_View exitFullPathSelection];
+    // Hand the focus over before the text view is hidden: hiding it makes AppKit resign it on its own and move
+    // the focus elsewhere.
     if( m_View.window != nil && m_View.window.firstResponder == m_View.pathTextView && self.defaultResponder != nil )
         [m_View.window makeFirstResponder:self.defaultResponder];
+    [m_View exitFullPathSelection];
 }
 
 - (void)setPlainDisplayPath:(NSString *)displayPath

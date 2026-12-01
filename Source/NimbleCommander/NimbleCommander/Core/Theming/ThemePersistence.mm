@@ -1,9 +1,10 @@
 // Copyright (C) 2017-2024 Michael Kazakov. Subject to GNU General Public License version 3.
-#include <cmath>
-#include <xlocale.h>
 #include "ThemePersistence.h"
 #include <cctype>
 #include <charconv>
+#include <cmath>
+#include <stdlib.h>
+#include <xlocale.h>
 #include <Utility/HexadecimalColor.h>
 #include <Utility/FontExtras.h>
 #include <Panel/UI/PanelViewPresentationItemsColoringFilterPersistence.h>
