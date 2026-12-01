@@ -39,6 +39,12 @@ enum class NCCommandPopoverAlignment : uint8_t {
 
 @property(nonatomic, readonly) bool sectionHeader;
 
+// An optional text shown right-aligned next to the title, e.g. a keyboard shortcut like "⇧⌘C". Nil by default.
+@property(nonatomic, nullable, copy) NSString *shortcut;
+
+// A disabled item is shown greyed out and can be selected but not triggered. True by default.
+@property(nonatomic, getter=isEnabled) bool enabled;
+
 @end
 
 @protocol NCCommandPopoverDelegate <NSObject>
@@ -72,5 +78,15 @@ enum class NCCommandPopoverAlignment : uint8_t {
 
 // The minimum width of the titles column, useful when the items can change while searching. Zero by default.
 @property(nonatomic) double minimumTitleWidth;
+
+// Whether the first items can be triggered with the 1...9, 0, -, = keys while the search string is empty.
+// True by default. Should be turned off if the user is expected to search by typing digits.
+@property(nonatomic) bool allowsNumericHotkeys;
+
+// Whether the Space key is typed into the search string instead of triggering the selected item. False by default.
+@property(nonatomic) bool allowsSpacesInSearch;
+
+// The maximum number of rows shown at once, the rest of the list can be scrolled. 30 by default.
+@property(nonatomic) size_t maximumVisibleRows;
 
 @end

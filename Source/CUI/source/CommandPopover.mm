@@ -32,6 +32,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)tableView:(NSTableView *)_table didClickTableRow:(NSInteger)_row;
 - (bool)processKeyDown:(NSEvent *)_event;
 @property(readonly, nonatomic) bool numericHotkeysEnabled;
+@property(readonly, nonatomic) bool spaceTypesIntoSearch;
 @end
 
 @interface NCCommandPopoverTableView : NSTableView
@@ -44,14 +45,18 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     SEL m_Action;
     id m_RepresentedObject;
     NSImage *m_Image;
+    NSString *m_Shortcut;
     long m_Tag;
     bool m_IsSeparator;
     bool m_IsSectionHeader;
+    bool m_Enabled;
 }
 @synthesize tag = m_Tag;
 @synthesize representedObject = m_RepresentedObject;
 @synthesize image = m_Image;
 @synthesize toolTip;
+@synthesize shortcut = m_Shortcut;
+@synthesize enabled = m_Enabled;
 
 - (NCCommandPopoverItem *_Nonnull)init
 {
@@ -61,6 +66,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
         m_Tag = 0;
         m_IsSeparator = false;
         m_IsSectionHeader = false;
+        m_Enabled = true;
     }
     return self;
 }
@@ -230,8 +236,15 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     label_col.width = title_col_width;
     [m_TableView addTableColumn:label_col];
 
+    if( const double max_shortcut_width = [self maximumShortcutWidth]; max_shortcut_width > 0. ) {
+        NSTableColumn *sc_col = [[NSTableColumn alloc] initWithIdentifier:@"S"];
+        sc_col.width = max_shortcut_width + 12.;
+        [m_TableView addTableColumn:sc_col];
+    }
+
     NSTableColumn *hk_col = [[NSTableColumn alloc] initWithIdentifier:@"K"];
-    hk_col.width = [@"3" sizeWithAttributes:@{NSFontAttributeName: m_LabelFont}].width + 2.;
+    hk_col.width =
+        m_Parent.allowsNumericHotkeys ? [@"3" sizeWithAttributes:@{NSFontAttributeName: m_LabelFont}].width + 2. : 6.;
     [m_TableView addTableColumn:hk_col];
 
     double total_columns_width = 0;
@@ -300,7 +313,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 {
     const auto &items = m_FilteredItems;
     double height = 2.; // why???
-    const size_t max_visible_rows = 30;
+    const size_t max_visible_rows = std::max(m_Parent.maximumVisibleRows, size_t{1});
     for( size_t idx = 0; idx < std::min(items.size(), max_visible_rows); ++idx ) {
         height += items[idx].separatorItem ? m_SeparatorRowHeight : m_RegularRowHeight;
         if( idx > 0 )
@@ -343,6 +356,16 @@ static constexpr double g_ContentViewCornerRadius = 10.;
                       return [_item.title sizeWithAttributes:attributes].width;
                   });
     return *std::ranges::max_element(widths);
+}
+
+- (double)maximumShortcutWidth
+{
+    auto attributes = @{NSFontAttributeName: m_LabelFont};
+    double width = 0.;
+    for( NCCommandPopoverItem *item : m_AllItems )
+        if( !item.separatorItem && !item.sectionHeader && item.shortcut.length != 0 )
+            width = std::max(width, [item.shortcut sizeWithAttributes:attributes].width);
+    return width;
 }
 
 - (void)setupHotKeysMapping
@@ -541,8 +564,39 @@ static constexpr double g_ContentViewCornerRadius = 10.;
             tf.usesSingleLineMode = true;
             tf.drawsBackground = false;
             tf.font = m_LabelFont;
-            tf.textColor = NSColor.labelColor;
+            tf.textColor = item.enabled ? NSColor.labelColor : NSColor.disabledControlTextColor;
             tf.toolTip = item.toolTip;
+
+            NSTableCellView *cv = [[NSTableCellView alloc] initWithFrame:NSRect()];
+            [cv addSubview:tf];
+            cv.textField = tf;
+            [cv addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"H:|-(==0)-[tf]-(==0)-|"
+                                                                       options:0
+                                                                       metrics:nil
+                                                                         views:NSDictionaryOfVariableBindings(tf)]];
+            [cv addConstraint:[NSLayoutConstraint constraintWithItem:tf
+                                                           attribute:NSLayoutAttributeCenterY
+                                                           relatedBy:NSLayoutRelationEqual
+                                                              toItem:cv
+                                                           attribute:NSLayoutAttributeCenterY
+                                                          multiplier:1.
+                                                            constant:0.]];
+            return cv;
+        }
+
+        if( [_column.identifier isEqualToString:@"S"] ) {
+            if( item.shortcut.length == 0 )
+                return nil;
+            NSTextField *tf = [[NSTextField alloc] initWithFrame:NSRect()];
+            tf.translatesAutoresizingMaskIntoConstraints = false;
+            tf.stringValue = item.shortcut;
+            tf.bordered = false;
+            tf.editable = false;
+            tf.drawsBackground = false;
+            tf.usesSingleLineMode = true;
+            tf.alignment = NSTextAlignmentRight;
+            tf.font = m_LabelFont;
+            tf.textColor = item.enabled ? NSColor.secondaryLabelColor : NSColor.disabledControlTextColor;
 
             NSTableCellView *cv = [[NSTableCellView alloc] initWithFrame:NSRect()];
             [cv addSubview:tf];
@@ -635,8 +689,12 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)tableView:(NSTableView *)_table didClickTableRow:(NSInteger)_row
 {
     const auto &items = m_FilteredItems;
-    if( _row >= 0 || _row < static_cast<long>(items.size()) ) {
+    if( _row >= 0 && _row < static_cast<long>(items.size()) ) {
         NCCommandPopoverItem *item = items[_row];
+        if( !item.enabled ) {
+            NSBeep();
+            return;
+        }
         SEL action = item.action;
         id target = item.target;
 
@@ -692,7 +750,8 @@ static constexpr double g_ContentViewCornerRadius = 10.;
         return set.invertedSet;
     }();
     NSString *chars = _event.characters;
-    if( chars.length == 0 || [chars rangeOfCharacterFromSet:allowed].location != NSNotFound ) {
+    const bool is_space = self.spaceTypesIntoSearch && [chars isEqualToString:@" "];
+    if( chars.length == 0 || (!is_space && [chars rangeOfCharacterFromSet:allowed].location != NSNotFound) ) {
         return false;
     }
 
@@ -757,6 +816,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     for( size_t idx = 0; idx < items.size(); ++idx ) {
         if( [self tableView:m_TableView shouldSelectRow:idx] ) {
             [m_TableView selectRowIndexes:[NSIndexSet indexSetWithIndex:idx] byExtendingSelection:false];
+            [m_TableView scrollRowToVisible:static_cast<NSInteger>(idx)];
             break;
         }
     }
@@ -764,7 +824,14 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 
 - (bool)numericHotkeysEnabled
 {
+    if( !m_Parent.allowsNumericHotkeys )
+        return false;
     return m_LabelTextField.stringValue == nil || m_LabelTextField.stringValue.length == 0;
+}
+
+- (bool)spaceTypesIntoSearch
+{
+    return m_Parent.allowsSpacesInSearch;
 }
 
 @end
@@ -794,7 +861,8 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     NCCommandPopoverViewController *ctrl = static_cast<NCCommandPopoverViewController *>(self.delegate);
     assert(ctrl != nil);
     const unsigned short keycode = _event.keyCode;
-    if( keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter || keycode == kVK_Space ) {
+    if( keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter ||
+        (keycode == kVK_Space && !ctrl.spaceTypesIntoSearch) ) {
         const long selected = self.selectedRow;
         if( selected != -1 ) {
             [ctrl tableView:self didClickTableRow:selected];
@@ -999,15 +1067,24 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     NSSize m_ContentSize;
     __weak id<NCCommandPopoverDelegate> m_Delegate;
     double m_MinimumTitleWidth;
+    size_t m_MaximumVisibleRows;
+    bool m_AllowsNumericHotkeys;
+    bool m_AllowsSpacesInSearch;
 }
 
 @synthesize delegate = m_Delegate;
 @synthesize minimumTitleWidth = m_MinimumTitleWidth;
+@synthesize maximumVisibleRows = m_MaximumVisibleRows;
+@synthesize allowsNumericHotkeys = m_AllowsNumericHotkeys;
+@synthesize allowsSpacesInSearch = m_AllowsSpacesInSearch;
 
 - (instancetype _Nonnull)initWithTitle:(NSString *_Nonnull)_title
 {
     self = [super init];
     if( self ) {
+        m_MaximumVisibleRows = 30;
+        m_AllowsNumericHotkeys = true;
+        m_AllowsSpacesInSearch = false;
         m_Controller = [[NCCommandPopoverViewController alloc] initWithPopover:self andTitle:_title];
     }
     return self;

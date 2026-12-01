@@ -1213,6 +1213,18 @@
         }
       }
     },
+    "CmP-pl-Itm.title" : {
+      "comment" : "Class = \"NSMenuItem\"; title = \"Command Palette...\"; ObjectID = \"CmP-pl-Itm\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Command Palette..."
+          }
+        }
+      }
+    },
     "db8-IO-kEa.title" : {
       "comment" : "Class = \"NSMenuItem\"; title = \"Open With\"; ObjectID = \"db8-IO-kEa\";",
       "extractionState" : "extracted_with_value",
