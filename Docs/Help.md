@@ -261,6 +261,21 @@ There are numerous ways to manipulate the item selection using the keyboard or m
 
 The comparison replaces the current selection in both panels. If there are no differences, Das Commander says so.
 
+### Comparing Folders in Detail
+`Shift + Alt + F2` or `Edit > Compare Folders in Detail…` compares the two folders including all their subfolders and lists the differences in a separate window:
+
+- items that exist on one side only (a folder on one side only is listed once, without its contents);
+- the newer of two files, files of the same date but different size, and, with `Also compare contents of files with equal date and size`, files whose bytes differ;
+- symlinks pointing to different targets (symlinks are never followed), and items of different kinds, e.g. a file on one side and a folder on the other;
+- name clashes: on a case-sensitive side, two items whose names differ only in case can't be matched with the other side;
+- folders that could not be read; the comparison goes on with the rest.
+
+Names are matched the way macOS does: `Report.txt` and `report.txt` are the same item when either side ignores case, and accented letters match whether they are stored composed or decomposed.
+
+`Copy to Right →` copies items that are missing on the right, newer on the left, or of the same date but different size, contents or link target. `← Copy to Left` does the opposite. `Sync Both Ways` copies only missing and newer items, each in its own direction. The buttons act on the selected rows, or on all listed rows if none is selected, and ask for confirmation first. Before copying, Das Commander reads the folders involved again: if an item to copy is gone or has changed, or something appeared where a missing item would go, nothing is copied and you are asked to compare again. A newer file only replaces an older one, and for files of the same date and for changed links you are asked. The copies run one after another; stopping one stops the rest. Items newer on the other side, items of different kinds, name clashes, unreadable items, special files, and pairs whose names differ only in case or Unicode form are never copied. The comparison runs again when the copying has finished. A folder can't be compared with a folder inside it.
+
+The quick `Compare Folders` above stays available; both commands can be given other shortcuts in Settings > Hotkeys.
+
 ## Sorting Modes
 Das Commander offers various ways to organize items in a folder.
 You can sort the items in ascending or descending order based on the following properties:
@@ -833,6 +848,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; Deselect All                          | Opt + Cmd + A             |
 | &nbsp; Invert Selection                      | Ctrl + Cmd + A            |
 | &nbsp; Compare Folders                       | Shift + F2                |
+| &nbsp; Compare Folders in Detail             | Shift + Alt + F2          |
 | _**View Menu**_                              |                           |
 | &nbsp; Switch Dual/Single Pane               | Shift + Cmd + P           |
 | &nbsp; Swap Panels                           | Cmd + U                   |
