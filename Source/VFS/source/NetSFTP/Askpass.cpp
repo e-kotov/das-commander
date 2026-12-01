@@ -116,6 +116,12 @@ bool AskpassRequest::IsPasswordOrPassphrase() const noexcept
     return p.contains("password") || p.contains("passphrase");
 }
 
+bool AskpassRequest::IsKeyPassphrase() const noexcept
+{
+    // ssh's own question, the answer never leaves the Mac
+    return kind == Kind::Secret && prompt.starts_with("Enter passphrase for key");
+}
+
 bool AskpassRequest::IsYesNoQuestion() const noexcept
 {
     return prompt.contains("(yes/no");
@@ -175,9 +181,12 @@ void SetAskpassHelperPath(std::string _path)
 std::string AskpassHelperPath()
 {
     const auto lock = std::lock_guard{G().lock};
-    if( G().helper_path.empty() )
-        G().helper_path = CurrentExecutablePath();
     return G().helper_path;
+}
+
+void UseThisExecutableAsAskpassHelper()
+{
+    SetAskpassHelperPath(CurrentExecutablePath());
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -391,12 +400,16 @@ std::string RandomToken()
 std::expected<AskpassSetup, Error>
 PrepareAskpass(AskpassHandler _responder, std::string _destination, bool _interactive)
 {
+    const std::string helper = AskpassHelperPath();
+    if( helper.empty() ) {
+        // nobody to answer: ssh must fail instead of waiting
+        AskpassSetup setup;
+        setup.environment = {"SSH_ASKPASS_REQUIRE=never"};
+        return setup;
+    }
     const std::expected<std::string, Error> socket_path = Server::Instance().SocketPath();
     if( !socket_path )
         return std::unexpected(socket_path.error());
-    const std::string helper = AskpassHelperPath();
-    if( helper.empty() )
-        return std::unexpected(Error{Error::POSIX, ENOENT});
 
     auto client = std::make_shared<Client>();
     client->token = RandomToken();

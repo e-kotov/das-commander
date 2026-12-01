@@ -30,6 +30,7 @@ int main(int argc, char *argv[])
     // ssh starts this executable as SSH_ASKPASS in the SFTP tests
     if( nc::vfs::sftp::IsAskpassHelperInvocation() )
         return nc::vfs::sftp::AskpassHelperMain(argc, argv);
+    nc::vfs::sftp::UseThisExecutableAsAskpassHelper();
 
     //    g_Log->set_level(spdlog::level::trace);
     //    nc::vfs::Log::Set(g_Log);

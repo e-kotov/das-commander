@@ -28,6 +28,8 @@ struct AskpassRequest {
 
     // A heuristic for the questions that the stored password answers.
     [[nodiscard]] bool IsPasswordOrPassphrase() const noexcept;
+    // "Enter passphrase for key '...'": asked by ssh to decrypt a local key, unlike a password for the server.
+    [[nodiscard]] bool IsKeyPassphrase() const noexcept;
     // ssh asks "Are you sure you want to continue connecting (yes/no/[fingerprint])?" as a text question.
     [[nodiscard]] bool IsYesNoQuestion() const noexcept;
 };
@@ -41,16 +43,18 @@ using AskpassHandler = std::function<std::optional<std::string>(const AskpassReq
 void SetInteractiveAskpassHandler(AskpassHandler _handler);
 AskpassHandler InteractiveAskpassHandler();
 
-// The executable started by ssh as SSH_ASKPASS. By default it's the current executable, which must call
-// AskpassHelperMain() early in main() when IsAskpassHelperInvocation() returns true.
+// The executable started by ssh as SSH_ASKPASS. There is none by default, and then ssh can't ask anything.
+// An executable that calls AskpassHelperMain() early in main() when IsAskpassHelperInvocation() returns true
+// registers itself with UseThisExecutableAsAskpassHelper().
 void SetAskpassHelperPath(std::string _path);
 std::string AskpassHelperPath();
+void UseThisExecutableAsAskpassHelper();
 
 [[nodiscard]] bool IsAskpassHelperInvocation() noexcept;
 int AskpassHelperMain(int _argc, char *_argv[]);
 
 // Prepares the askpass environment for one ssh process. _responder answers its questions for as long as
-// the returned AskpassSetup::keepalive exists.
+// the returned AskpassSetup::keepalive exists. Without a helper executable ssh is told not to ask at all.
 std::expected<AskpassSetup, Error>
 PrepareAskpass(AskpassHandler _responder, std::string _destination, bool _interactive);
 

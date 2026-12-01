@@ -10,6 +10,7 @@ int main(int argc, char *argv[])
     // The SFTP OpenSSH engine starts this executable as SSH_ASKPASS - answer ssh and quit without any UI.
     if( nc::vfs::sftp::IsAskpassHelperInvocation() )
         return nc::vfs::sftp::AskpassHelperMain(argc, argv);
+    nc::vfs::sftp::UseThisExecutableAsAskpassHelper();
 
     nc::bootstrap::ProcessCLIUsage(argc, argv);
     nc::base::SetSystemLocaleAsCLocale();

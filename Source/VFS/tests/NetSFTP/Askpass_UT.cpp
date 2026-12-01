@@ -67,8 +67,10 @@ TEST_CASE(PREFIX "classification of prompts")
     AskpassRequest r;
     r.prompt = "user1@127.0.0.1's password: ";
     CHECK(r.IsPasswordOrPassphrase());
+    CHECK(!r.IsKeyPassphrase());
     r.prompt = "Enter passphrase for key '/Users/u/.ssh/id_ed25519': ";
     CHECK(r.IsPasswordOrPassphrase());
+    CHECK(r.IsKeyPassphrase());
     r.prompt = "(user@host) Password: ";
     CHECK(r.IsPasswordOrPassphrase());
     r.prompt = "Verification code: ";
@@ -174,6 +176,17 @@ TEST_CASE(PREFIX "confirmations are answered by the exit status")
     const HelperResult no = RunHelper(env, "Allow use of key?");
     CHECK(no.exit_code == 1);
     CHECK(all_confirm);
+}
+
+TEST_CASE(PREFIX "without a helper executable ssh is told not to ask")
+{
+    const std::string helper = AskpassHelperPath();
+    REQUIRE(!helper.empty()); // the test runner registers itself
+    SetAskpassHelperPath("");
+    auto setup = PrepareAskpass([](const AskpassRequest &) { return std::optional<std::string>{"x"}; }, "h", true);
+    SetAskpassHelperPath(helper);
+    REQUIRE(setup);
+    CHECK(setup->environment == std::vector<std::string>{"SSH_ASKPASS_REQUIRE=never"});
 }
 
 } // namespace SFTPAskpassTests

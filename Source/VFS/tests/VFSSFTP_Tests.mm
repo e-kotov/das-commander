@@ -6,6 +6,7 @@
 #include <Base/dispatch_cpp.h>
 #include <Base/DispatchGroup.h>
 #include <Base/WriteAtomically.h>
+#include <Base/algo.h>
 #include <set>
 #include <dirent.h>
 #include <csignal>
@@ -14,6 +15,7 @@
 #include <random>
 #include <sys/stat.h>
 #include <thread>
+#include <libproc.h>
 
 using namespace nc;
 using namespace nc::vfs;
@@ -1044,6 +1046,64 @@ TEST_CASE(PREFIX "OpenSSH: an unresponsive server times out", "[docker][openssh]
     CHECK(WaitUntilProcessIsGone(pid));
 }
 
+TEST_CASE(PREFIX "OpenSSH: a shared connection from the ssh config is used", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    const auto socket = env.dir.directory / "cm";
+    SFTPHostOptions options = env.Options("nc-alias");
+    options.ssh_arguments.insert(
+        options.ssh_arguments.end(),
+        {"-o", "ControlMaster=auto", "-o", "ControlPath=" + socket.native(), "-o", "ControlPersist=30"});
+    const auto stop_master = at_scope_end([&] {
+        // the master outlives the host by design (ControlPersist), so the test stops it
+        const std::string cmd = "/usr/bin/ssh -F '" + env.config.native() + "' -o ControlPath='" + socket.native() +
+                                "' -O exit nc-alias >/dev/null 2>&1";
+        std::ignore = std::system(cmd.c_str());
+    });
+
+    const auto host = std::make_shared<SFTPHost>(options);
+    CHECK(std::filesystem::exists(socket)); // the first ssh became the master
+
+    // The following sessions and commands go through the master: they work even though new logins are
+    // impossible now, as the only key is gone.
+    std::filesystem::remove(env.Key("user4_ed25519"));
+    std::vector<VFSFilePtr> files;
+    for( int i = 0; i < 3; ++i ) { // keep sessions busy so that new ones are spawned
+        files.push_back(host->CreateFile("/etc/nc_sftp_test").value());
+        REQUIRE(files.back()->Open(VFSFlags::OF_Read));
+    }
+    CHECK(host->FetchUsers());
+}
+
+TEST_CASE(PREFIX "OpenSSH: a pooled session whose ssh died is replaced", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    const auto host = env.Host();
+    REQUIRE(host->Stat("/etc/nc_sftp_test", 0)); // a session is now idle in the pool
+
+    // kill every ssh started by this test process, like a server dropping idle connections
+    std::vector<pid_t> children(256);
+    const int bytes = proc_listpids(PROC_PPID_ONLY,
+                                    static_cast<uint32_t>(getpid()),
+                                    children.data(),
+                                    static_cast<int>(children.size() * sizeof(pid_t)));
+    REQUIRE(bytes > 0);
+    children.resize(static_cast<size_t>(bytes) / sizeof(pid_t));
+    int killed = 0;
+    for( const pid_t pid : children ) {
+        char path[PROC_PIDPATHINFO_MAXSIZE] = {};
+        if( pid > 0 && proc_pidpath(pid, path, sizeof(path)) > 0 && std::string_view(path) == "/usr/bin/ssh" ) {
+            kill(pid, SIGKILL);
+            ++killed;
+        }
+    }
+    REQUIRE(killed > 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100)); // let the kernel close the pipes
+
+    // the dead session is not handed out again: the next operation just works
+    CHECK(host->Stat("/etc/nc_sftp_test", 0));
+}
+
 //==================================================================================================
 // The OpenSSH engine: passwords, passphrases and questions through SSH_ASKPASS
 
@@ -1121,6 +1181,21 @@ TEST_CASE(PREFIX "OpenSSH: the stored passphrase unlocks a protected key", "[doc
     options.passwd = g_Alpine_User9Passwd;
     const auto host = std::make_shared<SFTPHost>(options);
     CHECK(host->HomeDir() == "/home/user9");
+}
+
+TEST_CASE(PREFIX "OpenSSH: a key passphrase is never sent as a password", "[docker][openssh]")
+{
+    // user7's key file is not accepted for user2's key, so ssh falls back to password authentication.
+    // The stored secret is user7's account password, which would let it in if it were (wrongly) used.
+    const OpenSSHEnv env;
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User7;
+    options.keypath = env.Key("user2_rsa");
+    options.passwd = "_key_auth_only_7!";
+    const auto host = ConnectOffMainThread(options);
+    REQUIRE(!host);
+    CHECK(host.error() == Error{sftp::ErrorDomain, sftp::Errors::authentication_failed});
 }
 
 TEST_CASE(PREFIX "OpenSSH: a wrong password fails instead of hanging", "[docker][openssh]")

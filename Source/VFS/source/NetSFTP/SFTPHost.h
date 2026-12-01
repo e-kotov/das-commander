@@ -159,6 +159,8 @@ private:
     std::mutex m_OSTypeLock;
     sftp::OSType m_OSType = sftp::OSType::Unknown;
     bool m_OSTypeDetected = false;
+    std::optional<std::vector<VFSUser>> m_CachedUsers;   // OpenSSH only, guarded by m_OSTypeLock
+    std::optional<std::vector<VFSGroup>> m_CachedGroups; // OpenSSH only, guarded by m_OSTypeLock
 };
 
 } // namespace nc::vfs

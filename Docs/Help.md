@@ -664,15 +664,18 @@ Currently supported virtual filesystems:
 SFTP connections (`Go > Connect To > SFTP Server...`) run over the OpenSSH client that comes with macOS (`/usr/bin/ssh`), so they behave like `ssh` and `sftp` in Terminal:
 
 - **Your SSH configuration applies.** Everything in `~/.ssh/config` is used: `Host` aliases, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`, certificates and so on.
+  Port forwardings, X11 and agent forwarding, `LocalCommand` and `RemoteCommand` are switched off for these connections, as OpenSSH's `sftp` does.
   Type an alias such as `myserver` into the `Server` field and leave the rest empty.
 - **Optional fields.** `Username`, `Key file` and `Remote port` are passed to `ssh` only when filled in and then override the configuration.
   Left empty, `ssh` takes them from the configuration or uses its defaults.
 - **The SSH agent and known hosts.** Keys loaded into the SSH agent (including keys in the macOS keychain) are used, and server keys are checked against `~/.ssh/known_hosts`.
-- **Shared connections.** If you set up `ControlMaster`/`ControlPath` for a host, Das Commander reuses a master connection that is already running, as `sftp` does, but never starts one itself.
+- **Shared connections.** `ControlMaster`, `ControlPath` and `ControlPersist` work as configured: a running master connection is reused, and with `ControlMaster auto` the first connection becomes the master for the following ones, which then need no further login or prompt.
 - **Passwords and questions.** When `ssh` needs a password, a key passphrase or a one-time code, Das Commander answers with the password saved for the connection.
-  If there is none or it's rejected, Das Commander asks you, and keeps what you type in memory until it quits, so that further connections to the same server don't ask again.
+  A saved password is used only for password prompts when the connection has no key file, and only for the key passphrase when it has one, so a passphrase is never sent to the server.
+  If there is no saved password or it's rejected, Das Commander asks you, and keeps what you type in memory while the connection is open, so that further `ssh` processes for it don't ask again.
   An unknown server key is shown for confirmation before connecting.
   The answers travel to `ssh` over a private channel and never appear in command lines or environment variables.
+  While an operation waits for the server on the main thread (rare), no prompt can be shown and the connection fails instead.
 - **Errors** include the messages printed by `ssh`, e.g. `Permission denied (publickey)` or `Host key verification failed`.
 
 Several operations on the same server run in parallel over separate `ssh` processes.

@@ -36,7 +36,8 @@ const char *SFTPHost::UniqueTag = "net_sftp";
 
 // The answers that ssh gets from this host via SSH_ASKPASS.
 struct SFTPHost::AskpassState {
-    std::string stored; // the password or the key passphrase of the connection
+    std::string stored;                // the password or the key passphrase of the connection
+    bool stored_is_passphrase = false; // true when the connection has a key file
     std::mutex lock;
     std::unordered_map<std::string, std::string> typed; // answers the user typed, by prompt; in memory only
 
@@ -52,7 +53,8 @@ struct SFTPHost::AskpassState {
                 if( const auto it = typed.find(_request.prompt); it != typed.end() )
                     return it->second;
             }
-            if( !stored.empty() )
+            // A key passphrase must never be sent to the server as a password and vice versa.
+            if( !stored.empty() && stored_is_passphrase == _request.IsKeyPassphrase() )
                 return stored;
         }
 
@@ -121,6 +123,7 @@ SFTPHost::SFTPHost(const VFSConfiguration &_config)
 {
     m_AskpassState = std::make_shared<AskpassState>();
     m_AskpassState->stored = Config().passwd;
+    m_AskpassState->stored_is_passphrase = !Config().keypath.empty();
     if( const std::expected<void, Error> rc = DoInit(); !rc )
         throw ErrorException(rc.error());
 }
@@ -177,6 +180,7 @@ SFTPHost::SFTPHost(const SFTPHostOptions &_options)
 {
     m_AskpassState = std::make_shared<AskpassState>();
     m_AskpassState->stored = Config().passwd;
+    m_AskpassState->stored_is_passphrase = !Config().keypath.empty();
     if( const std::expected<void, Error> rc = DoInit(); !rc )
         throw ErrorException(rc.error());
 }
@@ -745,6 +749,13 @@ std::expected<void, Error> SFTPHost::SetTimes(std::string_view _path,
 
 std::expected<std::vector<VFSUser>, Error> SFTPHost::FetchUsers(const VFSCancelChecker &_cancel_checker)
 {
+    // With OpenSSH every remote command is a new ssh login, so the lists are fetched once per host.
+    if( UsesOpenSSH() ) {
+        const auto lock = std::lock_guard{m_OSTypeLock};
+        if( m_CachedUsers )
+            return *m_CachedUsers;
+    }
+
     std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
@@ -757,11 +768,23 @@ std::expected<std::vector<VFSUser>, Error> SFTPHost::FetchUsers(const VFSCancelC
         return std::unexpected(Error{Error::POSIX, ENODEV});
 
     sftp::AccountsFetcher fetcher{**conn, os_type};
-    return fetcher.FetchUsers();
+    std::expected<std::vector<VFSUser>, Error> result = fetcher.FetchUsers();
+    if( result && UsesOpenSSH() ) {
+        const auto lock = std::lock_guard{m_OSTypeLock};
+        m_CachedUsers = *result;
+    }
+    return result;
 }
 
 std::expected<std::vector<VFSGroup>, Error> SFTPHost::FetchGroups(const VFSCancelChecker &_cancel_checker)
 {
+    // With OpenSSH every remote command is a new ssh login, so the lists are fetched once per host.
+    if( UsesOpenSSH() ) {
+        const auto lock = std::lock_guard{m_OSTypeLock};
+        if( m_CachedGroups )
+            return *m_CachedGroups;
+    }
+
     std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
@@ -774,7 +797,12 @@ std::expected<std::vector<VFSGroup>, Error> SFTPHost::FetchGroups(const VFSCance
         return std::unexpected(Error{Error::POSIX, ENODEV});
 
     sftp::AccountsFetcher fetcher{**conn, os_type};
-    return fetcher.FetchGroups();
+    std::expected<std::vector<VFSGroup>, Error> result = fetcher.FetchGroups();
+    if( result && UsesOpenSSH() ) {
+        const auto lock = std::lock_guard{m_OSTypeLock};
+        m_CachedGroups = *result;
+    }
+    return result;
 }
 
 } // namespace nc::vfs

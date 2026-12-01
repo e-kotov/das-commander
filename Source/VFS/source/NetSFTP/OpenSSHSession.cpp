@@ -268,14 +268,15 @@ std::expected<std::vector<std::string>, Error> OpenSSHSession::BuildArguments(co
         return std::unexpected(Error{ErrorDomain, Errors::inval});
 
     std::vector<std::string> args;
-    // The same neutralising options as OpenSSH's own sftp client, plus the ones that would break a
-    // subsystem or command session. Everything else comes from the user's ssh configuration.
+    // Options that would break a subsystem or command session, or would be repeated by every pooled process
+    // (forwardings, X11, agent forwarding, local commands). These are the ones OpenSSH's own sftp client passes,
+    // plus RemoteCommand and RequestTTY. ControlMaster is left to the configuration, so a configured shared
+    // connection is used and created as the user set it up. Everything else comes from the ssh configuration.
     for( const char *option : {"BatchMode=no",
                                "ForwardX11=no",
                                "ForwardAgent=no",
                                "PermitLocalCommand=no",
                                "ClearAllForwardings=yes",
-                               "ControlMaster=no",
                                "RemoteCommand=none",
                                "RequestTTY=no"} ) {
         args.emplace_back("-o");
@@ -400,7 +401,14 @@ std::expected<void, Error> OpenSSHSession::Handshake()
 
 bool OpenSSHSession::Alive() const
 {
-    return !m_Failure && m_Process && m_Process->out >= 0;
+    if( m_Failure || !m_Process || m_Process->out < 0 )
+        return false;
+    // An idle session can die without anybody noticing, e.g. when the server drops the connection or the
+    // Mac sleeps: ssh then exits and its end of the pipe closes.
+    pollfd pfd{.fd = m_Process->out, .events = POLLIN, .revents = 0};
+    if( poll(&pfd, 1, 0) > 0 && (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) )
+        return false;
+    return true;
 }
 
 bool OpenSSHSession::ServerHasReversedSymlinkParameters() const noexcept
@@ -421,7 +429,7 @@ pid_t OpenSSHSession::ProcessID() const noexcept
 size_t OpenSSHSession::PreferredIOSize() const noexcept
 {
     // Big enough to keep many requests in flight within a single Read() or Write() call.
-    return std::min<size_t>(MaxBytesInFlight / 4, std::max(m_MaxReadChunk, m_MaxWriteChunk) * 16);
+    return PreferredIOSizeBytes;
 }
 
 void OpenSSHSession::Fail(Error _error)
@@ -893,16 +901,10 @@ std::expected<void, Error> OpenSSHSession::Unlink(std::string_view _path)
 
 std::expected<void, Error> OpenSSHSession::Rename(std::string_view _old_path, std::string_view _new_path)
 {
-    // posix-rename@openssh.com replaces an existing target atomically, which is what the host expects from a
-    // rename. Plain SSH_FXP_RENAME fails if the target exists and the host falls back to "rm + mv" then.
-    const bool posix = m_Version.HasExtension("posix-rename@openssh.com");
-    const auto reply = Transact([&](uint32_t _id) {
-        if( posix ) {
-            const std::string_view args[] = {_old_path, _new_path};
-            return proto::EncodeExtended(_id, "posix-rename@openssh.com", args);
-        }
-        return proto::EncodeTwoPathsRequest(Type::Rename, _id, _old_path, _new_path);
-    });
+    // Plain SSH_FXP_RENAME, like the libssh2 engine: it fails if the target exists, and the host falls back
+    // to "rm + mv" then.
+    const auto reply =
+        Transact([&](uint32_t _id) { return proto::EncodeTwoPathsRequest(Type::Rename, _id, _old_path, _new_path); });
     if( !reply )
         return std::unexpected(reply.error());
     return ExpectStatusOk(*reply);

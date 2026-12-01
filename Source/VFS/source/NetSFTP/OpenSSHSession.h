@@ -89,6 +89,9 @@ public:
     static constexpr size_t MaxRequestsInFlight = 64;
     static constexpr size_t MaxBytesInFlight = 8 * 1024 * 1024;
     static constexpr size_t DefaultChunkSize = 32768;
+    // The I/O size offered to callers. The copying operation reads this much into its 2 MB buffers without
+    // clamping it, so it must never exceed 2 MB.
+    static constexpr size_t PreferredIOSizeBytes = 2 * 1024 * 1024;
 
 private:
     struct Process;
