@@ -127,6 +127,27 @@ TEST_CASE(PREFIX "Rank matches the menu path when the title alone doesn't match"
     CHECK(view == std::vector<std::string>{"by name", "swap panels"});
 }
 
+TEST_CASE(PREFIX "Rank gives a match within the title a bonus over a match that needs the menu path")
+{
+    // Without the bonus, "sort" at a word start in the path of "By Name" would beat "sort" inside a word of the title
+    // "Resort Items"
+    const auto candidates = CommandPaletteUTCandidates({
+        {@"By Name", @"View › Sorting › By Name"},
+        {@"Resort Items", @"Edit › Resort Items"},
+    });
+    CHECK(CommandPaletteUTRankedTitles(@"sort", candidates) == std::vector<std::string>{"resort items", "by name"});
+    CHECK(*CandidateScore(u"sort", candidates[1]) > *CandidateScore(u"sort", candidates[0]));
+}
+
+TEST_CASE(PREFIX "IsBlankQuery")
+{
+    CHECK(IsBlankQuery(@""));
+    CHECK(IsBlankQuery(@" "));
+    CHECK(IsBlankQuery(@" \t\n "));
+    CHECK_FALSE(IsBlankQuery(@" a"));
+    CHECK_FALSE(IsBlankQuery(@"."));
+}
+
 TEST_CASE(PREFIX "Rank puts disabled commands after enabled ones")
 {
     std::vector<Candidate> candidates;
@@ -190,6 +211,57 @@ TEST_CASE(PREFIX "OrderForEmptyQuery puts the recently used commands first")
     }
 }
 
+TEST_CASE(PREFIX "OrderForEmptyQuery leaves disabled recently used commands in menu order")
+{
+    std::vector<Candidate> candidates;
+    candidates.emplace_back(@"New Window", @"File › New Window", true);
+    candidates.emplace_back(@"Paste", @"Edit › Paste", false);
+    candidates.emplace_back(@"Refresh", @"View › Refresh", true);
+    RecentCommands recent;
+    recent.Add("View › Refresh");
+    recent.Add("Edit › Paste");
+    const auto order = OrderForEmptyQuery(candidates, recent);
+    CHECK(order.recent == std::vector<size_t>{2});
+    CHECK(order.others == std::vector<size_t>{0, 1});
+}
+
+TEST_CASE(PREFIX "Recently used commands are found by their tag after their title has changed")
+{
+    RecentCommands recent;
+    {
+        std::vector<Candidate> before;
+        before.emplace_back(@"Show Hidden Files", @"View › Show Hidden Files", true, "tag:13020");
+        before.emplace_back(@"Refresh", @"View › Refresh", true);
+        CHECK(before[0].key == "tag:13020");
+        CHECK(before[1].key == "View › Refresh"); // no key given, the path is used
+        recent.Add(before[0].key);
+    }
+    std::vector<Candidate> after;
+    after.emplace_back(@"Refresh", @"View › Refresh", true);
+    after.emplace_back(@"Hide Hidden Files", @"View › Hide Hidden Files", true, "tag:13020");
+    const auto order = OrderForEmptyQuery(after, recent);
+    CHECK(order.recent == std::vector<size_t>{1});
+    CHECK(order.others == std::vector<size_t>{0});
+}
+
+TEST_CASE(PREFIX "RecentKeys uses unique non-zero tags and the menu path otherwise")
+{
+    const auto command = [](NSString *_path, NSInteger _tag) {
+        NSMenuItem *const item = [[NSMenuItem alloc] initWithTitle:@"Item" action:@selector(run:) keyEquivalent:@""];
+        item.tag = _tag;
+        return MenuCommand{.item = item, .path = _path, .enabled = true};
+    };
+    const std::vector<MenuCommand> commands = {
+        command(@"View › Show Hidden Files", 13'020),
+        command(@"File › Untagged", 0),
+        command(@"Go › Twin A", 77),
+        command(@"Go › Twin B", 77),
+    };
+    CHECK(RecentKeys(commands) ==
+          std::vector<std::string>{"tag:13020", "File › Untagged", "Go › Twin A", "Go › Twin B"});
+    CHECK(RecentKeys({}).empty());
+}
+
 TEST_CASE(PREFIX "CollectMenuCommands")
 {
     [NSApplication sharedApplication];
@@ -220,6 +292,7 @@ TEST_CASE(PREFIX "CollectMenuCommands")
     [file addItemWithTitle:@"No Action" action:nil keyEquivalent:@""];
     add(file, @"", enabled_target); // no title
     add(file, @"Palette", enabled_target);
+    add(file, @"With View", enabled_target).view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
     NSMenu *const links = add_submenu(file, @"Links");
     add(links, @"Create Link", enabled_target);
     NSMenu *const open_with = add_submenu(file, @"Open With");
@@ -326,6 +399,15 @@ TEST_CASE(PREFIX "ShortcutTitle")
         item.keyEquivalentModifierMask = NSEventModifierFlagCommand;
         CHECK([ShortcutTitle(item, &manager) isEqualToString:@"⇧⌘Z"]);
         CHECK([ShortcutTitle(item, nullptr) isEqualToString:@"⇧⌘Z"]);
+    }
+    SECTION("Backspace and Forward Delete key equivalents are shown as these keys")
+    {
+        item.tag = 0;
+        item.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+        item.keyEquivalent = @"\u0008"; // NSBackspaceCharacter, what Backspace is set as
+        CHECK([ShortcutTitle(item, &manager) isEqualToString:@"⌘⌫"]);
+        item.keyEquivalent = @"\u007f"; // NSDeleteCharacter, what Forward Delete is set as
+        CHECK([ShortcutTitle(item, &manager) isEqualToString:@"⌘⌦"]);
     }
     SECTION("No key equivalent")
     {

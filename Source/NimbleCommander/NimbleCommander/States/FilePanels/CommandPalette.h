@@ -64,15 +64,25 @@ std::u16string Fold(NSString *_string);
 // Folds a search string and drops whitespace from it.
 std::u16string FoldQuery(NSString *_query);
 
+// Whether a search string has nothing to match, i.e. is empty or consists of whitespace only. Such a query shows the
+// same list as an empty one.
+bool IsBlankQuery(NSString *_query);
+
 // Scores how well a folded query matches a folded text as a subsequence, the higher the better.
 // Returns std::nullopt if the query is not a subsequence of the text. An empty query matches with zero score.
 // Matches at the start of the text, at word starts and consecutive matches are preferred, gaps between the matched
 // characters are penalized.
 std::optional<int> FuzzyScore(std::u16string_view _query, std::u16string_view _text) noexcept;
 
+// Returns the keys to remember the commands by as recently used, one per command: "tag:<tag>" if the item's tag is
+// non-zero and not shared with another command, so that the key survives title changes such as "Show Hidden Files" /
+// "Hide Hidden Files", and the full menu path otherwise.
+std::vector<std::string> RecentKeys(std::span<const MenuCommand> _commands);
+
 // A command prepared for matching.
 struct Candidate {
-    Candidate(NSString *_title, NSString *_path, bool _enabled = true);
+    // An empty key means the unfolded path.
+    Candidate(NSString *_title, NSString *_path, bool _enabled = true, std::string _key = {});
 
     // Folded title of the menu item, e.g. "copy to...".
     std::u16string title;
@@ -80,7 +90,7 @@ struct Candidate {
     // Folded full path of the menu item, e.g. "command › copy to...".
     std::u16string path;
 
-    // An identifier of the command to remember it as recently used, the unfolded path.
+    // An identifier of the command to remember it as recently used, see RecentKeys().
     std::string key;
 
     bool enabled = true;
@@ -113,7 +123,7 @@ private:
 
 // The order of the commands to show for an empty query.
 struct EmptyQueryOrder {
-    // Indices of recently used commands, the most recent first.
+    // Indices of recently used commands that are enabled, the most recent first. Disabled ones stay in the others.
     std::vector<size_t> recent;
 
     // Indices of all other commands, in menu order.

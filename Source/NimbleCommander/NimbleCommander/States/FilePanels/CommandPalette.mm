@@ -7,6 +7,8 @@
 #include <limits>
 #include <numeric>
 #include <ranges>
+#include <string>
+#include <unordered_map>
 
 namespace nc::panel::command_palette {
 
@@ -170,6 +172,11 @@ std::u16string FoldQuery(NSString *_query)
     return folded;
 }
 
+bool IsBlankQuery(NSString *_query)
+{
+    return FoldQuery(_query).empty();
+}
+
 std::optional<int> FuzzyScore(std::u16string_view _query, std::u16string_view _text) noexcept
 {
     const size_t n = _query.size();
@@ -223,8 +230,24 @@ std::optional<int> FuzzyScore(std::u16string_view _query, std::u16string_view _t
     return best;
 }
 
-Candidate::Candidate(NSString *_title, NSString *_path, bool _enabled)
-    : title(Fold(_title)), path(Fold(_path)), key(ToUTF8(_path)), enabled(_enabled)
+std::vector<std::string> RecentKeys(std::span<const MenuCommand> _commands)
+{
+    std::unordered_map<NSInteger, size_t> tag_counts;
+    for( const MenuCommand &command : _commands )
+        ++tag_counts[command.item.tag];
+
+    std::vector<std::string> keys;
+    keys.reserve(_commands.size());
+    for( const MenuCommand &command : _commands ) {
+        const NSInteger tag = command.item.tag;
+        const bool unique_tag = tag != 0 && tag_counts[tag] == 1;
+        keys.emplace_back(unique_tag ? "tag:" + std::to_string(tag) : ToUTF8(command.path));
+    }
+    return keys;
+}
+
+Candidate::Candidate(NSString *_title, NSString *_path, bool _enabled, std::string _key)
+    : title(Fold(_title)), path(Fold(_path)), key(_key.empty() ? ToUTF8(_path) : std::move(_key)), enabled(_enabled)
 {
 }
 
@@ -301,7 +324,7 @@ EmptyQueryOrder OrderForEmptyQuery(std::span<const Candidate> _candidates, const
     std::vector<bool> is_recent(_candidates.size(), false);
     for( const std::string &key : _recent.Keys() ) {
         const auto it = std::ranges::find(_candidates, key, &Candidate::key);
-        if( it != _candidates.end() ) {
+        if( it != _candidates.end() && it->enabled ) {
             const size_t idx = static_cast<size_t>(std::distance(_candidates.begin(), it));
             if( !is_recent[idx] ) {
                 is_recent[idx] = true;

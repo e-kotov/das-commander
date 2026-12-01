@@ -11,8 +11,11 @@ namespace nc::panel::actions {
 
 // Shows a searchable list of the main menu commands and runs the chosen one the same way the menu would.
 // Invoking it again while the palette is shown closes the palette.
+// The palette can only be opened while the state's window is key and has no sheet attached, otherwise the commands
+// would be validated against another window or could act on this one behind a sheet.
 struct ShowCommandPalette final : StateAction {
     explicit ShowCommandPalette(const nc::utility::ActionsShortcutsManager &_shortcuts_manager);
+    [[nodiscard]] bool Predicate(MainWindowFilePanelState *_target) const override;
     void Perform(MainWindowFilePanelState *_target, id _sender) const override;
 
 private:
