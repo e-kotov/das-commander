@@ -602,10 +602,17 @@ bool AskpassResponder::StoredSecretAnswers(const AskpassRequest &_request,
     return false;
 }
 
-std::optional<std::string> AskpassResponder::Remembered(const std::string &_prompt)
+// The same text may be asked by the destination's ssh and by a hop's one (e.g. the same host on another port),
+// so their answers are kept apart.
+std::string AskpassResponder::RememberedKey(const AskpassRequest &_request)
+{
+    return (_request.from_destination ? "destination\n" : "other\n") + _request.prompt;
+}
+
+std::optional<std::string> AskpassResponder::Remembered(const AskpassRequest &_request)
 {
     const auto lock = std::lock_guard{m_Lock};
-    if( const auto it = m_Typed.find(_prompt); it != m_Typed.end() )
+    if( const auto it = m_Typed.find(RememberedKey(_request)); it != m_Typed.end() )
         return it->second;
     return std::nullopt;
 }
@@ -617,7 +624,7 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
     const bool rememberable = _request.kind == AskpassRequest::Kind::Secret && IsRememberable(cls);
 
     if( rememberable && _request.attempt == 1 )
-        if( auto typed = Remembered(_request.prompt) )
+        if( auto typed = Remembered(_request) )
             return typed;
     if( StoredSecretAnswers(_request, cls) )
         return m_Config.stored;
@@ -639,13 +646,13 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
         if( _request.IsAbandoned() )
             return std::nullopt;
     if( rememberable && _request.attempt == 1 )
-        if( auto typed = Remembered(_request.prompt) ) // answered for another process meanwhile
+        if( auto typed = Remembered(_request) ) // answered for another process meanwhile
             return typed;
 
     std::optional<std::string> answer = ask(_request);
     if( answer && rememberable ) {
         const auto lock = std::lock_guard{m_Lock};
-        m_Typed[_request.prompt] = *answer;
+        m_Typed[RememberedKey(_request)] = *answer;
     }
     return answer;
 }

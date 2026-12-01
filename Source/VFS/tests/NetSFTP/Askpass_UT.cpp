@@ -219,6 +219,21 @@ TEST_CASE(PREFIX "typed passwords are replayed, one-time codes are not")
     CHECK(user.asked.size() == 7);
 }
 
+TEST_CASE(PREFIX "answers typed for a hop and for the destination are kept apart")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "", .keypath = "", .user = "", .ask = user.Handler()}};
+    // e.g. the hop and the destination are the same host on different ports
+    user.reply = "hop password";
+    CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, false)) == "hop password");
+    user.reply = "destination password";
+    CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, true)) == "destination password");
+    user.reply = "unused";
+    CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, false)) == "hop password");
+    CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, true)) == "destination password");
+    CHECK(user.asked.size() == 2);
+}
+
 TEST_CASE(PREFIX "a non-interactive question gets only what is stored")
 {
     FakeUser user;

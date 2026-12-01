@@ -1287,6 +1287,34 @@ TEST_CASE(PREFIX "OpenSSH: nobody is asked for connections started on the main t
     CHECK(handler.Count() == 0);
 }
 
+TEST_CASE(PREFIX "OpenSSH: a connection without prompts never asks", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    ScopedAskpassHandler handler([](const sftp::AskpassRequest &) { return std::optional<std::string>{"x"}; });
+    SFTPHostOptions options = env.Options(g_Alpine_Address);
+    options.port = g_Alpine_Port;
+    options.user = g_Alpine_User1;
+    options.interactive = false;
+    CHECK(!ConnectOffMainThread(options));
+    CHECK(handler.Count() == 0);
+
+    options.passwd = g_Alpine_User1Passwd; // the stored password still works
+    CHECK(ConnectOffMainThread(options));
+    CHECK(handler.Count() == 0);
+}
+
+TEST_CASE(PREFIX "OpenSSH: a cancelled OS detection is tried again", "[docker][openssh]")
+{
+    const OpenSSHEnv env;
+    const auto host = env.Host();
+    const auto cancelled = host->FetchUsers([] { return true; });
+    REQUIRE(!cancelled);
+    CHECK(cancelled.error() == Error{Error::POSIX, ECANCELED});
+    const auto users = host->FetchUsers();
+    REQUIRE(users);
+    CHECK(!users->empty());
+}
+
 TEST_CASE(PREFIX "OpenSSH: an unknown host key is confirmed by the user", "[docker][openssh]")
 {
     const OpenSSHEnv env;

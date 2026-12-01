@@ -615,11 +615,18 @@ sftp::OpenSSHSession::Params SFTPHost::OpenSSHParams() const
 
 std::expected<sftp::OSType, Error> SFTPHost::DetectedOSType(sftp::Session &_session)
 {
+    {
+        const auto lock = std::lock_guard{m_OSTypeLock};
+        if( m_OSTypeDetected )
+            return m_OSType;
+    }
+    // Not under the lock: with OpenSSH the command is a new ssh login which may wait for a prompt on the main
+    // thread, while the main thread may want the lock.
+    const std::expected<sftp::OSType, Error> detected = sftp::OSDetector{_session}.TryDetect();
+    if( !detected )
+        return detected; // e.g. cancelled or the connection failed: tried again next time
     const auto lock = std::lock_guard{m_OSTypeLock};
     if( !m_OSTypeDetected ) {
-        const std::expected<sftp::OSType, Error> detected = sftp::OSDetector{_session}.TryDetect();
-        if( !detected )
-            return detected; // e.g. cancelled or the connection failed: tried again next time
         m_OSType = *detected;
         m_OSTypeDetected = true;
     }

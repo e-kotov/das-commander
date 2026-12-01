@@ -116,11 +116,12 @@ public:
     [[nodiscard]] static bool IsRememberable(const PromptClassification &_class) noexcept;
 
 private:
-    std::optional<std::string> Remembered(const std::string &_prompt);
+    static std::string RememberedKey(const AskpassRequest &_request);
+    std::optional<std::string> Remembered(const AskpassRequest &_request);
 
     Config m_Config;
     std::mutex m_Lock;
-    std::unordered_map<std::string, std::string> m_Typed; // answers the user typed, by prompt; in memory only
+    std::unordered_map<std::string, std::string> m_Typed; // answers the user typed, by RememberedKey(); in memory
     std::timed_mutex m_PromptLock;                        // one question to the user at a time
 };
 
