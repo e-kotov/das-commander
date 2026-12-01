@@ -995,6 +995,11 @@ TEST_CASE(PREFIX "OpenSSH: cancellation kills the session and the process is rea
     session->reset();
     CHECK(WaitUntilProcessIsGone(pid));
 
+    // connecting can be cancelled as well
+    const auto cancelled_connect = sftp::OpenSSHSession::Connect(env.SessionParams(), cancel);
+    REQUIRE(!cancelled_connect);
+    CHECK(cancelled_connect.error() == Error{Error::POSIX, ECANCELED});
+
     // the host keeps working after a cancelled listing
     const auto host = env.Host();
     const auto listing = host->FetchDirectoryListing("/usr/bin", 0, cancel);

@@ -64,6 +64,9 @@ public:
 
     SFTPEngine Engine() const noexcept;
 
+    // The engine actually in use: OpenSSH unless the legacy one was chosen or the process is sandboxed.
+    bool UsesOpenSSH() const noexcept;
+
     // core VFSHost methods
     bool IsWritable() const override;
 
@@ -123,8 +126,8 @@ public:
     std::expected<std::vector<VFSGroup>, Error> FetchGroups(const VFSCancelChecker &_cancel_checker = {}) override;
 
     // internal stuff
-    // Takes a session from the pool or spawns a new one.
-    std::expected<std::unique_ptr<sftp::Session>, Error> GetConnection();
+    // Takes a session from the pool or spawns a new one; spawning can be cancelled.
+    std::expected<std::unique_ptr<sftp::Session>, Error> GetConnection(const VFSCancelChecker &_cancel_checker = {});
 
     // Returns a session into the pool, dead sessions are discarded.
     void ReturnConnection(std::unique_ptr<sftp::Session> _t);
@@ -141,7 +144,7 @@ private:
     struct AskpassState;
 
     std::expected<void, Error> DoInit();
-    std::expected<std::unique_ptr<sftp::Session>, Error> SpawnSession();
+    std::expected<std::unique_ptr<sftp::Session>, Error> SpawnSession(const VFSCancelChecker &_cancel_checker = {});
 
     const class SFTPHostConfiguration &Config() const;
     sftp::OpenSSHSession::Params OpenSSHParams() const;

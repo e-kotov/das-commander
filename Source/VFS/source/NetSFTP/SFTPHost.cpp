@@ -11,6 +11,7 @@
 #include "OpenSSHSession.h"
 #include "Askpass.h"
 #include <pthread.h>
+#include <Base/debug.h>
 #include <sys/dirent.h>
 
 namespace nc::vfs {
@@ -185,7 +186,7 @@ std::expected<void, Error> SFTPHost::DoInit()
     using sftp::ErrorDomain;
     using sftp::Errors;
 
-    if( Config().engine == SFTPEngine::LibSSH2 ) {
+    if( !UsesOpenSSH() ) {
         const std::expected<in_addr_t, Error> address = sftp::LibSSH2Session::Resolve(Config().server_url);
         if( !address )
             return std::unexpected(address.error());
@@ -197,7 +198,7 @@ std::expected<void, Error> SFTPHost::DoInit()
         return std::unexpected(exp_conn.error());
     sftp::Session &conn = **exp_conn;
 
-    if( Config().engine == SFTPEngine::LibSSH2 ) {
+    if( !UsesOpenSSH() ) {
         m_OSType = sftp::OSDetector{conn}.Detect();
         m_OSTypeDetected = true;
     }
@@ -245,11 +246,11 @@ const std::string &SFTPHost::HomeDir() const
     return m_HomeDir;
 }
 
-std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::SpawnSession()
+std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::SpawnSession(const VFSCancelChecker &_cancel_checker)
 {
-    if( Config().engine == SFTPEngine::OpenSSH ) {
+    if( UsesOpenSSH() ) {
         std::expected<std::unique_ptr<sftp::OpenSSHSession>, Error> session =
-            sftp::OpenSSHSession::Connect(OpenSSHParams());
+            sftp::OpenSSHSession::Connect(OpenSSHParams(), _cancel_checker);
         if( !session )
             return std::unexpected(session.error());
         return std::move(*session);
@@ -268,7 +269,7 @@ std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::SpawnSession()
     return std::move(*session);
 }
 
-std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::GetConnection()
+std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::GetConnection(const VFSCancelChecker &_cancel_checker)
 {
     {
         const auto lock = std::lock_guard{m_ConnectionsLock};
@@ -284,7 +285,7 @@ std::expected<std::unique_ptr<sftp::Session>, Error> SFTPHost::GetConnection()
         }
     }
 
-    return SpawnSession();
+    return SpawnSession(_cancel_checker);
 }
 
 void SFTPHost::ReturnConnection(std::unique_ptr<sftp::Session> _t)
@@ -300,7 +301,7 @@ void SFTPHost::ReturnConnection(std::unique_ptr<sftp::Session> _t)
 std::expected<VFSListingPtr, Error>
 SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = GetConnection(_cancel_checker);
     if( !exp_conn )
         return std::unexpected(exp_conn.error());
 
@@ -405,7 +406,7 @@ SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, co
 std::expected<VFSStat, Error>
 SFTPHost::Stat(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -490,7 +491,7 @@ SFTPHost::IterateDirectoryListing(std::string_view _path, const std::function<bo
 
 std::expected<VFSStatFS, Error> SFTPHost::StatFS(std::string_view _path, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -524,7 +525,7 @@ bool SFTPHost::IsWritable() const
 
 std::expected<void, Error> SFTPHost::Unlink(std::string_view _path, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -536,7 +537,7 @@ std::expected<void, Error> SFTPHost::Unlink(std::string_view _path, const VFSCan
 std::expected<void, Error>
 SFTPHost::Rename(std::string_view _old_path, std::string_view _new_path, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -562,7 +563,7 @@ SFTPHost::Rename(std::string_view _old_path, std::string_view _new_path, const V
 
 std::expected<void, Error> SFTPHost::RemoveDirectory(std::string_view _path, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -574,7 +575,7 @@ std::expected<void, Error> SFTPHost::RemoveDirectory(std::string_view _path, con
 std::expected<void, Error>
 SFTPHost::CreateDirectory(std::string_view _path, int _mode, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -608,6 +609,12 @@ SFTPEngine SFTPHost::Engine() const noexcept
     return Config().engine;
 }
 
+bool SFTPHost::UsesOpenSSH() const noexcept
+{
+    // A sandboxed process can neither run the user's ssh setup nor read ~/.ssh, so it keeps the built-in client.
+    return Config().engine == SFTPEngine::OpenSSH && !base::AmISandboxed();
+}
+
 sftp::OpenSSHSession::Params SFTPHost::OpenSSHParams() const
 {
     sftp::OpenSSHSession::Params params;
@@ -639,7 +646,7 @@ sftp::OSType SFTPHost::DetectedOSType(sftp::Session &_session)
 std::expected<std::string, Error> SFTPHost::ReadSymlink(std::string_view _symlink_path,
                                                         const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -652,7 +659,7 @@ std::expected<void, Error> SFTPHost::CreateSymlink(std::string_view _symlink_pat
                                                    std::string_view _symlink_value,
                                                    const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -664,7 +671,7 @@ std::expected<void, Error> SFTPHost::CreateSymlink(std::string_view _symlink_pat
 std::expected<void, Error>
 SFTPHost::SetPermissions(std::string_view _path, uint16_t _mode, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -680,7 +687,7 @@ SFTPHost::SetPermissions(std::string_view _path, uint16_t _mode, const VFSCancel
 std::expected<void, Error>
 SFTPHost::SetOwnership(std::string_view _path, unsigned _uid, unsigned _gid, const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -707,7 +714,7 @@ std::expected<void, Error> SFTPHost::SetTimes(std::string_view _path,
     if( !_birth_time && !_mod_time && !_chg_time && !_acc_time )
         return {};
 
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -738,7 +745,7 @@ std::expected<void, Error> SFTPHost::SetTimes(std::string_view _path,
 
 std::expected<std::vector<VFSUser>, Error> SFTPHost::FetchUsers(const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
@@ -755,7 +762,7 @@ std::expected<std::vector<VFSUser>, Error> SFTPHost::FetchUsers(const VFSCancelC
 
 std::expected<std::vector<VFSGroup>, Error> SFTPHost::FetchGroups(const VFSCancelChecker &_cancel_checker)
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection();
+    std::expected<std::unique_ptr<sftp::Session>, Error> conn = GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 

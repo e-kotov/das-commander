@@ -20,7 +20,7 @@ std::expected<void, Error> File::Open(unsigned long _open_flags, const VFSCancel
         std::ignore = Close();
 
     const auto sftp_host = std::dynamic_pointer_cast<SFTPHost>(Host());
-    std::expected<std::unique_ptr<Session>, Error> conn = sftp_host->GetConnection();
+    std::expected<std::unique_ptr<Session>, Error> conn = sftp_host->GetConnection(_cancel_checker);
     if( !conn )
         return std::unexpected(conn.error());
 
