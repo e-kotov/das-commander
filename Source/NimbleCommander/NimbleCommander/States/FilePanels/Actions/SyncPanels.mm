@@ -151,10 +151,13 @@ static bool IsSameOrInsideNative(const std::string &_inner, const std::string &_
 static bool AreNestedByPath(const std::string &_a, const std::string &_b, bool _case_insensitive)
 {
     const auto normalized = [_case_insensitive](const std::string &_path) {
-        NSString *s = [NSString stringWithUTF8StdString:_path].precomposedStringWithCanonicalMapping;
-        if( _case_insensitive )
-            s = s.lowercaseString;
-        std::string result = s.fileSystemRepresentation;
+        std::string result = _path; // paths that aren't valid UTF-8 are compared byte by byte
+        if( NSString *s = [NSString stringWithUTF8StdString:_path] ) {
+            if( _case_insensitive )
+                s = s.lowercaseString;
+            if( const char *const utf8 = s.precomposedStringWithCanonicalMapping.UTF8String )
+                result = utf8;
+        }
         if( result.empty() || result.back() != '/' )
             result += '/';
         return result;

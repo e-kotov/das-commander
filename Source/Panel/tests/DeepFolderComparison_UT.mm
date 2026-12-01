@@ -239,6 +239,43 @@ TEST_CASE(PREFIX "stops when cancelled and reports missing folders")
     CHECK(!missing);
 }
 
+TEST_CASE(PREFIX "asks for folder listings with a trailing slash")
+{
+    // Hosts such as FTP key their listing caches by folder paths that end with a slash.
+    struct RecordingHost final : VFSHost {
+        VFSHostPtr backing = TestEnv().vfs_native;
+        std::vector<std::string> paths;
+        RecordingHost() : VFSHost("/", nullptr, "recording") {}
+        std::expected<VFSListingPtr, Error>
+        FetchDirectoryListing(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel) override
+        {
+            paths.emplace_back(_path);
+            return backing->FetchDirectoryListing(_path, _flags, _cancel);
+        }
+    };
+    const TempTestDir dir;
+    Write(dir.directory / "l" / "sub" / "deeper" / "f", "x", t0);
+    Write(dir.directory / "r" / "sub" / "deeper" / "f", "x", t0);
+    const auto left = std::make_shared<RecordingHost>();
+    const auto right = std::make_shared<RecordingHost>();
+    const std::string left_dir = (dir.directory / "l").native(); // deliberately without a trailing slash
+    const std::string right_dir = (dir.directory / "r").native();
+    REQUIRE(Compare(*left, left_dir, *right, right_dir, Options{}));
+    REQUIRE(left->paths.size() == 3);
+    for( const auto &host : {left, right} )
+        for( const auto &path : host->paths )
+            CHECK(path.ends_with('/'));
+}
+
+TEST_CASE(PREFIX "matching keys")
+{
+    CHECK(MatchingKey("caf\u00e9", false) == MatchingKey("cafe\u0301", false)); // composed and decomposed
+    CHECK(MatchingKey("Report.txt", true) == MatchingKey("report.txt", true));
+    CHECK(MatchingKey("Report.txt", false) != MatchingKey("report.txt", false));
+    CHECK(MatchingKey("CAFE\u0301", true) == MatchingKey("caf\u00e9", true));
+    CHECK(MatchingKey("\xff\xfe", true) == "\xff\xfe"); // not UTF-8: byte by byte
+}
+
 TEST_CASE(PREFIX "copy and sync rules")
 {
     CHECK(CopiesToRight(Difference::LeftOnly));

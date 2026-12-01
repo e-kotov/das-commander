@@ -14,6 +14,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 using namespace nc;
@@ -304,10 +305,10 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
 
     NSTextField *const left_label =
         [self label:[NSString stringWithFormat:NSLocalizedString(@"Left: %@", "Compare Folders in Detail: left folder"),
-                                               ToNS(m_LeftPath)]];
+                                               ToNS(m_LeftHost->MakePathVerbose(m_LeftPath))]];
     NSTextField *const right_label = [self
         label:[NSString stringWithFormat:NSLocalizedString(@"Right: %@", "Compare Folders in Detail: right folder"),
-                                         ToNS(m_RightPath)]];
+                                         ToNS(m_RightHost->MakePathVerbose(m_RightPath))]];
 
     m_CompareContents = [self checkbox:NSLocalizedString(@"Also compare contents of files with equal date and size",
                                                          "Compare Folders in Detail: option")
@@ -473,7 +474,7 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
         scan->last_progress_ms = now;
         dispatch_to_main_queue([weak_self, scan, dir = _relative_dir] {
             NCDeepCompareWindowController *const me = weak_self;
-            if( me && scan == me->m_Scan && me->m_Scanning )
+            if( me && !me->m_Closed && scan == me->m_Scan && me->m_Scanning )
                 me->m_Status.stringValue =
                     [NSString stringWithFormat:NSLocalizedString(@"Comparing %@…", "Compare Folders in Detail: status"),
                                                ToNS(dir.empty() ? std::string("/") : dir)];
@@ -725,7 +726,7 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                     NSLocalizedString(
                         @"None of these rows can be copied in this direction. Items that are newer on the other side, "
                         @"items of different kinds, name clashes, unreadable items, special files "
-                        @"and pairs whose names differ only in case are never copied.",
+                        @"and pairs whose names differ only in case or Unicode form are never copied.",
                         "Compare Folders in Detail: alert")];
         return;
     }
@@ -749,15 +750,18 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                              "Compare Folders in Detail: alert"),
                          to_right,
                          to_left];
-    if( _skipped != 0 )
-        alert.informativeText = [alert.informativeText
-            stringByAppendingFormat:@"\n\n%@",
-                                    [NSString
-                                        stringWithFormat:NSLocalizedString(@"%zu selected items will be left alone: "
-                                                                           @"special files, or pairs whose names "
-                                                                           @"differ only in case.",
-                                                                           "Compare Folders in Detail: alert"),
-                                                         _skipped]];
+    if( _skipped != 0 ) {
+        NSString *const note =
+            _skipped == 1
+                ? NSLocalizedString(@"1 item will be left alone: a special file, or a pair whose names differ only in "
+                                    @"case or Unicode form.",
+                                    "Compare Folders in Detail: alert")
+                : [NSString stringWithFormat:NSLocalizedString(@"%zu items will be left alone: special files, or pairs "
+                                                               @"whose names differ only in case or Unicode form.",
+                                                               "Compare Folders in Detail: alert"),
+                                             _skipped];
+        alert.informativeText = [alert.informativeText stringByAppendingFormat:@"\n\n%@", note];
+    }
     [alert addButtonWithTitle:NSLocalizedString(@"Copy", "Compare Folders in Detail: alert button")];
     [alert addButtonWithTitle:NSLocalizedString(@"Cancel", "")];
     __weak NCDeepCompareWindowController *weak_self = self;
@@ -772,7 +776,7 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
 
 - (void)prepareCopying:(std::shared_ptr<std::vector<PlannedCopy>>)_plan
 {
-    if( self.busy )
+    if( m_Closed || self.busy )
         return;
     m_Preparing = true;
     [m_Spinner startAnimation:self];
@@ -784,6 +788,7 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     dispatch_to_background([weak_self,
                             scan,
                             plan = std::move(_plan),
+                            case_insensitive = m_CaseInsensitive,
                             left_host = m_LeftHost,
                             left_path = m_LeftPath,
                             right_host = m_RightHost,
@@ -798,12 +803,15 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
         std::vector<std::string> changed; // items that are gone, or appeared where only a copy should go
         std::map<std::pair<Direction, std::string>, VFSListingPtr> listings;
         std::set<std::pair<Direction, std::string>> unreadable;
+        // Matching keys of the names in each destination folder, read fresh; nullopt if it couldn't be read.
+        std::map<std::pair<Direction, std::string>, std::optional<std::unordered_set<std::string>>> destination_keys;
         const VFSCancelChecker cancel = [scan] { return scan && scan->cancelled.load(); };
         const auto relative = [](const std::string &_dir, const std::string &_name) {
             return _dir.empty() ? _name : _dir + "/" + _name;
         };
         for( const auto &[key, items] : groups ) {
-            if( cancel() )
+            // Nothing will be copied once something changed, so stop reading.
+            if( cancel() || !changed.empty() )
                 break;
             const auto &[direction, policy, source_dir, destination_dir] = key;
             const bool to_right = direction == Direction::ToRight;
@@ -838,17 +846,28 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                 const auto it = by_name.find(p->source_name);
                 if( it == by_name.end() ) {
                     changed.push_back(relative(source_dir, p->source_name));
-                    continue;
+                    break;
                 }
                 if( policy == dc::ExistingItemPolicy::Skip ) {
                     // The item was missing at the destination. The copy would skip a file that appeared meanwhile,
-                    // but merge into a folder, so check up front.
-                    const std::string target = destination_abs + p->destination_name; // ends with '/'
-
-                    const auto st = destination_host->Stat(target, VFSFlags::F_NoFollow, cancel);
-                    if( st || st.error().Domain() != Error::POSIX || st.error().Code() != ENOENT ) {
+                    // but merge into a folder, so check up front. A listing rather than a stat: hosts report a
+                    // missing item with different errors, and some answer stat from a cache.
+                    auto known = destination_keys.find({direction, destination_dir});
+                    if( known == destination_keys.end() ) {
+                        std::optional<std::unordered_set<std::string>> keys;
+                        if( auto fetched = destination_host->FetchDirectoryListing(
+                                destination_abs, VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh, cancel) ) {
+                            keys.emplace();
+                            for( unsigned i = 0, e = (*fetched)->Count(); i != e; ++i )
+                                keys->insert(dc::MatchingKey((*fetched)->Filename(i), case_insensitive));
+                        }
+                        known =
+                            destination_keys.emplace(std::make_pair(direction, destination_dir), std::move(keys)).first;
+                    }
+                    if( !known->second ||
+                        known->second->contains(dc::MatchingKey(p->destination_name, case_insensitive)) ) {
                         changed.push_back(relative(destination_dir, p->destination_name));
-                        continue;
+                        break;
                     }
                 }
                 job.items.emplace_back(listing, it->second);

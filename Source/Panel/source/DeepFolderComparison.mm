@@ -10,32 +10,6 @@
 
 namespace nc::panel::deep_compare {
 
-namespace {
-
-struct Item {
-    std::string name;
-    Kind kind = Kind::RegularFile;
-    std::optional<uint64_t> size;
-    std::optional<time_t> mtime;
-    std::optional<std::string> symlink_target;
-};
-
-std::string Join(const std::string &_dir, std::string_view _name)
-{
-    std::string path = _dir;
-    if( path.empty() || path.back() != '/' )
-        path += '/';
-    path += _name;
-    return path;
-}
-
-std::string JoinRelative(const std::string &_relative_dir, std::string_view _name)
-{
-    return _relative_dir.empty() ? std::string(_name) : _relative_dir + "/" + std::string(_name);
-}
-
-// The name under which items on both sides are matched: Unicode normalization form C, optionally case-folded.
-// Names that aren't valid UTF-8 are matched byte by byte.
 std::string MatchingKey(std::string_view _name, bool _fold_case)
 {
     const CFStringRef source = CFStringCreateWithBytes(nullptr,
@@ -71,6 +45,30 @@ std::string MatchingKey(std::string_view _name, bool _fold_case)
     return result;
 }
 
+namespace {
+
+struct Item {
+    std::string name;
+    Kind kind = Kind::RegularFile;
+    std::optional<uint64_t> size;
+    std::optional<time_t> mtime;
+    std::optional<std::string> symlink_target;
+};
+
+std::string Join(const std::string &_dir, std::string_view _name)
+{
+    std::string path = _dir;
+    if( path.empty() || path.back() != '/' )
+        path += '/';
+    path += _name;
+    return path;
+}
+
+std::string JoinRelative(const std::string &_relative_dir, std::string_view _name)
+{
+    return _relative_dir.empty() ? std::string(_name) : _relative_dir + "/" + std::string(_name);
+}
+
 Kind KindOf(const VFSListing &_listing, unsigned _ind)
 {
     if( _listing.IsSymlink(_ind) )
@@ -86,8 +84,10 @@ Kind KindOf(const VFSListing &_listing, unsigned _ind)
 std::expected<std::vector<Item>, Error>
 ReadFolder(VFSHost &_host, const std::string &_dir, const VFSCancelChecker &_cancel)
 {
-    // A fresh listing: some hosts cache listings, and copies are about to be based on this result.
-    const auto listing = _host.FetchDirectoryListing(_dir, VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh, _cancel);
+    // A fresh listing: some hosts cache listings, and copies are about to be based on this result. The FTP cache
+    // only recognizes folder paths that end with a slash.
+    const std::string dir = _dir.ends_with('/') ? _dir : _dir + "/";
+    const auto listing = _host.FetchDirectoryListing(dir, VFSFlags::F_NoDotDot | VFSFlags::F_ForceRefresh, _cancel);
     if( !listing )
         return std::unexpected(listing.error());
     const auto &l = **listing;

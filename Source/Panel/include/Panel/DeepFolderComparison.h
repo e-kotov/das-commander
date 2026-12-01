@@ -9,6 +9,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace nc::panel::deep_compare {
@@ -85,6 +86,10 @@ std::expected<std::vector<Entry>, Error> Compare(VFSHost &_left_host,
                                                  VFSHost &_right_host,
                                                  const std::string &_right_dir,
                                                  const Options &_options);
+
+// The name under which items on both sides are matched: Unicode normalization form C, case-folded if
+// _fold_case. Names that aren't valid UTF-8 are matched byte by byte.
+std::string MatchingKey(std::string_view _name, bool _fold_case);
 
 // True for the differences which "Copy to the right" acts upon: items missing on the right, newer on the left,
 // or of the same time but different size, contents or symlink target. Items newer on the right, type clashes,
