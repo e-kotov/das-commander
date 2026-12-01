@@ -8,6 +8,8 @@
 #include <rapidjson/error/en.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 using nc::Theme;
 
@@ -51,6 +53,12 @@ TEST_CASE(PREFIX "Constructs from JSON")
         'filePanelsHeaderActiveBackgroundColor': '#010107',\
         'filePanelsHeaderInactiveBackgroundColor': '#010108',\
         'filePanelsHeaderSeparatorColor': '#010109',\
+        'filePanelsHeaderPathSeparatorColor': '#01010A',\
+        'filePanelsHeaderPathAccentColor': '#01010B',\
+        'filePanelsHeaderPathHoverPadX': '6.5',\
+        'filePanelsHeaderPathHoverPadY': '3.75',\
+        'filePanelsHeaderPathHoverCornerRadius': '8',\
+        'filePanelsHeaderPathSeparatorVerticalNudgeCoefficient': '0.35',\
         'filePanelsFooterFont': '@boldSystemFont,43',\
         'filePanelsFooterTextColor': '#01010A',\
         'filePanelsFooterActiveTextColor': '#01010B',\
@@ -124,6 +132,12 @@ TEST_CASE(PREFIX "Constructs from JSON")
     CHECK(t.FilePanelsHeaderActiveBackgroundColor().toHexStdString == "#010107");
     CHECK(t.FilePanelsHeaderInactiveBackgroundColor().toHexStdString == "#010108");
     CHECK(t.FilePanelsHeaderSeparatorColor().toHexStdString == "#010109");
+    CHECK(t.FilePanelsHeaderPathSeparatorColor().toHexStdString == "#01010A");
+    CHECK(t.FilePanelsHeaderPathAccentColor().toHexStdString == "#01010B");
+    CHECK(t.FilePanelsHeaderPathHoverPadX() == 6.5);
+    CHECK(t.FilePanelsHeaderPathHoverPadY() == 3.75);
+    CHECK(t.FilePanelsHeaderPathHoverCornerRadius() == 8);
+    CHECK(t.FilePanelsHeaderPathSeparatorVerticalNudgeCoefficient() == 0.35);
     CHECK([t.FilePanelsFooterFont() isEqualTo:[NSFont boldSystemFontOfSize:43]]);
     CHECK(t.FilePanelsFooterTextColor().toHexStdString == "#01010A");
     CHECK(t.FilePanelsFooterActiveTextColor().toHexStdString == "#01010B");
@@ -187,4 +201,57 @@ TEST_CASE(PREFIX "Constructs from JSON")
     CHECK(t.ViewerBackgroundColor().toHexStdString == "#01013D");
     CHECK(t.FilePanelsItemsColoringRules().size() == 1);
     CHECK(t.FilePanelsItemsColoringRules().at(0) == Theme::ColoringRule{});
+}
+
+TEST_CASE(PREFIX "Path hover pad top and bottom load independently from theme")
+{
+    const auto json = "{\
+        'themeName': 'meow',\
+        'filePanelsHeaderFont': '@boldSystemFont,42',\
+        'filePanelsHeaderTextColor': '#010105',\
+        'filePanelsHeaderActiveTextColor': '#010106',\
+        'filePanelsHeaderActiveBackgroundColor': '#010107',\
+        'filePanelsHeaderInactiveBackgroundColor': '#010108',\
+        'filePanelsHeaderSeparatorColor': '#010109',\
+        'filePanelsHeaderPathSeparatorColor': '#01010A',\
+        'filePanelsHeaderPathAccentColor': '#01010B',\
+        'filePanelsHeaderPathHoverPadX': '2.5',\
+        'filePanelsHeaderPathHoverPadY': '0.25',\
+        'filePanelsHeaderPathHoverCornerRadius': '4',\
+        'filePanelsHeaderPathSeparatorVerticalNudgeCoefficient': '0.25'\
+    }";
+    const Theme t{JSONToObj(json), JSONToObj("{}")};
+    CHECK(t.FilePanelsHeaderPathHoverPadX() == 2.5);
+    CHECK(t.FilePanelsHeaderPathHoverPadY() == 0.25);
+    CHECK(t.FilePanelsHeaderPathSeparatorVerticalNudgeCoefficient() == 0.25);
+}
+
+TEST_CASE(PREFIX "Every built-in theme defines every key of the Light theme")
+{
+    // A key missing from a built-in theme silently falls back to black or zero at runtime, e.g. the path bar
+    // colours that were first added to Light, Dark and Classic only.
+    const std::filesystem::path config_path =
+        std::filesystem::path(__FILE__).parent_path().parent_path() / "Resources" / "Config.json";
+    std::ifstream stream(config_path);
+    REQUIRE(stream.good());
+    const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+    nc::config::Document doc;
+    doc.Parse<rapidjson::kParseCommentsFlag>(text.c_str());
+    REQUIRE(!doc.HasParseError());
+    const auto &themes = doc["themes"]["themes_v1"];
+    REQUIRE(themes.IsArray());
+
+    const nc::config::Value *light = nullptr;
+    for( const auto &theme : themes.GetArray() )
+        if( std::string_view(theme["themeName"].GetString()) == "Light" )
+            light = &theme;
+    REQUIRE(light != nullptr);
+
+    for( const auto &theme : themes.GetArray() ) {
+        const std::string name = theme["themeName"].GetString();
+        for( auto it = light->MemberBegin(); it != light->MemberEnd(); ++it ) {
+            INFO(name << " lacks " << it->name.GetString());
+            CHECK(theme.HasMember(it->name));
+        }
+    }
 }
