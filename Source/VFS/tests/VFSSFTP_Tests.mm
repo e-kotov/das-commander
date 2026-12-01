@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <csignal>
 #include <fstream>
+#include <iostream>
 #include <random>
 #include <sys/stat.h>
 #include <thread>
@@ -1198,4 +1199,61 @@ TEST_CASE(PREFIX "OpenSSH: an unknown host key is confirmed by the user", "[dock
         CHECK(host.error() == Error{sftp::ErrorDomain, sftp::Errors::host_key_verification_failed});
         CHECK(std::filesystem::file_size(env.known_hosts) == 0);
     }
+}
+
+//==================================================================================================
+// Throughput of both engines, run explicitly with: VFSIT "[sftp-perf]"
+// Writes and reads back a 100 MB file with 2 MB buffers, the buffer size of the copying operation.
+
+TEST_CASE("SFTP throughput of the engines", "[.][docker][sftp-perf]")
+{
+    const OpenSSHEnv env;
+    constexpr size_t size = 100 * 1024 * 1024;
+    constexpr size_t buffer = 2 * 1024 * 1024;
+    const std::vector<std::byte> data = RandomBytes(size, 7);
+    std::vector<std::byte> back(size);
+
+    const auto measure = [&](const char *_name, const std::shared_ptr<SFTPHost> &_host) {
+        const std::string path = _host->HomeDir() + "/perf.bin";
+        for( int round = 0; round < 3; ++round ) {
+            const auto t0 = std::chrono::steady_clock::now();
+            {
+                const VFSFilePtr file = _host->CreateFile(path).value();
+                REQUIRE(
+                    file->Open(VFSFlags::OF_Write | VFSFlags::OF_Create | VFSFlags::OF_Truncate | S_IRUSR | S_IWUSR));
+                for( size_t off = 0; off < size; ) {
+                    const auto rc = file->Write(data.data() + off, std::min(buffer, size - off));
+                    REQUIRE(rc);
+                    REQUIRE(*rc > 0);
+                    off += *rc;
+                }
+                REQUIRE(file->Close());
+            }
+            const auto t1 = std::chrono::steady_clock::now();
+            {
+                const VFSFilePtr file = _host->CreateFile(path).value();
+                REQUIRE(file->Open(VFSFlags::OF_Read));
+                size_t off = 0;
+                while( off < size ) {
+                    const auto rc = file->Read(back.data() + off, std::min(buffer, size - off));
+                    REQUIRE(rc);
+                    if( *rc == 0 )
+                        break;
+                    off += *rc;
+                }
+                REQUIRE(off == size);
+            }
+            const auto t2 = std::chrono::steady_clock::now();
+            CHECK(back == data);
+            const auto mbps = [&](auto _d) { return 100.0 / std::chrono::duration<double>(_d).count(); };
+            std::cout << _name << " round " << round << ": write " << mbps(t1 - t0) << " MB/s, read " << mbps(t2 - t1)
+                      << " MB/s" << std::endl;
+        }
+        REQUIRE(_host->Unlink(path));
+    };
+
+    const auto libssh2 = std::make_shared<SFTPHost>(
+        g_Alpine_Address, g_Alpine_User4, "", env.Key("user4_ed25519"), g_Alpine_Port, "", SFTPEngine::LibSSH2);
+    measure("libssh2", libssh2);
+    measure("OpenSSH", env.Host());
 }
