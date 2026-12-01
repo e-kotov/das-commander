@@ -18,7 +18,7 @@
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
         <customObject id="-3" userLabel="Application" customClass="NSObject"/>
         <customView id="1">
-            <rect key="frame" x="0.0" y="0.0" width="730" height="172"/>
+            <rect key="frame" x="0.0" y="0.0" width="730" height="196"/>
             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
             <subviews>
                 <button verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="30">
@@ -114,6 +114,16 @@
                         <binding destination="-3" name="value" keyPath="self.delegate.config.filePanel.operations.updateArchivesOnFileChanges" id="ArC-bd-Upd"/>
                     </connections>
                 </button>
+                <button translatesAutoresizingMaskIntoConstraints="NO" id="ArE-hk-Edt">
+                    <rect key="frame" x="323" y="23" width="360" height="16"/>
+                    <buttonCell key="cell" type="check" title="Allow editing archive contents (experimental)" bezelStyle="regularSquare" imagePosition="left" inset="2" id="ArE-cl-Edt">
+                        <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                        <font key="font" metaFont="system"/>
+                    </buttonCell>
+                    <connections>
+                        <binding destination="-3" name="value" keyPath="self.delegate.config.filePanel.general.allowArchiveEditing" id="ArE-bd-Edt"/>
+                    </connections>
+                </button>
             </subviews>
             <constraints>
                 <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="30" secondAttribute="trailing" constant="20" symbolic="YES" id="7El-SZ-fOn"/>
@@ -140,6 +150,9 @@
                 <constraint firstItem="ArC-hk-Upd" firstAttribute="leading" secondItem="8tk-ZS-HXz" secondAttribute="leading" constant="2" id="ArK-cl-Upd"/>
                 <constraint firstItem="ArC-hk-Upd" firstAttribute="baseline" secondItem="ArL-bl-Upd" secondAttribute="baseline" id="ArK-bs-Upd"/>
                 <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="ArC-hk-Upd" secondAttribute="trailing" constant="20" symbolic="YES" id="ArK-ct-Upd"/>
+                <constraint firstItem="ArE-hk-Edt" firstAttribute="leading" secondItem="ArC-hk-Upd" secondAttribute="leading" id="ArE-k1-Edt"/>
+                <constraint firstItem="ArE-hk-Edt" firstAttribute="top" secondItem="ArC-hk-Upd" secondAttribute="bottom" constant="8" id="ArE-k2-Edt"/>
+                <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="ArE-hk-Edt" secondAttribute="trailing" constant="20" symbolic="YES" id="ArE-k3-Edt"/>
             </constraints>
             <point key="canvasLocation" x="79" y="118"/>
         </customView>

@@ -18,7 +18,8 @@ void RegisterAvailableVFS()
 {
     static constexpr std::string_view kAllowArchiveEditing = "filePanel.general.allowArchiveEditing";
     const auto apply_archive_editing = [] {
-        const bool enabled = !GlobalConfig().Has(kAllowArchiveEditing) || GlobalConfig().GetBool(kAllowArchiveEditing);
+        // Experimental, so off unless explicitly enabled.
+        const bool enabled = GlobalConfig().Has(kAllowArchiveEditing) && GlobalConfig().GetBool(kAllowArchiveEditing);
         vfs::ArchiveHost::SetEditingEnabled(enabled);
     };
     apply_archive_editing();
