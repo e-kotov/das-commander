@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.2</string>
+	<string>2.1.0</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleVersion</key>
@@ -89,5 +89,7 @@ All rights reserved.</string>
 	</array>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/e-kotov/das-commander/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>6Z2ljvZskmF71Fhkxta8kYfONEr0T3zUizCWRjQIc3g=</string>
 </dict>
 </plist>

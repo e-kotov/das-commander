@@ -1,6 +1,9 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.1.0 (1 Dec 2026)
+
+The first release of Das Commander.
+
 
 Das Commander continues Nimble Commander-Fork 2.0.2 (plus its 1 Dec 2026 archive editing work) under
 its own name, bundle ID (`pro.ekotov.dascommander`) and settings folder, so it runs side by side with
@@ -26,8 +29,11 @@ Nimble Commander and Nimble Commander-Fork.
 - English only: the Chinese translation and documentation were removed.
 - Admin Mode uses its own privileged helper and no longer touches the helper of the original Nimble
   Commander.
-- Updates come from this project's releases. Until the first signed release, `Check for Updates...` is
-  disabled.
+- Fixed: the saved tabs could be replaced by default home tabs on launch when macOS's own copy of the
+  window state was stale (e.g. after importing settings). This behaviour was inherited from Nimble
+  Commander.
+- Updates come from this project's releases (`Check for Updates...`), signed with Das Commander's own
+  update key. The app is also available from Homebrew: `brew install --cask e-kotov/tap/das-commander`.
 
 # What's New in Nimble Commander-Fork
 

@@ -50,11 +50,19 @@ From Nimble Commander-Fork:
 
 ## Installing
 
-Releases will be published on the [Releases page](https://github.com/e-kotov/das-commander/releases);
-there are none yet. They are built for Apple Silicon and macOS 13 or newer.
+Download the DMG from the [Releases page](https://github.com/e-kotov/das-commander/releases), or install
+it with Homebrew:
+
+```sh
+brew install --cask e-kotov/tap/das-commander
+```
+
+Releases are built for Apple Silicon and macOS 13 or newer. The app updates itself (`Check for
+Updates...`); the Homebrew cask is marked as self-updating, so `brew upgrade` leaves it alone unless run
+with `--greedy`.
 
 The app is **signed with an Apple Development certificate, but not notarized by Apple**. The
-signature lets Admin Mode work and keeps the app's identity stable across updates. Without
+signature is what Admin Mode requires, and it keeps the app's identity stable across updates. Without
 notarization, macOS blocks the app the first time you open it. To allow it, either:
 
 - open *System Settings → Privacy & Security* and click **Open Anyway** next to the message about
