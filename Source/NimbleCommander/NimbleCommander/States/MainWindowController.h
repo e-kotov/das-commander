@@ -27,6 +27,11 @@ class Operation;
 - (void)requestTerminal:(const std::string &)_cwd;
 - (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd;
 - (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd withParameters:(const char *)_params;
+/**
+ * Shows the terminal and runs a command line typed by the user in _cwd. Returns false without showing the terminal
+ * if a program is still running in it.
+ */
+- (bool)requestTerminalCommandLine:(const std::string &)_command at:(const std::string &)_cwd;
 - (void)requestTerminalExecutionWithFullPath:(const std::filesystem::path &)_binary_path
                                 andArguments:(std::span<const std::string>)_params;
 - (void)RequestExternalEditorTerminalExecution:(const std::string &)_full_app_path

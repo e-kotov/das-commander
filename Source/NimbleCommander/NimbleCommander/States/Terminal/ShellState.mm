@@ -19,6 +19,7 @@
 #include <Term/InterpreterImpl.h>
 #include <Term/ChildrenTracker.h>
 #include "SettingsAdaptor.h"
+#include <NimbleCommander/States/FilePanels/Helpers/PanelCommandLine.h>
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
 #include <fmt/core.h>
@@ -315,6 +316,14 @@ static const auto g_CustomPath = "terminal.customShellPath";
                          at:(const std::filesystem::path &)_cwd
 {
     m_Task->ExecuteWithFullPath(_binary_path, _params, _cwd);
+}
+
+- (bool)executeCommandLine:(const std::string &)_command at:(const std::string &)_cwd
+{
+    if( m_Task->State() != ShellTask::TaskState::Shell )
+        return false;
+    m_Task->WriteChildInput(nc::panel::cmdline::ComposeShellInput(_command, _cwd, m_Task->CWD()));
+    return true;
 }
 
 - (bool)windowStateShouldClose:(NCMainWindowController *)sender

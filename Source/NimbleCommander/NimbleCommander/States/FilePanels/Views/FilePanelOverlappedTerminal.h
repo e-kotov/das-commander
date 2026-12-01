@@ -14,6 +14,12 @@
 - (void)changeWorkingDirectory:(const std::string &)_new_dir;
 - (void)feedShellWithInput:(const std::string &)_input;
 - (void)commitShell;
+
+/**
+ * Types a complete command line, ending with a newline, into an idle shell as it is, without escaping.
+ * Returns false if the shell is not idle.
+ */
+- (bool)runCommandLine:(const std::string &)_input;
 - (void)runPasteMenu:(const std::vector<std::string> &)_strings;
 
 - (bool)canFeedShellWithKeyDown:(NSEvent *)event;

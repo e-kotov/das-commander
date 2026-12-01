@@ -428,6 +428,27 @@ static int CountMainWindows()
     [m_Terminal execute:_filename at:_cwd parameters:_params];
 }
 
+- (bool)requestTerminalCommandLine:(const std::string &)_command at:(const std::string &)_cwd
+{
+    dispatch_assert_main_queue();
+
+    if( m_Terminal != nil && m_Terminal.isAnythingRunning )
+        return false;
+
+    if( m_Terminal == nil ) {
+        const auto state = [[NCTermShellState alloc] initWithFrame:self.window.contentView.frame
+                                                   nativeFSManager:NCAppDelegate.me.nativeFSManager
+                                           actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
+        state.initialWD = _cwd;
+        [self pushState:state];
+        m_Terminal = state;
+    }
+    else {
+        [self pushState:m_Terminal];
+    }
+    return [m_Terminal executeCommandLine:_command at:_cwd];
+}
+
 - (void)requestTerminalExecutionWithFullPath:(const std::filesystem::path &)_binary_path
                                 andArguments:(std::span<const std::string>)_params
 {

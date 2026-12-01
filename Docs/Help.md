@@ -175,6 +175,27 @@ Below is the view of this dialog box:
 
 If the cursor is currently pointing to a file that is a symbolic link, the `Cmd + Right` hotkey (`Go > Follow Symlink`) can be used to navigate to the location the symlink points to.
 
+### Command Line
+A command line in the style of Total Commander sits below the panels.
+It works on the active panel, whose folder is shown in front of it, e.g. `~/Documents>`.
+Press `Shift + Cmd + L` or select `View > Focus Command Line` to type into it; `View > Hide Command Line` hides it in all windows and `View > Show Command Line` brings it back.
+Typing in a panel still starts a quick search; the command line only gets what you type after you've moved the focus into it.
+
+Press `Return` to carry out the line:
+
+- A path, or `cd` followed by a path, sends the active panel there. Paths can be absolute (`/usr/local`), start in the home folder (`~/Downloads`), or be relative to the panel's folder (`src`, `../docs`, `..`). `cd` alone goes to the home folder, `cd..` works like `cd ..`. Paths with spaces can be typed as they are, in quotes, or with `\ ` as in a shell.
+- A path to a file opens its folder with the cursor on the file.
+- If the path doesn't exist, Das Commander beeps and says so next to the command line; the text stays so that you can correct it.
+- `!` followed by a command, e.g. `!git status`, runs the command in a terminal, in the active panel's folder. It runs in the terminal below the panels if that is shown (see Integrated Terminal), otherwise in the terminal in the opposite panel if that is shown, otherwise in the full-window terminal, which you leave with `Shift + Alt + Cmd + O`. A terminal where a program is running or something has been typed is never interrupted: the command goes to the next one on the list, and if the full-window terminal is busy as well, Das Commander says so and keeps the line. In the terminals next to the panels the focus returns to the panel; press `Ctrl + Tab` (opposite panel) or `Ctrl + Alt + Tab` (below the panels) if the program needs your input.
+
+After a path or a command was carried out, the command line is cleared and the focus returns to the panel.
+`Escape` clears the command line and returns the focus to the panel, like in Total Commander.
+`Up` and `Down` walk through the lines entered before; the last 50 are kept between launches and are shared by all windows.
+
+When the panel shows an archive or a server (FTP, SFTP, WebDAV and so on), relative paths and `..` move inside it, and absolute paths are looked up there first and then on your Mac, so `/Users` leaves an archive. `~` always means your home folder on the Mac. `..` at the top of an archive stays there; use `Backspace` to leave the archive.
+Commands run only in folders on your Mac, not when the panel shows an archive, a server or search results, because the command would otherwise run in a different folder than the one you see.
+Tab completion of paths isn't available yet.
+
 ## Opening Items
 The `Return` key does more than just navigate into folders.
 The action performed when you press `Return` depends on the type of item:
@@ -937,6 +958,8 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; Show Terminal                         | Shift + Opt + Cmd + O     |
 | &nbsp; Show Terminal in Opposite Panel       | Opt + Cmd + O             |
 | &nbsp; Sync Terminal Folder with Panel       | Opt + Cmd + S             |
+| &nbsp; Show/Hide Command Line                |                           |
+| &nbsp; Focus Command Line                    | Shift + Cmd + L           |
 | _**Go Menu**_                                |                           |
 | &nbsp; Left Panel...                         | F1                        |
 | &nbsp; Right Panel...                        | F2                        |

@@ -410,6 +410,14 @@ static const auto g_HintBarHeight = 20.;
     m_Task->WriteChildInput("\n");
 }
 
+- (bool)runCommandLine:(const std::string &)_input
+{
+    if( self.state != ShellTask::TaskState::Shell || _input.empty() )
+        return false;
+    m_Task->WriteChildInput(_input);
+    return true;
+}
+
 - (bool)isShellVirgin
 {
     if( self.state != ShellTask::TaskState::Shell )

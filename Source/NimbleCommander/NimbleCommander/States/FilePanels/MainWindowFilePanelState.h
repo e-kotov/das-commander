@@ -35,6 +35,7 @@ class Model;
 @class ColoredSeparatorLine;
 @class NCPanelQLPanelAdaptor;
 @class NCCommandPopover;
+@class NCCommandLineBar;
 
 struct MainWindowFilePanelState_OverlappedTerminalSupport;
 
@@ -59,6 +60,11 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
     MainWindowFilePanelsStateToolbarDelegate *m_ToolbarDelegate;
     __weak NSResponder *m_LastResponder;
     NCCommandPopover *m_CommandPopover;
+
+    // The command line below the panels, see MainWindowFilePanelState+CommandLineSupport.
+    NCCommandLineBar *m_CommandLineBar;
+    NSLayoutConstraint *m_CommandLineBarHeight;
+    uint64_t m_CommandLineRequest;
 
     bool m_ShowTabs;
 
