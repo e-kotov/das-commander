@@ -246,6 +246,9 @@
 		DA5EBCA7782455676D45C897 /* Session.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Session.cpp; path = source/NetSFTP/Session.cpp; sourceTree = "<group>"; };
 		DA5C408C234BB6D235D8F510 /* LibSSH2Session.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = LibSSH2Session.h; path = source/NetSFTP/LibSSH2Session.h; sourceTree = "<group>"; };
 		DA5ACB3028565856CF814CB7 /* LibSSH2Session.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = LibSSH2Session.cpp; path = source/NetSFTP/LibSSH2Session.cpp; sourceTree = "<group>"; };
+		DA56177F807CFE0C99450788 /* Protocol.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Protocol.h; path = source/NetSFTP/Protocol.h; sourceTree = "<group>"; };
+		DA50D5710481E6A53639372C /* Protocol.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Protocol.cpp; path = source/NetSFTP/Protocol.cpp; sourceTree = "<group>"; };
+		DA5C23098D51F8C19D4AA0A0 /* Protocol_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Protocol_UT.cpp; path = tests/NetSFTP/Protocol_UT.cpp; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -348,6 +351,7 @@
 		CF2343ED22CD31F300F516CB /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA5C23098D51F8C19D4AA0A0 /* Protocol_UT.cpp */,
 				CF2343EE22CD321300F516CB /* KeyValidator_UT.cpp */,
 				CFA120000000000000000030 /* NetFTP_UT.cpp */,
 				CFA120000000000000000031 /* ArchiveWrite_UT.cpp */,
@@ -507,6 +511,8 @@
 		CF69D0471DA232E300992B84 /* NetSFTP */ = {
 			isa = PBXGroup;
 			children = (
+				DA50D5710481E6A53639372C /* Protocol.cpp */,
+				DA56177F807CFE0C99450788 /* Protocol.h */,
 				DA5ACB3028565856CF814CB7 /* LibSSH2Session.cpp */,
 				DA5C408C234BB6D235D8F510 /* LibSSH2Session.h */,
 				DA5EBCA7782455676D45C897 /* Session.cpp */,
