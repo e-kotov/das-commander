@@ -21,16 +21,17 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
 @property(nonatomic, copy, nullable) void (^onResign)(void);
 @end
 
+@interface NCPanelPathBarView ()
+@property(nonatomic, readonly) uint64_t selectionSession;
+@end
+
 @implementation NCPathTextView
 @synthesize onResign;
 - (BOOL)resignFirstResponder
 {
     const BOOL resigned = [super resignFirstResponder];
-    if( resigned && self.onResign ) {
-        // Leave the responder change alone; tear the selection mode down right after it.
-        void (^const block)(void) = self.onResign;
-        dispatch_async(dispatch_get_main_queue(), block);
-    }
+    if( resigned && self.onResign )
+        self.onResign(); // only records the session; the teardown happens after the responder change
     return resigned;
 }
 @end
@@ -72,6 +73,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
     NCPathScrollView *m_PathScrollView;
     NSTextView *m_PathTextView;
     NSDictionary<NSAttributedStringKey, id> *m_DefaultSelectedTextAttributes;
+    uint64_t m_SelectionSession; // bumped on every entry into the full-path selection
     NSColor *m_DefaultInsertionPointColor;
 }
 
@@ -80,6 +82,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
 @synthesize fullPathSelectionActive = _fullPathSelectionActive;
 @synthesize onCancelFullPathSelection = _onCancelFullPathSelection;
 @synthesize onFullPathTextResigned = _onFullPathTextResigned;
+@synthesize selectionSession = m_SelectionSession;
 
 - (instancetype)initWithFrame:(NSRect)frameRect
 {
@@ -121,8 +124,17 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
         __weak NCPanelPathBarView *weak_self = self;
         path_text_view.onResign = ^{
           NCPanelPathBarView *const me = weak_self;
-          if( me && me.fullPathSelectionActive && me.onFullPathTextResigned )
-              me.onFullPathTextResigned();
+          if( !me || !me.fullPathSelectionActive )
+              return;
+          // Runs asynchronously: act only if this is still the same selection session and the text really is no
+          // longer focused, so that a late notification can't close a selection that was opened again meanwhile.
+          const uint64_t session = me.selectionSession;
+          dispatch_async(dispatch_get_main_queue(), ^{
+            NCPanelPathBarView *const view = weak_self;
+            if( view && view.fullPathSelectionActive && view.selectionSession == session &&
+                view.window.firstResponder != view.pathTextView && view.onFullPathTextResigned )
+                view.onFullPathTextResigned();
+          });
         };
         m_PathTextView.alignment = NSTextAlignmentCenter;
         m_PathScrollView.documentView = m_PathTextView;
@@ -220,6 +232,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
     m_PathTextView.textColor = c;
     m_PathTextView.string = path ?: @"";
 
+    ++m_SelectionSession;
     m_Breadcrumbs.hidden = YES;
     m_PathScrollView.hidden = NO;
     self.fullPathSelectionActive = true;

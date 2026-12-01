@@ -739,8 +739,7 @@ DQ
                                 </menu>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="wKr-Tq-RoM"/>
-                            <menuItem title="Go To Folder..." tag="14110" keyEquivalent="g" id="r9P-3y-Fqa">
-                                <modifierMask key="keyEquivalentModifierMask" command="YES" shift="YES"/>
+                            <menuItem title="Go To Folder..." tag="14110" keyEquivalent="G" id="r9P-3y-Fqa">
                                 <connections>
                                     <action selector="OnGoToFolder:" target="-1" id="O9K-29-SEO"/>
                                 </connections>

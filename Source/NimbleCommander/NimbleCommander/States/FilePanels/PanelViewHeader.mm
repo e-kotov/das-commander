@@ -79,7 +79,7 @@ static bool IsDark(NSColor *_color);
         m_IncompleteMark.textColor = NSColor.systemOrangeColor;
         m_IncompleteMark.toolTip = NSLocalizedString(@"The directory listing is incomplete", "");
         m_IncompleteMark.hidden = true;
-        [m_IncompleteMark setContentCompressionResistancePriority:NSLayoutPriorityRequired
+        [m_IncompleteMark setContentCompressionResistancePriority:NSLayoutPriorityDefaultHigh
                                                    forOrientation:NSLayoutConstraintOrientationHorizontal];
         [m_PathArea addSubview:m_IncompleteMark];
 

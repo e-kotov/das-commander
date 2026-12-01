@@ -12,8 +12,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) bool fullPathSelectionActive;
 
 @property(nonatomic, copy, nullable) void (^onCancelFullPathSelection)(void);
-// Called when the full path text stops being the first responder by any means (another view was focused,
-// the window lost key status...), so that the selection mode does not get stuck.
+// Called when the full path text stops being the first responder in its window (another view was focused by a
+// click, a keyboard shortcut, the other panel or the terminal), so that the selection mode does not get stuck.
+// Switching to another app keeps the selection, as it keeps the first responder.
 @property(nonatomic, copy, nullable) void (^onFullPathTextResigned)(void);
 
 - (void)enterFullPathSelectionWithString:(NSString *)path font:(NSFont *)font textColor:(NSColor *)textColor;
