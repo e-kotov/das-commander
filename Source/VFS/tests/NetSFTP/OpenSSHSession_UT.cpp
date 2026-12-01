@@ -20,6 +20,8 @@ using Args = std::vector<std::string>;
                                                    "-o",
                                                    "ClearAllForwardings=yes",
                                                    "-o",
+                                                   "ControlMaster=no",
+                                                   "-o",
                                                    "RemoteCommand=none",
                                                    "-o",
                                                    "RequestTTY=no"};

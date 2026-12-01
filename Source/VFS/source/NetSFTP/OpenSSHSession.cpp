@@ -269,14 +269,16 @@ std::expected<std::vector<std::string>, Error> OpenSSHSession::BuildArguments(co
 
     std::vector<std::string> args;
     // Options that would break a subsystem or command session, or would be repeated by every pooled process
-    // (forwardings, X11, agent forwarding, local commands). These are the ones OpenSSH's own sftp client passes,
-    // plus RemoteCommand and RequestTTY. ControlMaster is left to the configuration, so a configured shared
-    // connection is used and created as the user set it up. Everything else comes from the ssh configuration.
+    // (forwardings, X11, agent forwarding, local commands), as OpenSSH's own sftp client passes them, plus
+    // RemoteCommand and RequestTTY. ControlMaster=no still uses a master connection that is already running,
+    // but never makes one of these processes a master: they get terminated on cancellation or a timeout, which
+    // would take down every session multiplexed over them. Everything else comes from the ssh configuration.
     for( const char *option : {"BatchMode=no",
                                "ForwardX11=no",
                                "ForwardAgent=no",
                                "PermitLocalCommand=no",
                                "ClearAllForwardings=yes",
+                               "ControlMaster=no",
                                "RemoteCommand=none",
                                "RequestTTY=no"} ) {
         args.emplace_back("-o");

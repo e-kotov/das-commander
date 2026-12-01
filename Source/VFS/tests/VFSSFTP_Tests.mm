@@ -1046,27 +1046,22 @@ TEST_CASE(PREFIX "OpenSSH: an unresponsive server times out", "[docker][openssh]
     CHECK(WaitUntilProcessIsGone(pid));
 }
 
-TEST_CASE(PREFIX "OpenSSH: a shared connection from the ssh config is used", "[docker][openssh]")
+TEST_CASE(PREFIX "OpenSSH: a running shared connection is used", "[docker][openssh]")
 {
     const OpenSSHEnv env;
     const auto socket = env.dir.directory / "cm";
-    SFTPHostOptions options = env.Options("nc-alias");
-    options.ssh_arguments.insert(
-        options.ssh_arguments.end(),
-        {"-o", "ControlMaster=auto", "-o", "ControlPath=" + socket.native(), "-o", "ControlPersist=30"});
-    const auto stop_master = at_scope_end([&] {
-        // the master outlives the host by design (ControlPersist), so the test stops it
-        const std::string cmd = "/usr/bin/ssh -F '" + env.config.native() + "' -o ControlPath='" + socket.native() +
-                                "' -O exit nc-alias >/dev/null 2>&1";
-        std::ignore = std::system(cmd.c_str());
-    });
+    const std::string ssh = "/usr/bin/ssh -F '" + env.config.native() + "' -o ControlPath='" + socket.native() + "' ";
+    // a master started outside, e.g. by the user's own ssh with ControlMaster/ControlPersist
+    REQUIRE(std::system((ssh + "-o ControlMaster=yes -o ControlPersist=60 -fN nc-alias").c_str()) == 0);
+    const auto stop_master =
+        at_scope_end([&] { std::ignore = std::system((ssh + "-O exit nc-alias 2>/dev/null").c_str()); });
+    REQUIRE(std::filesystem::exists(socket));
 
-    const auto host = std::make_shared<SFTPHost>(options);
-    CHECK(std::filesystem::exists(socket)); // the first ssh became the master
-
-    // The following sessions and commands go through the master: they work even though new logins are
-    // impossible now, as the only key is gone.
+    // New logins are impossible now as the only key is gone, so everything below goes through the master.
     std::filesystem::remove(env.Key("user4_ed25519"));
+    SFTPHostOptions options = env.Options("nc-alias");
+    options.ssh_arguments.insert(options.ssh_arguments.end(), {"-o", "ControlPath=" + socket.native()});
+    const auto host = std::make_shared<SFTPHost>(options);
     std::vector<VFSFilePtr> files;
     for( int i = 0; i < 3; ++i ) { // keep sessions busy so that new ones are spawned
         files.push_back(host->CreateFile("/etc/nc_sftp_test").value());

@@ -664,12 +664,12 @@ Currently supported virtual filesystems:
 SFTP connections (`Go > Connect To > SFTP Server...`) run over the OpenSSH client that comes with macOS (`/usr/bin/ssh`), so they behave like `ssh` and `sftp` in Terminal:
 
 - **Your SSH configuration applies.** Everything in `~/.ssh/config` is used: `Host` aliases, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`, certificates and so on.
-  Port forwardings, X11 and agent forwarding, `LocalCommand` and `RemoteCommand` are switched off for these connections, as OpenSSH's `sftp` does.
+  Port forwardings, X11 and agent forwarding, `LocalCommand` and `RemoteCommand` are switched off for these connections.
   Type an alias such as `myserver` into the `Server` field and leave the rest empty.
 - **Optional fields.** `Username`, `Key file` and `Remote port` are passed to `ssh` only when filled in and then override the configuration.
   Left empty, `ssh` takes them from the configuration or uses its defaults.
 - **The SSH agent and known hosts.** Keys loaded into the SSH agent (including keys in the macOS keychain) are used, and server keys are checked against `~/.ssh/known_hosts`.
-- **Shared connections.** `ControlMaster`, `ControlPath` and `ControlPersist` work as configured: a running master connection is reused, and with `ControlMaster auto` the first connection becomes the master for the following ones, which then need no further login or prompt.
+- **Shared connections.** If a master connection for the host is already running (`ControlMaster`/`ControlPath`, e.g. kept alive by `ControlPersist` from Terminal), Das Commander uses it and needs no further login or prompt. Like `sftp`, it never makes its own connections a master.
 - **Passwords and questions.** When `ssh` needs a password, a key passphrase or a one-time code, Das Commander answers with the password saved for the connection.
   A saved password is used only for password prompts when the connection has no key file, and only for the key passphrase when it has one, so a passphrase is never sent to the server.
   If there is no saved password or it's rejected, Das Commander asks you, and keeps what you type in memory while the connection is open, so that further `ssh` processes for it don't ask again.
