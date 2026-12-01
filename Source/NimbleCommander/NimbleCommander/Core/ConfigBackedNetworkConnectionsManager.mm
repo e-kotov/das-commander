@@ -475,7 +475,7 @@ VFSHostPtr ConfigBackedNetworkConnectionsManager::SpawnHostFromConnection(const 
     if( auto ftp = _connection.Cast<FTP>() )
         host = std::make_shared<vfs::FTPHost>(ftp->host, ftp->user, passwd, ftp->path, ftp->port, ftp->active);
     else if( auto sftp = _connection.Cast<SFTP>() )
-        host = std::make_shared<vfs::SFTPHost>(core::SFTPHostOptionsForConnection(*sftp, passwd));
+        host = std::make_shared<vfs::SFTPHost>(core::SFTPHostOptionsForConnection(*sftp, passwd, _allow_password_ui));
     else if( auto w = _connection.Cast<WebDAV>() )
         host = std::make_shared<vfs::WebDAVHost>(w->host, w->user, passwd, w->path, w->https, w->port);
 

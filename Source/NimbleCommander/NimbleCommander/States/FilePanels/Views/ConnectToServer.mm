@@ -262,7 +262,8 @@ static void PeformClickIfEnabled(NSSegmentedControl *_control, int _segment)
                    withPassword:(const std::string &)_password
 {
     m_Manager->InsertConnection(_connection);
-    m_Manager->SetPassword(_connection, _password);
+    if( nc::panel::NetworkConnectionsManager::ShouldSavePassword(_connection, _password) )
+        m_Manager->SetPassword(_connection, _password);
 
     [self reloadConnections];
     [self focusConnection:_connection];

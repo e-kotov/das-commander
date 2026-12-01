@@ -293,3 +293,36 @@ TEST_CASE(PREFIX "SFTP engine and optional fields round-trip through Config")
     CHECK(NetworkConnectionsManager::NeedsPasswordBeforeConnecting(alias_conn) == false);
     CHECK(NetworkConnectionsManager::NeedsPasswordBeforeConnecting(legacy_conn) == true);
 }
+
+TEST_CASE(PREFIX "a sandboxed process always uses the built-in SSH and needs the password up front")
+{
+    NetworkConnectionsManager::SFTP sftp;
+    sftp.host = "my-alias";
+    const NetworkConnectionsManager::Connection openssh{sftp};
+    CHECK(!NetworkConnectionsManager::UsesBuiltinSSH(sftp, false));
+    CHECK(NetworkConnectionsManager::UsesBuiltinSSH(sftp, true));
+    CHECK(!NetworkConnectionsManager::NeedsPasswordBeforeConnecting(openssh, false));
+    CHECK(NetworkConnectionsManager::NeedsPasswordBeforeConnecting(openssh, true));
+
+    sftp.builtin_ssh = true;
+    const NetworkConnectionsManager::Connection builtin{sftp};
+    CHECK(NetworkConnectionsManager::NeedsPasswordBeforeConnecting(builtin, false));
+    CHECK(NetworkConnectionsManager::NeedsPasswordBeforeConnecting(builtin, true));
+
+    NetworkConnectionsManager::FTP ftp;
+    CHECK(NetworkConnectionsManager::NeedsPasswordBeforeConnecting(NetworkConnectionsManager::Connection{ftp}, false));
+}
+
+TEST_CASE(PREFIX "an empty password is saved only for connections that need one")
+{
+    NetworkConnectionsManager::SFTP sftp;
+    sftp.host = "my-alias";
+    const NetworkConnectionsManager::Connection openssh{sftp};
+    CHECK(!NetworkConnectionsManager::ShouldSavePassword(openssh, ""));
+    CHECK(NetworkConnectionsManager::ShouldSavePassword(openssh, "pw"));
+
+    sftp.builtin_ssh = true;
+    CHECK(NetworkConnectionsManager::ShouldSavePassword(NetworkConnectionsManager::Connection{sftp}, ""));
+    NetworkConnectionsManager::FTP ftp;
+    CHECK(NetworkConnectionsManager::ShouldSavePassword(NetworkConnectionsManager::Connection{ftp}, ""));
+}

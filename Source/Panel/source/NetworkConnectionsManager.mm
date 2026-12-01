@@ -1,5 +1,6 @@
 // Copyright (C) 2015-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "NetworkConnectionsManager.h"
+#include <Base/debug.h>
 
 namespace nc::panel {
 
@@ -121,11 +122,31 @@ bool NetworkConnectionsManager::FTP::operator==(const FTP &_rhs) const noexcept
            port == _rhs.port && active == _rhs.active;
 }
 
-bool NetworkConnectionsManager::NeedsPasswordBeforeConnecting(const Connection &_conn)
+bool NetworkConnectionsManager::UsesBuiltinSSH(const SFTP &_conn, bool _sandboxed) noexcept
+{
+    return _conn.builtin_ssh || _sandboxed;
+}
+
+bool NetworkConnectionsManager::UsesBuiltinSSH(const SFTP &_conn) noexcept
+{
+    return UsesBuiltinSSH(_conn, nc::base::AmISandboxed());
+}
+
+bool NetworkConnectionsManager::NeedsPasswordBeforeConnecting(const Connection &_conn, bool _sandboxed)
 {
     if( const auto sftp = _conn.Cast<SFTP>() )
-        return sftp->builtin_ssh;
+        return UsesBuiltinSSH(*sftp, _sandboxed);
     return true;
+}
+
+bool NetworkConnectionsManager::NeedsPasswordBeforeConnecting(const Connection &_conn)
+{
+    return NeedsPasswordBeforeConnecting(_conn, nc::base::AmISandboxed());
+}
+
+bool NetworkConnectionsManager::ShouldSavePassword(const Connection &_conn, const std::string &_password)
+{
+    return !_password.empty() || NeedsPasswordBeforeConnecting(_conn);
 }
 
 bool NetworkConnectionsManager::SFTP::operator==(const SFTP &_rhs) const noexcept

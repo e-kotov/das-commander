@@ -216,7 +216,8 @@ void OpenNewSFTPConnection::Perform(PanelController *_target, id /*_sender*/) co
                const std::string password = sheet.password;
 
                m_NetMgr.InsertConnection(connection);
-               m_NetMgr.SetPassword(connection, password);
+               if( NetworkConnectionsManager::ShouldSavePassword(connection, password) )
+                   m_NetMgr.SetPassword(connection, password);
                dispatch_to_background([=, this] {
                    const auto activity = [_target registerExtActivity];
                    GoToSFTP(_target, connection, password, m_NetMgr);

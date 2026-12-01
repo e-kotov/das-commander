@@ -1,5 +1,6 @@
 // Copyright (C) 2014-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include <Base/CommonPaths.h>
+#include <Base/debug.h>
 #include <VFS/NetSFTP.h>
 #include "SFTPConnectionSheetController.h"
 #include <Utility/StringExtras.h>
@@ -34,6 +35,7 @@ static bool ValidateFileExistence(const std::string &_filepath)
 @implementation SFTPConnectionSheetController {
     std::optional<nc::panel::NetworkConnectionsManager::Connection> m_Original;
     nc::panel::NetworkConnectionsManager::SFTP m_Connection;
+    bool m_UseBuiltinSSH;
 }
 @synthesize setupMode;
 @synthesize title;
@@ -48,7 +50,6 @@ static bool ValidateFileExistence(const std::string &_filepath)
 @synthesize usernameField;
 @synthesize keypathField;
 @synthesize portField;
-@synthesize useBuiltinSSH;
 @synthesize isValid;
 @synthesize invalidPassword;
 @synthesize invalidKeypath;
@@ -58,7 +59,7 @@ static bool ValidateFileExistence(const std::string &_filepath)
     self = [super init];
     if( self ) {
         // No key is preselected: by default ssh picks keys from its configuration and the agent.
-        self.useBuiltinSSH = false;
+        m_UseBuiltinSSH = false;
         self.isValid = false;
         self.invalidPassword = false;
         self.invalidKeypath = false;
@@ -93,6 +94,28 @@ static bool ValidateFileExistence(const std::string &_filepath)
         self.useBuiltinSSH = c.builtin_ssh;
     }
 
+    if( nc::base::AmISandboxed() ) {
+        // this process can't run /usr/bin/ssh with ~/.ssh, so SFTP always uses the built-in client
+        self.useBuiltinSSH = true;
+        self.builtinSSHCheckbox.enabled = false;
+        self.builtinSSHCheckbox.toolTip =
+            NSLocalizedString(@"This version of the application can only use the built-in SSH client.",
+                              "SFTP connection sheet, tooltip for the built-in SSH checkbox in a sandboxed build");
+    }
+
+    [self updatePlaceholders];
+    [self validate];
+}
+
+- (bool)useBuiltinSSH
+{
+    return m_UseBuiltinSSH;
+}
+
+// Set by the checkbox via its binding and from code: the placeholders and the validation always follow.
+- (void)setUseBuiltinSSH:(bool)_use_builtin_ssh
+{
+    m_UseBuiltinSSH = _use_builtin_ssh;
     [self updatePlaceholders];
     [self validate];
 }
@@ -118,12 +141,6 @@ static bool ValidateFileExistence(const std::string &_filepath)
         self.portField.placeholderString =
             NSLocalizedString(@"auto", "SFTP connection sheet, port placeholder for OpenSSH");
     }
-}
-
-- (IBAction)OnBuiltinSSHChanged:(id) [[maybe_unused]] _sender
-{
-    [self updatePlaceholders];
-    [self validate];
 }
 
 - (IBAction)OnConnect:(id) [[maybe_unused]] _sender

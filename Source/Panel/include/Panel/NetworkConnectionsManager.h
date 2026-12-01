@@ -36,10 +36,24 @@ public:
     static std::string TitleForConnection(const Connection &_conn);
 
     /**
+     * True when an SFTP connection runs over the built-in SSH client (libssh2): chosen for the connection, or
+     * forced because a sandboxed process can't run /usr/bin/ssh with the user's ~/.ssh.
+     */
+    static bool UsesBuiltinSSH(const SFTP &_conn, bool _sandboxed) noexcept;
+    static bool UsesBuiltinSSH(const SFTP &_conn) noexcept; // for the current process
+
+    /**
      * Returns false for connections that can ask for a password on their own when it's needed, e.g. SFTP
      * through the system OpenSSH, which can also authenticate via the agent or keys from the ssh config.
      */
-    static bool NeedsPasswordBeforeConnecting(const Connection &_conn);
+    static bool NeedsPasswordBeforeConnecting(const Connection &_conn, bool _sandboxed);
+    static bool NeedsPasswordBeforeConnecting(const Connection &_conn); // for the current process
+
+    /**
+     * False for an empty password of a connection that doesn't need one up front: there's nothing worth
+     * writing to the Keychain then.
+     */
+    static bool ShouldSavePassword(const Connection &_conn, const std::string &_password);
 
     [[nodiscard]] virtual std::optional<Connection> ConnectionByUUID(const nc::base::UUID &_uuid) const = 0;
     [[nodiscard]] virtual std::optional<Connection> ConnectionForVFS(const VFSHost &_vfs) const = 0;
