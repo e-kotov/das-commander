@@ -265,9 +265,10 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
 
 - (void)exitFullPathSelection
 {
+    // Cleared first, so that the resign caused by hiding the text view is not reported as a focus loss.
+    self.fullPathSelectionActive = false;
     m_Breadcrumbs.hidden = NO;
     m_PathScrollView.hidden = YES;
-    self.fullPathSelectionActive = false;
 }
 
 - (BOOL)textView:(NSTextView *)textView doCommandBySelector:(SEL)commandSelector
