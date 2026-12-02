@@ -42,18 +42,19 @@ with a regression test. The app project groups its extracted file panel and term
 under **Das Commander Features**.
 
 The footprint check counts changed lines per inherited file under `Source/` since the
-common ancestor with `cfanmaoli/main`. Fork-owned additions have no budget cost. The check
-flags new or larger edits and previously budgeted changes that disappeared. Inspect such
-files for the actual feature wiring, especially after upstream deletes or moves a file.
+common ancestor with `cfanmaoli/main`. A changed binary file counts as one line.
+Fork-owned additions have no budget cost. The check flags new or larger edits and previously
+budgeted changes that disappeared. Inspect the feature wiring, especially after upstream deletes
+or moves a file.
 Run with `--report` to see the individual counts. After reviewing an intentional difference
 and verifying the feature, use `--write` to update the budget and review its diff with the code.
 
 The [feature inventory](../Scripts/fork-features.json) maps Das Commander features to existing
-regression tests and records manual checks for macOS interactions. The feature guard fails if a
-registered test is missing or a fork-owned test has no feature. With `--before` it also catches
-fork-owned source files and previous test registrations that disappear from the merge. Review any
-registered test the guard reports as changed. Follow the relevant manual checks in the inventory
-for interactions the automated tests cannot reach.
+regression tests and records manual checks for macOS interactions. The feature guard checks that
+every registered test is wired into an Xcode test target's Sources phase, either directly or
+through a combined test source. It also flags fork-owned tests with no feature. With `--before` it catches
+fork-owned source files and previous test registrations that disappear from the merge.
+Review changes to the registered tests and run the relevant manual checks in the inventory.
 
 Both guards are part of the Build and Test workflow before the macOS test jobs. Pull requests
 from `sync/` branches also check that the merge retains fork files and test registrations from

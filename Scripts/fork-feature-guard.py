@@ -3,7 +3,8 @@
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import subprocess
 import sys
@@ -12,7 +13,15 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "refs/remotes/cfanmaoli/main"
 MANIFEST = "Scripts/fork-features.json"
-TEST_SOURCE = re.compile(r"(?:^|/)[Tt]ests/.+(?:_UT|_IT|_Tests)\.(?:cpp|m|mm|swift)$")
+TEST_SOURCE = re.compile(r"(?:^|/)[Tt]ests/.+(?:_UT|_IT|_Tests|_UnitTests|_IntegrationTests)\.(?:cpp|m|mm|swift)$")
+PBX_ID = r"[0-9A-Fa-f]{24}"
+PBX_OBJECT = re.compile(
+    rf"^\t\t({PBX_ID})[ \t]*=[ \t]*\{{(?:([^\n]*)\}};[ \t]*$|\n(.*?)^\t\t\}};[ \t]*$)",
+    re.MULTILINE | re.DOTALL,
+)
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+UNITY_SOURCE = re.compile(r"_.+(?:UT|IT)\.(?:cpp|m|mm)$")
+INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"\n]+)"', re.MULTILINE)
 
 
 def git(*args):
@@ -32,11 +41,86 @@ def features(revision):
     return json.loads(git("show", f"{revision}:{MANIFEST}"))
 
 
+def pbx_field(record, name):
+    match = re.search(rf"\b{name}\s*=\s*([^;]+);", record)
+    return match[1].strip().strip('"') if match else ""
+
+
+def compiled_tests(revision, module, files):
+    source_root = PurePosixPath("Source", module)
+    project = str(source_root / f"{module}.xcodeproj/project.pbxproj")
+    if project not in files:
+        return set()
+
+    # Follow the object IDs in the checked-in Xcode format. A file reference
+    # or a build-file record alone can survive after removal from Sources.
+    contents = BLOCK_COMMENT.sub("", git("show", f"{revision}:{project}"))
+    objects = {key: single or multi for key, single, multi in PBX_OBJECT.findall(contents)}
+    kinds = {key: pbx_field(record, "isa") for key, record in objects.items()}
+
+    def references(key, field):
+        return re.findall(PBX_ID, pbx_field(objects[key], field))
+
+    groups = {
+        child: key
+        for key, kind in kinds.items()
+        if kind == "PBXGroup"
+        for child in references(key, "children")
+    }
+
+    def source_path(key):
+        record = objects[key]
+        tree = pbx_field(record, "sourceTree")
+        path = pbx_field(record, "path")
+        if tree == "SOURCE_ROOT":
+            return source_root / path
+        if tree == "<group>":
+            parent = source_path(groups[key]) if key in groups else source_root
+            return parent / path if parent is not None else None
+        return None
+
+    compiled = set()
+    targets = [
+        target
+        for key, kind in kinds.items()
+        if kind == "PBXProject"
+        for target in references(key, "targets")
+        if kinds.get(target) == "PBXNativeTarget" and pbx_field(objects[target], "name").endswith(("UT", "IT"))
+    ]
+    for target in targets:
+        for phase in references(target, "buildPhases"):
+            if kinds.get(phase) != "PBXSourcesBuildPhase":
+                continue
+            for build_file in references(phase, "files"):
+                if kinds.get(build_file) != "PBXBuildFile":
+                    continue
+                file_ref = pbx_field(objects[build_file], "fileRef")
+                if kinds.get(file_ref) != "PBXFileReference":
+                    continue
+                path = source_path(file_ref)
+                if str(path) not in files:
+                    continue
+                compiled.add(str(path))
+                if UNITY_SOURCE.fullmatch(path.name):
+                    source = BLOCK_COMMENT.sub("", git("show", f"{revision}:{path}"))
+                    compiled.update(posixpath.normpath(path.parent / included) for included in INCLUDE.findall(source))
+    return compiled
+
+
 def check(revision, before):
     inventory = features(revision)
     files = paths("ls-tree", "-r", "--name-only", "-z", revision, "--", "Source/")
     tests = set()
     errors = []
+    modules = {
+        PurePosixPath(path).parts[1]
+        for checks in inventory.values()
+        for path in checks.get("tests", [])
+        if path in files and TEST_SOURCE.search(path)
+    }
+    compiled = set()
+    for module in sorted(modules):
+        compiled.update(compiled_tests(revision, module, files))
 
     for name, checks in inventory.items():
         feature_tests = set(checks.get("tests", []))
@@ -47,6 +131,8 @@ def check(revision, before):
                 errors.append(f"{name}: test is missing: {path}")
             elif not TEST_SOURCE.search(path):
                 errors.append(f"{name}: expected an Xcode test source: {path}")
+            elif path not in compiled:
+                errors.append(f"{name}: test is not compiled by an Xcode test target: {path}")
         tests.update(feature_tests)
 
     for path in sorted(fork_sources(revision) - tests):
