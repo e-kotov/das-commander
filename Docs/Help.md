@@ -443,7 +443,7 @@ This screenshot shows a `Volumes` Quick List:
 ![Quick List](Help-panel-quicklist.png)
 
 ## Command Palette
-Press `Shift + Opt + Cmd + P` or choose `Command > Command Palette...` to search menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from the file panel to open the same palette with **Open With** first.
+Press `Cmd + P` or choose `Command > Command Palette...` to search menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from the file panel to open the same palette with **Open With** first. Both bindings can be changed in **Settings → Hotkeys** under **Command Palette** and **Open With Palette**.
 
 - Type `sort ext` to find **Sort by Extension**, an app name to open the selected files with it, or a favorite folder name to switch the panel to that folder.
 - `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
@@ -991,7 +991,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Network Share...               |                           |
 | &nbsp; &nbsp; Manage Connections...          | Cmd + K                   |
 | _**Command Menu**_                           |                           |
-| &nbsp; Command Palette...                    | Shift + Opt + Cmd + P     |
+| &nbsp; Command Palette...                    | Cmd + P                   |
 | &nbsp; Brief System Overview                 | Cmd + L                   |
 | &nbsp; Detailed Volume Information           |                           |
 | &nbsp; File Attributes                       | Ctrl + A                  |
