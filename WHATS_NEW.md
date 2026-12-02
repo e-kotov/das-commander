@@ -1,9 +1,8 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.2.0
 
-Features in this section are available in development builds. The [user guide](Docs/Help.md)
-covers how to use them.
+The [user guide](Docs/Help.md) covers how to use the new features.
 
 - Clickable breadcrumbs in panel headers open parent folders and show their subfolders. Ported
   from [Yurii Pavlov's fork](https://github.com/yuriipavlov/nimble-commander).

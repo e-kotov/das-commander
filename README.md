@@ -25,16 +25,15 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
-## In development
+## New in 2.2.0
 
-The [2.1.0 release](WHATS_NEW.md#version-210-1-dec-2026) has the features above, including the
-standalone **Open With** picker on `Esc`. The current source adds the following workflows.
-See [What's New](WHATS_NEW.md#unreleased) for the full list.
+See [What's New](WHATS_NEW.md#version-220) for the full list of changes.
 
 - **[Command palette](Docs/Help.md#command-palette)** (`Cmd + P` or `Esc`): search commands,
   favorite and recent folders, and apps for the current selection. `Esc` starts with **Open With**.
-  Both shortcuts are configurable in Settings → Hotkeys. **Reveal in Finder** is available for
-  local items in the palette and the right-click menu.
+  Both shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
+  for repeated searches. **Open With** and **Reveal in Finder** also work on the local parent
+  folder from the `..` row.
 - **[Clickable breadcrumbs](Docs/Help.md#header-path-bar)**: jump to a parent folder from a
   panel's path bar or open one of its subfolders.
 - **[Detailed folder comparison](Docs/Help.md#comparing-folders-in-detail)** (`Shift + Alt + F2`):

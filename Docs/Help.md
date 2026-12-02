@@ -5,8 +5,8 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers the current source, including features marked **Development builds**. See
-[What's New](../WHATS_NEW.md) for what shipped in each release and the
+This guide covers Das Commander 2.2.0. See
+[What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
 ## What you can do
@@ -114,7 +114,7 @@ Each panel is vertically divided into three logical parts:
 
 ### Header Path Bar
 
-**Development builds.** Click a breadcrumb in the header of a regular directory panel to
+Click a breadcrumb in the header of a regular directory panel to
 navigate directly to that location. Use its folder menu to open a subfolder.
 When you click the current segment, or double-click on an empty area of the path strip, Das Commander switches to a **full-path** selection mode so the entire path can be copied quickly.
 Right-clicking the path bar opens a context menu with quick actions: opening the selected location in the current tab, opening it in a new tab, and copying its path.
@@ -175,7 +175,7 @@ Below is the view of this dialog box:
 If the cursor is currently pointing to a file that is a symbolic link, the `Cmd + Right` hotkey (`Go > Follow Symlink`) can be used to navigate to the location the symlink points to.
 
 ### Command Line
-**Development builds.** A command line in the style of Total Commander sits below the panels.
+A command line in the style of Total Commander sits below the panels.
 It works on the active panel, whose folder is shown in front of it, e.g. `~/Documents>`.
 Press `Ctrl + Cmd + L` or select `View > Focus Command Line` to type into it; `View > Hide Command Line` hides it in all windows and `View > Show Command Line` brings it back.
 Typing in a panel still starts a quick search; the command line only gets what you type after you've moved the focus into it.
@@ -222,13 +222,13 @@ Packages, such as applications, and files, such as archives, are still previewed
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
 
 ### Open With Picker
-Press `Esc` while a file panel is focused. Version 2.1.0 opens a dedicated picker. Development
-builds open the [command palette](#command-palette) with **Open With** first.
+Press `Esc` while a file panel is focused to open the [command palette](#command-palette)
+with **Open With** first.
 The picker suggests the default app for a local item and apps you have used recently. Type an app name, then press
 `Return` to open the selected items with it. If nothing is selected, the app opens the item under the cursor.
 
-The application you pick is remembered and appears among the suggestions next time. In development
-builds, focus `..` in a local folder to open its parent in Finder or another app. If files are
+The application you pick is remembered and appears among the suggestions next time.
+Focus `..` in a local folder to open its parent in Finder or another app. If files are
 selected, the palette uses the selection. Right-click `..` to act on the parent directly.
 `Esc` opens the picker only when it isn't already in use for something else: clearing a quick search query, closing Quick Look, and similar actions take precedence.
 
@@ -286,7 +286,7 @@ There are numerous ways to manipulate the item selection using the keyboard or m
 The comparison replaces the current selection in both panels. If there are no differences, Das Commander says so.
 
 ### Comparing Folders in Detail
-**Development builds.** `Shift + Alt + F2` or `Edit > Compare Folders in Detail…` compares the two
+`Shift + Alt + F2` or `Edit > Compare Folders in Detail…` compares the two
 folder trees and lists the differences in a separate window.
 
 - items that exist on one side only (a folder on one side only is listed once, without its contents);
@@ -457,7 +457,7 @@ This screenshot shows a `Volumes` Quick List:
 ![Quick List](Help-panel-quicklist.png)
 
 ## Command Palette
-**Development builds.** Press `Cmd + P` or choose `Command > Command Palette...` to search
+Press `Cmd + P` or choose `Command > Command Palette...` to search
 menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from
 a file panel to open the same palette with **Open With** first. Change either shortcut in
 **Settings → Hotkeys** under **Command Palette** or **Open With Palette**.
@@ -717,9 +717,8 @@ share details. For a custom port, use `host:port` in **Server**, for example
 `nas.example:1445`. Open **Go → Connect To → Manage Connections…** to manage saved connections.
 
 ## SFTP Connections
-Choose **Go → Connect To → SFTP Server…**. Version 2.1.0 uses the built-in SSH client with
-explicit connection settings. **Development builds** use macOS OpenSSH (`/usr/bin/ssh`) by
-default, including for previously saved connections.
+Choose **Go → Connect To → SFTP Server…**. Das Commander uses macOS OpenSSH (`/usr/bin/ssh`)
+by default, including for previously saved connections.
 
 - **Your SSH configuration applies.** OpenSSH reads `~/.ssh/config`, including `Host` aliases,
   `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`,
@@ -878,7 +877,7 @@ Das Commander includes a built-in terminal emulator supporting most VT100 sequen
 
 Supported shells are `bash`, `zsh`, `csh`, and `tcsh`. If your login shell is fish, open
 **Settings → Terminal**, select **Command (complete path)**, and enter `/bin/zsh` for Das
-Commander's terminal. Reopen the terminal after changing the command. Development builds show a
+Commander's terminal. Reopen the terminal after changing the command. Das Commander shows a
 startup error if the configured shell cannot launch.
 
 There are three ways to use the terminal emulator in Das Commander:
