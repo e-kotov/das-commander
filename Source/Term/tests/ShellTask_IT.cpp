@@ -1427,3 +1427,36 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Busy);
     CHECK(!shell.HasPendingUserInput());
 }
+
+TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
+{
+    const TempTestDir dir;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    SECTION("/bin/bash")
+    {
+        shell.SetShellPath("/bin/bash");
+    }
+    SECTION("/bin/zsh")
+    {
+        shell.SetShellPath("/bin/zsh");
+    }
+    SECTION("/bin/tcsh")
+    {
+        shell.SetShellPath("/bin/tcsh");
+    }
+    std::atomic_int prompts = 0;
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+
+    // Far more than the terminal's input queue takes at once: the write stops instead of blocking. Nothing counts as
+    // sent, the state is back at Shell, and the part that was written waits at the prompt.
+    const std::string huge = std::string(256 * 1024, 'x') + "\n";
+    CHECK(shell.WriteCommandAtIdlePrompt(huge) == ShellTask::CommandResult::Failed);
+    CHECK(shell.State() == TaskState::Shell);
+    CHECK(shell.HasPendingUserInput());
+    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == ShellTask::CommandResult::PendingUserInput);
+
+    shell.Terminate();
+}
