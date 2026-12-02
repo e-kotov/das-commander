@@ -16,7 +16,9 @@ class NativeFSManager;
 
 namespace nc::term {
 class ShellTask;
-}
+void ConfigureTerminalShell(ShellTask &_shell);
+void ReportTerminalLaunchFailure(NSWindow *_window, bool _supported_shell);
+} // namespace nc::term
 
 namespace nc::panel::cmdline {
 enum class RunResult : unsigned char;

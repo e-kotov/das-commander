@@ -31,6 +31,34 @@ using namespace nc::term;
 static const auto g_UseDefault = "terminal.useDefaultLoginShell";
 static const auto g_CustomPath = "terminal.customShellPath";
 
+void nc::term::ConfigureTerminalShell(ShellTask &_shell)
+{
+    if( _shell.State() == ShellTask::TaskState::Dead )
+        _shell.Terminate();
+    const auto &config = GlobalConfig();
+    if( !config.GetBool(g_UseDefault) && config.Has(g_CustomPath) )
+        _shell.SetShellPath(config.GetString(g_CustomPath));
+    else
+        _shell.SetShellPath(ShellTask::DefaultShellPath());
+}
+
+void nc::term::ReportTerminalLaunchFailure(NSWindow *_window, bool _supported_shell)
+{
+    NSAlert *const alert = [[NSAlert alloc] init];
+    alert.messageText = NSLocalizedString(@"Das Commander couldn’t start the terminal", "Terminal startup error");
+    alert.informativeText = _supported_shell
+                                ? NSLocalizedString(@"Check the shell path in Das Commander Settings → Terminal.",
+                                                    "Invalid terminal shell path")
+                                : NSLocalizedString(@"In Das Commander Settings → Terminal, set Command (complete "
+                                                    @"path) to /bin/zsh or choose bash or tcsh.",
+                                                    "Unsupported terminal shell");
+    [alert addButtonWithTitle:NSLocalizedString(@"OK", "")];
+    if( _window )
+        [alert beginSheetModalForWindow:_window completionHandler:nil];
+    else
+        [alert runModal];
+}
+
 // How long a command line from the panels waits for a shell that has just been started to show its first prompt.
 static constexpr auto g_CommandLineStartTimeout = std::chrono::seconds(10);
 static constexpr auto g_CommandLinePollPeriod = std::chrono::milliseconds(50);
@@ -121,9 +149,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
                                                                        views:views]];
 
         m_Task = std::make_unique<ShellTask>();
-        if( !GlobalConfig().GetBool(g_UseDefault) )
-            if( GlobalConfig().Has(g_CustomPath) )
-                m_Task->SetShellPath(GlobalConfig().GetString(g_CustomPath));
         auto task_ptr = m_Task.get();
 
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
@@ -299,6 +324,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
     // need right CWD here
     if( m_Task->State() == ShellTask::TaskState::Inactive || m_Task->State() == ShellTask::TaskState::Dead ) {
+        ConfigureTerminalShell(*m_Task);
         m_Task->ResizeWindow(m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
         m_TypedAtPrompt.Launched();
         m_Task->Launch(m_InitalWD.c_str());
@@ -397,6 +423,8 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (bool)canLaunchShell
 {
+    if( !self.isShellAlive )
+        ConfigureTerminalShell(*m_Task);
     return m_Task->GetShellType() != ShellTask::ShellType::Unknown;
 }
 

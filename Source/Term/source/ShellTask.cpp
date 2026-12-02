@@ -268,6 +268,11 @@ ShellTask::ShellTask() : I(std::make_unique<Impl>())
     TurnOffSigPipe();
 }
 
+std::filesystem::path ShellTask::DefaultShellPath()
+{
+    return GetDefaultShell();
+}
+
 ShellTask::~ShellTask()
 {
     I->CleanUp();

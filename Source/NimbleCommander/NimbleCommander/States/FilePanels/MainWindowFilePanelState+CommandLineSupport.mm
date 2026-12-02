@@ -124,7 +124,7 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
             return NSLocalizedString(@"The command and the folder's path together are too long for the terminal.",
                                      "Error in the command line below the panels");
         case UnsupportedShell:
-            return NSLocalizedString(@"Commands run only in a terminal with bash, zsh or tcsh.",
+            return NSLocalizedString(@"Choose /bin/zsh, bash or tcsh in Das Commander Settings → Terminal.",
                                      "Error in the command line below the panels");
         case TcshInOtherFolder:
             return NSLocalizedString(@"The terminal runs tcsh in another folder, and tcsh can't safely change the "

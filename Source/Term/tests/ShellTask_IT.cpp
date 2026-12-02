@@ -1135,6 +1135,25 @@ static void IsolateShell(ShellTask &_shell, const TempTestDir &_dir)
 
 static bool WaitFor(const std::function<bool()> &_condition, std::chrono::nanoseconds _deadline);
 
+TEST_CASE(PREFIX "rejects a fish shell and can then start a supported shell")
+{
+    const TempTestDir dir;
+    std::atomic_int prompts = 0;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    shell.SetShellPath("/opt/homebrew/bin/fish");
+    CHECK(shell.GetShellType() == ShellTask::ShellType::Unknown);
+    CHECK_FALSE(shell.Launch(dir.directory));
+    CHECK(shell.State() == TaskState::Inactive);
+    CHECK(prompts == 0);
+
+    shell.SetShellPath("/bin/zsh");
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
+    CHECK(shell.GetShellType() == ShellTask::ShellType::ZSH);
+}
+
 TEST_CASE(PREFIX "can reopen a terminal while its exited shell is being cleaned up")
 {
     const TempTestDir dir;
