@@ -969,6 +969,8 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     NCCommandPopoverViewController *ctrl = static_cast<NCCommandPopoverViewController *>(self.delegate);
     assert(ctrl != nil);
     const unsigned short keycode = _event.keyCode;
+    // Option + Up/Down jump to the first/last row, as in a plain NSTableView.
+    const bool option = (_event.modifierFlags & NSEventModifierFlagOption) != 0;
     if( keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter ||
         (keycode == kVK_Space && !ctrl.spaceTypesIntoSearch) ) {
         const long selected = self.selectedRow;
@@ -979,11 +981,11 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
             NSBeep();
         }
     }
-    else if( keycode == kVK_UpArrow || keycode == kVK_DownArrow ) {
+    else if( (keycode == kVK_UpArrow || keycode == kVK_DownArrow) && !option ) {
         // Skips section headers and separators, and keeps a leading header in view.
         [ctrl moveSelectionBy:keycode == kVK_UpArrow ? -1 : 1];
     }
-    else if( keycode == kVK_Home ) {
+    else if( keycode == kVK_Home || (keycode == kVK_UpArrow && option) ) {
         const long rows = self.numberOfRows;
         for( long row = 0; row < rows; ++row )
             if( [ctrl tableView:self shouldSelectRow:row] ) {
@@ -991,7 +993,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
                 break;
             }
     }
-    else if( keycode == kVK_End ) {
+    else if( keycode == kVK_End || (keycode == kVK_DownArrow && option) ) {
         const long rows = self.numberOfRows;
         for( long row = rows - 1; row >= 0; --row )
             if( [ctrl tableView:self shouldSelectRow:row] ) {
