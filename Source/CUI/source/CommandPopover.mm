@@ -358,7 +358,10 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)viewDidAppear
 {
     [super viewDidAppear];
-    [self.view.window makeFirstResponder:m_TableView];
+    if( m_Parent.focusesSearchField )
+        [self.view.window makeFirstResponder:m_LabelTextField];
+    else
+        [self.view.window makeFirstResponder:m_TableView];
     [self updateScrollViewHeighConstraint];
     [self.view layout];
     m_Parent.contentSize = self.view.fittingSize;
@@ -780,7 +783,8 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     if( keycode == kVK_Delete ) {
         NSString *str = m_LabelTextField.stringValue ? m_LabelTextField.stringValue : @"";
         if( str.length > 0 ) {
-            str = [str substringToIndex:str.length - 1];
+            const NSRange last = [str rangeOfComposedCharacterSequenceAtIndex:str.length - 1];
+            str = [str substringToIndex:last.location];
             m_LabelTextField.stringValue = str;
             [self updateFiltering];
             return true;
@@ -816,9 +820,10 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     [self updateFiltering];
 }
 
-- (BOOL)control:(NSControl *)_control textView:(NSTextView *)_text_biew doCommandBySelector:(SEL)_sel
+- (BOOL)control:(NSControl *)_control textView:(NSTextView *)_text_view doCommandBySelector:(SEL)_sel
 {
-    if( _control != m_LabelTextField )
+    // Return, Escape and arrows belong to the input method while it is composing text.
+    if( _control != m_LabelTextField || _text_view.hasMarkedText )
         return false;
     if( _sel == @selector(cancelOperation:) ) {
         [m_Parent close];
@@ -1207,6 +1212,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     bool m_AllowsNumericHotkeys;
     bool m_AllowsSpacesInSearch;
     bool m_HoverSelectsRowsOnlyOnMovement;
+    bool m_FocusesSearchField;
 }
 
 @synthesize delegate = m_Delegate;
@@ -1215,6 +1221,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
 @synthesize allowsNumericHotkeys = m_AllowsNumericHotkeys;
 @synthesize allowsSpacesInSearch = m_AllowsSpacesInSearch;
 @synthesize hoverSelectsRowsOnlyOnMovement = m_HoverSelectsRowsOnlyOnMovement;
+@synthesize focusesSearchField = m_FocusesSearchField;
 
 - (instancetype _Nonnull)initWithTitle:(NSString *_Nonnull)_title
 {
@@ -1224,6 +1231,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
         m_AllowsNumericHotkeys = true;
         m_AllowsSpacesInSearch = false;
         m_HoverSelectsRowsOnlyOnMovement = false;
+        m_FocusesSearchField = false;
         m_Controller = [[NCCommandPopoverViewController alloc] initWithPopover:self andTitle:_title];
     }
     return self;

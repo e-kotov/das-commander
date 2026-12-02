@@ -14,6 +14,7 @@
 #include "Actions/FocusOverlappedTerminal.h"
 #include "Actions/FocusPanel.h"
 #include "Actions/ShowCommandPalette.h"
+#include "Actions/ShowGoToPalette.h"
 #include "StateActionsDispatcher.h"
 
 namespace nc::panel {
@@ -63,6 +64,7 @@ StateActionsMap BuildStateActionsMap(nc::config::Config &_global_config,
     add(@selector(onFocusLeftPanel:), new FocusLeftPanel);
     add(@selector(onFocusRightPanel:), new FocusRightPanel);
     add(@selector(onShowCommandPalette:), new ShowCommandPalette{_shortcuts_manager});
+    add(@selector(onShowGoToPalette:), new ShowGoToPalette{_net_mgr});
     return m;
 }
 

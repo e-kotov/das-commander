@@ -97,4 +97,8 @@ enum class NCCommandPopoverAlignment : uint8_t {
 // pointer leaves the list.
 @property(nonatomic) bool hoverSelectsRowsOnlyOnMovement;
 
+// Whether the search field receives the initial focus instead of the list. False by default.
+// Search palettes should enable this to use AppKit's text editing, paste and input methods from the first keypress.
+@property(nonatomic) bool focusesSearchField;
+
 @end

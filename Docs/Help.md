@@ -167,6 +167,21 @@ Here is what the popup looks like:
 
 ![GoTo popup](Help-goto-popup.png)
 
+### Go To Palette
+
+`Ctrl + Cmd + G` or `Go > Go To Palette...` searches folders Das Commander already knows: the first 64 favorites,
+up to 128 entries in this panel's history, and 64 frequently visited folders. The current history location and
+temporary panels are omitted. Favorites appear first when the search is empty; typing ranks matches by favorite
+name or folder name and full path, ignoring case, accents and spaces. Digits are typed into the search. Use the
+arrow keys and Return to choose a folder, or Escape (or the palette shortcut again) to close it.
+
+Opening or searching this palette does not scan folders, follow links, reconnect servers or request folder icons.
+The chosen folder is opened through normal panel navigation; that step may ask for access or authentication.
+An unavailable folder beeps. A delayed host restoration is discarded if the original panel or window context has changed.
+The palette adds no saved path cache or history. It uses the app's existing history and frequently visited data.
+Very long searches show a message asking for fewer characters. Matching uses the first 2,048 UTF-16 units of each
+name/path, without cutting a composed character; paths or display metadata above 16 KiB are omitted.
+
 To navigate to an arbitrary location on the filesystem, you can use the Go To Folder dialog opened by `Shift + Cmd + G` or through the menu `Go > Go To Folder...`.
 In this dialog, you can type any path, and after clicking the Go button Das Commander will navigate to the specified folder.
 Below is the view of this dialog box:
@@ -993,6 +1008,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Connections                    | Cmd + 5                   |
 | &nbsp; &nbsp; Tags                           | Cmd + 6                   |
 | &nbsp; Go To Folder...                       | Shift + Cmd + G           |
+| &nbsp; Go To Palette...                      | Ctrl + Cmd + G            |
 | &nbsp; _**Connect To Submenu**_              |                           |
 | &nbsp; &nbsp; FTP Server...                  |                           |
 | &nbsp; &nbsp; SFTP Server...                 |                           |
