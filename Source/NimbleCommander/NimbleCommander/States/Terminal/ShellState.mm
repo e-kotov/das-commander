@@ -396,8 +396,8 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
     dispatch_assert_main_queue();
     if( const std::optional<RunResult> refusal = self.commandLineRefusal )
         return *refusal;
-    const auto input =
-        nc::panel::cmdline::ComposeShellInput(_command, _cwd, m_Task->CWD(), ShellKindOf(m_Task->GetShellType()));
+    const auto input = nc::panel::cmdline::ComposeShellInput(
+        _command, _cwd, m_Task->IsCurrentWD(_cwd), ShellKindOf(m_Task->GetShellType()));
     if( !input )
         return input.error();
     m_Task->WriteChildInput(*input);

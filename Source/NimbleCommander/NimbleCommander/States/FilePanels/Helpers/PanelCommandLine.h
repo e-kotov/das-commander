@@ -52,9 +52,6 @@ bool IsSafeText(std::string_view _text) noexcept;
 // tcsh) escaped outside of them.
 std::string QuoteForShell(std::string_view _text);
 
-// True if both paths name the same folder, ignoring trailing slashes.
-bool SameFolder(std::string_view _a, std::string_view _b) noexcept;
-
 // The shells a terminal can run, see nc::term::ShellTask::ShellType.
 enum class ShellKind : unsigned char {
     Unknown,
@@ -100,15 +97,20 @@ inline constexpr std::size_t MaxShellInputLength = 1020;
 // command and the folder are safe text. Returns the reason for refusing, or nothing if the command may run.
 std::optional<RunResult> CheckCommand(std::string_view _command, std::string_view _folder) noexcept;
 
-// The text to type into a shell whose current folder is _shell_cwd to run _command in _folder, including the trailing
-// newline. This is the only place that decides what is sent: it checks the command and the folder with CheckCommand()
-// and refuses anything that is not safe to type.
+// The text to type into a shell to run _command in _folder, including the trailing newline. This is the only place
+// that decides what is sent: it checks the command and the folder with CheckCommand() and refuses anything that is not
+// safe to type.
+// _shell_in_folder tells whether the shell's current folder is _folder. The caller decides it by comparing the folders
+// themselves (e.g. nc::term::ShellTask::IsCurrentWD()), not their paths: a shell started in /tmp reports
+// /private/tmp.
 // If the shell is already in _folder (or _folder is empty), the command is typed as it is. Otherwise the shell first
-// changes to _folder and runs the command only if that worked: "cd '<folder>' && eval '<command>'". The command is
-// quoted as a whole, so that nothing in it (";", "||", "}", "#") can run when "cd" fails. tcsh repeats its history
-// substitution ("!", "^") inside eval, so with tcsh the folder can't be changed this way and the command is refused.
+// changes to _folder and runs the command only if that worked:
+// "\builtin cd -- '<folder>' && \builtin eval -- '<command>'". The command is quoted as a whole, so that nothing in it
+// (";", "||", "}", "#") can run when "cd" fails; "--" makes a command starting with "-" a command, not an option of
+// eval; "\builtin" skips aliases and functions named cd or eval. tcsh repeats its history substitution ("!", "^")
+// inside eval, so with tcsh the folder can't be changed this way and the command is refused.
 std::expected<std::string, RunResult>
-ComposeShellInput(std::string_view _command, std::string_view _folder, std::string_view _shell_cwd, ShellKind _shell);
+ComposeShellInput(std::string_view _command, std::string_view _folder, bool _shell_in_folder, ShellKind _shell);
 
 // The folder shown in front of the command line: the home folder is abbreviated as "~", the trailing slash is
 // dropped except for the root folder.

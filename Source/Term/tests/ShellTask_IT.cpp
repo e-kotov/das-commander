@@ -1120,6 +1120,49 @@ TEST_CASE(PREFIX "ChDir succeeds across symlinked path and many transitions")
     }
 }
 
+// Keeps a shell away from the user's startup files, histories and readline settings.
+static void IsolateShell(ShellTask &_shell, const TempTestDir &_dir)
+{
+    _shell.SetEnvVar("HOME", _dir.directory.native());
+    _shell.SetEnvVar("ZDOTDIR", _dir.directory.native());
+    _shell.SetEnvVar("HISTFILE", (_dir.directory / "history").native());
+    _shell.SetEnvVar("INPUTRC", "/dev/null");
+}
+
+TEST_CASE(PREFIX "IsCurrentWD() compares folders, not paths")
+{
+    // A shell started through a symlink reports the folder behind it, like one started in /tmp reports /private/tmp.
+    const TempTestDir dir;
+    const auto real = std::filesystem::canonical(dir.directory) / "real";
+    const auto link = dir.directory / "link";
+    std::filesystem::create_directory(real);
+    std::filesystem::create_directory_symlink(real, link);
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    SECTION("/bin/bash")
+    {
+        shell.SetShellPath("/bin/bash");
+    }
+    SECTION("/bin/zsh")
+    {
+        shell.SetShellPath("/bin/zsh");
+    }
+    SECTION("/bin/tcsh")
+    {
+        shell.SetShellPath("/bin/tcsh");
+    }
+    AtomicHolder<std::filesystem::path> cwd;
+    shell.SetOnPwdPrompt([&](const std::string_view _cwd, bool) { cwd.store(_cwd); });
+    REQUIRE(shell.Launch(link));
+    REQUIRE(cwd.wait_to_become(5s, real / ""));
+    CHECK(shell.CWD() != (link / "").native()); // comparing the paths would say "another folder"
+    CHECK(shell.IsCurrentWD(link.native()));
+    CHECK(shell.IsCurrentWD((link / "").native()));
+    CHECK(shell.IsCurrentWD(real.native()));
+    CHECK(!shell.IsCurrentWD(dir.directory.native()));
+    shell.Terminate();
+}
+
 static bool WaitIdlePromptToBecome(const ShellTask &_shell, bool _expected, std::chrono::nanoseconds _deadline)
 {
     const auto deadline = nc::base::machtime() + _deadline;

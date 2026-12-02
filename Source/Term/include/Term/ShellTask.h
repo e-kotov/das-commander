@@ -139,6 +139,12 @@ public:
     [[nodiscard]] std::string CWD() const;
 
     /**
+     * True if _what names the shell's current working directory. Compares the folders, not only the paths: a shell
+     * started in /tmp reports /private/tmp, and both are the same folder here. May do file I/O. Thread-safe.
+     */
+    [[nodiscard]] bool IsCurrentWD(std::string_view _what) const noexcept;
+
+    /**
      * returns a list of children excluding topmost shell (ie bash).
      * Thread-safe.
      */
@@ -174,7 +180,6 @@ public:
     [[nodiscard]] ShellType GetShellType() const;
 
 private:
-    [[nodiscard]] bool IsCurrentWD(std::string_view _what) const noexcept;
     [[nodiscard]] char **BuildShellArgs() const;
     [[nodiscard]] std::string ComposePromptCommand() const;
     struct Impl;

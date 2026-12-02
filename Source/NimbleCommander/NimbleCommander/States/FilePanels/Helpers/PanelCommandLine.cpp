@@ -170,11 +170,6 @@ std::string QuoteForShell(std::string_view _text)
     return result;
 }
 
-bool SameFolder(std::string_view _a, std::string_view _b) noexcept
-{
-    return WithoutTrailingSlashes(_a) == WithoutTrailingSlashes(_b);
-}
-
 std::optional<RunResult> CheckCommand(std::string_view _command, std::string_view _folder) noexcept
 {
     if( Trim(_command).empty() )
@@ -189,7 +184,7 @@ std::optional<RunResult> CheckCommand(std::string_view _command, std::string_vie
 }
 
 std::expected<std::string, RunResult>
-ComposeShellInput(std::string_view _command, std::string_view _folder, std::string_view _shell_cwd, ShellKind _shell)
+ComposeShellInput(std::string_view _command, std::string_view _folder, bool _shell_in_folder, ShellKind _shell)
 {
     if( const std::optional<RunResult> refusal = CheckCommand(_command, _folder) )
         return std::unexpected(*refusal);
@@ -197,12 +192,13 @@ ComposeShellInput(std::string_view _command, std::string_view _folder, std::stri
         return std::unexpected(RunResult::UnsupportedShell);
 
     std::string input;
-    if( !_folder.empty() && !SameFolder(_folder, _shell_cwd) ) {
+    if( !_folder.empty() && !_shell_in_folder ) {
         if( _shell == ShellKind::TCSH )
             return std::unexpected(RunResult::TcshInOtherFolder);
-        input += "cd ";
+        // "\builtin" is not an alias (it is quoted) and runs the shell's own cd and eval, not functions of the user.
+        input += "\\builtin cd -- ";
         input += QuoteForShell(WithoutTrailingSlashes(_folder));
-        input += " && eval ";
+        input += " && \\builtin eval -- ";
         input += QuoteForShell(_command);
     }
     else {

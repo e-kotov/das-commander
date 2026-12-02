@@ -173,71 +173,74 @@ TEST_CASE(PREFIX "QuoteForShell")
     CHECK(QuoteForShell("$HOME `x` *") == "'$HOME `x` *'");
 }
 
-TEST_CASE(PREFIX "SameFolder")
-{
-    CHECK(SameFolder("/a/b", "/a/b/"));
-    CHECK(SameFolder("/a/b//", "/a/b"));
-    CHECK(SameFolder("/", "/"));
-    CHECK(!SameFolder("/a/b", "/a/bc"));
-    CHECK(!SameFolder("/a", ""));
-}
-
 TEST_CASE(PREFIX "ComposeShellInput")
 {
     using enum ShellKind;
+    constexpr bool InFolder = true;
+    constexpr bool Elsewhere = false;
     SECTION("The shell is already in the folder: the command is typed as it is")
     {
         for( const ShellKind shell : {Bash, ZSH, TCSH} ) {
-            CHECK(ComposeShellInput("ls -la", "/Users/me/", "/Users/me/", shell) == "ls -la\n");
-            CHECK(ComposeShellInput("ls -la", "/Users/me", "/Users/me/", shell) == "ls -la\n");
-            CHECK(ComposeShellInput("echo hi!", "/Users/me", "/Users/me/", shell) == "echo hi!\n");
+            CHECK(ComposeShellInput("ls -la", "/Users/me/", InFolder, shell) == "ls -la\n");
+            CHECK(ComposeShellInput("echo hi!", "/Users/me", InFolder, shell) == "echo hi!\n");
+            CHECK(ComposeShellInput("-n", "/Users/me", InFolder, shell) == "-n\n");
         }
+        // The caller compares the folders, not their paths: a tcsh started in /tmp reports /private/tmp and still
+        // gets the command.
+        CHECK(ComposeShellInput("ls", "/tmp", InFolder, TCSH) == "ls\n");
     }
     SECTION("No folder means the shell's current one")
     {
-        CHECK(ComposeShellInput("ls", "", "/tmp/", Bash) == "ls\n");
+        CHECK(ComposeShellInput("ls", "", Elsewhere, Bash) == "ls\n");
+        CHECK(ComposeShellInput("ls", "", Elsewhere, TCSH) == "ls\n");
     }
     SECTION("The shell is elsewhere: a failed cd runs nothing of the command")
     {
         for( const ShellKind shell : {Bash, ZSH} ) {
-            CHECK(ComposeShellInput("ls", "/Users/me/My Folder/", "/tmp/", shell) ==
-                  "cd '/Users/me/My Folder' && eval 'ls'\n");
-            CHECK(ComposeShellInput("ls", "/Users/me", "", shell) == "cd '/Users/me' && eval 'ls'\n");
-            CHECK(ComposeShellInput("make", "/", "/tmp/", shell) == "cd '/' && eval 'make'\n");
+            CHECK(ComposeShellInput("ls", "/Users/me/My Folder/", Elsewhere, shell) ==
+                  "\\builtin cd -- '/Users/me/My Folder' && \\builtin eval -- 'ls'\n");
+            CHECK(ComposeShellInput("make", "/", Elsewhere, shell) ==
+                  "\\builtin cd -- '/' && \\builtin eval -- 'make'\n");
             // Everything after "&&" is a single quoted word: ";", "||", "}" and "#" can't escape it.
-            CHECK(ComposeShellInput("make; rm -rf build", "/a", "/tmp/", shell) ==
-                  "cd '/a' && eval 'make; rm -rf build'\n");
-            CHECK(ComposeShellInput("test -f ok || rm *", "/a", "/tmp/", shell) ==
-                  "cd '/a' && eval 'test -f ok || rm *'\n");
-            CHECK(ComposeShellInput("true; }; touch x; {", "/a", "/tmp/", shell) ==
-                  "cd '/a' && eval 'true; }; touch x; {'\n");
-            CHECK(ComposeShellInput("echo 'a!b' \"it's\" # c", "/a/it's!", "/tmp/", shell) ==
-                  "cd '/a/it'\\''s'\\!'' && eval 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # c'\n");
-            CHECK(ComposeShellInput("sleep 1 &", "/a", "/tmp/", shell) == "cd '/a' && eval 'sleep 1 &'\n");
+            CHECK(ComposeShellInput("make; rm -rf build", "/a", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a' && \\builtin eval -- 'make; rm -rf build'\n");
+            CHECK(ComposeShellInput("test -f ok || rm *", "/a", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a' && \\builtin eval -- 'test -f ok || rm *'\n");
+            CHECK(ComposeShellInput("true; }; touch x; {", "/a", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a' && \\builtin eval -- 'true; }; touch x; {'\n");
+            CHECK(
+                ComposeShellInput("echo 'a!b' \"it's\" # c", "/a/it's!", Elsewhere, shell) ==
+                "\\builtin cd -- '/a/it'\\''s'\\!'' && \\builtin eval -- 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # c'\n");
+            CHECK(ComposeShellInput("sleep 1 &", "/a", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a' && \\builtin eval -- 'sleep 1 &'\n");
+            // A command starting with "-" is a command for eval, not an option of it.
+            CHECK(ComposeShellInput("-n", "/a", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a' && \\builtin eval -- '-n'\n");
+            CHECK(ComposeShellInput("-", "/a", Elsewhere, shell) == "\\builtin cd -- '/a' && \\builtin eval -- '-'\n");
         }
     }
     SECTION("tcsh repeats history substitution inside eval, so it isn't asked to change the folder")
     {
-        CHECK(ComposeShellInput("ls", "/Users/me", "/tmp/", TCSH) == std::unexpected(RunResult::TcshInOtherFolder));
+        CHECK(ComposeShellInput("ls", "/Users/me", Elsewhere, TCSH) == std::unexpected(RunResult::TcshInOtherFolder));
     }
     SECTION("Unknown shells are refused")
     {
-        CHECK(ComposeShellInput("ls", "/tmp", "/tmp/", Unknown) == std::unexpected(RunResult::UnsupportedShell));
+        CHECK(ComposeShellInput("ls", "/tmp", InFolder, Unknown) == std::unexpected(RunResult::UnsupportedShell));
     }
     SECTION("Empty commands are refused")
     {
-        CHECK(ComposeShellInput("", "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::EmptyCommand));
-        CHECK(ComposeShellInput("  ", "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::EmptyCommand));
+        CHECK(ComposeShellInput("", "/tmp", InFolder, Bash) == std::unexpected(RunResult::EmptyCommand));
+        CHECK(ComposeShellInput("  ", "/tmp", InFolder, Bash) == std::unexpected(RunResult::EmptyCommand));
     }
     SECTION("Control characters in the command are refused")
     {
         for( const std::string_view command :
              {"ls\nrm -rf ~", "ls\trm", "x\x03rm", "x\x15rm", "ls\u2028rm", "ls\u0085rm", "ls\x80"} ) {
             INFO(command);
-            CHECK(ComposeShellInput(command, "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::UnsafeCommand));
-            CHECK(ComposeShellInput(command, "/a", "/tmp/", ZSH) == std::unexpected(RunResult::UnsafeCommand));
+            CHECK(ComposeShellInput(command, "/tmp", InFolder, Bash) == std::unexpected(RunResult::UnsafeCommand));
+            CHECK(ComposeShellInput(command, "/a", Elsewhere, ZSH) == std::unexpected(RunResult::UnsafeCommand));
         }
-        CHECK(ComposeShellInput(std::string_view("rm ~/\0x", 7), "/tmp", "/tmp/", Bash) ==
+        CHECK(ComposeShellInput(std::string_view("rm ~/\0x", 7), "/tmp", InFolder, Bash) ==
               std::unexpected(RunResult::UnsafeCommand));
     }
     SECTION("Control characters in the folder are refused, also when no cd is needed")
@@ -250,27 +253,28 @@ TEST_CASE(PREFIX "ComposeShellInput")
                                               "/tmp/x\u009By",
                                               "/tmp/x\x9By"} ) {
             INFO(folder);
-            CHECK(ComposeShellInput("ls", folder, "/", Bash) == std::unexpected(RunResult::UnsafeFolder));
-            CHECK(ComposeShellInput("ls", folder, folder, ZSH) == std::unexpected(RunResult::UnsafeFolder));
-            CHECK(ComposeShellInput("ls", folder, folder, TCSH) == std::unexpected(RunResult::UnsafeFolder));
+            CHECK(ComposeShellInput("ls", folder, Elsewhere, Bash) == std::unexpected(RunResult::UnsafeFolder));
+            CHECK(ComposeShellInput("ls", folder, InFolder, ZSH) == std::unexpected(RunResult::UnsafeFolder));
+            CHECK(ComposeShellInput("ls", folder, InFolder, TCSH) == std::unexpected(RunResult::UnsafeFolder));
         }
-        CHECK(ComposeShellInput("ls", std::string_view("/tmp/a\0b", 8), "/", Bash) ==
+        CHECK(ComposeShellInput("ls", std::string_view("/tmp/a\0b", 8), Elsewhere, Bash) ==
               std::unexpected(RunResult::UnsafeFolder));
     }
     SECTION("Long commands are refused")
     {
         const std::string longest(MaxCommandLength, 'x');
-        CHECK(ComposeShellInput(longest, "/tmp", "/tmp/", Bash) == longest + "\n");
-        CHECK(ComposeShellInput(longest + "x", "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::CommandTooLong));
+        CHECK(ComposeShellInput(longest, "/tmp", InFolder, Bash) == longest + "\n");
+        CHECK(ComposeShellInput(longest + "x", "/tmp", InFolder, Bash) == std::unexpected(RunResult::CommandTooLong));
         // With changing the folder, the whole line must stay below the terminal's limit.
-        CHECK(ComposeShellInput(longest, "/abcd", "/tmp/", Bash) == std::unexpected(RunResult::InputTooLong));
+        CHECK(ComposeShellInput(longest, "/a", Elsewhere, Bash) == std::unexpected(RunResult::InputTooLong));
         const std::string many_quotes(300, '\'');
-        CHECK(ComposeShellInput(many_quotes, "/a", "/tmp/", Bash) == std::unexpected(RunResult::InputTooLong));
+        CHECK(ComposeShellInput(many_quotes, "/a", Elsewhere, Bash) == std::unexpected(RunResult::InputTooLong));
         const std::string folder = "/" + std::string(99, 'f');
-        const std::string fits(MaxShellInputLength - folder.size() - std::string_view("cd '' && eval ''\n").size(),
+        const std::string fits(MaxShellInputLength - folder.size() -
+                                   std::string_view("\\builtin cd -- '' && \\builtin eval -- ''\n").size(),
                                'x');
-        CHECK(ComposeShellInput(fits, folder, "/tmp/", Bash)->size() == MaxShellInputLength);
-        CHECK(ComposeShellInput(fits + "x", folder, "/tmp/", Bash) == std::unexpected(RunResult::InputTooLong));
+        CHECK(ComposeShellInput(fits, folder, Elsewhere, Bash)->size() == MaxShellInputLength);
+        CHECK(ComposeShellInput(fits + "x", folder, Elsewhere, Bash) == std::unexpected(RunResult::InputTooLong));
     }
 }
 
