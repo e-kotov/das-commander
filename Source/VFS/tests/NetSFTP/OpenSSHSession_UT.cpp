@@ -184,6 +184,32 @@ TEST_CASE(PREFIX "a garbled reply fails a read even after some data has arrived"
     CHECK(!(*session)->Alive());
 }
 
+TEST_CASE(PREFIX "a command's output counts only when ssh exited normally")
+{
+    const TestDir dir;
+    const auto run_with = [&](std::string_view _script) {
+        const std::string fake_ssh = (dir.directory / "fake-ssh").native();
+        {
+            std::ofstream out{fake_ssh, std::ios::trunc};
+            out << _script;
+        }
+        REQUIRE(chmod(fake_ssh.c_str(), 0755) == 0);
+        OpenSSHSession::Params params;
+        params.ssh_path = fake_ssh;
+        params.destination = "fake";
+        params.timeout = std::chrono::seconds{10};
+        return OpenSSHSession::RunCommand(params, "getent passwd");
+    };
+    // the remote command's own failure: its output is still the answer
+    const auto failed = run_with("#!/bin/sh\nprintf 'root:x:0:0'\nexit 2\n");
+    REQUIRE(failed);
+    CHECK(*failed == "root:x:0:0");
+    // ssh's failure
+    CHECK(!run_with("#!/bin/sh\nprintf 'root:x:0:0'\nexit 255\n"));
+    // ssh killed mid-way: the output may be cut short
+    CHECK(!run_with("#!/bin/sh\nprintf 'root:x:0:0'\nkill -KILL $$\n"));
+}
+
 TEST_CASE(PREFIX "ssh diagnostics are mapped to errors")
 {
     using nc::vfs::sftp::Errors;

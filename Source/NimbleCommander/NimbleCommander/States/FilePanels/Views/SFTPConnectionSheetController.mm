@@ -218,7 +218,12 @@ static bool ValidateFileExistence(const std::string &_filepath)
 {
     if( self.useBuiltinSSH )
         return self.username && self.username.length > 0;
-    return !self.username || ![self.username hasPrefix:@"-"];
+    if( !self.username )
+        return true;
+    // as for the server: ssh would read it as an option, and a user name has no white space
+    return ![self.username hasPrefix:@"-"] &&
+           [self.username rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location ==
+               NSNotFound;
 }
 
 - (bool)validatePort

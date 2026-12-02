@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <climits>
 #include <csignal>
 #include <cstdlib>
@@ -135,7 +136,14 @@ static constexpr std::string_view g_NotThePassword[] = {"one-time",
                                                         "re-enter",
                                                         "current",
                                                         "change",
-                                                        "expired"};
+                                                        "expired",
+                                                        "temporary",
+                                                        "confirm",
+                                                        "repeat",
+                                                        "again",
+                                                        "second",
+                                                        "2fa",
+                                                        "mfa"};
 
 PromptClassification ClassifyPrompt(std::string_view _prompt)
 {
@@ -479,6 +487,11 @@ private:
         request.prompt = std::move(prompt);
         request.destination = client->destination;
         request.interactive = client->interactive;
+        // ssh can ask before its starter has recorded its process ID, e.g. for a local key's passphrase
+        const auto started_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while( client->ssh_pid.load() == 0 && client->registered.load() &&
+               std::chrono::steady_clock::now() < started_deadline )
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         // ssh processes started by the destination's one, e.g. a ProxyJump hop, inherit its askpass setup
         const pid_t ssh_pid = client->ssh_pid.load();
         const pid_t asking_pid = PeerParentPID(_fd);
@@ -498,6 +511,8 @@ private:
 
         // an answer that arrives after its ssh process has gone is dropped
         if( !answer || request.kind == AskpassRequest::Kind::Notice || !client->registered ) {
+            if( answer )
+                Wipe(*answer);
             decline();
             return;
         }
@@ -626,6 +641,15 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
     if( rememberable && _request.attempt == 1 )
         if( auto typed = Remembered(_request) )
             return typed;
+    if( rememberable && _request.attempt > 1 ) {
+        // ssh asks again, so the answer it got was rejected: don't offer it to later processes either, even
+        // if this question is cancelled
+        const auto lock = std::lock_guard{m_Lock};
+        if( const auto it = m_Typed.find(RememberedKey(_request)); it != m_Typed.end() ) {
+            Wipe(it->second);
+            m_Typed.erase(it);
+        }
+    }
     if( StoredSecretAnswers(_request, cls) )
         return m_Config.stored;
 
@@ -645,6 +669,8 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
     while( !prompt_lock.try_lock_for(m_Config.poll) )
         if( _request.IsAbandoned() )
             return std::nullopt;
+    if( _request.IsAbandoned() ) // e.g. cancelled while another question was shown
+        return std::nullopt;
     if( rememberable && _request.attempt == 1 )
         if( auto typed = Remembered(_request) ) // answered for another process meanwhile
             return typed;

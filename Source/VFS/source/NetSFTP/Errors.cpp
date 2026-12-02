@@ -103,7 +103,7 @@ static constinit frozen::unordered_map<long, const char *, 85> g_Messages{
     {Errors::password_expired, "Password expired."},
     {Errors::file, "Unable to read public key from file."},
     {Errors::method_none, "No method negotiated."},
-    {Errors::authentication_failed, "Authentication using the supplied public key was not accepted."},
+    {Errors::authentication_failed, "The server did not accept the password or key."},
     {Errors::publickey_unverified, "The username/public key combination was invalid."},
     {Errors::channel_outoforder, "Channel out of order."},
     {Errors::channel_failure, "Unable to startup channel."},

@@ -87,6 +87,14 @@ TEST_CASE(PREFIX "classification of prompts")
     CHECK(category("(user@host) Duo two-factor login for user\n\nPasscode or option (1-3): ") == Other);
     CHECK(category("Verification code: ") == Other);
     CHECK(category("Password: ") == Other); // no idea who asks
+    // second factors and confirmations that mention a password
+    CHECK(category("(user@host) 2FA password: ") == Other);
+    CHECK(category("(user@host) MFA password: ") == Other);
+    CHECK(category("(user@host) Second password: ") == Other);
+    CHECK(category("(user@host) Temporary password: ") == Other);
+    CHECK(category("(user@host) Confirm password: ") == Other);
+    CHECK(category("(user@host) Repeat password: ") == Other);
+    CHECK(category("(user@host) Password again: ") == Other);
     // expired passwords
     CHECK(category("Enter user@host's old password: ") == Other);
     CHECK(category("Enter user@host's new password: ") == Other);
@@ -217,6 +225,20 @@ TEST_CASE(PREFIX "typed passwords are replayed, one-time codes are not")
     user.reply = "x";
     CHECK(responder.Answer(Request("Enter joe@h's new password: ")) == "x");
     CHECK(user.asked.size() == 7);
+}
+
+TEST_CASE(PREFIX "a rejected typed password is forgotten even when the retry is cancelled")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "", .keypath = "", .user = "", .ask = user.Handler()}};
+
+    user.reply = "mistyped";
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "mistyped");
+    user.reply = std::nullopt; // ssh asks again, the user cancels
+    CHECK(responder.Answer(Request("joe@h's password: ", 2)) == std::nullopt);
+    user.reply = "right";
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "right"); // a later ssh process: asked, not replayed
+    CHECK(user.asked.size() == 3);
 }
 
 TEST_CASE(PREFIX "answers typed for a hop and for the destination are kept apart")

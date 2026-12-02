@@ -203,6 +203,8 @@ static std::optional<std::string> Ask(const AskpassRequest &_request)
     while( !serial_lock.try_lock_for(g_Poll) )
         if( _request.IsAbandoned() )
             return std::nullopt;
+    if( _request.IsAbandoned() ) // e.g. the connection was cancelled while another dialog was shown
+        return std::nullopt;
 
     NSString *const prompt = DisplayString(_request.prompt);
     NSString *const destination = DisplayString(_request.destination);

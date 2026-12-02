@@ -187,6 +187,9 @@ std::expected<void, Error> SFTPHost::DoInit(const VFSCancelChecker &_cancel_chec
         if( realpath && !realpath->empty() && realpath->front() == '/' ) {
             m_HomeDir = *realpath;
         }
+        else if( !realpath && IsCancellation(realpath.error()) ) { // no "pwd" fallback after a cancellation
+            return std::unexpected(realpath.error());
+        }
         else {
             // otherwise - use workaround with ssh commands execution - exec "pwd" on remote server.
             // this will not work on sftp-only servers (with ssh disabled)

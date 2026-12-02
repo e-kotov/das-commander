@@ -367,6 +367,8 @@ OpenSSHSession::~OpenSSHSession() = default;
 std::expected<std::unique_ptr<OpenSSHSession>, Error> OpenSSHSession::Connect(const Params &_params,
                                                                               const VFSCancelChecker &_cancel_checker)
 {
+    if( _cancel_checker && _cancel_checker() )
+        return std::unexpected(Error{Error::POSIX, ECANCELED});
     std::unique_ptr<OpenSSHSession> session{new OpenSSHSession(_params)};
     std::expected<std::unique_ptr<Process>, Error> process = SpawnSSH(_params, nullptr);
     if( !process )
@@ -1056,6 +1058,8 @@ std::expected<std::string, Error> OpenSSHSession::Execute(const std::string &_co
 std::expected<std::string, Error>
 OpenSSHSession::RunCommand(const Params &_params, const std::string &_command, const VFSCancelChecker &_cancel_checker)
 {
+    if( _cancel_checker && _cancel_checker() )
+        return std::unexpected(Error{Error::POSIX, ECANCELED});
     std::expected<std::unique_ptr<Process>, Error> exp_process = SpawnSSH(_params, &_command);
     if( !exp_process )
         return std::unexpected(exp_process.error());
@@ -1132,7 +1136,8 @@ OpenSSHSession::RunCommand(const Params &_params, const std::string &_command, c
     if( rc == -1 || rc == 0 )
         return std::unexpected(MakeError(Errors::ssh_exited, TrimmedStderr(errors)));
 
-    if( WIFEXITED(status) && WEXITSTATUS(status) == 255 ) {
+    // 255 is ssh's own failure; killed by a signal, its output may be cut short
+    if( !WIFEXITED(status) || WEXITSTATUS(status) == 255 ) {
         const std::string details = TrimmedStderr(errors);
         return std::unexpected(MakeError(ErrorCodeForDiagnostics(details, Errors::ssh_exited), details));
     }
