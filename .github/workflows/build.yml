@@ -170,6 +170,20 @@ jobs:
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Check fork integrations and feature tests
+      env:
+        FORK_BASE: ${{ startsWith(github.head_ref, 'sync/') && github.event.pull_request.base.sha || '' }}
+      run: |
+        git fetch --no-tags https://github.com/cfanmaoli/nimble-commander.git +refs/heads/main:refs/remotes/cfanmaoli/main
+        python3 Scripts/fork-footprint.py
+        args=()
+        if [ -n "$FORK_BASE" ]; then
+          args+=(--before "$FORK_BASE")
+        fi
+        python3 Scripts/fork-feature-guard.py "${args[@]}"
     - name: Install clang-format ${{ env.LLVM_VERSION }}
       run: |
         python3 -m pip install --user --break-system-packages --quiet "clang-format==${LLVM_VERSION}.*"

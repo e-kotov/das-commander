@@ -1,0 +1,66 @@
+{
+  "Clickable breadcrumbs": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PanelViewHeaderBreadcrumbs_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/Theme_UT.mm"
+    ],
+    "manual": "Click a parent segment in the panel header, then use its menu to open a sibling folder."
+  },
+  "Quick folder comparison": {
+    "tests": [
+      "Source/Panel/tests/PanelData_UT.mm"
+    ]
+  },
+  "Detailed folder comparison and copy": {
+    "tests": [
+      "Source/Panel/tests/DeepFolderComparison_UT.mm",
+      "Source/Operations/tests/Copying_IT.cpp"
+    ]
+  },
+  "Command palette, Open With, and Finder reveal": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"
+    ],
+    "manual": "Open the palette with Command-P and Esc. Run Reveal in Finder on a local file, then use Open With to choose an app. Remap both shortcuts in Settings and try them again."
+  },
+  "OpenSSH SFTP and connection restoration": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/VFSInstanceManagerImpl_UT.mm",
+      "Source/VFS/tests/NetSFTP/Askpass_UT.cpp",
+      "Source/VFS/tests/NetSFTP/OpenSSHSession_UT.cpp",
+      "Source/VFS/tests/NetSFTP/Protocol_UT.cpp",
+      "Source/VFS/tests/VFSSFTP_Tests.mm"
+    ],
+    "manual": "Connect using a Host alias in ssh config, then reopen the saved connection."
+  },
+  "File panel command line": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PanelCommandLine_UT.mm",
+      "Source/Term/tests/ShellTask_IT.cpp"
+    ]
+  },
+  "Opposite-panel terminal and shell startup": {
+    "tests": [
+      "Source/Term/tests/ShellTask_IT.cpp"
+    ],
+    "manual": "Show the terminal in the opposite panel, switch focus with Ctrl-Tab, change folders, then hide and reopen the same session. Try an unsupported shell path and confirm the startup error."
+  },
+  "Archive editing": {
+    "tests": [
+      "Source/VFS/tests/ArchiveUpdater_UT.cpp"
+    ],
+    "manual": "With archive editing enabled, open an entry from a test ZIP in an external editor, save it, and verify that the edited entry appears in the rebuilt ZIP."
+  },
+  "Saved panel tabs": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/WindowRestorationPolicy_UT.mm"
+    ]
+  },
+  "Folder size on Space": {
+    "manual": "With the setting enabled, press Space on a folder of known size and verify the calculated size in the panel."
+  },
+  "Network shares on a custom port": {
+    "manual": "Mount a test share at host:port and confirm the connection reaches that port."
+  }
+}

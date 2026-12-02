@@ -21,14 +21,16 @@ git log --oneline main..cfanmaoli/main
 
 If there are new commits, start a `sync/` branch from Das Commander's current `main` and
 merge `cfanmaoli/main` there. A merge keeps the ancestry of both projects. Review the
-integration changes and run the footprint check, the unit tests, and the integration tests
-affected by the merge. Check any changed UI through its normal entry point. Follow the
+integration changes and run both guards, the unit tests, and the integration tests affected
+by the merge. Check any changed UI through its normal entry point. Follow the
 maintainer approval rules in [AGENTS.md](../AGENTS.md) for publishing the sync.
 
 ```sh
 git switch -c sync/nimble-commander-fork main
+before=$(git rev-parse HEAD)
 git merge --no-ff cfanmaoli/main
 python3 Scripts/fork-footprint.py
+python3 Scripts/fork-feature-guard.py --before "$before"
 RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
 ```
 
@@ -45,5 +47,14 @@ flags new or larger edits and previously budgeted changes that disappeared. Insp
 files for the actual feature wiring, especially after upstream deletes or moves a file.
 Run with `--report` to see the individual counts. After reviewing an intentional difference
 and verifying the feature, use `--write` to update the budget and review its diff with the code.
-This workflow runs locally. A footprint check measures the merge surface, and regression tests
-verify behavior.
+
+The [feature inventory](../Scripts/fork-features.json) maps Das Commander features to existing
+regression tests and records manual checks for macOS interactions. The feature guard fails if a
+registered test is missing or a fork-owned test has no feature. With `--before` it also catches
+fork-owned source files and previous test registrations that disappear from the merge. Review any
+registered test the guard reports as changed. Follow the relevant manual checks in the inventory
+for interactions the automated tests cannot reach.
+
+Both guards are part of the Build and Test workflow before the macOS test jobs. Pull requests
+from `sync/` branches also check that the merge retains fork files and test registrations from
+the base branch. The local merge commands work before opening a pull request.
