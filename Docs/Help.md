@@ -912,8 +912,7 @@ There are three ways to use the terminal emulator in Das Commander:
   For a clearer view of the terminal, you can fully hide the file panels by pressing `Ctrl + Alt + O`, and press the same shortcut again to bring the panels back into view.
 
 # Hotkeys
-Below are the default hotkeys for the current source, including the commands marked **Development
-builds** above. Use `Settings > Hotkeys` to customize them.
+Below are the default hotkeys. Use `Settings > Hotkeys` to customize them.
 Up to four hotkeys ("key equivalents") can be assigned to a single action.
 Actions with an empty key column have no default hotkey and can be invoked from the menu bar or bound manually.
 
