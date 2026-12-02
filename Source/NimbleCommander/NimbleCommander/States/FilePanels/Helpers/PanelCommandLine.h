@@ -1,9 +1,9 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
 
-#include <atomic>
 #include <cstddef>
 #include <expected>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -181,9 +181,8 @@ private:
 // What a terminal view knows about text typed into its shell: whether something may have been typed since the shell's
 // last prompt, so that a command typed now would be appended to it or taken as keys of the line editor. Keys that
 // leave the screen as it was count too, e.g. Escape switching a vi-mode editor to command mode, or a Ctrl+X prefix.
-// The next prompt forgets everything: keys typed while a program runs reach the program or wait at that prompt, which
-// can't be told apart, so such type-ahead is not detected. Only text typed before the first prompt of a shell that
-// has just been started is kept at that prompt, where it shows up.
+// Keys typed while a program runs and multi-line pastes can leave input at a later prompt. Only an interrupt
+// at the idle prompt clears that uncertainty. This check is used by the command bar.
 // Keys come on the main queue, prompts on a background queue: thread-safe.
 class TypedAtPrompt
 {
@@ -206,8 +205,11 @@ public:
     [[nodiscard]] bool Any() const noexcept;
 
 private:
-    std::atomic_bool m_Typed{false};
-    std::atomic_bool m_AwaitingFirstPrompt{false};
+    mutable std::mutex m_InputLock;
+    bool m_Typed = false;
+    bool m_AwaitingFirstPrompt = false;
+    bool m_InputMayBeQueued = false;
+    bool m_SubmittedLine = false;
 };
 
 } // namespace nc::panel::cmdline

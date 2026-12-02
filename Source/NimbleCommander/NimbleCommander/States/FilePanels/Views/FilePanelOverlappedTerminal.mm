@@ -436,6 +436,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
+    m_TypedAtPrompt.Typed("\n", true);
     m_Task->WriteChildInput("\n");
 }
 

@@ -76,13 +76,15 @@ static NSString *TextAtPromptMessage(TerminalPlace _place)
 {
     switch( _place ) {
         case TerminalPlace::BelowPanels:
-            return NSLocalizedString(@"The terminal below the panels has typed text; press Return or Ctrl+C there.",
-                                     "Error in the command line below the panels");
+            return NSLocalizedString(
+                @"The terminal below the panels may have pending input. Press Ctrl+C at its prompt.",
+                "Error in the command line below the panels");
         case TerminalPlace::OppositePanel:
-            return NSLocalizedString(@"The terminal in the other panel has typed text; press Return or Ctrl+C there.",
-                                     "Error in the command line below the panels");
+            return NSLocalizedString(
+                @"The terminal in the other panel may have pending input. Press Ctrl+C at its prompt.",
+                "Error in the command line below the panels");
         case TerminalPlace::FullWindow:
-            return NSLocalizedString(@"The full-window terminal has typed text; press Return or Ctrl+C there.",
+            return NSLocalizedString(@"The full-window terminal may have pending input. Press Ctrl+C at its prompt.",
                                      "Error in the command line below the panels");
     }
     return @"";
