@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+<title id="title">Das Commander — Essential</title>
+<desc id="desc">Editable macOS app icon: two opposing folders, the letters D and C, and two transfer arrows. Pure shapes · flat navy. Transparent outside the artwork. All lettering is drawn as paths.</desc>
+<defs></defs>
+<g id="folder-emblem" transform="translate(88 162) scale(1.06)"><g id="folder-body"><path id="left-tab" d="M49 165L65 61C69 31 86 16 116 16H261
+C279 16 291 22 304 40L325 70C335 85 347 91 366 91H377
+Q389 91 389 104V165Z" fill="#395a7c"/><path id="right-tab" d="M49 165L65 61C69 31 86 16 116 16H261
+C279 16 291 22 304 40L325 70C335 85 347 91 366 91H377
+Q389 91 389 104V165Z" transform="translate(800 0) scale(-1 1)" fill="#244568"/><g id="folder-front"><path id="front-shape" d="M66 140H376Q388 140 388 153V302H412V153Q412 140 424 140H734
+C770 140 789 164 786 204L762 588C760 620 739 638 707 638H425
+Q412 638 412 625V474H388V625Q388 638 375 638H93
+C61 638 40 620 38 588L14 204C11 164 30 140 66 140Z" fill="#193c65"/></g></g><g id="dc-and-transfer-arrows" fill="#ffffff"><path id="letter-d" d="M102 282H172C246 282 289 324 289 392C289 461 245 504 172 504H102Z
+M149 324V462H169C217 462 241 437 241 392C241 348 217 324 169 324Z" fill-rule="evenodd"/><path id="letter-c" d="M701 340L657 354C650 331 637 319 614 319
+C576 319 554 347 554 392C554 438 576 466 614 466
+C638 466 652 452 659 427L703 440C691 483 660 508 612 508
+C548 508 508 461 508 392C508 323 550 277 613 277
+C658 277 691 299 701 340Z"/><path id="bidirectional-arrows" d="M339 326H416V303L465 340L416 377V354H339Z
+M461 418H384V395L335 432L384 469V446H461Z"/></g></g>
+</svg>
