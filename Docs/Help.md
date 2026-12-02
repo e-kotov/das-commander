@@ -423,6 +423,19 @@ This screenshot shows a `Volumes` Quick List:
 
 ![Quick List](Help-panel-quicklist.png)
 
+## Command Palette
+The command palette runs any command from the menu bar by its name, without reaching for the mouse or remembering its hotkey.
+Open it with `Shift + Opt + Cmd + P` or the `Command > Command Palette...` menu item, type a part of a command's name and press `Return` to run the selected command.
+The palette lists the commands as their menu paths, e.g. `View > Sorting > Sort by Name`, together with their current hotkeys, so it is also a quick way to look a hotkey up.
+
+- The search matches the letters in the order they are typed, but not necessarily next to each other, and ignores case: `cin` finds `Copy Item Name`, `sort ext` finds `View > Sorting > Sort by Extension`. Matches at the start of the name and at word starts come first.
+- `Up` / `Down` move the selection, `Return` runs the selected command, `Esc` closes the palette.
+- Commands that can't be used at the moment, e.g. because nothing is selected, are greyed out and can't be run.
+- With an empty search, the commands used recently in this session are listed first.
+- Commands run from the palette act exactly as if they were chosen from the menu bar, e.g. on the panel that had the focus.
+
+Lists that change on the fly, such as favorite locations, external tools, the Open With applications and the window list, are not included in the palette.
+
 ## Tabs
 File panels support a tabbed interface, allowing multiple locations to be opened simultaneously on either the left or right pane.
 The tab bar appears automatically if more than one tab is open in a pane, and can also be forced to always show via `View > Show/Hide Tab Bar` or the `Shift + Cmd + T` hotkey.
@@ -929,6 +942,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Network Share...               |                           |
 | &nbsp; &nbsp; Manage Connections...          | Cmd + K                   |
 | _**Command Menu**_                           |                           |
+| &nbsp; Command Palette...                    | Shift + Opt + Cmd + P     |
 | &nbsp; Brief System Overview                 | Cmd + L                   |
 | &nbsp; Detailed Volume Information           |                           |
 | &nbsp; File Attributes                       | Ctrl + A                  |

@@ -214,6 +214,9 @@
         }
       }
     },
+    "All Commands" : {
+      "comment" : "Section of the command palette with the other commands"
+    },
     "Allow Access" : {
       "comment" : "Asking user for granting file system access for NC - button title"
     },
@@ -567,6 +570,9 @@
     },
     "Recent Searches" : {},
     "Recently Closed" : {},
+    "Recently Used" : {
+      "comment" : "Section of the command palette with the recently used commands"
+    },
     "Red" : {},
     "RegEx “%@”" : {
       "comment" : "Find file masks history - regex"
@@ -577,6 +583,9 @@
     "Regular Expression" : {},
     "Right GoTo" : {
       "comment" : "Toolbar palette"
+    },
+    "Search commands" : {
+      "comment" : "Placeholder of the search field in the command palette"
     },
     "Selected %@ in %@ files" : {
       "comment" : "Informative text for a bottom information bar in panels, showing size of selection"

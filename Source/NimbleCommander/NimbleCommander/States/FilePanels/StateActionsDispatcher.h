@@ -56,5 +56,6 @@ using StateActionsMap = ankerl::unordered_dense::map<SEL, std::unique_ptr<const 
 - (IBAction)OnViewPanelsPositionMoveDown:(id)sender;
 - (IBAction)OnViewPanelsPositionShowHidePanels:(id)sender;
 - (IBAction)OnViewPanelsPositionFocusOverlappedTerminal:(id)sender;
+- (IBAction)onShowCommandPalette:(id)sender;
 
 @end
