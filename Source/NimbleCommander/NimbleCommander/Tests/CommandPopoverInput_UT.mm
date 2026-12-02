@@ -18,6 +18,8 @@
 @end
 
 @implementation NCCommandPopoverInputUTTarget
+@synthesize calls;
+
 - (void)chosen:(id) [[maybe_unused]] _sender
 {
     ++self.calls;
@@ -51,9 +53,9 @@ struct PopoverInputContext {
             [popover addItem:item];
         }
 
-        controller = [(NSViewController<NCCommandPopoverInputUTController> *)[NSClassFromString(
-            @"NCCommandPopoverViewController") alloc] initWithPopover:popover
-                                                             andTitle:@"Search folders"];
+        controller = [static_cast<NSViewController<NCCommandPopoverInputUTController> *>(
+            [NSClassFromString(@"NCCommandPopoverViewController") alloc]) initWithPopover:popover
+                                                                                 andTitle:@"Search folders"];
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0., 0., 480., 320.)
                                              styleMask:NSWindowStyleMaskBorderless
                                                backing:NSBackingStoreBuffered

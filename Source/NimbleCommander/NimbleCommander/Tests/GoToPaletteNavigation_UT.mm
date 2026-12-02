@@ -95,6 +95,10 @@ bool DrainMainQueue()
 @end
 
 @implementation NCGoToPaletteUTWindow
+@synthesize isVisible;
+@synthesize isKeyWindow;
+@synthesize attachedSheet;
+
 - (void)makeKeyWindow
 {
     self.isKeyWindow = true;
@@ -105,15 +109,10 @@ bool DrainMainQueue()
 @property(nonatomic) bool isFieldEditorActive;
 @end
 @implementation NCGoToPaletteUTView
+@synthesize isFieldEditorActive;
 @end
 
-@interface NCGoToPaletteUTPanel : NSObject {
-@public
-    uint64_t epoch;
-    PaletteUTVFSManager *manager;
-    std::vector<LoadingTask> tasks;
-    std::vector<std::shared_ptr<DirectoryChangeRequest>> requests;
-}
+@interface NCGoToPaletteUTPanel : NSObject
 @property(nonatomic, strong) NCGoToPaletteUTView *view;
 - (uint64_t)navigationEpoch;
 - (uint64_t)beginNavigationEpoch;
@@ -122,7 +121,15 @@ bool DrainMainQueue()
 - (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<DirectoryChangeRequest>)_request;
 @end
 
-@implementation NCGoToPaletteUTPanel
+@implementation NCGoToPaletteUTPanel {
+@public
+    uint64_t epoch;
+    PaletteUTVFSManager *manager;
+    std::vector<LoadingTask> tasks;
+    std::vector<std::shared_ptr<DirectoryChangeRequest>> requests;
+}
+@synthesize view;
+
 - (uint64_t)navigationEpoch
 {
     return epoch;
@@ -158,9 +165,13 @@ bool DrainMainQueue()
 @end
 
 @implementation NCGoToPaletteUTState
+@synthesize window;
+@synthesize activePanelController;
+@synthesize containsPanel;
+
 - (bool)isLeftController:(PanelController *)_panel
 {
-    return self.containsPanel && (id)_panel == self.activePanelController;
+    return self.containsPanel && static_cast<id>(_panel) == self.activePanelController;
 }
 - (bool)isRightController:(PanelController *) [[maybe_unused]] _panel
 {
@@ -211,11 +222,12 @@ struct NavigationContext {
                                     .path = @"test://server/same-name/folder/",
                                     .source = palette::Source::History});
         snapshot.candidates.emplace_back(snapshot.entries[0].title, snapshot.entries[0].path);
-        controller = [(id<NCGoToPaletteNavigationUTController>)[NSClassFromString(@"NCGoToPaletteController") alloc]
-             initWithState:(MainWindowFilePanelState *)state
-                     panel:(PanelController *)panel
-                  snapshot:std::move(snapshot)
-            networkManager:network];
+        controller =
+            [static_cast<id<NCGoToPaletteNavigationUTController>>([NSClassFromString(@"NCGoToPaletteController") alloc])
+                 initWithState:reinterpret_cast<MainWindowFilePanelState *>(state)
+                         panel:reinterpret_cast<PanelController *>(panel)
+                      snapshot:std::move(snapshot)
+                networkManager:network];
     }
 
     ~NavigationContext()
@@ -224,7 +236,7 @@ struct NavigationContext {
         state.activePanelController = nil;
         state = nil;
         controller = nil;
-        (void)DrainMainQueue();
+        static_cast<void>(DrainMainQueue());
         panel->tasks.clear();
         panel->requests.clear();
         panel = nil;
@@ -399,7 +411,7 @@ TEST_CASE(PREFIX "Restorer reports a failed host once and suppresses cancelled c
 {
     NavigationContext ctx;
     const auto promise = ctx.manager.GetVFSPromiseByPosition(0);
-    actions::AsyncVFSPromiseRestorer restorer((PanelController *)ctx.panel, ctx.manager);
+    actions::AsyncVFSPromiseRestorer restorer(reinterpret_cast<PanelController *>(ctx.panel), ctx.manager);
     unsigned succeeded = 0;
     unsigned failed = 0;
     std::optional<nc::Error> error;
@@ -454,7 +466,8 @@ TEST_CASE(PREFIX "Restorer reports a failed host once and suppresses cancelled c
 TEST_CASE(PREFIX "A cancelled persistent restore never starts accessing the location")
 {
     NavigationContext ctx;
-    actions::AsyncPersistentLocationRestorer restorer((PanelController *)ctx.panel, ctx.manager, ctx.network);
+    actions::AsyncPersistentLocationRestorer restorer(
+        reinterpret_cast<PanelController *>(ctx.panel), ctx.manager, ctx.network);
     PersistentLocation location;
     location.path = "/unvisited/";
     unsigned succeeded = 0;
