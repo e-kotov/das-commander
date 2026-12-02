@@ -8,6 +8,7 @@
 #include <VFS/NetFTP.h>
 #include <VFS/NetSFTP.h>
 #include <VFS/ArcLA.h>
+#include "../../VFS/source/Native/File.h"
 #include <Base/algo.h>
 #include <Base/WriteAtomically.h>
 #include <set>
@@ -44,6 +45,63 @@ static void RunOperationAndCheckSuccess(nc::ops::Operation &operation)
     operation.Start();
     operation.Wait();
     REQUIRE(operation.State() == OperationState::Completed);
+}
+
+TEST_CASE(PREFIX "a VFS read preference cannot exceed the copy buffer")
+{
+    constexpr size_t buffer_size = 2 * 1024 * 1024;
+    struct File final : native::File {
+        using native::File::File;
+        std::expected<size_t, Error> PreferredIOSize() const override { return 2 * buffer_size; }
+        std::expected<size_t, Error> Read(void *_buffer, size_t _size) override
+        {
+            if( _size > buffer_size )
+                return std::unexpected(Error{Error::POSIX, EINVAL});
+            return native::File::Read(_buffer, _size);
+        }
+    };
+    struct Host final : NativeHost {
+        using NativeHost::NativeHost;
+        bool IsNativeFS() const noexcept override { return false; }
+        std::expected<std::shared_ptr<VFSFile>, Error> CreateFile(std::string_view _path,
+                                                                  const VFSCancelChecker &) override
+        {
+            return std::make_shared<File>(_path, std::static_pointer_cast<NativeHost>(SharedPtr()));
+        }
+    };
+
+    const TempTestDir source, destination;
+    const auto host = std::make_shared<Host>(*TestEnv().native_fs_man, *TestEnv().fsevents_file_update);
+    const auto data = MakeNoise(buffer_size + 1);
+    REQUIRE(Save(source.directory / "file", data));
+    auto items = FetchItems(source.directory.native(), {"file"}, *host);
+    REQUIRE(items.size() == 1);
+    CopyingOptions opts;
+    opts.verification = CopyingOptions::ChecksumVerification::Always;
+    Copying copy(std::move(items), destination.directory.native() + "/", TestEnv().vfs_native, opts);
+    RunOperationAndCheckSuccess(copy);
+    CHECK(VFSCompareEntries(source.directory / "file", host, destination.directory / "file", TestEnv().vfs_native) ==
+          0);
+}
+
+TEST_CASE(PREFIX "start preflight stops a copy if the destination appeared while it was waiting")
+{
+    const TempTestDir source, destination;
+    const auto source_file = source.directory / "file";
+    const auto target_file = destination.directory / "file";
+    REQUIRE(Save(source_file, MakeNoise(1234)));
+    const auto host = TestEnv().vfs_native;
+    auto items = FetchItems(source.directory.native(), {"file"}, *host);
+    REQUIRE(items.size() == 1);
+    CopyingOptions opts;
+    opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+    Copying copy(std::move(items), destination.directory.native() + "/", host, opts);
+    copy.SetPreflight([target_file](const VFSCancelChecker &) { return !std::filesystem::exists(target_file); });
+    REQUIRE(Save(target_file, MakeNoise(4321)));
+    copy.Start();
+    copy.Wait();
+    CHECK(copy.State() == OperationState::Stopped);
+    CHECK(std::filesystem::file_size(target_file) == 4321);
 }
 
 TEST_CASE(PREFIX "Verify that /Applications/ and temp dir are on the same fs")
