@@ -11,6 +11,7 @@
 #include <NimbleCommander/States/Terminal/SettingsAdaptor.h>
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "FilePanelOverlappedTerminal.h"
+#include "../Helpers/PanelCommandLine.h"
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
 #include <Utility/ObjCpp.h>
@@ -28,6 +29,23 @@ static const auto g_BashPromptInputDelay = 10ms;
 static const auto g_TaskStartInputDelay = 50ms;
 static const auto g_LongProcessDelay = 100ms;
 static const auto g_HintBarHeight = 20.;
+
+using nc::panel::cmdline::RunResult;
+
+static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
+{
+    switch( _type ) {
+        case ShellTask::ShellType::Bash:
+            return nc::panel::cmdline::ShellKind::Bash;
+        case ShellTask::ShellType::ZSH:
+            return nc::panel::cmdline::ShellKind::ZSH;
+        case ShellTask::ShellType::TCSH:
+            return nc::panel::cmdline::ShellKind::TCSH;
+        case ShellTask::ShellType::Unknown:
+            return nc::panel::cmdline::ShellKind::Unknown;
+    }
+    return nc::panel::cmdline::ShellKind::Unknown;
+}
 
 @implementation FilePanelOverlappedTerminal {
     NCTermScrollView *m_TermScrollView;
@@ -410,12 +428,27 @@ static const auto g_HintBarHeight = 20.;
     m_Task->WriteChildInput("\n");
 }
 
-- (bool)runCommandLine:(const std::string &)_input
+- (std::optional<RunResult>)commandLineRefusal
 {
-    if( self.state != ShellTask::TaskState::Shell || _input.empty() )
-        return false;
-    m_Task->WriteChildInput(_input);
-    return true;
+    if( self.state != ShellTask::TaskState::Shell || m_PromptSeq.load(std::memory_order_acquire) == 0 ||
+        self.isChDirInProgress || !m_Task->IsAtIdlePrompt() )
+        return RunResult::Busy;
+    if( !self.isShellVirgin )
+        return RunResult::TextAtPrompt;
+    return std::nullopt;
+}
+
+- (RunResult)runCommandLine:(const std::string &)_command inFolder:(const std::string &)_folder
+{
+    dispatch_assert_main_queue();
+    if( const std::optional<RunResult> refusal = self.commandLineRefusal )
+        return *refusal;
+    const auto input =
+        nc::panel::cmdline::ComposeShellInput(_command, _folder, m_Task->CWD(), ShellKindOf(m_Task->GetShellType()));
+    if( !input )
+        return input.error();
+    m_Task->WriteChildInput(*input);
+    return RunResult::Sent;
 }
 
 - (bool)isShellVirgin

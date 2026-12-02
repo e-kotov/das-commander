@@ -160,8 +160,9 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 
 - (void)hidePanelsSplitView
 {
-    [self activateOverlappedTerminal];
+    // The focus leaves the command line first, so that a terminal started now opens in the active panel's folder.
     [self moveFocusOutOfCommandLine];
+    [self activateOverlappedTerminal];
     m_SplitView.hidden = true;
     [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];

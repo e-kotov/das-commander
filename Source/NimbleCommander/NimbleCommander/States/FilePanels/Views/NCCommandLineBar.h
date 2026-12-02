@@ -20,19 +20,20 @@ class History;
 @end
 
 // The Total Commander-style command line below the panels: the active panel's folder as a prompt, a single-line
-// text field, and room for a short error message. Up and Down walk the history of entered lines.
+// text field, and room for a short error message. Up and Down walk the history of entered lines; the history is
+// shared, the position in it is the bar's own.
 @interface NCCommandLineBar : NSView <NSTextFieldDelegate>
 
 - (instancetype)initWithFrame:(NSRect)_frame NS_UNAVAILABLE;
 - (instancetype)initWithCoder:(NSCoder *)_coder NS_UNAVAILABLE;
-- (instancetype)initWithHistory:(nc::panel::cmdline::History &)_history;
+- (instancetype)initWithHistory:(const nc::panel::cmdline::History &)_history;
 
 @property(nonatomic, weak) id<NCCommandLineBarDelegate> delegate;
 
 // The folder shown in front of the field.
 @property(nonatomic, copy) NSString *prompt;
 
-// The text in the field.
+// The text in the field. Setting it ends any walk through the history.
 @property(nonatomic, copy) NSString *text;
 
 // True while the field has the keyboard focus.

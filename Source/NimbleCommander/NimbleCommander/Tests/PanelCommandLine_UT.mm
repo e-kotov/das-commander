@@ -104,16 +104,64 @@ TEST_CASE(PREFIX "Resolve paths against a base folder")
     CHECK(Resolve("etc", "/", home) == "/etc");
 }
 
-TEST_CASE(PREFIX "HasControlCharacters")
+TEST_CASE(PREFIX "IsSafeText accepts ordinary text")
 {
-    CHECK(!HasControlCharacters("ls -la | grep 'x'"));
-    CHECK(!HasControlCharacters("echo\ttab"));
-    CHECK(!HasControlCharacters("Grüße"));
-    CHECK(HasControlCharacters("ls\nrm -rf x"));
-    CHECK(HasControlCharacters("ls\r"));
-    CHECK(HasControlCharacters(std::string_view("a\0b", 3)));
-    CHECK(HasControlCharacters("a\x1b[31m"));
-    CHECK(HasControlCharacters("a\x7f"));
+    CHECK(IsSafeText(""));
+    CHECK(IsSafeText("ls -la | grep 'x' && echo \"$HOME\" # done"));
+    CHECK(IsSafeText("Grüße/日本語/emoji 😀"));
+    CHECK(IsSafeText("/Users/me/My Folder"));
+    CHECK(IsSafeText("\u00A0\u00FF\u2027\u202A\U0010FFFF")); // the neighbours of the refused ranges
+}
+
+TEST_CASE(PREFIX "IsSafeText refuses control characters, separators and invalid UTF-8")
+{
+    const std::string_view unsafe[] = {
+        "ls\nrm -rf x",              // line feed
+        "ls\r",                      // carriage return
+        "echo\ttab",                 // tab: completion in an interactive shell
+        std::string_view("a\0b", 3), // NUL
+        "x\x03touch /tmp/pwn",       // Ctrl+C
+        "x\x15touch /tmp/pwn",       // Ctrl+U
+        "a\x1b[31m",                 // escape sequence
+        "a\x7f",                     // DEL
+        "a\u0080b",                  // C1, first
+        "a\u0085b",                  // NEL
+        "a\u009Fb",                  // C1, last
+        "echo ok\u2028; rm -rf ~",   // line separator
+        "echo ok\u2029; rm -rf ~",   // paragraph separator
+        "a\x80z",                    // a lone continuation byte
+        "a\x9b"
+        "31m",               // a raw C1 byte (CSI in 8-bit terminals)
+        "a\xC0\x8A",         // overlong line feed
+        "a\xE0\x80\x8A",     // overlong line feed, 3 bytes
+        "a\xC2",             // truncated
+        "a\xE2\x80",         // truncated
+        "a\xED\xA0\x80",     // a surrogate
+        "a\xF4\x90\x80\x80", // above U+10FFFF
+        "a\xFF",             // never valid
+    };
+    for( const auto text : unsafe ) {
+        INFO(text);
+        CHECK(!IsSafeText(text));
+    }
+}
+
+TEST_CASE(PREFIX "ToUTF8 keeps embedded NUL characters")
+{
+    const unichar chars[] = {'!', 'r', 'm', ' ', '~', '/', 0, 'x'};
+    NSString *const with_nul = [NSString stringWithCharacters:chars length:std::size(chars)];
+    const std::optional<std::string> utf8 = ToUTF8(with_nul);
+    REQUIRE(utf8);
+    CHECK(*utf8 == std::string_view("!rm ~/\0x", 8));
+    CHECK(!IsSafeText(*utf8));
+    CHECK(Parse(*utf8).argument.size() == 7);
+
+    CHECK(ToUTF8(nil) == "");
+    CHECK(ToUTF8(@"") == "");
+    CHECK(ToUTF8(@"Grüße") == "Grüße");
+
+    const unichar lone_surrogate[] = {'a', 0xD800, 'b'};
+    CHECK(ToUTF8([NSString stringWithCharacters:lone_surrogate length:std::size(lone_surrogate)]) == std::nullopt);
 }
 
 TEST_CASE(PREFIX "QuoteForShell")
@@ -136,20 +184,93 @@ TEST_CASE(PREFIX "SameFolder")
 
 TEST_CASE(PREFIX "ComposeShellInput")
 {
-    SECTION("The shell is already in the folder")
+    using enum ShellKind;
+    SECTION("The shell is already in the folder: the command is typed as it is")
     {
-        CHECK(ComposeShellInput("ls -la", "/Users/me/", "/Users/me/") == "ls -la\n");
-        CHECK(ComposeShellInput("ls -la", "/Users/me", "/Users/me/") == "ls -la\n");
-    }
-    SECTION("The shell is elsewhere or its folder is unknown")
-    {
-        CHECK(ComposeShellInput("ls", "/Users/me/My Folder/", "/tmp/") == "cd '/Users/me/My Folder' && ls\n");
-        CHECK(ComposeShellInput("ls", "/Users/me", "") == "cd '/Users/me' && ls\n");
-        CHECK(ComposeShellInput("make", "/", "/tmp/") == "cd '/' && make\n");
+        for( const ShellKind shell : {Bash, ZSH, TCSH} ) {
+            CHECK(ComposeShellInput("ls -la", "/Users/me/", "/Users/me/", shell) == "ls -la\n");
+            CHECK(ComposeShellInput("ls -la", "/Users/me", "/Users/me/", shell) == "ls -la\n");
+            CHECK(ComposeShellInput("echo hi!", "/Users/me", "/Users/me/", shell) == "echo hi!\n");
+        }
     }
     SECTION("No folder means the shell's current one")
     {
-        CHECK(ComposeShellInput("ls", "", "/tmp/") == "ls\n");
+        CHECK(ComposeShellInput("ls", "", "/tmp/", Bash) == "ls\n");
+    }
+    SECTION("The shell is elsewhere: a failed cd runs nothing of the command")
+    {
+        for( const ShellKind shell : {Bash, ZSH} ) {
+            CHECK(ComposeShellInput("ls", "/Users/me/My Folder/", "/tmp/", shell) ==
+                  "cd '/Users/me/My Folder' && eval 'ls'\n");
+            CHECK(ComposeShellInput("ls", "/Users/me", "", shell) == "cd '/Users/me' && eval 'ls'\n");
+            CHECK(ComposeShellInput("make", "/", "/tmp/", shell) == "cd '/' && eval 'make'\n");
+            // Everything after "&&" is a single quoted word: ";", "||", "}" and "#" can't escape it.
+            CHECK(ComposeShellInput("make; rm -rf build", "/a", "/tmp/", shell) ==
+                  "cd '/a' && eval 'make; rm -rf build'\n");
+            CHECK(ComposeShellInput("test -f ok || rm *", "/a", "/tmp/", shell) ==
+                  "cd '/a' && eval 'test -f ok || rm *'\n");
+            CHECK(ComposeShellInput("true; }; touch x; {", "/a", "/tmp/", shell) ==
+                  "cd '/a' && eval 'true; }; touch x; {'\n");
+            CHECK(ComposeShellInput("echo 'a!b' \"it's\" # c", "/a/it's!", "/tmp/", shell) ==
+                  "cd '/a/it'\\''s'\\!'' && eval 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # c'\n");
+            CHECK(ComposeShellInput("sleep 1 &", "/a", "/tmp/", shell) == "cd '/a' && eval 'sleep 1 &'\n");
+        }
+    }
+    SECTION("tcsh repeats history substitution inside eval, so it isn't asked to change the folder")
+    {
+        CHECK(ComposeShellInput("ls", "/Users/me", "/tmp/", TCSH) == std::unexpected(RunResult::TcshInOtherFolder));
+    }
+    SECTION("Unknown shells are refused")
+    {
+        CHECK(ComposeShellInput("ls", "/tmp", "/tmp/", Unknown) == std::unexpected(RunResult::UnsupportedShell));
+    }
+    SECTION("Empty commands are refused")
+    {
+        CHECK(ComposeShellInput("", "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::EmptyCommand));
+        CHECK(ComposeShellInput("  ", "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::EmptyCommand));
+    }
+    SECTION("Control characters in the command are refused")
+    {
+        for( const std::string_view command :
+             {"ls\nrm -rf ~", "ls\trm", "x\x03rm", "x\x15rm", "ls\u2028rm", "ls\u0085rm", "ls\x80"} ) {
+            INFO(command);
+            CHECK(ComposeShellInput(command, "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::UnsafeCommand));
+            CHECK(ComposeShellInput(command, "/a", "/tmp/", ZSH) == std::unexpected(RunResult::UnsafeCommand));
+        }
+        CHECK(ComposeShellInput(std::string_view("rm ~/\0x", 7), "/tmp", "/tmp/", Bash) ==
+              std::unexpected(RunResult::UnsafeCommand));
+    }
+    SECTION("Control characters in the folder are refused, also when no cd is needed")
+    {
+        for( const std::string_view folder : {"/tmp/x\x03touch pwn #",
+                                              "/tmp/x\x15touch pwn #",
+                                              "/tmp/x\ntouch pwn\n",
+                                              "/tmp/x\ty",
+                                              "/tmp/x\u2028y",
+                                              "/tmp/x\u009By",
+                                              "/tmp/x\x9By"} ) {
+            INFO(folder);
+            CHECK(ComposeShellInput("ls", folder, "/", Bash) == std::unexpected(RunResult::UnsafeFolder));
+            CHECK(ComposeShellInput("ls", folder, folder, ZSH) == std::unexpected(RunResult::UnsafeFolder));
+            CHECK(ComposeShellInput("ls", folder, folder, TCSH) == std::unexpected(RunResult::UnsafeFolder));
+        }
+        CHECK(ComposeShellInput("ls", std::string_view("/tmp/a\0b", 8), "/", Bash) ==
+              std::unexpected(RunResult::UnsafeFolder));
+    }
+    SECTION("Long commands are refused")
+    {
+        const std::string longest(MaxCommandLength, 'x');
+        CHECK(ComposeShellInput(longest, "/tmp", "/tmp/", Bash) == longest + "\n");
+        CHECK(ComposeShellInput(longest + "x", "/tmp", "/tmp/", Bash) == std::unexpected(RunResult::CommandTooLong));
+        // With changing the folder, the whole line must stay below the terminal's limit.
+        CHECK(ComposeShellInput(longest, "/abcd", "/tmp/", Bash) == std::unexpected(RunResult::InputTooLong));
+        const std::string many_quotes(300, '\'');
+        CHECK(ComposeShellInput(many_quotes, "/a", "/tmp/", Bash) == std::unexpected(RunResult::InputTooLong));
+        const std::string folder = "/" + std::string(99, 'f');
+        const std::string fits(MaxShellInputLength - folder.size() - std::string_view("cd '' && eval ''\n").size(),
+                               'x');
+        CHECK(ComposeShellInput(fits, folder, "/tmp/", Bash)->size() == MaxShellInputLength);
+        CHECK(ComposeShellInput(fits + "x", folder, "/tmp/", Bash) == std::unexpected(RunResult::InputTooLong));
     }
 }
 
@@ -180,48 +301,92 @@ TEST_CASE(PREFIX "History keeps the newest entries without duplicates")
     CHECK(h.Entries() == std::vector<std::string>{"x", "z", "w"});
 }
 
-TEST_CASE(PREFIX "History navigation")
+TEST_CASE(PREFIX "History doesn't remember lines starting with a space, or long ones")
+{
+    CHECK(History::ShouldRemember("!ls"));
+    CHECK(History::ShouldRemember("~/Documents"));
+    CHECK(!History::ShouldRemember(" !export TOKEN=secret"));
+    CHECK(!History::ShouldRemember("\t!export TOKEN=secret"));
+    CHECK(!History::ShouldRemember(""));
+    CHECK(!History::ShouldRemember("  "));
+    CHECK(History::ShouldRemember(std::string(History::MaxEntryLength, 'x')));
+    CHECK(!History::ShouldRemember(std::string(History::MaxEntryLength + 1, 'x')));
+
+    History h;
+    h.Add("!ls");
+    h.Add(" !export TOKEN=secret");
+    h.Add(std::string(History::MaxEntryLength + 1, 'x'));
+    CHECK(h.Entries() == std::vector<std::string>{"!ls"});
+
+    // Also entries in an older state file are filtered.
+    h.Assign({"!ls", " !secret", std::string(History::MaxEntryLength + 1, 'x'), "/tmp"});
+    CHECK(h.Entries() == std::vector<std::string>{"!ls", "/tmp"});
+}
+
+TEST_CASE(PREFIX "HistoryCursor")
 {
     History h;
+    HistoryCursor c;
     SECTION("Empty history")
     {
-        CHECK(h.Previous("typed") == std::nullopt);
-        CHECK(h.Next() == std::nullopt);
+        CHECK(c.Previous(h, "typed") == std::nullopt);
+        CHECK(c.Next(h) == std::nullopt);
+        CHECK(!c.IsNavigating());
     }
     SECTION("Up walks back, Down walks forward and returns to the typed text")
     {
         h.Add("one");
         h.Add("two");
         h.Add("three");
-        CHECK(h.Next() == std::nullopt);
-        CHECK(h.Previous("draft") == "three");
-        CHECK(h.Previous("three") == "two");
-        CHECK(h.Previous("two") == "one");
-        CHECK(h.Previous("one") == std::nullopt);
-        CHECK(h.Next() == "two");
-        CHECK(h.Next() == "three");
-        CHECK(h.Next() == "draft");
-        CHECK(h.Next() == std::nullopt);
-        CHECK(h.Previous("draft 2") == "three");
-    }
-    SECTION("Adding ends the navigation")
-    {
-        h.Add("one");
-        h.Add("two");
-        CHECK(h.Previous("") == "two");
-        CHECK(h.Previous("two") == "one");
-        h.Add("one");
-        CHECK(h.Entries() == std::vector<std::string>{"two", "one"});
-        CHECK(h.Previous("") == "one");
+        CHECK(c.Next(h) == std::nullopt);
+        CHECK(c.Previous(h, "draft") == "three");
+        CHECK(c.Previous(h, "three") == "two");
+        CHECK(c.Previous(h, "two") == "one");
+        CHECK(c.Previous(h, "one") == std::nullopt);
+        CHECK(c.Next(h) == "two");
+        CHECK(c.Next(h) == "three");
+        CHECK(c.Next(h) == "draft");
+        CHECK(!c.IsNavigating());
+        CHECK(c.Next(h) == std::nullopt);
+        CHECK(c.Previous(h, "draft 2") == "three");
     }
     SECTION("Reset forgets the position and the draft")
     {
         h.Add("one");
-        CHECK(h.Previous("draft") == "one");
-        h.ResetNavigation();
-        CHECK(h.Next() == std::nullopt);
-        CHECK(h.Previous("") == "one");
-        CHECK(h.Next() == "");
+        CHECK(c.Previous(h, "draft") == "one");
+        c.Reset();
+        CHECK(c.Next(h) == std::nullopt);
+        CHECK(c.Previous(h, "") == "one");
+        CHECK(c.Next(h) == "");
+    }
+    SECTION("Two cursors on one history don't disturb each other")
+    {
+        h.Add("one");
+        h.Add("two");
+        HistoryCursor other;
+        CHECK(c.Previous(h, "mine") == "two");
+        CHECK(other.Previous(h, "theirs") == "two");
+        CHECK(other.Previous(h, "two") == "one");
+        CHECK(c.Previous(h, "two") == "one");
+        CHECK(c.Next(h) == "two");
+        CHECK(c.Next(h) == "mine");
+        CHECK(other.Next(h) == "two");
+        CHECK(other.Next(h) == "theirs");
+    }
+    SECTION("The history may shrink while navigating")
+    {
+        h.Add("one");
+        h.Add("two");
+        h.Add("three");
+        CHECK(c.Previous(h, "") == "three");
+        CHECK(c.Previous(h, "") == "two");
+        CHECK(c.Previous(h, "") == "one");
+        h.Assign({"x"});
+        CHECK(c.Next(h) == "");
+        CHECK(c.Previous(h, "") == "x");
+        h.Assign({});
+        CHECK(c.Previous(h, "") == std::nullopt);
+        CHECK(c.Next(h) == "");
     }
 }
 

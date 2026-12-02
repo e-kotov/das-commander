@@ -57,18 +57,52 @@ static void SaveSharedHistory()
     StateConfig().Set(g_StateHistoryPath, json);
 }
 
-static NSString *ToNS(std::string_view _s)
+// Paths that aren't valid UTF-8 are shown in a fallback encoding rather than not at all.
+static NSString *ToNS(const std::string &_s)
 {
-    NSString *const s = [NSString stringWithUTF8StdStringView:_s];
+    NSString *const s = [NSString stringWithUTF8StdStringFallback:_s];
     return s ? s : @"";
 }
 
-// Where a "!command" runs.
-enum class CommandDestination : uint8_t {
-    OverlappedTerminal, // the terminal below the panels, when it is shown and idle
-    OppositePanel,      // the terminal shown in place of the inactive panel, when it is idle
-    TerminalWindow      // the full-window terminal
-};
+static NSString *MessageForRunResult(cmdline::RunResult _result)
+{
+    using enum cmdline::RunResult;
+    switch( _result ) {
+        case Sent:
+            return @"";
+        case Busy:
+            return NSLocalizedString(@"The terminal is busy: a program is running in it, or it is changing its folder.",
+                                     "Error in the command line below the panels");
+        case TextAtPrompt:
+            return NSLocalizedString(@"Something is typed at the terminal's prompt. Run or clear it there first.",
+                                     "Error in the command line below the panels");
+        case NotReady:
+            return NSLocalizedString(@"The terminal didn't get ready to run the command.",
+                                     "Error in the command line below the panels");
+        case EmptyCommand:
+            return NSLocalizedString(@"Type a command after “!”.", "Error in the command line below the panels");
+        case UnsafeCommand:
+            return NSLocalizedString(@"The command contains a line break, a tab or another control character.",
+                                     "Error in the command line below the panels");
+        case UnsafeFolder:
+            return NSLocalizedString(@"Commands can't run in this folder: its path contains a line break or another "
+                                     @"control character.",
+                                     "Error in the command line below the panels");
+        case CommandTooLong:
+            return NSLocalizedString(@"The command is too long.", "Error in the command line below the panels");
+        case InputTooLong:
+            return NSLocalizedString(@"The command and the folder's path together are too long for the terminal.",
+                                     "Error in the command line below the panels");
+        case UnsupportedShell:
+            return NSLocalizedString(@"Commands run only in a terminal with bash, zsh or tcsh.",
+                                     "Error in the command line below the panels");
+        case TcshInOtherFolder:
+            return NSLocalizedString(@"The terminal runs tcsh in another folder, and tcsh can't safely change the "
+                                     @"folder first. Switch the terminal to this folder and try again.",
+                                     "Error in the command line below the panels");
+    }
+    return @"";
+}
 
 @implementation MainWindowFilePanelState (CommandLineSupport)
 
@@ -159,8 +193,8 @@ enum class CommandDestination : uint8_t {
 
 - (void)toggleCommandLine
 {
+    // The settings observer updates the bar in every window.
     GlobalConfig().Set(g_ConfigShowCommandLine, !self.commandLineEnabled);
-    [self updateCommandLineVisibility];
 }
 
 - (void)focusCommandLine
@@ -175,6 +209,8 @@ enum class CommandDestination : uint8_t {
         GlobalConfig().Set(g_ConfigShowCommandLine, true);
     [self updateCommandLineVisibility];
     [self updateCommandLinePrompt];
+    // A bar that was hidden has no height yet; the field editor needs its final frame.
+    [self layoutSubtreeIfNeeded];
     [m_CommandLineBar focus];
 }
 
@@ -185,11 +221,24 @@ enum class CommandDestination : uint8_t {
     [m_CommandLineBar showMessage:_message];
 }
 
+- (void)reportRunResult:(cmdline::RunResult)_result
+{
+    [self reportCommandLineError:MessageForRunResult(_result)];
+}
+
+// Adds a line that was carried out to the history, unless it starts with a space.
+- (void)rememberCommandLine:(const std::string &)_line
+{
+    if( !cmdline::History::ShouldRemember(_line) )
+        return;
+    SharedHistory().Add(_line);
+    SaveSharedHistory();
+}
+
 // The line was carried out: remember it, clear the field and give the focus back to the panel.
 - (void)acceptCommandLine:(const std::string &)_line forPanel:(PanelController *)_panel
 {
-    SharedHistory().Add(_line);
-    SaveSharedHistory();
+    [self rememberCommandLine:_line];
     m_CommandLineBar.text = @"";
     [m_CommandLineBar clearMessage];
     [self ActivatePanelByController:_panel];
@@ -199,7 +248,6 @@ enum class CommandDestination : uint8_t {
 {
     // Like in Total Commander, Escape clears the command line.
     ++m_CommandLineRequest;
-    SharedHistory().ResetNavigation();
     m_CommandLineBar.text = @"";
     [m_CommandLineBar clearMessage];
     if( PanelController *const panel = self.commandLineTargetPanel )
@@ -215,7 +263,14 @@ enum class CommandDestination : uint8_t {
         return;
     }
 
-    const std::string line = _line.UTF8String ? _line.UTF8String : "";
+    // The whole text, including any NUL character, which would otherwise cut the line short unnoticed.
+    const std::optional<std::string> utf8 = cmdline::ToUTF8(_line);
+    if( !utf8 ) {
+        [self reportCommandLineError:NSLocalizedString(@"The line contains a character that can't be used.",
+                                                       "Error in the command line below the panels")];
+        return;
+    }
+    const std::string &line = *utf8;
     const cmdline::ParsedLine parsed = cmdline::Parse(line);
     switch( parsed.kind ) {
         case cmdline::ParsedLine::Kind::Empty:
@@ -239,8 +294,9 @@ enum class CommandDestination : uint8_t {
                                                        "Error in the command line below the panels")];
         return;
     }
-    if( cmdline::HasControlCharacters(_path) ) {
-        [self reportCommandLineError:NSLocalizedString(@"The path contains a line break or another control character.",
+    if( !cmdline::IsSafeText(_path) ) {
+        [self reportCommandLineError:NSLocalizedString(@"The path contains a line break, a tab or another control "
+                                                       @"character.",
                                                        "Error in the command line below the panels")];
         return;
     }
@@ -275,10 +331,22 @@ enum class CommandDestination : uint8_t {
         candidates.push_back({native, cmdline::Resolve(_path, base_folder, home)});
     }
 
+    // Where the panel was when the line was submitted: the answer only counts if it is still there.
+    const bool was_uniform = _panel.isUniform;
+    const std::string location = was_uniform ? _panel.currentDirectoryPath : std::string{};
+    const VFSHostPtr location_host = was_uniform ? _panel.vfs : nullptr;
+
     const uint64_t request = m_CommandLineRequest;
     __weak MainWindowFilePanelState *weak_self = self;
     __weak PanelController *weak_panel = _panel;
-    dispatch_to_background([=] {
+    dispatch_to_background([candidates = std::move(candidates),
+                            request,
+                            weak_self,
+                            weak_panel,
+                            line = _line,
+                            was_uniform,
+                            location,
+                            location_host] {
         // Stat() may take a while on a server, so it runs in the background.
         std::optional<Candidate> found;
         bool is_directory = false;
@@ -290,20 +358,45 @@ enum class CommandDestination : uint8_t {
                 is_directory = (st->mode & S_IFMT) == S_IFDIR;
                 break;
             }
+            // A broken symlink can't be followed, but it can be shown in its folder.
+            const bool dangling =
+                st.error().Domain() == Error::POSIX && (st.error().Code() == ENOENT || st.error().Code() == ELOOP);
+            if( dangling && candidate.host->Stat(candidate.path, VFSFlags::F_NoFollow) ) {
+                found = candidate;
+                is_directory = false;
+                break;
+            }
             if( !error )
                 error = st.error();
         }
-        dispatch_to_main_queue([=] {
+        dispatch_to_main_queue([candidates,
+                                request,
+                                weak_self,
+                                weak_panel,
+                                line,
+                                was_uniform,
+                                location,
+                                location_host,
+                                found = std::move(found),
+                                is_directory,
+                                error = std::move(error)] {
             MainWindowFilePanelState *const me = weak_self;
             PanelController *const panel = weak_panel;
-            if( me == nil || panel == nil || me->m_CommandLineRequest != request ||
-                ![me->m_CommandLineBar.text isEqualToString:ToNS(_line)] )
-                return; // the user has moved on or edited the line meanwhile
+            if( me == nil || panel == nil )
+                return;
+            // The user has moved on meanwhile: submitted or cleared the line, edited it, left the command line,
+            // switched to another panel or tab, or the panel went elsewhere.
+            const bool same_location =
+                panel.isUniform == was_uniform &&
+                (!was_uniform || (panel.currentDirectoryPath == location && panel.vfs == location_host));
+            if( me->m_CommandLineRequest != request || !me.isCommandLineFocused || me.commandLineTargetPanel != panel ||
+                !same_location || ![me->m_CommandLineBar.text isEqualToString:ToNS(line)] )
+                return;
             if( !found ) {
                 [me reportCommandLineNotFound:candidates.front().path error:error];
                 return;
             }
-            [me goFromCommandLineTo:found->path on:found->host isDirectory:is_directory line:_line panel:panel];
+            [me goFromCommandLineTo:found->path on:found->host isDirectory:is_directory line:line panel:panel];
         });
     });
 }
@@ -349,11 +442,14 @@ enum class CommandDestination : uint8_t {
     }
 
     __weak MainWindowFilePanelState *weak_self = self;
-    request->LoadingResultCallback = [weak_self, line = _line](const std::expected<void, Error> &_result) {
+    request->LoadingResultCallback = [weak_self, line = _line, command_line_request = m_CommandLineRequest](
+                                         const std::expected<void, Error> &_result) {
         // Called on the main queue.
         MainWindowFilePanelState *const me = weak_self;
         if( me == nil || _result || IsCancellation(_result.error()) )
             return;
+        if( me->m_CommandLineRequest != command_line_request )
+            return; // another line has been submitted or cleared since, the error would be confusing
         // E.g. no permission to read the folder: show why, and give the line back for correcting it.
         if( me->m_CommandLineBar.text.length == 0 )
             me->m_CommandLineBar.text = ToNS(line);
@@ -370,17 +466,6 @@ enum class CommandDestination : uint8_t {
 
 - (void)runFromCommandLine:(const std::string &)_command line:(const std::string &)_line panel:(PanelController *)_panel
 {
-    if( _command.empty() ) {
-        [self reportCommandLineError:NSLocalizedString(@"Type a command after “!”.",
-                                                       "Error in the command line below the panels")];
-        return;
-    }
-    if( cmdline::HasControlCharacters(_command) ) {
-        [self
-            reportCommandLineError:NSLocalizedString(@"The command contains a line break or another control character.",
-                                                     "Error in the command line below the panels")];
-        return;
-    }
     if( base::AmISandboxed() ) {
         [self reportCommandLineError:NSLocalizedString(@"This version of Das Commander can't run commands.",
                                                        "Error in the command line below the panels")];
@@ -394,51 +479,76 @@ enum class CommandDestination : uint8_t {
                                                        "Error in the command line below the panels")];
         return;
     }
-
     const std::string folder = _panel.currentDirectoryPath;
-    FilePanelOverlappedTerminal *const overlapped = m_OverlappedTerminal->terminal;
-    FilePanelOverlappedTerminal *const opposite = self.terminalInOppositePanel;
-    const auto idle = [](FilePanelOverlappedTerminal *_terminal) {
-        return _terminal != nil && _terminal.state == nc::term::ShellTask::TaskState::Shell && _terminal.isShellVirgin;
-    };
+    // Checked again when the command is typed into a terminal; checking here as well refuses it before a terminal is
+    // shown.
+    if( const std::optional<cmdline::RunResult> refusal = cmdline::CheckCommand(_command, folder) ) {
+        [self reportRunResult:*refusal];
+        return;
+    }
 
     // A terminal that is already visible is preferred, so that the output appears next to the panels. A terminal
     // that is busy or has something typed in it is left alone.
-    CommandDestination destination = CommandDestination::TerminalWindow;
-    if( self.overlappedTerminalVisible && idle(overlapped) )
-        destination = CommandDestination::OverlappedTerminal;
-    else if( opposite != nil && self.panelOwningTerminalInOppositePanel == _panel && idle(opposite) )
-        destination = CommandDestination::OppositePanel;
+    const auto ready = [](FilePanelOverlappedTerminal *_terminal) {
+        return _terminal != nil && !_terminal.commandLineRefusal;
+    };
+    FilePanelOverlappedTerminal *const overlapped = m_OverlappedTerminal->terminal;
+    FilePanelOverlappedTerminal *const opposite = self.terminalInOppositePanel;
+    FilePanelOverlappedTerminal *terminal = nil;
+    if( self.overlappedTerminalVisible && ready(overlapped) )
+        terminal = overlapped;
+    else if( opposite != nil && self.panelOwningTerminalInOppositePanel == _panel && ready(opposite) )
+        terminal = opposite;
+
+    if( terminal != nil ) {
+        // The command is typed first. The panel gets the focus only afterwards: activating it makes an idle terminal
+        // follow the panel's folder, which would interrupt its prompt.
+        const cmdline::RunResult result = [terminal runCommandLine:_command inFolder:folder];
+        if( result == cmdline::RunResult::Sent )
+            [self acceptCommandLine:_line forPanel:_panel];
+        else
+            [self reportRunResult:result];
+        return;
+    }
 
     NCMainWindowController *const window_controller = self.mainWindowController;
-    if( destination == CommandDestination::TerminalWindow ) {
-        if( window_controller == nil ) {
-            NSBeep();
-            return;
-        }
-        if( window_controller.terminalState != nil && window_controller.terminalState.isAnythingRunning ) {
-            [self reportCommandLineError:NSLocalizedString(@"The terminal is busy: a program is still running in it.",
-                                                           "Error in the command line below the panels")];
-            return;
-        }
+    if( window_controller == nil ) {
+        NSBeep();
+        return;
     }
+    const uint64_t request = m_CommandLineRequest;
+    __weak MainWindowFilePanelState *weak_self = self;
+    [window_controller requestTerminalCommandLine:_command
+                                               at:folder
+                                       completion:[weak_self, line = _line, request](cmdline::RunResult _result) {
+                                           if( MainWindowFilePanelState *const me = weak_self )
+                                               [me finishTerminalCommandLine:line result:_result request:request];
+                                       }];
+}
 
-    // The focus goes back to the panel before the terminal window replaces the panels, so that the panel is
-    // active again when the panels come back.
-    [self acceptCommandLine:_line forPanel:_panel];
-
-    switch( destination ) {
-        case CommandDestination::OverlappedTerminal:
-            [overlapped runCommandLine:cmdline::ComposeShellInput(_command, folder, overlapped.cwd)];
-            break;
-        case CommandDestination::OppositePanel:
-            [opposite runCommandLine:cmdline::ComposeShellInput(_command, folder, opposite.cwd)];
-            break;
-        case CommandDestination::TerminalWindow:
-            if( ![window_controller requestTerminalCommandLine:_command at:folder] )
-                NSBeep();
-            break;
+// The full-window terminal has run the command, or refused it. This may happen later, when a terminal that has just
+// been started shows its prompt.
+- (void)finishTerminalCommandLine:(const std::string &)_line
+                           result:(cmdline::RunResult)_result
+                          request:(uint64_t)_request
+{
+    const bool current = m_CommandLineRequest == _request;
+    if( _result == cmdline::RunResult::Sent ) {
+        [self rememberCommandLine:_line];
+        if( current && [m_CommandLineBar.text isEqualToString:ToNS(_line)] ) {
+            m_CommandLineBar.text = @"";
+            [m_CommandLineBar clearMessage];
+        }
+        return;
     }
+    if( !current ) {
+        NSBeep();
+        return;
+    }
+    // The text stays (or comes back) so that it can be run again.
+    if( m_CommandLineBar.text.length == 0 )
+        m_CommandLineBar.text = ToNS(_line);
+    [self reportRunResult:_result];
 }
 
 @end

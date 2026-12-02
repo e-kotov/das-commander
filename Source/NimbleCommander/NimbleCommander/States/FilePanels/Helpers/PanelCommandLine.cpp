@@ -82,12 +82,75 @@ std::string Resolve(std::string_view _path, std::string_view _base, std::string_
     return std::string(WithoutTrailingSlashes(expanded));
 }
 
-bool HasControlCharacters(std::string_view _text) noexcept
+// Decodes the UTF-8 sequence at _text[_pos], strictly: no overlong forms, no surrogates, nothing above U+10FFFF.
+// Advances _pos past it. Returns nothing if the sequence is not valid.
+static std::optional<char32_t> DecodeUTF8(std::string_view _text, std::size_t &_pos) noexcept
 {
-    return std::ranges::any_of(_text, [](char _c) {
-        const auto c = static_cast<unsigned char>(_c);
-        return (c < 0x20 && c != '\t') || c == 0x7F;
-    });
+    const auto byte = [&](std::size_t _i) { return static_cast<unsigned char>(_text[_i]); };
+    const unsigned char b0 = byte(_pos);
+    if( b0 < 0x80 ) {
+        ++_pos;
+        return b0;
+    }
+    std::size_t length = 0;
+    char32_t cp = 0;
+    unsigned char min1 = 0x80; // the allowed range of the second byte, which rules out overlong forms and surrogates
+    unsigned char max1 = 0xBF;
+    if( b0 >= 0xC2 && b0 <= 0xDF ) {
+        length = 2;
+        cp = b0 & 0x1F;
+    }
+    else if( b0 >= 0xE0 && b0 <= 0xEF ) {
+        length = 3;
+        cp = b0 & 0x0F;
+        if( b0 == 0xE0 )
+            min1 = 0xA0;
+        if( b0 == 0xED )
+            max1 = 0x9F;
+    }
+    else if( b0 >= 0xF0 && b0 <= 0xF4 ) {
+        length = 4;
+        cp = b0 & 0x07;
+        if( b0 == 0xF0 )
+            min1 = 0x90;
+        if( b0 == 0xF4 )
+            max1 = 0x8F;
+    }
+    else {
+        return std::nullopt;
+    }
+    if( _pos + length > _text.size() )
+        return std::nullopt;
+    for( std::size_t i = 1; i < length; ++i ) {
+        const unsigned char b = byte(_pos + i);
+        const unsigned char lo = i == 1 ? min1 : 0x80;
+        const unsigned char hi = i == 1 ? max1 : 0xBF;
+        if( b < lo || b > hi )
+            return std::nullopt;
+        cp = (cp << 6) | (b & 0x3F);
+    }
+    _pos += length;
+    return cp;
+}
+
+static bool IsUnsafeCodePoint(char32_t _cp) noexcept
+{
+    return _cp < 0x20 ||                   // C0 controls, including tab, line feed and carriage return
+           _cp == 0x7F ||                  // DEL
+           (_cp >= 0x80 && _cp <= 0x9F) || // C1 controls, including NEL (U+0085)
+           _cp == 0x2028 ||                // line separator
+           _cp == 0x2029;                  // paragraph separator
+}
+
+bool IsSafeText(std::string_view _text) noexcept
+{
+    std::size_t pos = 0;
+    while( pos < _text.size() ) {
+        const std::optional<char32_t> cp = DecodeUTF8(_text, pos);
+        if( !cp || IsUnsafeCodePoint(*cp) )
+            return false;
+    }
+    return true;
 }
 
 std::string QuoteForShell(std::string_view _text)
@@ -112,16 +175,43 @@ bool SameFolder(std::string_view _a, std::string_view _b) noexcept
     return WithoutTrailingSlashes(_a) == WithoutTrailingSlashes(_b);
 }
 
-std::string ComposeShellInput(std::string_view _command, std::string_view _folder, std::string_view _shell_cwd)
+std::optional<RunResult> CheckCommand(std::string_view _command, std::string_view _folder) noexcept
 {
+    if( Trim(_command).empty() )
+        return RunResult::EmptyCommand;
+    if( _command.size() > MaxCommandLength )
+        return RunResult::CommandTooLong;
+    if( !IsSafeText(_command) )
+        return RunResult::UnsafeCommand;
+    if( !IsSafeText(_folder) )
+        return RunResult::UnsafeFolder;
+    return std::nullopt;
+}
+
+std::expected<std::string, RunResult>
+ComposeShellInput(std::string_view _command, std::string_view _folder, std::string_view _shell_cwd, ShellKind _shell)
+{
+    if( const std::optional<RunResult> refusal = CheckCommand(_command, _folder) )
+        return std::unexpected(*refusal);
+    if( _shell != ShellKind::Bash && _shell != ShellKind::ZSH && _shell != ShellKind::TCSH )
+        return std::unexpected(RunResult::UnsupportedShell);
+
     std::string input;
     if( !_folder.empty() && !SameFolder(_folder, _shell_cwd) ) {
+        if( _shell == ShellKind::TCSH )
+            return std::unexpected(RunResult::TcshInOtherFolder);
         input += "cd ";
         input += QuoteForShell(WithoutTrailingSlashes(_folder));
-        input += " && ";
+        input += " && eval ";
+        input += QuoteForShell(_command);
     }
-    input += _command;
+    else {
+        input += _command;
+    }
     input += '\n';
+
+    if( input.size() > MaxShellInputLength )
+        return std::unexpected(RunResult::InputTooLong);
     return input;
 }
 
@@ -141,26 +231,29 @@ History::History(std::size_t _capacity) : m_Capacity(std::max<std::size_t>(_capa
 {
 }
 
+bool History::ShouldRemember(std::string_view _line) noexcept
+{
+    return !_line.empty() && !IsBlank(_line.front()) && _line.size() <= MaxEntryLength && !Trim(_line).empty();
+}
+
 void History::Add(std::string_view _line)
 {
-    if( !Trim(_line).empty() ) {
-        std::erase(m_Entries, _line);
-        m_Entries.emplace_back(_line);
-        ApplyCapacity();
-    }
-    ResetNavigation();
+    if( !ShouldRemember(_line) )
+        return;
+    std::erase(m_Entries, _line);
+    m_Entries.emplace_back(_line);
+    ApplyCapacity();
 }
 
 void History::Assign(const std::vector<std::string> &_entries)
 {
     m_Entries.clear();
     for( const auto &entry : _entries )
-        if( !Trim(entry).empty() ) {
+        if( ShouldRemember(entry) ) {
             std::erase(m_Entries, entry);
             m_Entries.emplace_back(entry);
         }
     ApplyCapacity();
-    ResetNavigation();
 }
 
 const std::vector<std::string> &History::Entries() const noexcept
@@ -168,37 +261,53 @@ const std::vector<std::string> &History::Entries() const noexcept
     return m_Entries;
 }
 
-std::optional<std::string> History::Previous(std::string_view _current)
-{
-    if( m_Position == 0 )
-        return std::nullopt;
-    if( m_Position == m_Entries.size() )
-        m_Draft = _current;
-    --m_Position;
-    return m_Entries[m_Position];
-}
-
-std::optional<std::string> History::Next()
-{
-    if( m_Position >= m_Entries.size() )
-        return std::nullopt;
-    ++m_Position;
-    if( m_Position == m_Entries.size() )
-        return m_Draft;
-    return m_Entries[m_Position];
-}
-
-void History::ResetNavigation() noexcept
-{
-    m_Position = m_Entries.size();
-    m_Draft.clear();
-}
-
 void History::ApplyCapacity()
 {
     if( m_Entries.size() > m_Capacity )
         m_Entries.erase(m_Entries.begin(),
                         m_Entries.begin() + static_cast<std::ptrdiff_t>(m_Entries.size() - m_Capacity));
+}
+
+std::optional<std::string> HistoryCursor::Previous(const History &_history, std::string_view _current)
+{
+    const auto &entries = _history.Entries();
+    if( !m_Position ) {
+        if( entries.empty() )
+            return std::nullopt;
+        m_Draft = _current;
+        m_Position = entries.size();
+    }
+    const std::size_t position = std::min(*m_Position, entries.size());
+    if( position == 0 )
+        return std::nullopt;
+    m_Position = position - 1;
+    return entries[*m_Position];
+}
+
+std::optional<std::string> HistoryCursor::Next(const History &_history)
+{
+    if( !m_Position )
+        return std::nullopt;
+    const auto &entries = _history.Entries();
+    const std::size_t position = *m_Position + 1;
+    if( position >= entries.size() ) {
+        std::string draft = std::move(m_Draft);
+        Reset();
+        return draft;
+    }
+    m_Position = position;
+    return entries[position];
+}
+
+void HistoryCursor::Reset() noexcept
+{
+    m_Position.reset();
+    m_Draft.clear();
+}
+
+bool HistoryCursor::IsNavigating() const noexcept
+{
+    return m_Position.has_value();
 }
 
 } // namespace nc::panel::cmdline

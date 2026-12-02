@@ -5,19 +5,26 @@
 #include <Utility/StringExtras.h>
 
 using nc::panel::cmdline::History;
+using nc::panel::cmdline::HistoryCursor;
 
 static const double g_Height = 28.;
+static const double g_Margin = 8.;
+static const double g_MessageSpacing = 6.;
 
 @implementation NCCommandLineBar {
-    History *m_History;
+    const History *m_History;
+    HistoryCursor m_Cursor;
     NSTextField *m_Prompt;
     NSTextField *m_Field;
     NSTextField *m_Message;
+    // While a message is shown, it sits between the field and the right edge; otherwise the field reaches the edge.
+    NSArray<NSLayoutConstraint *> *m_WithMessage;
+    NSLayoutConstraint *m_WithoutMessage;
 }
 
 @synthesize delegate;
 
-- (instancetype)initWithHistory:(History &)_history
+- (instancetype)initWithHistory:(const History &)_history
 {
     self = [super initWithFrame:NSMakeRect(0, 0, 400, g_Height)];
     if( self ) {
@@ -60,28 +67,23 @@ static const double g_Height = 28.;
                                             forOrientation:NSLayoutConstraintOrientationHorizontal];
         [self addSubview:m_Message];
 
-        const auto views = NSDictionaryOfVariableBindings(m_Prompt, m_Field, m_Message);
-        [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:
-                                                     @"|-(8)-[m_Prompt]-(4)-[m_Field(>=120)]-(6)-[m_Message]-(8)-|"
+        const auto views = NSDictionaryOfVariableBindings(m_Prompt, m_Field);
+        [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(8)-[m_Prompt]-(4)-[m_Field(>=120)]"
                                                                      options:NSLayoutFormatAlignAllCenterY
                                                                      metrics:nil
                                                                        views:views]];
-        [self addConstraint:[NSLayoutConstraint constraintWithItem:m_Field
-                                                         attribute:NSLayoutAttributeCenterY
-                                                         relatedBy:NSLayoutRelationEqual
-                                                            toItem:self
-                                                         attribute:NSLayoutAttributeCenterY
-                                                        multiplier:1
-                                                          constant:0]];
+        [m_Field.centerYAnchor constraintEqualToAnchor:self.centerYAnchor].active = true;
+        [m_Message.centerYAnchor constraintEqualToAnchor:m_Field.centerYAnchor].active = true;
+        m_WithMessage = @[
+            [m_Message.leadingAnchor constraintEqualToAnchor:m_Field.trailingAnchor constant:g_MessageSpacing],
+            [m_Message.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-g_Margin]
+        ];
+        m_WithoutMessage = [m_Field.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-g_Margin];
+        m_WithoutMessage.active = true;
+
         // Long folders and messages are truncated rather than squeezing the field.
         for( NSView *view in @[m_Prompt, m_Message] )
-            [self addConstraint:[NSLayoutConstraint constraintWithItem:view
-                                                             attribute:NSLayoutAttributeWidth
-                                                             relatedBy:NSLayoutRelationLessThanOrEqual
-                                                                toItem:self
-                                                             attribute:NSLayoutAttributeWidth
-                                                            multiplier:0.4
-                                                              constant:0]];
+            [view.widthAnchor constraintLessThanOrEqualToAnchor:self.widthAnchor multiplier:0.4].active = true;
     }
     return self;
 }
@@ -108,6 +110,13 @@ static const double g_Height = 28.;
 }
 
 - (void)setText:(NSString *)_text
+{
+    m_Cursor.Reset();
+    [self setFieldText:_text];
+}
+
+// Sets the text without ending a walk through the history.
+- (void)setFieldText:(NSString *)_text
 {
     m_Field.stringValue = _text ? _text : @"";
     [self moveCaretToEnd];
@@ -139,9 +148,18 @@ static const double g_Height = 28.;
 
 - (void)showMessage:(NSString *)_message
 {
-    m_Message.stringValue = _message ? _message : @"";
+    const bool show = _message.length != 0;
+    m_Message.stringValue = show ? _message : @"";
     m_Message.toolTip = _message;
-    m_Message.hidden = _message.length == 0;
+    m_Message.hidden = !show;
+    if( show ) {
+        m_WithoutMessage.active = false;
+        [NSLayoutConstraint activateConstraints:m_WithMessage];
+    }
+    else {
+        [NSLayoutConstraint deactivateConstraints:m_WithMessage];
+        m_WithoutMessage.active = true;
+    }
 }
 
 - (void)clearMessage
@@ -151,13 +169,32 @@ static const double g_Height = 28.;
 
 - (void)controlTextDidChange:(NSNotification *) [[maybe_unused]] _notification
 {
+    // An edited line is a new one: Up starts again from the newest entry.
+    m_Cursor.Reset();
+    [self clearMessage];
+}
+
+- (void)controlTextDidEndEditing:(NSNotification *) [[maybe_unused]] _notification
+{
+    m_Cursor.Reset();
+}
+
+- (void)showHistoryEntry:(const std::optional<std::string> &)_entry
+{
+    if( !_entry )
+        return;
+    [self setFieldText:[NSString stringWithUTF8StdStringFallback:*_entry]];
     [self clearMessage];
 }
 
 - (BOOL)control:(NSControl *) [[maybe_unused]] _control
-               textView:(NSTextView *) [[maybe_unused]] _text_view
+               textView:(NSTextView *)_text_view
     doCommandBySelector:(SEL)_selector
 {
+    // While an input method composes text, Return, Escape and the arrows belong to it.
+    if( _text_view.hasMarkedText )
+        return false;
+
     if( _selector == @selector(insertNewline:) ) {
         [self.delegate commandLineBar:self didSubmitLine:m_Field.stringValue];
         return true;
@@ -167,13 +204,12 @@ static const double g_Height = 28.;
         return true;
     }
     if( _selector == @selector(moveUp:) ) {
-        if( const auto line = m_History->Previous(m_Field.stringValue.UTF8String) )
-            self.text = [NSString stringWithUTF8StdString:*line];
+        const std::string current = nc::panel::cmdline::ToUTF8(m_Field.stringValue).value_or(std::string{});
+        [self showHistoryEntry:m_Cursor.Previous(*m_History, current)];
         return true;
     }
     if( _selector == @selector(moveDown:) ) {
-        if( const auto line = m_History->Next() )
-            self.text = [NSString stringWithUTF8StdString:*line];
+        [self showHistoryEntry:m_Cursor.Next(*m_History)];
         return true;
     }
     if( _selector == @selector(insertTab:) || _selector == @selector(insertBacktab:) ) {

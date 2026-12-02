@@ -8,6 +8,7 @@
 #include <VFS/Native.h>
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "Terminal/ShellState.h"
+#include "FilePanels/Helpers/PanelCommandLine.h"
 #include "Terminal/ExternalEditorState.h"
 #include "InternalViewer/MainWindowInternalViewerState.h"
 #include <Utility/NativeFSManager.h>
@@ -428,25 +429,45 @@ static int CountMainWindows()
     [m_Terminal execute:_filename at:_cwd parameters:_params];
 }
 
-- (bool)requestTerminalCommandLine:(const std::string &)_command at:(const std::string &)_cwd
+- (void)requestTerminalCommandLine:(const std::string &)_command
+                                at:(const std::string &)_cwd
+                        completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion
 {
+    using nc::panel::cmdline::RunResult;
     dispatch_assert_main_queue();
 
-    if( m_Terminal != nil && m_Terminal.isAnythingRunning )
-        return false;
+    if( m_Terminal != nil && m_Terminal.isShellAlive ) {
+        // The shell runs: type the command only if it waits at its prompt, and show the terminal only then, so that a
+        // refusal is shown next to the command line.
+        const RunResult result = [m_Terminal runCommandLine:_command at:_cwd];
+        if( result == RunResult::Sent )
+            [self pushState:m_Terminal];
+        _completion(result);
+        return;
+    }
 
-    if( m_Terminal == nil ) {
-        const auto state = [[NCTermShellState alloc] initWithFrame:self.window.contentView.frame
-                                                   nativeFSManager:NCAppDelegate.me.nativeFSManager
-                                           actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
-        state.initialWD = _cwd;
-        [self pushState:state];
-        m_Terminal = state;
+    // No shell yet, or it has ended: start one in the folder, which then gets the command at its first prompt.
+    NCTermShellState *const state =
+        m_Terminal != nil ? m_Terminal
+                          : [[NCTermShellState alloc] initWithFrame:self.window.contentView.frame
+                                                    nativeFSManager:NCAppDelegate.me.nativeFSManager
+                                            actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
+    if( !state.canLaunchShell ) {
+        _completion(RunResult::UnsupportedShell);
+        return;
     }
-    else {
-        [self pushState:m_Terminal];
+    state.initialWD = _cwd;
+    [self pushState:state];
+    m_Terminal = state;
+    if( !state.isShellAlive ) {
+        // The shell couldn't be started: don't leave an empty terminal on the screen. Forgetting it first keeps
+        // ResignAsWindowState: from sending the panel to the folder of a shell that doesn't exist.
+        m_Terminal = nil;
+        [self ResignAsWindowState:state];
+        _completion(RunResult::NotReady);
+        return;
     }
-    return [m_Terminal executeCommandLine:_command at:_cwd];
+    [state runCommandLineWhenReady:_command at:_cwd completion:std::move(_completion)];
 }
 
 - (void)requestTerminalExecutionWithFullPath:(const std::filesystem::path &)_binary_path
