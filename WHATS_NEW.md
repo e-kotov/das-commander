@@ -6,6 +6,13 @@
 - Command palette (`Shift + Opt + Cmd + P`, `Command > Command Palette...`): type a part of a command's name to find
   and run any menu bar command from the keyboard. It shows each command's menu path and current hotkey, greys out the
   commands that can't be used at the moment and lists the recently used ones first.
+- SFTP connections run over the system OpenSSH client (`/usr/bin/ssh`), so `~/.ssh/config` (Host aliases,
+  `ProxyJump`, `ProxyCommand`, `Include`, `Match`), the SSH agent, `known_hosts`, shared connections and
+  certificates now apply. The server field accepts a config alias; user, key file and port are optional.
+  Passwords, key passphrases, one-time codes and unknown host keys are asked for in Das Commander when
+  needed. Existing connections switch to it automatically.
+- `Use built-in SSH (legacy)` in the SFTP connection sheet keeps the previous libssh2-based client for a
+  connection. It will be removed in a future version.
 
 ## Version 2.1.0 (1 Dec 2026)
 

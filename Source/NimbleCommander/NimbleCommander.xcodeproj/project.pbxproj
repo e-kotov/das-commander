@@ -11,6 +11,7 @@
 		CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA110000000000000000005 /* UpstreamSettingsImport_UT.mm */; };
 		CFA120000000000000000020 /* ClosedPanelsHistoryImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000010 /* ClosedPanelsHistoryImpl_UT.mm */; };
 		CFA120000000000000000021 /* PanelHistory_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000011 /* PanelHistory_UT.mm */; };
+		DA5F1C0000000000000000A1 /* VFSInstanceManagerImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */; };
 		DA5C0000000000000000A002 /* WindowRestorationPolicy_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0000000000000000A001 /* WindowRestorationPolicy_UT.mm */; };
 		CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */; };
 		CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000013 /* PanelDataPersistency_UT.mm */; };
@@ -419,6 +420,7 @@
 		CFF835F92DC9504A00CED300 /* PanelGalleryCollectionViewItem.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFF835F72DC9504A00CED300 /* PanelGalleryCollectionViewItem.mm */; };
 		CFF836B92DCFE98B00CED300 /* PanelGalleryCollectionView.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFF836B82DCFE98B00CED300 /* PanelGalleryCollectionView.mm */; };
 		CFF836BA2DCFE98B00CED300 /* PanelGalleryCollectionView.h in Headers */ = {isa = PBXBuildFile; fileRef = CFF836B72DCFE98B00CED300 /* PanelGalleryCollectionView.h */; };
+		DA591AF76F24E9F0FAE7CBE8 /* SFTPAskpassPrompt.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5D5B1421C220717C539A11 /* SFTPAskpassPrompt.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -911,6 +913,7 @@
 		CFA110000000000000000005 /* UpstreamSettingsImport_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = UpstreamSettingsImport_UT.mm; path = NimbleCommander/Tests/UpstreamSettingsImport_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000010 /* ClosedPanelsHistoryImpl_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ClosedPanelsHistoryImpl_UT.mm; path = NimbleCommander/Tests/ClosedPanelsHistoryImpl_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000011 /* PanelHistory_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelHistory_UT.mm; path = NimbleCommander/Tests/PanelHistory_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = VFSInstanceManagerImpl_UT.mm; path = NimbleCommander/Tests/VFSInstanceManagerImpl_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0000000000000000A001 /* WindowRestorationPolicy_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = WindowRestorationPolicy_UT.mm; path = NimbleCommander/Tests/WindowRestorationPolicy_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ConfigBackedNetworkConnectionsManager_UT.mm; path = NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000013 /* PanelDataPersistency_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelDataPersistency_UT.mm; path = NimbleCommander/Tests/PanelDataPersistency_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -1464,6 +1467,9 @@
 		CFFA952E1F4930BA0035E606 /* DragSender.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = DragSender.mm; path = NimbleCommander/States/FilePanels/DragSender.mm; sourceTree = SOURCE_ROOT; };
 		CFFED0891CC0B41F0059611B /* SpotlightSearchPopupViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SpotlightSearchPopupViewController.h; path = NimbleCommander/States/FilePanels/Views/SpotlightSearchPopupViewController.h; sourceTree = SOURCE_ROOT; };
 		CFFED08A1CC0B41F0059611B /* SpotlightSearchPopupViewController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SpotlightSearchPopupViewController.mm; path = NimbleCommander/States/FilePanels/Views/SpotlightSearchPopupViewController.mm; sourceTree = SOURCE_ROOT; };
+		DA5E196764717E05FCD4F21B /* SFTPConnectionOptions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SFTPConnectionOptions.h; path = NimbleCommander/Core/SFTPConnectionOptions.h; sourceTree = SOURCE_ROOT; };
+		DA57AFC6B02FC6A42DED3985 /* SFTPAskpassPrompt.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SFTPAskpassPrompt.h; path = NimbleCommander/Core/SFTPAskpassPrompt.h; sourceTree = SOURCE_ROOT; };
+		DA5D5B1421C220717C539A11 /* SFTPAskpassPrompt.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SFTPAskpassPrompt.mm; path = NimbleCommander/Core/SFTPAskpassPrompt.mm; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1832,6 +1838,7 @@
 				CFA110000000000000000005 /* UpstreamSettingsImport_UT.mm */,
 				CFA120000000000000000010 /* ClosedPanelsHistoryImpl_UT.mm */,
 				CFA120000000000000000011 /* PanelHistory_UT.mm */,
+				DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */,
 				DA5C0000000000000000A001 /* WindowRestorationPolicy_UT.mm */,
 				CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */,
 				CFA120000000000000000013 /* PanelDataPersistency_UT.mm */,
@@ -2050,6 +2057,9 @@
 		CF9DBE171A48836A00FF735B /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				DA5D5B1421C220717C539A11 /* SFTPAskpassPrompt.mm */,
+				DA57AFC6B02FC6A42DED3985 /* SFTPAskpassPrompt.h */,
+				DA5E196764717E05FCD4F21B /* SFTPConnectionOptions.h */,
 				CF9721DA214FD43100A1B19E /* IconRepositoryCleaner.h */,
 				CF9721F0214FD43100A1B19E /* IconRepositoryCleaner.mm */,
 				CF2C4DEB1C57A00400DEC75A /* AskForPasswordWindowController.h */,
@@ -3135,6 +3145,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DA591AF76F24E9F0FAE7CBE8 /* SFTPAskpassPrompt.mm in Sources */,
 				CF0A47F82BDD9E8000833160 /* AppDelegate+ViewerCreation.mm in Sources */,
 				CF0A47032BDD864D00833160 /* Dock.mm in Sources */,
 				CF0A487A2BDDA51600833160 /* GoToFolderSheetController.mm in Sources */,
@@ -3373,6 +3384,7 @@
 				CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */,
 				CFA120000000000000000020 /* ClosedPanelsHistoryImpl_UT.mm in Sources */,
 				CFA120000000000000000021 /* PanelHistory_UT.mm in Sources */,
+				DA5F1C0000000000000000A1 /* VFSInstanceManagerImpl_UT.mm in Sources */,
 				DA5C0000000000000000A002 /* WindowRestorationPolicy_UT.mm in Sources */,
 				CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */,
 				CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */,

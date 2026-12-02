@@ -652,13 +652,45 @@ Currently supported virtual filesystems:
   Paths of archived folders will include a prefix derived from the archive’s own path.
 - **Network protocols**
   - **FTP**: connects to FTP servers (`ftp://` prefix).
-  - **SFTP**: connects over SSH using the SSH File Transfer Protocol (`sftp://` prefix).
+  - **SFTP**: connects over SSH using the SSH File Transfer Protocol (`sftp://` prefix), see [SFTP Connections](#sftp-connections).
   - **WebDAV**: connects to WebDAV servers (`http://` or `https://` prefix).
   - **Network Share**: mounts SMB/AFP/NFS network shares via macOS NetFS.
 - **Extended attributes**  
   Open an item's [extended attributes (xattrs)](https://en.wikipedia.org/wiki/Extended_file_attributes#macOS) (`Opt + Cmd + X` or `Command > Open Extended Attributes`) as a read-write folder and manipulate attributes like regular files.
 - **Process list**  
   Displays running processes (`Opt + Cmd + P` or `Go > Processes List`) as files containing process details. Deleting a file in this VFS terminates the corresponding process.
+
+## SFTP Connections
+SFTP connections (`Go > Connect To > SFTP Server...`) run over the OpenSSH client that comes with macOS (`/usr/bin/ssh`), so they behave like `ssh` and `sftp` in Terminal:
+
+- **Your SSH configuration applies.** Everything in `~/.ssh/config` is used: `Host` aliases, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`, certificates and so on.
+  Port forwardings, X11 and agent forwarding, `LocalCommand` and `RemoteCommand` are switched off for these connections.
+  Type an alias such as `myserver` into the `Server` field and leave the rest empty.
+- **Optional fields.** `Username`, `Key file` and `Remote port` are passed to `ssh` only when filled in and then override the configuration.
+  Left empty, `ssh` takes them from the configuration or uses its defaults.
+- **The SSH agent and known hosts.** Keys loaded into the SSH agent (including keys in the macOS keychain) are used, and server keys are checked against `~/.ssh/known_hosts`.
+- **Shared connections.** If a master connection for the host is already running (`ControlMaster`/`ControlPath`, e.g. kept alive by `ControlPersist` from Terminal), Das Commander uses it and needs no further login or prompt. Like `sftp`, it never makes its own connections a master.
+- **Passwords and questions.** When `ssh` needs a password, a key passphrase or a one-time code, Das Commander answers with the password saved for the connection or asks you.
+  A saved password answers only the server's own password question (`user@host's password:`, or `Password:` asked by the server), and only when the connection has no key file.
+  With a key file, the saved secret answers only the passphrase question for that key file, so a passphrase is never sent to a server.
+  Questions from a `ProxyJump` or `ProxyCommand` hop never get the saved password; you're asked instead.
+  One-time and verification codes, PINs and password changes are always asked and never kept.
+  If there is no saved password or it's rejected, Das Commander asks you, one question at a time, and keeps typed passwords and passphrases in memory while the connection is open, so that further `ssh` processes for it don't ask again.
+  An unknown server key is shown for confirmation before connecting; Return cancels, connecting needs a click on `Connect`.
+  While `ssh` waits for a security key to be touched, a small window says so until it's done.
+  A question closes when its connection is cancelled or `ssh` gives up.
+  The answers travel to `ssh` over a private channel and never appear in command lines or environment variables.
+  While an operation waits for the server on the main thread (rare), no prompt can be shown and the connection fails instead.
+- **Errors** include the messages printed by `ssh`, e.g. `Permission denied (publickey)` or `Host key verification failed`.
+
+Several operations on the same server run in parallel over separate `ssh` processes.
+Cancelling an operation stops its `ssh` process; the next operation starts a new one.
+
+**Use built-in SSH (legacy)** in the connection sheet switches a connection back to the SSH client built into the application, as used by earlier versions.
+It doesn't read the SSH configuration, the agent or known hosts, needs a user name, and supports only passwords and key files.
+It will be removed in a future version.
+Connections saved with earlier versions use the system OpenSSH client.
+The App Store version can't run the system `ssh` and always uses the built-in client.
 
 ## Saving Changes into Archives
 You can edit a file stored inside an archive without unpacking the archive first:
