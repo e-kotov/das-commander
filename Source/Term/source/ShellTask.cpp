@@ -221,6 +221,7 @@ struct ShellTask::Impl {
     int suppressed_mismatches = 0;
     std::string requested_cwd;
     std::string cwd;
+    uint64_t prompts_seen = 0; // pwd prompts since the launch
 
     // accessible from main thread only (presumably)
     int term_sx = 80;
@@ -668,6 +669,7 @@ void ShellTask::Impl::ProcessPwdPrompt(const void *_d, int _sz)
 
         current_cwd = cwd;
         cwd = new_cwd;
+        ++prompts_seen;
 
         if( current_cwd != cwd ) {
             current_cwd = cwd;
@@ -815,6 +817,7 @@ void ShellTask::Impl::DoCleanUp()
     suppressed_mismatches = 0;
     requested_cwd = "";
     cwd = "";
+    prompts_seen = 0;
 
     SetState(TaskState::Inactive);
 }
@@ -1035,6 +1038,39 @@ std::vector<std::string> ShellTask::ChildrenList() const
 
     free(proc_list);
     return result;
+}
+
+bool ShellTask::IsAtIdlePrompt() const
+{
+    pid_t shell_pgid = -1;
+    pid_t shell_pid = -1;
+    {
+        // master_fd is closed under this lock when the shell is cleaned up.
+        const auto lock = std::lock_guard{I->lock};
+        if( I->state != TaskState::Shell || I->prompts_seen == 0 || I->temporary_suppressed ||
+            !I->requested_cwd.empty() || I->master_fd < 0 || I->shell_pid <= 0 )
+            return false;
+        shell_pid = I->shell_pid;
+        shell_pgid = getpgid(shell_pid);
+        if( shell_pgid < 0 )
+            return false;
+        const pid_t foreground = tcgetpgrp(I->master_fd);
+        if( foreground != shell_pgid )
+            return false; // a job runs in the foreground, or the terminal can't tell
+    }
+
+    size_t proc_cnt = 0;
+    kinfo_proc *proc_list = nullptr;
+    if( nc::utility::GetBSDProcessList(&proc_list, &proc_cnt) != 0 )
+        return false;
+    bool alone = true;
+    for( size_t i = 0; i < proc_cnt; ++i )
+        if( proc_list[i].kp_eproc.e_pgid == shell_pgid && proc_list[i].kp_proc.p_pid != shell_pid ) {
+            alone = false;
+            break;
+        }
+    free(proc_list);
+    return alone;
 }
 
 int ShellTask::ShellPID() const

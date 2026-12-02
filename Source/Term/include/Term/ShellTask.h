@@ -159,6 +159,16 @@ public:
     [[nodiscard]] int ShellChildPID() const;
 
     /**
+     * True if the shell is waiting at its prompt, so that input typed now becomes its next command line:
+     * - the state is Shell and the shell has shown at least one prompt since it was launched,
+     * - no ChDir() is in progress,
+     * - the shell's process group owns the terminal (tcgetpgrp), i.e. no job runs in the foreground,
+     * - no other process is in the shell's process group, e.g. a program started by a key binding of the line editor.
+     * When in doubt it returns false. Scans the process list, so it may take a moment. Thread-safe.
+     */
+    [[nodiscard]] bool IsAtIdlePrompt() const;
+
+    /**
      * Returns a shell type, depending on a startup path, regardless of an actual state
      */
     [[nodiscard]] ShellType GetShellType() const;

@@ -1119,3 +1119,61 @@ TEST_CASE(PREFIX "ChDir succeeds across symlinked path and many transitions")
         REQUIRE(cwd.wait_to_become(5s, target));
     }
 }
+
+static bool WaitIdlePromptToBecome(const ShellTask &_shell, bool _expected, std::chrono::nanoseconds _deadline)
+{
+    const auto deadline = nc::base::machtime() + _deadline;
+    while( true ) {
+        if( _shell.IsAtIdlePrompt() == _expected )
+            return true;
+        if( nc::base::machtime() >= deadline )
+            return false;
+        std::this_thread::sleep_for(5ms);
+    }
+}
+
+TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
+{
+    // The shells get a home folder of their own, so that no startup files or histories of the user are touched.
+    const TempTestDir dir;
+    ShellTask shell;
+    shell.SetEnvVar("HOME", dir.directory.native());
+    shell.SetEnvVar("ZDOTDIR", dir.directory.native());
+    shell.SetEnvVar("HISTFILE", (dir.directory / "history").native());
+    SECTION("/bin/bash")
+    {
+        shell.SetShellPath("/bin/bash");
+    }
+    SECTION("/bin/zsh")
+    {
+        shell.SetShellPath("/bin/zsh");
+    }
+    CHECK(!shell.IsAtIdlePrompt()); // not launched
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+
+    // A program started without a trailing newline in the input leaves the state at Shell, as e.g. Ctrl+O does in
+    // zsh: only the terminal's foreground process group tells that it is busy.
+    shell.WriteChildInput("sleep 1\n ");
+    REQUIRE(shell.State() == TaskState::Shell);
+    CHECK(WaitIdlePromptToBecome(shell, false, 1s));
+    CHECK(WaitIdlePromptToBecome(shell, true, 5s));
+    shell.WriteChildInput("\x15"); // Ctrl+U: drop the space typed ahead
+
+    // A command substitution runs in the shell's own process group, as programs started by the line editor's key
+    // bindings do (e.g. fzf): the terminal still belongs to the shell, the other process tells that it is busy.
+    shell.WriteChildInput("x=$(sleep 1)\n ");
+    REQUIRE(shell.State() == TaskState::Shell);
+    CHECK(WaitIdlePromptToBecome(shell, false, 1s));
+    CHECK(WaitIdlePromptToBecome(shell, true, 5s));
+    shell.WriteChildInput("\x15");
+
+    // Changing the folder is not idle until its prompt arrives.
+    std::filesystem::create_directory(dir.directory / "sub");
+    shell.ChDir(dir.directory / "sub");
+    CHECK(!shell.IsAtIdlePrompt());
+    CHECK(WaitIdlePromptToBecome(shell, true, 5s));
+
+    shell.Terminate();
+    CHECK(!shell.IsAtIdlePrompt());
+}
