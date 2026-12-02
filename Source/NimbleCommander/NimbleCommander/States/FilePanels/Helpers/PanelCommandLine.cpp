@@ -196,9 +196,10 @@ ComposeShellInput(std::string_view _command, std::string_view _folder, bool _she
         if( _shell == ShellKind::TCSH )
             return std::unexpected(RunResult::TcshInOtherFolder);
         // "\builtin" is not an alias (it is quoted) and runs the shell's own cd and eval, not functions of the user.
-        input += "\\builtin cd -- ";
+        // "\cd" and "\eval" are quoted as well: zsh expands global aliases ("alias -g") anywhere in a line.
+        input += "\\builtin \\cd -- ";
         input += QuoteForShell(WithoutTrailingSlashes(_folder));
-        input += " && \\builtin eval -- ";
+        input += " && \\builtin \\eval -- ";
         input += QuoteForShell(_command);
     }
     else {

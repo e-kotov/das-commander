@@ -109,10 +109,11 @@ std::optional<RunResult> CheckCommand(std::string_view _command, std::string_vie
 // /private/tmp.
 // If the shell is already in _folder (or _folder is empty), the command is typed as it is. Otherwise the shell first
 // changes to _folder and runs the command only if that worked:
-// "\builtin cd -- '<folder>' && \builtin eval -- '<command>'". The command is quoted as a whole, so that nothing in it
-// (";", "||", "}", "#") can run when "cd" fails; "--" makes a command starting with "-" a command, not an option of
-// eval; "\builtin" skips aliases and functions named cd or eval. tcsh repeats its history substitution ("!", "^")
-// inside eval, so with tcsh the folder can't be changed this way and the command is refused.
+// "\builtin \cd -- '<folder>' && \builtin \eval -- '<command>'". The command is quoted as a whole, so that nothing
+// in it (";", "||", "}", "#") can run when "cd" fails; "--" makes a command starting with "-" a command, not an option
+// of eval; "\builtin" skips aliases and functions named cd or eval, and quoting "\cd" and "\eval" also zsh's global
+// aliases. tcsh repeats its history substitution ("!", "^") inside eval, so with tcsh the folder can't be changed this
+// way and the command is refused.
 std::expected<std::string, RunResult>
 ComposeShellInput(std::string_view _command, std::string_view _folder, bool _shell_in_folder, ShellKind _shell);
 

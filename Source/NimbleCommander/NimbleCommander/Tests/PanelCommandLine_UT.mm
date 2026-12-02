@@ -198,26 +198,26 @@ TEST_CASE(PREFIX "ComposeShellInput")
     {
         for( const ShellKind shell : {Bash, ZSH} ) {
             CHECK(ComposeShellInput("ls", "/Users/me/My Folder/", Elsewhere, shell) ==
-                  "\\builtin cd -- '/Users/me/My Folder' && \\builtin eval -- 'ls'\n");
+                  "\\builtin \\cd -- '/Users/me/My Folder' && \\builtin \\eval -- 'ls'\n");
             CHECK(ComposeShellInput("make", "/", Elsewhere, shell) ==
-                  "\\builtin cd -- '/' && \\builtin eval -- 'make'\n");
+                  "\\builtin \\cd -- '/' && \\builtin \\eval -- 'make'\n");
             // Everything after "&&" is a single quoted word: ";", "||", "}" and "#" can't escape it.
             CHECK(ComposeShellInput("make; rm -rf build", "/a", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a' && \\builtin eval -- 'make; rm -rf build'\n");
+                  "\\builtin \\cd -- '/a' && \\builtin \\eval -- 'make; rm -rf build'\n");
             CHECK(ComposeShellInput("test -f ok || rm *", "/a", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a' && \\builtin eval -- 'test -f ok || rm *'\n");
+                  "\\builtin \\cd -- '/a' && \\builtin \\eval -- 'test -f ok || rm *'\n");
             CHECK(ComposeShellInput("true; }; touch x; {", "/a", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a' && \\builtin eval -- 'true; }; touch x; {'\n");
+                  "\\builtin \\cd -- '/a' && \\builtin \\eval -- 'true; }; touch x; {'\n");
             CHECK(ComposeShellInput("echo 'a!b' \"it's\" # c", "/a/it's!", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a/it'\\''s'\\!'' && \\builtin eval -- 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # "
+                  "\\builtin \\cd -- '/a/it'\\''s'\\!'' && \\builtin \\eval -- 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # "
                   "c'\n");
             CHECK(ComposeShellInput("sleep 1 &", "/a", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a' && \\builtin eval -- 'sleep 1 &'\n");
+                  "\\builtin \\cd -- '/a' && \\builtin \\eval -- 'sleep 1 &'\n");
             // A command starting with "-" is a command for eval, not an option of it.
             CHECK(ComposeShellInput("-n", "/a", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a' && \\builtin eval -- '-n'\n");
+                  "\\builtin \\cd -- '/a' && \\builtin \\eval -- '-n'\n");
             CHECK(ComposeShellInput("-", "/a", Elsewhere, shell) ==
-                  "\\builtin cd -- '/a' && \\builtin eval -- '-'\n");
+                  "\\builtin \\cd -- '/a' && \\builtin \\eval -- '-'\n");
         }
     }
     SECTION("tcsh repeats history substitution inside eval, so it isn't asked to change the folder")
@@ -272,7 +272,7 @@ TEST_CASE(PREFIX "ComposeShellInput")
         CHECK(ComposeShellInput(many_quotes, "/a", Elsewhere, Bash) == std::unexpected(RunResult::InputTooLong));
         const std::string folder = "/" + std::string(99, 'f');
         const std::string fits(MaxShellInputLength - folder.size() -
-                                   std::string_view("\\builtin cd -- '' && \\builtin eval -- ''\n").size(),
+                                   std::string_view("\\builtin \\cd -- '' && \\builtin \\eval -- ''\n").size(),
                                'x');
         CHECK(ComposeShellInput(fits, folder, Elsewhere, Bash)->size() == MaxShellInputLength);
         CHECK(ComposeShellInput(fits + "x", folder, Elsewhere, Bash) == std::unexpected(RunResult::InputTooLong));
