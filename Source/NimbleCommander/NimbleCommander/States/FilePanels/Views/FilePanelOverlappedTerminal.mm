@@ -129,7 +129,8 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
                     // Text typed at the prompt would become a part of a command from the command line.
                     me->m_TypedAtPrompt.Typed(
                         std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                        task_ptr->State() == ShellTask::TaskState::Shell);
+                        task_ptr->State() == ShellTask::TaskState::Shell,
+                        _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || task_ptr->IsAtIdlePrompt());
                 }
             }
             task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));

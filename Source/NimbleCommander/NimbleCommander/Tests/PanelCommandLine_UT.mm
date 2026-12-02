@@ -432,6 +432,16 @@ TEST_CASE(PREFIX "TypedAtPrompt")
         t.Typed("", true);
         CHECK(!t.Any());
     }
+    SECTION("Ctrl+C taken by a helper started from the prompt (e.g. fzf) keeps the line")
+    {
+        t.Launched();
+        t.Prompt();
+        t.Typed("ls ", true);
+        t.Typed("\x03", true, false);
+        CHECK(t.Any());
+        t.Typed("\x03", true, true); // then at the prompt itself
+        CHECK(!t.Any());
+    }
     SECTION("Ctrl+C at the prompt discards the line; for a running program it is a key like others")
     {
         t.Launched();

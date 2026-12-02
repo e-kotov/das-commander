@@ -193,7 +193,9 @@ public:
 
     // The user typed _bytes into the terminal (keys, pasted text, a file name put in). _shell_state: the shell task is
     // in its Shell state, so that a lone Ctrl+C discards the line at its prompt rather than going to a program.
-    void Typed(std::string_view _bytes, bool _shell_state) noexcept;
+    // _idle_prompt: for a lone Ctrl+C, whether nothing runs at the prompt either (see ShellTask::IsAtIdlePrompt()):
+    // a Ctrl+C that cancels e.g. fzf started by a key binding leaves the typed line in place.
+    void Typed(std::string_view _bytes, bool _shell_state, bool _idle_prompt = true) noexcept;
 
     // The shell has shown a prompt.
     void Prompt() noexcept;

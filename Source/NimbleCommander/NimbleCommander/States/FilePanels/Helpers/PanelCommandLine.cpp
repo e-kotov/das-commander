@@ -313,14 +313,16 @@ void TypedAtPrompt::Launched() noexcept
     m_AwaitingFirstPrompt.store(true, std::memory_order_release);
 }
 
-void TypedAtPrompt::Typed(std::string_view _bytes, bool _shell_state) noexcept
+void TypedAtPrompt::Typed(std::string_view _bytes, bool _shell_state, bool _idle_prompt) noexcept
 {
     if( _bytes.empty() )
         return;
     if( _bytes == "\x03" && _shell_state ) {
         // Ctrl+C at the prompt discards the line. Before the first prompt it may only interrupt the shell's startup.
-        if( !m_AwaitingFirstPrompt.load(std::memory_order_acquire) )
-            m_Typed.store(false, std::memory_order_release);
+        if( m_AwaitingFirstPrompt.load(std::memory_order_acquire) )
+            return;
+        // A Ctrl+C taken by something a key binding started (e.g. fzf) leaves the line as it was.
+        m_Typed.store(!_idle_prompt, std::memory_order_release);
         return;
     }
     m_Typed.store(true, std::memory_order_release);

@@ -132,7 +132,8 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
                 // Text typed at the prompt would become a part of a command line typed from the panels.
                 me->m_TypedAtPrompt.Typed(
                     std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                    task_ptr->State() == ShellTask::TaskState::Shell);
+                    task_ptr->State() == ShellTask::TaskState::Shell,
+                    _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || task_ptr->IsAtIdlePrompt());
                 // The user takes over: a command line from the panels waiting for the first prompt is given up.
                 dispatch_or_run_in_main_queue([weak_self] {
                     if( NCTermShellState *const strong = weak_self )
