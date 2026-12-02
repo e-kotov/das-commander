@@ -7,11 +7,13 @@ In `3rd_Party/README.md`, go through each of the dependencies:
     - Update the `bootstrap.sh` script of that dependency, make sure it downloads and builds the new version.
     - Update the meta information in `3rd_Party/README.md` (version number, release date).
   - Run `3rd_Party/bootstrap.sh` to rebuild all dependencies in topological order.
-  - Rebuild NC, run all tests to make sure everything is working correctly.
+  - Rebuild Das Commander and run the test suites.
   - Commit all the changes.
 
-## Step 2: Update `Help.md`
-Go through the commits since the last release, and update `Docs/Help.md` accordingly.
+## Step 2: Update the user documentation
+Check the changes since the last release against the [user guide](Help.md), the
+[README](../README.md), and the [changelog](../WHATS_NEW.md). Use the app's current menu labels
+and default shortcuts, and update release status for the features that ship in the build.
 
 ## Step 3: Update the localization files
 - In Xcode, go through each `Localizable.xcstrings` (filter the project by `localizable`) and XIB strings (filter the project by `(strings)`).
@@ -97,8 +99,8 @@ Nightly builds are already published automatically: every scheduled run that act
 the preflight in `Docs/CI.md`) replaces the `nightly` pre-release with the unsigned DMG
 `das-commander-nightly.dmg`. The steps below are for a versioned release.
 
-The fork deliberately doesn't distribute prebuilt binaries that contain the UnRAR library; the
-clean variant is built locally by whoever needs it - see the README.
+The release DMG contains Das Commander. The optional UnRAR-based reader is distributed separately.
+[RAR support](RarSupport.md)
 
 For a versioned release:
 - Releases -> Draft a new release

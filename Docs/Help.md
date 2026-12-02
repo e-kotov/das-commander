@@ -2,46 +2,37 @@
 
 ## Introduction
 
-Das Commander is a free dual-pane file manager for macOS, designed with a focus on speed, keyboard-based navigation, and flexibility.
-The project aims to blend the user experience of classic file managers from the '80s and '90s with the modern look and feel of Mac computers.
-Das Commander follows the design principles of [orthodox file managers](https://en.wikipedia.org/wiki/File_manager#Orthodox_file_managers), specifically dual-pane file managers.
-This website contains an in-depth study of this kind of software: [Less is More: Orthodox File Managers as Sysadmin IDE](https://softpanorama.org/OFM/index.shtml).
+Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
+compare, copy, or move files without switching windows.
+
+This guide covers the current source, including features marked **Development builds**. See
+[What's New](../WHATS_NEW.md) for what shipped in each release and the
+[README](../README.md#where-it-comes-from) for feature credits.
+
+## What you can do
+
+| Task | Where to start |
+| --- | --- |
+| Move around quickly | [Tabs](#tabs), [favorites](#favorites), and [Flat View](#flat-view) |
+| Find files in a large folder or tree | [Quick Search](#quick-search) and [Find Files](#searching-for-files) |
+| Compare and organize | [Folder comparison](#comparing-folders), [batch rename](#batch-rename), [folder size on Space](#opening-items), and [Trash](#delete--trash) |
+| Work inside archives | [Save edited files](#saving-changes-into-archives), [edit the archive itself](#editing-archive-contents-experimental), or [create an archive](#compress) |
+| Use remote files and tools | [Network connections](#virtual-file-systems), [terminal](#integrated-terminal), [viewer](#integrated-viewer), and [external tools](#tools) |
+| Customize the app | [Themes, language, and settings import](#language--importing-settings) and [hotkeys](#hotkeys) |
+| Try the latest keyboard workflows | [Unified palette and Finder reveal](#command-palette), [breadcrumbs](#header-path-bar), [detailed comparison](#comparing-folders-in-detail), [OpenSSH SFTP](#sftp-connections), and [panel command line](#command-line) |
 
 ## System Requirements
 
-The current version of Das Commander supports any Apple Silicon Mac running one of the following versions of macOS:
-
-- macOS 27 Golden Gate
-- macOS 26 Tahoe
-- macOS 15 Sequoia
-- macOS 14 Sonoma
-- macOS 13 Ventura
-
-While not a strict policy, a maintenance goal is to support the recent major releases of macOS.
-
-Das Commander 2.0+ runs natively on Apple Silicon (ARM64) Macs only.
-
-Below is the compatibility table for current and older releases:
-
-| Versions       | Architecture | Minimum macOS Version  |
-| -------------- | ------------ | ---------------------- |
-| 2.0+           | ARM64        | macOS 13 Ventura       |
-| 1.9.0 - 1.9.3c | x64 & ARM64  | macOS 12 Monterey      |
-| 1.8.0          | x64 & ARM64  | macOS 11 Big Sur       |
-| 1.2.9 - 1.7.0  | x64 & ARM64  | macOS 10.15 Catalina   |
-| 1.2.0 - 1.2.7  | x64          | OS X 10.11 El Capitan  |
-| 1.1.0 - 1.1.5  | x64          | OS X 10.10 Yosemite    |
-| 1.0.7 - 1.0.9  | x64          | OS X 10.9 Mavericks    |
-| 1.0.5 - 1.0.6  | x64          | OS X 10.8 Mountain Lion |
-| 0.1.0 - 1.0.4  | x64          | Mac OS X 10.7 Lion     |
+Das Commander requires an Apple Silicon Mac and macOS 13 Ventura or later.
 
 ## Installation
 
-Das Commander is portable; it doesn't require the installation of additional components and can run from any folder.
-The fork ships the standalone build only (Apple Silicon, ARM64); drag the app icon into `/Applications` to install it.
-You can also run Das Commander directly from a `.dmg` disk image.
+Download the DMG from [GitHub Releases](https://github.com/e-kotov/das-commander/releases), open
+it, and drag Das Commander into Applications. You can also install it with Homebrew.
 
-![Copying NC from a dmg](Help-install-dmg.png)
+```sh
+brew install --cask e-kotov/tap/das-commander
+```
 
 ## Running the Application
 
@@ -70,10 +61,12 @@ Alternatively, you can grant Das Commander Full Disk Access in `System Settings 
 
 ## Version Differences & Builds
 
-This fork ships a single standalone, non-sandboxed build (see [Building](Building.md)) — the sandboxed Mac App Store build of the upstream project is not part of it. That is why Admin Mode, the integrated terminal, network shares, and the F1..F19 keys work without sandbox restrictions.
+Das Commander is distributed as a standalone app. See [Building](Building.md) for the local
+Xcode schemes.
 
 - **Stable releases** published on [GitHub Releases](https://github.com/e-kotov/das-commander/releases) are signed with the maintainer's Apple Development certificate (team `2MC7X68AVT`) and the hardened runtime, so **Admin Mode works**. They are not notarised, so macOS prompts once on first launch. Automatic update checks (Sparkle) follow stable releases via `appcast.xml`.
-- **Nightly pre-releases** published by CI are unsigned and not notarised; Admin Mode is unavailable in unsigned builds because macOS only loads the privileged helper for a team-signed application. See [Release.md](Release.md) for signing details.
+- **Unsigned builds**, including locally built copies from the unsigned scheme, cannot use Admin
+  Mode. See [Release.md](Release.md) for signing details.
 
 ## Admin Mode
 
@@ -85,8 +78,13 @@ Admin Mode lets Das Commander perform privileged filesystem operations (reading 
 
 ## Language & Importing Settings
 
-- **Language**: Das Commander is English only.
-- **Import Settings** (`Preferences > General > Import Settings`): You can import preferences, saved tabs, network connections, language packs, and syntax highlighting from an existing installation of the original Nimble Commander app.
+- **Themes.** Choose or edit themes in **Settings → Themes**, including Nord, Dracula, Solarized,
+  and Catppuccin. The same pane controls automatic switching with macOS Light and Dark appearance.
+- **Language packs.** English is bundled. **Settings → Language** can import or export JSON
+  language packs. Select a pack and choose **Restart to Apply**.
+  [Language pack instructions](../Tools/language-packs.md)
+- **Import Settings.** **Settings → General → Import Settings** can bring over preferences, saved
+  tabs, network connections, language packs, and syntax highlighting from the original Nimble Commander.
 
 # File Panels
 
@@ -116,8 +114,8 @@ Each panel is vertically divided into three logical parts:
 
 ### Header Path Bar
 
-The path area in the header supports interactive **breadcrumbs** for regular directory panels.
-You can click a breadcrumb segment to navigate directly to that location.
+**Development builds.** Click a breadcrumb in the header of a regular directory panel to
+navigate directly to that location. Use its folder menu to open a subfolder.
 When you click the current segment, or double-click on an empty area of the path strip, Das Commander switches to a **full-path** selection mode so the entire path can be copied quickly.
 Right-clicking the path bar opens a context menu with quick actions: opening the selected location in the current tab, opening it in a new tab, and copying its path.
 
@@ -145,7 +143,8 @@ Displaying the `..` folder is optional and can be turned off in `Preferences`.
 Pressing `Backward Delete` (Backspace) or `Cmd + Up` navigates to the parent folder, regardless of the current cursor position.
 
 Das Commander stores location history for each file panel.
-To navigate the history back and forth, use the `Cmd + [` and `Cmd + ]` hotkeys.
+Use `Cmd + [` and `Cmd + ]` or the mouse's back and forward buttons to move through that history.
+Large local directories can show the first entries while the rest of the listing loads.
 
 There are some locations that can be navigated to using hotkeys:
 
@@ -176,7 +175,7 @@ Below is the view of this dialog box:
 If the cursor is currently pointing to a file that is a symbolic link, the `Cmd + Right` hotkey (`Go > Follow Symlink`) can be used to navigate to the location the symlink points to.
 
 ### Command Line
-A command line in the style of Total Commander sits below the panels.
+**Development builds.** A command line in the style of Total Commander sits below the panels.
 It works on the active panel, whose folder is shown in front of it, e.g. `~/Documents>`.
 Press `Ctrl + Cmd + L` or select `View > Focus Command Line` to type into it; `View > Hide Command Line` hides it in all windows and `View > Show Command Line` brings it back.
 Typing in a panel still starts a quick search; the command line only gets what you type after you've moved the focus into it.
@@ -186,7 +185,10 @@ Press `Return` to carry out the line:
 - A path, or `cd` followed by a path, sends the active panel there. Paths can be absolute (`/usr/local`), start in the home folder (`~/Downloads`), or be relative to the panel's folder (`src`, `../docs`, `..`). `cd` alone goes to the home folder, `cd..` works like `cd ..`. Paths with spaces can be typed as they are, in quotes, or with `\ ` as in a shell.
 - A path to a file opens its folder with the cursor on the file.
 - If the path doesn't exist, Das Commander beeps and says so next to the command line; the text stays so that you can correct it.
-- `!` followed by a command, e.g. `!git status`, runs the command in a terminal, in the active panel's folder. It runs in the terminal below the panels if that is shown (see Integrated Terminal), otherwise in the terminal in the opposite panel if that is shown, otherwise in the full-window terminal, which you leave with `Shift + Alt + Cmd + O`. A terminal next to the panels where a program is running is left alone: the command goes to the next one on the list. Das Commander waits for an idle shell prompt. If the terminal may have pending input, Das Commander beeps, names the terminal and keeps your command in the bar. Press Ctrl+C at that terminal’s prompt before retrying. The same happens if a program is running in the full-window terminal or it is changing its folder. Nothing in a terminal is ever interrupted or discarded. A full-window terminal that isn't running yet is started in the panel's folder and gets the command as soon as its prompt appears. In the terminals next to the panels the focus returns to the panel; press `Ctrl + Tab` (opposite panel) or `Ctrl + Alt + Tab` (below the panels) if the program needs your input.
+- Prefix a shell command with `!`. Try `!pwd` to print the panel's folder, or `!git status` in a
+  Git checkout. Das Commander looks for an idle terminal below the panels, in the opposite panel,
+  or in the full window, in that order. If it starts a terminal, it waits for the first prompt.
+  Use the [terminal shortcuts](#integrated-terminal) to give the shell focus.
 - The command bar refuses to send a command if bytes typed during a running program or a multi-line paste could still be queued. Press `Ctrl + C` at the terminal's idle prompt to clear the line before retrying. Text the shell puts back at its prompt by itself, for example with zsh's `push-line` (`Esc Q`) or `print -z`, can still be present. Press `Ctrl + C` at the prompt before using the command bar after those commands.
 - If the terminal is in another folder, the command is sent as `\builtin \cd -- '<folder>' && \builtin \eval -- '<command>'`, so that nothing of it runs if the folder can't be entered, and the shell's own `cd` and `eval` are used even if you have aliases (including zsh's global aliases) or functions with these names. A terminal running tcsh can't do this safely, so with tcsh the command runs only if the terminal is already in the panel's folder.
 - Commands and folders with line breaks, tabs or other control characters are refused, so a pasted multi-line text can't run several commands. Commands are limited to 1000 bytes.
@@ -220,8 +222,9 @@ Packages, such as applications, and files, such as archives, are still previewed
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
 
 ### Open With Picker
-Press `Esc` while a file panel is focused to open the command palette with **Open With** first.
-The palette suggests the default app for a local item and apps you have used recently. Type an app name, then press
+Press `Esc` while a file panel is focused. Version 2.1.0 opens a dedicated picker. Development
+builds open the [command palette](#command-palette) with **Open With** first.
+The picker suggests the default app for a local item and apps you have used recently. Type an app name, then press
 `Return` to open the selected items with it. If nothing is selected, the app opens the item under the cursor.
 
 The application you pick is remembered and appears at the top of the `Recently Used` list next time.
@@ -281,7 +284,8 @@ There are numerous ways to manipulate the item selection using the keyboard or m
 The comparison replaces the current selection in both panels. If there are no differences, Das Commander says so.
 
 ### Comparing Folders in Detail
-`Shift + Alt + F2` or `Edit > Compare Folders in Detail…` compares the two folders including all their subfolders and lists the differences in a separate window:
+**Development builds.** `Shift + Alt + F2` or `Edit > Compare Folders in Detail…` compares the two
+folder trees and lists the differences in a separate window.
 
 - items that exist on one side only (a folder on one side only is listed once, without its contents);
 - the newer of two files, files of the same date but different size, and, with `Also compare contents of files with equal date and size`, files whose bytes differ;
@@ -381,13 +385,17 @@ There are 5 options for the modifier in `Preferences > Panels > Quick Search > K
 - `Disabled` (turns off Quick Search altogether)
 
 The input query can be interpreted in different ways.
-There are 5 options for matching filenames against it, configurable in `Preferences > Panels > Quick Search > Where to search`:
+Choose a match mode in `Settings > Panels > Quick Search > Where to search`.
 
 - `Fuzzy`: letters from the input query must appear anywhere in the filename, in the same order.
 - `Anywhere` (default): the input query must appear as a whole anywhere in the filename.
 - `Beginning`: the filename must start with the input query.
 - `Ending`: the filename must end with the input query.
 - `Beginning or ending`: the filename must start or end with the input query.
+- `Regex`: interprets the query as a regular expression. For example, `\.pdf$` matches names
+  ending in `.pdf`.
+
+The literal matching modes also support pinyin initials for Chinese characters in filenames.
 
 When filtered-out items are configured to still be shown, and a key modifier is set, it can be used to lock navigation within the matching files.
 Using normal keyboard navigation (Arrows, Home, End, etc.) while holding the modifier will restrict the cursor movement to only the matching files.
@@ -423,7 +431,11 @@ You can fine-tune, rearrange, and add up to 10 custom panel layouts in `Preferen
 
 Flat View lists everything underneath the current directory — files and folders from all levels — in a single panel, instead of showing just the immediate children. It is handy for working with a deep folder tree without jumping in and out of directories.
 
-Toggle it with `View > Flat View` or the `Opt + Cmd + B` hotkey. The panel's path bar keeps showing the directory the view was flattened from, and toggling the view off — or navigating anywhere — restores the regular listing. Symbolic links to directories are listed but not followed, and the traversal is capped to keep a huge tree from locking up the panel.
+Toggle it with `View > Flat View` or the `Opt + Cmd + B` hotkey. The path bar shows the root of
+the flattened view. Toggle it off or navigate away to return to a regular listing. The scan lists
+directory symlinks without following them and skips nested cloud storage directories by default.
+Open Flat View inside a cloud folder to scan it directly. The scan also caps the number of items
+for very large trees.
 
 ## Quick Lists
 Quick Lists is another mechanism in Das Commander for accessing specific locations with minimal keypresses, tailored for keyboard use.
@@ -443,7 +455,10 @@ This screenshot shows a `Volumes` Quick List:
 ![Quick List](Help-panel-quicklist.png)
 
 ## Command Palette
-Press `Cmd + P` or choose `Command > Command Palette...` to search menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from the file panel to open the same palette with **Open With** first. Both bindings can be changed in **Settings → Hotkeys** under **Command Palette** and **Open With Palette**.
+**Development builds.** Press `Cmd + P` or choose `Command > Command Palette...` to search
+menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from
+a file panel to open the same palette with **Open With** first. Change either shortcut in
+**Settings → Hotkeys** under **Command Palette** or **Open With Palette**.
 
 - Type `sort ext` to find **Sort by Extension**, an app name to open the selected files with it, or a favorite folder name to switch the panel to that folder.
 - `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
@@ -476,6 +491,9 @@ To close tabs:
 - `Cmd + W` - closes the current tab.
 - `Opt + Cmd + W` - closes all other tabs.
 
+Enable window restoration in macOS to bring back your panels and saved tabs when you quit and
+reopen Das Commander. See [window restoration](#frequently-asked-questions).
+
 ## Favorites
 Favorites is a list of frequently accessed locations, similar to those in other software. Das Commander provides quick access to these locations through:
 
@@ -503,6 +521,10 @@ This dialog allows you to search for files based on:
 - **Content Search**: find files containing or not containing specific text. You can customize case sensitivity, whole-word matching, and text encoding.
 - **File Size**: search for files smaller than, equal to, or larger than a specified size.
 
+Supported local searches run in parallel. You can also choose **Look in archives** to search
+inside archives. Searches on servers, inside archives, or with options that need the general
+search engine use the virtual filesystem.
+
 Once files are found, you can:
 
 - Quickly view a selected file with the built-in viewer while keeping the dialog open.
@@ -525,6 +547,8 @@ You can initiate copying filesystem items in several ways:
 - Using `Shift + F5` or `Command > Copy As...`: pre-fills the dialog with the original item's name, allowing you to quickly duplicate the item with a new name.
 - Using `Cmd + V`: if the pasteboard currently holds a filesystem path, copies that item into the active panel's folder.
 - Dragging items with the mouse while holding `Opt`: copies the selected item(s) to the destination.
+
+On supported APFS volumes, Das Commander can clone files when copying within the same volume.
 
 ## Duplicate
 Pressing `Cmd + D` or selecting `File > Duplicate` duplicates the selected item(s) in the active panel within their current folder.
@@ -619,7 +643,8 @@ Das Commander lets you move items to the Trash or delete them permanently:
 
 - Press `Cmd + Backward Delete` (`Command > Move To Trash`) to move selected items to the Trash. If the current volume doesn't support a Trash folder, a Delete confirmation dialog appears instead.
 - Press `F8` (`Command > Delete...`) or `Shift + F8` (`Command > Delete Permanently...`) to open the Delete dialog, where the default action differs between moving to Trash and permanent deletion. In context menus, holding `Opt` reveals **Delete Permanently** highlighted in red.
-- Open the Trash folder with `Go > Trash` and restore trashed items with `Command > Put Back`. Emptying the Trash is intentionally left to the macOS system Trash.
+- Open `Go > Trash` to browse the Trash for your volumes. Select items and choose
+  `Command > Put Back` to restore them. Use the macOS Trash to empty it.
 
 ## Create Folder
 There are two ways to create a folder in Das Commander:
@@ -662,23 +687,35 @@ Currently supported virtual filesystems:
 
 - **Archives and Compressed files**  
   File types include ar, bz2, bzip2, cab, cpgz, cpio, gz, gzip, iso, jar, lha, lz, lzma, lzo, lz4,  mtree, pax, rar, tar, xar, xz, z, zip, zst, 7z.
-  Archives are opened in read-only mode: items can't be added, renamed or deleted inside an archive.
-  However, when a file opened from an archive is changed and saved in an external application, Das Commander writes the changes back into the archive (see [Saving Changes into Archives](#saving-changes-into-archives)).
-  Paths of archived folders will include a prefix derived from the archive’s own path.
+  Browse and extract files from an archive, or open a file from it in an external editor. Das
+  Commander can [save the edited file back](#saving-changes-into-archives) to supported local
+  archives. Turn on [experimental archive editing](#editing-archive-contents-experimental) to
+  add, rename, or delete entries in supported formats directly in the panel. Install the optional
+  [RAR reader](RarSupport.md) for solid, encrypted, and multi-volume RAR archives.
 - **Network protocols**
   - **FTP**: connects to FTP servers (`ftp://` prefix).
   - **SFTP**: connects over SSH using the SSH File Transfer Protocol (`sftp://` prefix), see [SFTP Connections](#sftp-connections).
   - **WebDAV**: connects to WebDAV servers (`http://` or `https://` prefix).
-  - **Network Share**: mounts SMB/AFP/NFS network shares via macOS NetFS.
+  - **Network Share**: mounts SMB, AFP, or NFS shares through macOS.
 - **Extended attributes**  
   Open an item's [extended attributes (xattrs)](https://en.wikipedia.org/wiki/Extended_file_attributes#macOS) (`Opt + Cmd + X` or `Command > Open Extended Attributes`) as a read-write folder and manipulate attributes like regular files.
 - **Process list**  
   Displays running processes (`Opt + Cmd + P` or `Go > Processes List`) as files containing process details. Deleting a file in this VFS terminates the corresponding process.
 
-## SFTP Connections
-SFTP connections (`Go > Connect To > SFTP Server...`) run over the OpenSSH client that comes with macOS (`/usr/bin/ssh`), so they behave like `ssh` and `sftp` in Terminal:
+## Mounting Network Shares
 
-- **Your SSH configuration applies.** Everything in `~/.ssh/config` is used: `Host` aliases, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`, certificates and so on.
+Choose **Go → Connect To → Network Share…**, select SMB, AFP, or NFS, and enter the server and
+share details. For a custom port, use `host:port` in **Server**, for example
+`nas.example:1445`. Open **Go → Connect To → Manage Connections…** to manage saved connections.
+
+## SFTP Connections
+Choose **Go → Connect To → SFTP Server…**. Version 2.1.0 uses the built-in SSH client with
+explicit connection settings. **Development builds** use macOS OpenSSH (`/usr/bin/ssh`) by
+default, including for previously saved connections.
+
+- **Your SSH configuration applies.** OpenSSH reads `~/.ssh/config`, including `Host` aliases,
+  `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ProxyCommand`, `Include`, `Match`,
+  and certificate settings.
   Port forwardings, X11 and agent forwarding, `LocalCommand` and `RemoteCommand` are switched off for these connections.
   Type an alias such as `myserver` into the `Server` field and leave the rest empty.
 - **Optional fields.** `Username`, `Key file` and `Remote port` are passed to `ssh` only when filled in and then override the configuration.
@@ -703,12 +740,10 @@ Cancelling an operation stops its `ssh` process; the next operation starts a new
 
 **Use built-in SSH (legacy)** in the connection sheet switches a connection back to the SSH client built into the application, as used by earlier versions.
 It doesn't read the SSH configuration, the agent or known hosts, needs a user name, and supports only passwords and key files.
-It will be removed in a future version.
-Connections saved with earlier versions use the system OpenSSH client.
-The App Store version can't run the system `ssh` and always uses the built-in client.
 
 ## Saving Changes into Archives
-You can edit a file stored inside an archive without unpacking the archive first:
+With **Save changes to files opened from archives** enabled in **Settings → General** (the
+default), you can edit a file stored inside a supported local archive.
 
 1. Navigate into the archive and open the file, for example with `Return`, the `Open With` menu, or an external editor via `F4`.
 2. Edit the file and save it in that application.
@@ -736,13 +771,15 @@ The changes can't be saved into:
 
 In these cases Das Commander tells you that the archive can't be updated and shows where the changed copy of the file is stored, so your changes aren't lost.
 
-To turn this behavior off, uncheck `Save changes to files opened from archives` in `Das Commander > Settings > General`.
-
 ### Editing Archive Contents (Experimental)
-Below that setting, `Allow editing archive contents (experimental)` turns on a more powerful archive editing engine, taken over from Nimble Commander-Fork.
-With it, archives (ZIP, including AES-encrypted ZIP, the tar family and unencrypted 7z) behave like regular folders: you can copy items into them, delete, rename and create folders, also inside archives on remote servers and in nested archives.
-The engine also takes over saving changed files back for every archive it can write to; the setting above then only applies to archives the engine can't edit.
-It is new and off by default; keep backups of archives you edit with it.
+Turn on **Allow editing archive contents (experimental)** in **Settings → General** to copy
+items into, delete, and rename entries or create folders in supported archives. This works
+with ZIP (including AES-encrypted ZIP), the tar family, and unencrypted 7z, including supported
+nested archives and archives on writable servers.
+
+This mode also handles saving changes from external editors for the archives it can write to.
+The [local save-back setting](#saving-changes-into-archives) is the fallback for other compatible
+archives. Experimental editing is off by default. Keep a backup of important archives you edit.
 
 # External Editors
 Configure a list of editor applications under `Preferences > Editors`.
@@ -831,8 +868,10 @@ Das Commander includes a built-in terminal emulator supporting most VT100 sequen
 
 ![Terminal Emulator](Help-terminal.png)
 
-The terminal is context-aware and synchronizes the active panel's folder with the shell's working directory bi-directionally: running `cd` in the terminal updates the panel, and navigating in the panel updates the terminal.
-Supported shells are `bash`, `zsh`, `csh`, and `tcsh`. If your login shell is fish, open **Settings → Terminal**, select **Command (complete path)**, and enter `/bin/zsh` for Das Commander's terminal.
+Supported shells are `bash`, `zsh`, `csh`, and `tcsh`. If your login shell is fish, open
+**Settings → Terminal**, select **Command (complete path)**, and enter `/bin/zsh` for Das
+Commander's terminal. Reopen the terminal after changing the command. Development builds show a
+startup error if the configured shell cannot launch.
 
 There are three ways to use the terminal emulator in Das Commander:
 
@@ -857,6 +896,8 @@ There are three ways to use the terminal emulator in Das Commander:
   To exit and return to the file panels, press `Shift + Alt + Cmd + O` again or select the `View > Hide Terminal` menu item.
 - Overlapped Mode.  
   In overlapped mode, the terminal is positioned below the file panels, allowing both to remain visible simultaneously.
+  When folder synchronization is active, navigating in the panel updates an idle shell and
+  changing folders in the shell updates the panel.
   This configuration is particularly useful for users familiar with orthodox dual-pane file managers, where a command-line interface is always accessible.
   If desired, you can configure Das Commander to redirect keyboard input directly to the overlapped terminal even when it isn’t focused by enabling the option under `Settings > Panels > Behavior > Redirect keyboard input to the overlapped terminal`.
   To reveal the terminal in overlapped mode, press `Ctrl + Alt + Up` to move the file panels upward.
@@ -864,7 +905,8 @@ There are three ways to use the terminal emulator in Das Commander:
   For a clearer view of the terminal, you can fully hide the file panels by pressing `Ctrl + Alt + O`, and press the same shortcut again to bring the panels back into view.
 
 # Hotkeys
-Below are the default hotkeys, all customizable in `Preferences > Hotkeys`.
+Below are the default hotkeys for the current source, including the commands marked **Development
+builds** above. Use `Settings > Hotkeys` to customize them.
 Up to four hotkeys ("key equivalents") can be assigned to a single action.
 Actions with an empty key column have no default hotkey and can be invoked from the menu bar or bound manually.
 
@@ -1056,6 +1098,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Go to Home Folder              | Shift + ~                 |
 | &nbsp; &nbsp; Go to Root Folder              | /                         |
 | &nbsp; &nbsp; Show Preview / Folder Size     | Space                     |
+| &nbsp; &nbsp; Open With Palette              | Esc                       |
 | &nbsp; &nbsp; Show Tab №1..№10               |                           |
 | &nbsp; &nbsp; Focus Left Panel               | Shift + Cmd + Left        |
 | &nbsp; &nbsp; Focus Right Panel              | Shift + Cmd + Right       |
@@ -1097,8 +1140,9 @@ Rendering and behavior for individual file types depend on the Quick Look extens
 
 ---
 
-**Q**: Does Das Commander 2.0 run on Intel Macs or macOS 12 Monterey?  
-**A**: No. Starting with version 2.0, Das Commander requires an Apple Silicon (`arm64`) Mac running macOS 13 Ventura or newer. If you need Intel (`x64`) or macOS 12 support, use version 1.9.3c from [GitHub Releases](https://github.com/e-kotov/das-commander/releases).
+**Q**: Which Macs can run Das Commander?
+
+**A**: Das Commander requires an Apple Silicon Mac running macOS 13 Ventura or later.
 
 ---
 
@@ -1107,8 +1151,10 @@ Rendering and behavior for individual file types depend on the Quick Look extens
 
 ---
 
-**Q**: Do you plan to add capabilities to modify existing archives?  
-**A**: There are no plans to add in-place archive modification at the moment unless someone steps up to implement it.
+**Q**: How do I add or rename files in an archive?
+
+**A**: Enable **Settings → General → Allow editing archive contents (experimental)**.
+See [supported formats and behavior](#editing-archive-contents-experimental).
 
 ---
 
@@ -1135,14 +1181,14 @@ Rendering and behavior for individual file types depend on the Quick Look extens
 **Q**: Where does Das Commander store its state?  
 **A**: In these locations:
 
-- Main configuration files (managed by NC):  
+- Main configuration files:
   `~/Library/Application Support/Das Commander/Config`
-- Volatile state file (managed by NC):  
+- Volatile state file:
   `~/Library/Application Support/Das Commander/State`
 - Windows state (managed by macOS):  
-  `~/Library/Saved Application State/info.filesmanager.Files.savedState`
+  `~/Library/Saved Application State/pro.ekotov.dascommander.savedState`
 - Application defaults (managed by macOS):  
-  `~/Library/Preferences/info.filesmanager.Files.plist`
+  `~/Library/Preferences/pro.ekotov.dascommander.plist`
 - Admin Mode helper daemon (managed by macOS via `SMAppService`):  
   embedded inside the application bundle (`Contents/Library/LaunchDaemons/pro.ekotov.dascommander.PrivilegedIOHelper.plist` and `Contents/Library/LaunchServices/pro.ekotov.dascommander.PrivilegedIOHelper`) and controlled in `System Settings > General > Login Items & Extensions`
 

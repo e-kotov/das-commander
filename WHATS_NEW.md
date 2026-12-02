@@ -2,28 +2,32 @@
 
 ## Unreleased
 
-- Clickable breadcrumbs in panel headers open parent folders and show their subfolders.
+Features in this section are available in development builds. The [user guide](Docs/Help.md)
+covers how to use them.
+
+- Clickable breadcrumbs in panel headers open parent folders and show their subfolders. Ported
+  from [Yurii Pavlov's fork](https://github.com/yuriipavlov/nimble-commander).
 - New: Compare Folders in Detail (`Edit > Compare Folders in Detail…`, `Shift + Alt + F2`) compares two folder trees recursively in its own window, optionally by contents, and copies the differences to the right, to the left or both ways. The quick Compare Folders (`Shift + F2`) stays.
-- Command palette (`Cmd + P`, `Command > Command Palette...`): type a part of a command's name to find
-  and run any menu bar command from the keyboard. It shows each command's menu path and current hotkey, greys out the
-  commands that can't be used at the moment and lists the recently used ones first.
+- The command palette searches commands, apps for the current selection, favorites, and recent
+  folders in one place. Open it with `Cmd + P` or press `Esc` in a file panel to start with
+  **Open With**. Both shortcuts are configurable in Settings → Hotkeys. Commands show their
+  menu paths and shortcuts. **Reveal in Finder** is available for local items from the palette
+  and the context menu.
 - SFTP connections run over the system OpenSSH client (`/usr/bin/ssh`), so `~/.ssh/config` (Host aliases,
   `ProxyJump`, `ProxyCommand`, `Include`, `Match`), the SSH agent, `known_hosts`, shared connections and
   certificates now apply. The server field accepts a config alias; user, key file and port are optional.
   Passwords, key passphrases, one-time codes and unknown host keys are asked for in Das Commander when
   needed. Existing connections switch to it automatically.
-- `Use built-in SSH (legacy)` in the SFTP connection sheet keeps the previous libssh2-based client for a
-  connection. It will be removed in a future version.
+- `Use built-in SSH (legacy)` in the SFTP connection sheet keeps the previous libssh2-based client
+  for that connection.
 - New: a Total Commander-style command line below the panels (`View > Focus Command Line`, `Ctrl + Cmd + L`; `View > Show/Hide Command Line`). A path or `cd <path>` sends the active panel there (a file opens its folder with the cursor on it), `!command` runs the command in a terminal in the panel's folder, only when that terminal waits at its prompt. `Escape` clears it, `Up`/`Down` recall earlier lines; lines starting with a space are not remembered.
 - Detailed folder comparison checks source and destination again as each copy job starts.
 - OpenSSH restores of the same saved connection share an in-progress login. Escape and Return
   decline SSH confirmations. Jump hosts with identical prompts are asked separately.
 - The command bar pauses if terminal input may still be queued. Press Ctrl+C at the idle prompt
   to clear the line before retrying.
-- The command palette and Open With picker now share one search for commands, apps, favorites and recent folders.
-  Reveal in Finder is available in the palette and the context menu for local items.
-  The Open With shortcut defaults to Esc and can be changed in Hotkeys.
 - Terminal startup failures show how to configure a supported shell and keep the file panels visible.
+- New navy **DC** app icon with two folder panes.
 
 ## Version 2.1.0 (1 Dec 2026)
 
@@ -51,7 +55,7 @@ Nimble Commander and Nimble Commander-Fork.
 - Editing archive contents in panels is now an experimental option, off by default
   (`Settings > General > Allow editing archive contents`). Edited archives are flushed to disk before
   they replace the original.
-- English only: the Chinese translation and documentation were removed.
+- English is the only bundled interface language. External JSON language packs can still be imported.
 - Admin Mode uses its own privileged helper and no longer touches the helper of the original Nimble
   Commander.
 - Fixed: the saved tabs could be replaced by default home tabs on launch when macOS's own copy of the
