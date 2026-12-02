@@ -1,5 +1,6 @@
 // Copyright (C) 2015-2024 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "MainWindowFilePanelState+OverlappedTerminalSupport.h"
+#include "MainWindowFilePanelState+CommandLineSupport.h"
 #include <Utility/NativeFSManager.h>
 #include <VFS/Native.h>
 #include "Views/FilePanelOverlappedTerminal.h"
@@ -35,6 +36,14 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         else
             [self ActivatePanelByController:self.leftPanelController];
     }
+}
+
+// The command line is hidden together with the panels; the panel it works on keeps the focus.
+- (void)moveFocusOutOfCommandLine
+{
+    if( self.isCommandLineFocused )
+        if( PanelController *const panel = self.commandLineTargetPanel )
+            [self ActivatePanelByController:panel];
 }
 
 - (bool)isOverlappedTerminalRunning
@@ -151,8 +160,11 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 
 - (void)hidePanelsSplitView
 {
+    // The focus leaves the command line first, so that a terminal started now opens in the active panel's folder.
+    [self moveFocusOutOfCommandLine];
     [self activateOverlappedTerminal];
     m_SplitView.hidden = true;
+    [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];
     [self moveFocusToOverlappedTerminal];
 }
@@ -160,6 +172,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 - (void)showPanelsSplitView
 {
     m_SplitView.hidden = false;
+    [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];
     [self moveFocusBackToPanels];
 }

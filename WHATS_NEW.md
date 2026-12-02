@@ -13,6 +13,7 @@
   needed. Existing connections switch to it automatically.
 - `Use built-in SSH (legacy)` in the SFTP connection sheet keeps the previous libssh2-based client for a
   connection. It will be removed in a future version.
+- New: a Total Commander-style command line below the panels (`View > Focus Command Line`, `Ctrl + Cmd + L`; `View > Show/Hide Command Line`). A path or `cd <path>` sends the active panel there (a file opens its folder with the cursor on it), `!command` runs the command in a terminal in the panel's folder, only when that terminal waits at its prompt. `Escape` clears it, `Up`/`Down` recall earlier lines; lines starting with a space are not remembered.
 
 ## Version 2.1.0 (1 Dec 2026)
 
