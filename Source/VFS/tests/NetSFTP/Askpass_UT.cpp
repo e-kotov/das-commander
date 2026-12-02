@@ -95,6 +95,9 @@ TEST_CASE(PREFIX "classification of prompts")
     CHECK(category("(user@host) Confirm password: ") == Other);
     CHECK(category("(user@host) Repeat password: ") == Other);
     CHECK(category("(user@host) Password again: ") == Other);
+    // ...but not because of an account name
+    CHECK(category("(mfarmer@host) Password for mfarmer@EXAMPLE.ORG: ") == Password);
+    CHECK(category("(newton@second.example) Password for newton@SECOND.EXAMPLE: ") == Password);
     // expired passwords
     CHECK(category("Enter user@host's old password: ") == Other);
     CHECK(category("Enter user@host's new password: ") == Other);
@@ -235,9 +238,34 @@ TEST_CASE(PREFIX "a rejected typed password is forgotten even when the retry is 
     user.reply = "mistyped";
     CHECK(responder.Answer(Request("joe@h's password: ")) == "mistyped");
     user.reply = std::nullopt; // ssh asks again, the user cancels
-    CHECK(responder.Answer(Request("joe@h's password: ", 2)) == std::nullopt);
+    AskpassRequest retry = Request("joe@h's password: ", 2);
+    retry.rejected = "mistyped";
+    CHECK(responder.Answer(retry) == std::nullopt);
     user.reply = "right";
     CHECK(responder.Answer(Request("joe@h's password: ")) == "right"); // a later ssh process: asked, not replayed
+    CHECK(user.asked.size() == 3);
+}
+
+TEST_CASE(PREFIX "a late rejection doesn't forget a newer typed password")
+{
+    FakeUser user;
+    AskpassResponder responder{{.stored = "", .keypath = "", .user = "", .ask = user.Handler()}};
+
+    // two ssh processes got the same wrong password; the first one's retry is answered correctly
+    user.reply = "wrong";
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "wrong");
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "wrong");
+    user.reply = "right";
+    AskpassRequest first_retry = Request("joe@h's password: ", 2);
+    first_retry.rejected = "wrong";
+    CHECK(responder.Answer(first_retry) == "right");
+    // the second one's rejection arrives later, and its user cancels
+    user.reply = std::nullopt;
+    AskpassRequest second_retry = Request("joe@h's password: ", 2);
+    second_retry.rejected = "wrong";
+    CHECK(responder.Answer(second_retry) == std::nullopt);
+    // the newer answer is still offered
+    CHECK(responder.Answer(Request("joe@h's password: ")) == "right");
     CHECK(user.asked.size() == 3);
 }
 
@@ -342,6 +370,7 @@ TEST_CASE(PREFIX "a secret travels over the socket and is printed for ssh")
         "my-host",
         true);
     REQUIRE(setup);
+    setup->process_started(getpid()); // the test runner plays ssh
     // the secret is nowhere in the environment
     for( const auto &e : setup->environment )
         CHECK(!e.contains("s3cret"));
@@ -366,6 +395,7 @@ TEST_CASE(PREFIX "a declined question makes the helper fail")
 {
     auto setup = PrepareAskpass([](const AskpassRequest &) { return std::nullopt; }, "h", false);
     REQUIRE(setup);
+    setup->process_started(getpid()); // the test runner plays ssh
     const HelperResult r = RunHelper(setup->environment, "Password: ");
     CHECK(r.exit_code == 1);
     CHECK(r.output.empty());
@@ -411,6 +441,7 @@ TEST_CASE(PREFIX "confirmations are answered by the exit status")
         "h",
         true);
     REQUIRE(setup);
+    setup->process_started(getpid()); // the test runner plays ssh
     std::vector<std::string> env = setup->environment;
     env.emplace_back("SSH_ASKPASS_PROMPT=confirm");
     const HelperResult yes = RunHelper(env, "Allow use of key?");
@@ -510,6 +541,25 @@ TEST_CASE(PREFIX "questions are attributed to the ssh process they come from")
     CHECK(from_destination == std::vector<bool>{false, true, false});
 }
 
+TEST_CASE(PREFIX "a question asked before ssh's process ID is recorded is still the destination's")
+{
+    std::atomic_bool from_destination = false;
+    auto setup = PrepareAskpass(
+        [&](const AskpassRequest &_r) -> std::optional<std::string> {
+            from_destination = _r.from_destination;
+            return "x";
+        },
+        "h",
+        true);
+    REQUIRE(setup);
+    RunningHelper helper(setup->environment, "Password: ");
+    std::this_thread::sleep_for(std::chrono::milliseconds{50});
+    setup->process_started(getpid()); // recorded after the helper has connected
+    REQUIRE(helper.Wait(std::chrono::seconds{5}));
+    CHECK(helper.exit_code == 0);
+    CHECK(from_destination);
+}
+
 TEST_CASE(PREFIX "a question is abandoned when its ssh process goes away")
 {
     std::atomic_bool asking = false;
@@ -524,6 +574,7 @@ TEST_CASE(PREFIX "a question is abandoned when its ssh process goes away")
         "h",
         true);
     REQUIRE(setup);
+    setup->process_started(getpid()); // the test runner plays ssh
     RunningHelper helper(setup->environment, "Password: ");
     REQUIRE(WaitFor([&] { return asking.load(); }));
     CHECK(setup->prompt_active());
@@ -549,6 +600,7 @@ TEST_CASE(PREFIX "a notice lasts until ssh terminates the helper")
         "h",
         true);
     REQUIRE(setup);
+    setup->process_started(getpid()); // the test runner plays ssh
     std::vector<std::string> env = setup->environment;
     env.emplace_back("SSH_ASKPASS_PROMPT=none");
     RunningHelper helper(env, "Confirm user presence for key ED25519-SK SHA256:abc");

@@ -19,6 +19,7 @@
 #include <mach-o/dyld.h>
 #include <map>
 #include <mutex>
+#include <ranges>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -187,8 +188,13 @@ PromptClassification ClassifyPrompt(std::string_view _prompt)
         if( const size_t close = _prompt.find(") "); close != std::string_view::npos ) {
             const std::string_view login = _prompt.substr(1, close - 1);
             const std::string question = Lowercase(_prompt.substr(close + 2));
+            // the words are looked for outside account names, e.g. not "mfa" in "Password for mfarmer@REALM: "
+            std::string words;
+            for( const auto word : std::views::split(question, ' ') )
+                if( !std::string_view(word).contains('@') )
+                    words.append(std::string_view(word)).append(" ");
             if( login.contains('@') && question.contains("password") &&
-                std::ranges::none_of(g_NotThePassword, [&](std::string_view _w) { return question.contains(_w); }) ) {
+                std::ranges::none_of(g_NotThePassword, [&](std::string_view _w) { return words.contains(_w); }) ) {
                 result.category = PromptCategory::Password;
                 result.login = login;
                 return result;
@@ -286,10 +292,20 @@ struct Client {
     bool interactive = true;
     AskpassHandler responder;
     std::mutex lock;
-    std::map<std::pair<pid_t, std::string>, int> attempts; // by the asking process and the question
-    std::atomic_int active = 0;                            // questions being answered right now
+    std::map<std::pair<pid_t, std::string>, int> attempts;          // by the asking process and the question
+    std::map<std::pair<pid_t, std::string>, std::string> answered; // the last answer sent, by the same
+    std::atomic_int active = 0;                                     // questions being answered right now
     std::atomic_bool registered = true; // false once the ssh process is gone or doesn't need answers any longer
     std::atomic<pid_t> ssh_pid = 0;     // the ssh process the client was set up for, 0 until it's started
+
+    Client() = default;
+    Client(const Client &) = delete;
+    Client &operator=(const Client &) = delete;
+    ~Client()
+    {
+        for( auto &answer : answered )
+            Wipe(answer.second);
+    }
 };
 
 // True when the other end of a connected socket has closed it, e.g. the helper was terminated.
@@ -489,7 +505,7 @@ private:
         request.interactive = client->interactive;
         // ssh can ask before its starter has recorded its process ID, e.g. for a local key's passphrase
         const auto started_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        while( client->ssh_pid.load() == 0 && client->registered.load() &&
+        while( client->ssh_pid.load() == 0 && client->registered.load() && !PeerHasGone(_fd) &&
                std::chrono::steady_clock::now() < started_deadline )
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         // ssh processes started by the destination's one, e.g. a ProxyJump hop, inherit its askpass setup
@@ -500,7 +516,11 @@ private:
         {
             const auto lock = std::lock_guard{client->lock};
             request.attempt = ++client->attempts[{asking_pid, request.prompt}];
+            if( request.attempt > 1 )
+                if( const auto it = client->answered.find({asking_pid, request.prompt}); it != client->answered.end() )
+                    request.rejected = it->second;
         }
+        const auto wipe_rejected = at_scope_end([&] { Wipe(request.rejected); });
 
         std::optional<std::string> answer;
         if( client->responder && client->registered ) {
@@ -515,6 +535,12 @@ private:
                 Wipe(*answer);
             decline();
             return;
+        }
+        if( request.kind == AskpassRequest::Kind::Secret ) {
+            const auto lock = std::lock_guard{client->lock};
+            std::string &last = client->answered[{asking_pid, request.prompt}];
+            Wipe(last);
+            last = *answer;
         }
         const uint8_t status = 1;
         std::ignore = WriteAll(_fd, &status, 1) && WriteString(_fd, *answer);
@@ -643,9 +669,10 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
             return typed;
     if( rememberable && _request.attempt > 1 ) {
         // ssh asks again, so the answer it got was rejected: don't offer it to later processes either, even
-        // if this question is cancelled
+        // if this question is cancelled. A newer answer typed for another process meanwhile is kept.
         const auto lock = std::lock_guard{m_Lock};
-        if( const auto it = m_Typed.find(RememberedKey(_request)); it != m_Typed.end() ) {
+        if( const auto it = m_Typed.find(RememberedKey(_request));
+            it != m_Typed.end() && !_request.rejected.empty() && it->second == _request.rejected ) {
             Wipe(it->second);
             m_Typed.erase(it);
         }

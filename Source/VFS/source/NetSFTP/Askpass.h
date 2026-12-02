@@ -27,6 +27,7 @@ struct AskpassRequest {
     std::string prompt;      // as printed by ssh, not necessarily valid UTF-8
     std::string destination; // the server as the user specified it
     int attempt = 1;         // how many times this ssh process has asked this exact question
+    std::string rejected;    // on a later attempt, what this ssh process was answered the previous time
     bool interactive = true; // false when nobody may be asked, e.g. the connection was started on the main thread
 
     // True when the question comes from the ssh process started for the destination itself, and not from another
