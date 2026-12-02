@@ -569,8 +569,8 @@ DQ
                                     <action selector="OnShowCommandLine:" target="-1" id="CLn-sh-Act"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Focus Command Line" tag="13198" keyEquivalent="L" id="CLn-fc-Itm">
-                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                            <menuItem title="Focus Command Line" tag="13198" keyEquivalent="l" id="CLn-fc-Itm">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
                                     <action selector="OnFocusCommandLine:" target="-1" id="CLn-fc-Act"/>
                                 </connections>
