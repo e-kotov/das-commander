@@ -1309,3 +1309,114 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
     shell.Terminate();
     CHECK(!shell.IsAtIdlePrompt());
 }
+
+// Types keys once the shell waits at its prompt, as a user does. (tcsh reports a prompt before its prompt hook's dd
+// has ended; a Ctrl+C then would interrupt the hook, not discard a line.)
+static void PressAtIdlePrompt(ShellTask &_shell, std::string_view _keys)
+{
+    REQUIRE(WaitIdlePromptToBecome(_shell, true, 5s));
+    _shell.WriteUserInput(_keys);
+}
+
+TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt is clean")
+{
+    const TempTestDir dir;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    SECTION("/bin/bash")
+    {
+        shell.SetShellPath("/bin/bash");
+    }
+    SECTION("/bin/zsh")
+    {
+        shell.SetShellPath("/bin/zsh");
+    }
+    SECTION("/bin/tcsh")
+    {
+        shell.SetShellPath("/bin/tcsh");
+    }
+    using CommandResult = ShellTask::CommandResult;
+    std::atomic_int prompts = 0;
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    const auto next_prompt = [&](int _after) { return WaitFor([&] { return prompts > _after; }, 5s); };
+
+    // Typed before the first prompt: it shows up at that prompt.
+    REQUIRE(shell.Launch(dir.directory));
+    shell.WriteUserInput("x");
+    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    CHECK(shell.HasPendingUserInput());
+    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::PendingUserInput);
+
+    // Ctrl+C at the prompt discards the line, and the shell shows a new prompt.
+    int seen = prompts;
+    PressAtIdlePrompt(shell, "\x03");
+    REQUIRE(next_prompt(seen));
+    CHECK(!shell.HasPendingUserInput());
+
+    // Any key at the prompt counts until the line is ended, also one that changes nothing on the screen, e.g. Escape
+    // switching a vi-mode editor to command mode.
+    PressAtIdlePrompt(shell, "\x1b");
+    CHECK(shell.HasPendingUserInput());
+    seen = prompts;
+    shell.WriteUserInput("\x03");
+    REQUIRE(next_prompt(seen));
+    CHECK(!shell.HasPendingUserInput());
+
+    // Return at the prompt runs the line: nothing is left over at the next prompt.
+    PressAtIdlePrompt(shell, "true");
+    CHECK(shell.HasPendingUserInput());
+    seen = prompts;
+    shell.WriteUserInput("\r");
+    REQUIRE(next_prompt(seen));
+    CHECK(!shell.HasPendingUserInput());
+    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+
+    // Typed while a program runs: the text waits at the next prompt, so a command typed now would be appended to it.
+    seen = prompts;
+    REQUIRE(shell.WriteCommandAtIdlePrompt("sleep 1\n") == CommandResult::Sent);
+    CHECK(!shell.IsAtIdlePrompt());
+    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Busy);
+    shell.WriteUserInput("echo typed-ahead");
+    REQUIRE(next_prompt(seen));
+    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    CHECK(shell.HasPendingUserInput());
+    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::PendingUserInput);
+    seen = prompts;
+    PressAtIdlePrompt(shell, "\x03");
+    REQUIRE(next_prompt(seen));
+    CHECK(!shell.HasPendingUserInput());
+
+    // Typed after a line was ended but before its prompt: the same.
+    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    seen = prompts;
+    REQUIRE(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Sent);
+    shell.WriteUserInput("y");
+    REQUIRE(next_prompt(seen));
+    CHECK(shell.HasPendingUserInput());
+    seen = prompts;
+    PressAtIdlePrompt(shell, "\x03");
+    REQUIRE(next_prompt(seen));
+    CHECK(!shell.HasPendingUserInput());
+
+    // A lone Ctrl+C for a running program leaves nothing behind.
+    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    seen = prompts;
+    REQUIRE(shell.WriteCommandAtIdlePrompt("sleep 5\n") == CommandResult::Sent);
+    REQUIRE(WaitFor([&] { return !shell.ChildrenList().empty(); }, 2s));
+    shell.WriteUserInput("\x03");
+    REQUIRE(next_prompt(seen));
+    CHECK(!shell.HasPendingUserInput());
+
+    // A fast command never leaves the shell looking busy: its prompt can't overtake the state change.
+    for( int i = 0; i != 20; ++i ) {
+        REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+        REQUIRE(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Sent);
+    }
+    CHECK(WaitIdlePromptToBecome(shell, true, 5s));
+    CHECK(shell.State() == TaskState::Shell);
+
+    CHECK(shell.WriteCommandAtIdlePrompt("true") == CommandResult::Failed); // not a whole line
+    shell.Terminate();
+    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Busy);
+    CHECK(!shell.HasPendingUserInput());
+}

@@ -66,10 +66,14 @@ enum class RunResult : unsigned char {
     Sent,
     // A program is running in the terminal, it is changing its folder, or its shell hasn't shown a prompt yet.
     Busy,
-    // Something is typed at the terminal's prompt.
+    // Something is typed at the terminal's prompt, or may be: text typed while a program ran or before the first
+    // prompt reaches the next prompt unless the program read it, see nc::term::ShellTask::HasPendingUserInput().
     TextAtPrompt,
-    // The terminal didn't get ready in time, was closed, or its shell couldn't be started.
+    // The terminal didn't get ready in time, was hidden, its shell couldn't be started, or the command couldn't be
+    // written to it.
     NotReady,
+    // The window was closed while its terminal was starting; there is nobody to tell.
+    WindowClosed,
     // Nothing to run.
     EmptyCommand,
     // The command isn't valid UTF-8 or contains control characters, see IsSafeText().

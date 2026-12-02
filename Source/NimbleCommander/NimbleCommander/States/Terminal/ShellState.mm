@@ -22,7 +22,6 @@
 #include <NimbleCommander/States/FilePanels/Helpers/PanelCommandLine.h>
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
-#include <atomic>
 #include <chrono>
 #include <fmt/core.h>
 
@@ -63,6 +62,21 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
     return nc::panel::cmdline::ShellKind::Unknown;
 }
 
+RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
+{
+    switch( _result ) {
+        case ShellTask::CommandResult::Sent:
+            return RunResult::Sent;
+        case ShellTask::CommandResult::Busy:
+            return RunResult::Busy;
+        case ShellTask::CommandResult::PendingUserInput:
+            return RunResult::TextAtPrompt;
+        case ShellTask::CommandResult::Failed:
+            return RunResult::NotReady;
+    }
+    return RunResult::NotReady;
+}
+
 } // namespace
 
 @implementation NCTermShellState {
@@ -78,8 +92,6 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
     std::string m_WindowTitle;
     std::string m_IconTitle;
     std::unique_ptr<ChildrenTracker> m_ChildrenTracker;
-    // Set when the user types into the terminal, cleared when the shell shows a prompt.
-    std::atomic_bool m_HasUserInputSincePrompt;
     std::optional<PendingCommandLine> m_PendingCommandLine; // main queue only
 }
 
@@ -115,21 +127,17 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
                 m_Task->SetShellPath(GlobalConfig().GetString(g_CustomPath));
         auto task_ptr = m_Task.get();
 
-        m_HasUserInputSincePrompt = false;
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
         m_InputTranslator->SetOuput([weak_self, task_ptr](std::span<const std::byte> _bytes) {
             if( NCTermShellState *const me = weak_self; me != nil && !_bytes.empty() ) {
-                // Text typed at the prompt would become a part of a command line typed from the panels. Ctrl+C alone
-                // discards it.
-                const bool discards = _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
-                                      task_ptr->State() == ShellTask::TaskState::Shell;
-                me->m_HasUserInputSincePrompt.store(!discards, std::memory_order_release);
+                // The user takes over: a command line from the panels waiting for the first prompt is given up. The
+                // shell task keeps track of what is typed, see ShellTask::HasPendingUserInput().
                 dispatch_or_run_in_main_queue([weak_self] {
                     if( NCTermShellState *const strong = weak_self )
                         [strong finishPendingCommandLine:RunResult::TextAtPrompt];
                 });
             }
-            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            task_ptr->WriteUserInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
 
         ParserImpl::Params parser_params;
@@ -274,7 +282,6 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
 
     m_Task->SetOnPwdPrompt([=]([[maybe_unused]] const std::string_view _cwd, [[maybe_unused]] bool _changed) {
         if( const auto strongself = weakself ) {
-            strongself->m_HasUserInputSincePrompt.store(false, std::memory_order_release);
             strongself->m_IconTitle = "";
             strongself->m_WindowTitle = "";
             [strongself updateTitle];
@@ -296,6 +303,12 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
     [self updateTitle];
     [m_TermScrollView tile];
     [m_TermScrollView.view scrollToBottom];
+}
+
+- (void)windowStateWillClose
+{
+    // Closing the window is no failure to report.
+    [self finishPendingCommandLine:RunResult::WindowClosed];
 }
 
 - (void)windowStateDidResign
@@ -386,7 +399,7 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
 {
     if( !m_Task->IsAtIdlePrompt() )
         return RunResult::Busy;
-    if( m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
+    if( m_Task->HasPendingUserInput() )
         return RunResult::TextAtPrompt;
     return std::nullopt;
 }
@@ -394,14 +407,15 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
 - (RunResult)runCommandLine:(const std::string &)_command at:(const std::string &)_cwd
 {
     dispatch_assert_main_queue();
+    // The cheap checks first: this runs every few milliseconds while a new shell starts.
     if( const std::optional<RunResult> refusal = self.commandLineRefusal )
         return *refusal;
     const auto input = nc::panel::cmdline::ComposeShellInput(
         _command, _cwd, m_Task->IsCurrentWD(_cwd), ShellKindOf(m_Task->GetShellType()));
     if( !input )
         return input.error();
-    m_Task->WriteChildInput(*input);
-    return RunResult::Sent;
+    // Checked once more together with writing, so that nothing can change in between.
+    return RunResultOf(m_Task->WriteCommandAtIdlePrompt(*input));
 }
 
 - (void)runCommandLineWhenReady:(const std::string &)_command
@@ -430,8 +444,9 @@ nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noexcept
         [self finishPendingCommandLine:RunResult::NotReady];
         return;
     }
-    if( !self.commandLineRefusal ) {
-        const RunResult result = [self runCommandLine:m_PendingCommandLine->command at:m_PendingCommandLine->cwd];
+    const RunResult result = [self runCommandLine:m_PendingCommandLine->command at:m_PendingCommandLine->cwd];
+    if( result != RunResult::Busy ) {
+        // Sent, or refused for good, e.g. because something was typed before the first prompt.
         [self finishPendingCommandLine:result];
         return;
     }

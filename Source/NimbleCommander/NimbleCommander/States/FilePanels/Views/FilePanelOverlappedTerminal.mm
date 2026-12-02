@@ -125,7 +125,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
                     }
                 }
             }
-            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            task_ptr->WriteUserInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
 
         // parser
@@ -417,7 +417,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( !esc.empty() ) {
         esc += ' ';
         m_HasUserInputSincePrompt.store(true, std::memory_order_release);
-        m_Task->WriteChildInput(esc);
+        m_Task->WriteUserInput(esc);
     }
 }
 
@@ -425,7 +425,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
-    m_Task->WriteChildInput("\n");
+    m_Task->WriteUserInput("\n");
 }
 
 - (std::optional<RunResult>)commandLineRefusal
@@ -433,7 +433,9 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( self.state != ShellTask::TaskState::Shell || m_PromptSeq.load(std::memory_order_acquire) == 0 ||
         self.isChDirInProgress || !m_Task->IsAtIdlePrompt() )
         return RunResult::Busy;
-    if( !self.isShellVirgin )
+    // Any input since the prompt counts, also keys that leave the screen as it was, e.g. Escape switching a vi-mode
+    // line editor to command mode, or the Ctrl+X prefix: the command would be taken as keys of the editor.
+    if( m_Task->HasPendingUserInput() )
         return RunResult::TextAtPrompt;
     return std::nullopt;
 }
@@ -447,8 +449,18 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         _command, _folder, m_Task->IsCurrentWD(_folder), ShellKindOf(m_Task->GetShellType()));
     if( !input )
         return input.error();
-    m_Task->WriteChildInput(*input);
-    return RunResult::Sent;
+    // Checked once more together with writing, so that nothing can change in between.
+    switch( m_Task->WriteCommandAtIdlePrompt(*input) ) {
+        case ShellTask::CommandResult::Sent:
+            return RunResult::Sent;
+        case ShellTask::CommandResult::Busy:
+            return RunResult::Busy;
+        case ShellTask::CommandResult::PendingUserInput:
+            return RunResult::TextAtPrompt;
+        case ShellTask::CommandResult::Failed:
+            return RunResult::NotReady;
+    }
+    return RunResult::NotReady;
 }
 
 - (bool)isShellVirgin

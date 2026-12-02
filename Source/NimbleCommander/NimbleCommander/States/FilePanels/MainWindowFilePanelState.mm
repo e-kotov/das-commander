@@ -539,8 +539,10 @@ static bool Has(std::span<PanelController *> _c, PanelController *_p) noexcept
 {
     [self updateTitle];
     m_LastFocusedPanelController = controller;
-    [self synchronizeOverlappedTerminalWithPanel:controller];
-    [self synchronizeTerminalInOppositePanelWithPanel:controller];
+    if( !m_SkipTerminalFolderSync ) {
+        [self synchronizeOverlappedTerminalWithPanel:controller];
+        [self synchronizeTerminalInOppositePanelWithPanel:controller];
+    }
     [self updateCommandLinePrompt];
     [self markRestorableStateAsInvalid];
 }

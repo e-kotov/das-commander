@@ -224,6 +224,12 @@ struct ShellTask::Impl {
     std::string requested_cwd;
     std::string cwd;
     uint64_t prompts_seen = 0; // pwd prompts since the launch
+    // Text typed by the user may wait at the prompt or in the input queue, see ShellTask::HasPendingUserInput().
+    bool user_input_pending = false;
+    // A line has been ended (newline, or Ctrl+C at the prompt) since the last prompt: the shell no longer waits there.
+    bool line_ended = false;
+    // The latest input ended a line at the idle prompt: the next prompt shows that nothing typed before is left over.
+    bool clean_at_next_prompt = false;
 
     // accessible from main thread only (presumably)
     int term_sx = 80;
@@ -253,6 +259,11 @@ struct ShellTask::Impl {
     void SetState(TaskState _new_state);
     // See ShellTask::IsAtIdlePrompt(); the lock must be held.
     [[nodiscard]] bool IsIdleLocked() const;
+    // Updates the bookkeeping of input that is about to be written; the lock must be held. Returns false if the input
+    // doesn't count as user input (a lone Ctrl+C for a running program).
+    bool NoteInputLocked(std::string_view _data, bool _by_user);
+    // Writes all of _data to master_fd without blocking, retrying on EINTR. Returns the number of bytes written.
+    size_t WriteWithoutBlocking(std::string_view _data);
     void CleanUp();
     void DoCleanUp();
 };
@@ -674,6 +685,12 @@ void ShellTask::Impl::ProcessPwdPrompt(const void *_d, int _sz)
         current_cwd = cwd;
         cwd = new_cwd;
         ++prompts_seen;
+        // The line ended at the previous prompt has been carried out, and nothing was typed after it: whatever the
+        // user typed before is gone. Otherwise text typed meanwhile may now wait at this prompt.
+        if( clean_at_next_prompt )
+            user_input_pending = false;
+        line_ended = false;
+        clean_at_next_prompt = false;
 
         if( current_cwd != cwd ) {
             current_cwd = cwd;
@@ -726,12 +743,68 @@ void ShellTask::Impl::DoOnPwdPromptCallout(std::string_view _cwd, bool _changed)
         (*on_pwd)(_cwd, _changed);
 }
 
+static bool EndsLine(char _c) noexcept
+{
+    // Return, Ctrl+J, or Ctrl+C, which discards the line at a prompt.
+    return _c == '\r' || _c == '\n' || _c == '\x03';
+}
+
+bool ShellTask::Impl::NoteInputLocked(std::string_view _data, bool _by_user)
+{
+    // Only a line's end makes a difference here; that keeps asking the system about processes off most keystrokes.
+    const bool at_prompt = EndsLine(_data.back()) && IsIdleLocked() && !line_ended;
+    if( _by_user && !at_prompt && std::ranges::all_of(_data, [](char _c) { return _c == '\x03'; }) )
+        return false; // Ctrl+C for a running program: no text is left behind
+    if( _by_user )
+        user_input_pending = true;
+    if( at_prompt && EndsLine(_data.back()) ) {
+        // The shell gets a whole line at its prompt: everything typed before it is in that line.
+        line_ended = true;
+        clean_at_next_prompt = true;
+    }
+    else {
+        if( _by_user )
+            clean_at_next_prompt = false; // e.g. typed while a program runs: it may wait at the next prompt
+        if( std::ranges::any_of(_data, EndsLine) )
+            line_ended = true;
+    }
+    return true;
+}
+
+size_t ShellTask::Impl::WriteWithoutBlocking(std::string_view _data)
+{
+    const auto write_lock = std::lock_guard{master_write_lock};
+    const int flags = fcntl(master_fd, F_GETFL);
+    if( flags < 0 )
+        return 0;
+    if( (flags & O_NONBLOCK) == 0 && fcntl(master_fd, F_SETFL, flags | O_NONBLOCK) != 0 )
+        return 0;
+    size_t written = 0;
+    while( written < _data.size() ) {
+        const ssize_t rc = write(master_fd, _data.data() + written, _data.size() - written);
+        if( rc > 0 )
+            written += static_cast<size_t>(rc);
+        else if( rc < 0 && errno == EINTR )
+            continue;
+        else
+            break; // e.g. EAGAIN: the terminal's input queue is full
+    }
+    if( (flags & O_NONBLOCK) == 0 )
+        fcntl(master_fd, F_SETFL, flags);
+    return written;
+}
+
 void ShellTask::WriteChildInput(std::string_view _data)
 {
     if( I->state == TaskState::Inactive || I->state == TaskState::Dead )
         return;
     if( _data.empty() )
         return;
+
+    {
+        const auto lock = std::lock_guard{I->lock};
+        I->NoteInputLocked(_data, false);
+    }
 
     {
         const auto lock = std::lock_guard{I->master_write_lock};
@@ -744,6 +817,80 @@ void ShellTask::WriteChildInput(std::string_view _data)
         const auto lock = std::lock_guard{I->lock};
         I->SetState(TaskState::ProgramInternal);
     }
+}
+
+void ShellTask::WriteUserInput(std::string_view _data)
+{
+    if( I->state == TaskState::Inactive || I->state == TaskState::Dead )
+        return;
+    if( _data.empty() )
+        return;
+
+    uint64_t prompts_before = 0;
+    bool counts = false;
+    {
+        const auto lock = std::lock_guard{I->lock};
+        counts = I->NoteInputLocked(_data, true);
+        prompts_before = I->prompts_seen;
+    }
+
+    // Not under I->lock: a large paste may block until the shell reads it, and the shell may be waiting in its prompt
+    // hook for ProcessPwdPrompt(), which needs that lock.
+    {
+        const auto lock = std::lock_guard{I->master_write_lock};
+        const ssize_t rc = write(I->master_fd, _data.data(), _data.size());
+        if( rc < 0 || rc != static_cast<ssize_t>(_data.size()) )
+            std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) returned " << rc << '\n';
+    }
+
+    {
+        const auto lock = std::lock_guard{I->lock};
+        if( counts && I->prompts_seen != prompts_before ) {
+            // A prompt arrived before the input was written: it may wait at that prompt.
+            I->user_input_pending = true;
+            I->clean_at_next_prompt = false;
+            if( std::ranges::any_of(_data, EndsLine) )
+                I->line_ended = true;
+        }
+        if( (_data.back() == '\n' || _data.back() == '\r') && I->state == TaskState::Shell )
+            I->SetState(TaskState::ProgramInternal);
+    }
+}
+
+bool ShellTask::HasPendingUserInput() const
+{
+    const auto lock = std::lock_guard{I->lock};
+    return I->user_input_pending;
+}
+
+ShellTask::CommandResult ShellTask::WriteCommandAtIdlePrompt(std::string_view _line)
+{
+    if( _line.empty() || _line.back() != '\n' )
+        return CommandResult::Failed; // only whole lines
+
+    // Checking and writing under one lock: ProcessPwdPrompt() can't change the state in between. The write doesn't
+    // block (see WriteWithoutBlocking()), so holding the lock can't keep the shell's prompt hook waiting for it.
+    const auto lock = std::lock_guard{I->lock};
+    if( !I->IsIdleLocked() || I->line_ended )
+        return CommandResult::Busy;
+    if( I->user_input_pending )
+        return CommandResult::PendingUserInput;
+
+    I->SetState(TaskState::ProgramExternal);
+    I->line_ended = true;
+    I->clean_at_next_prompt = true;
+    const size_t written = I->WriteWithoutBlocking(_line);
+    if( written == _line.size() )
+        return CommandResult::Sent;
+
+    Log::Warn("failed to write a command line, {} of {} bytes written", written, _line.size());
+    if( I->state == TaskState::ProgramExternal )
+        I->SetState(TaskState::Shell);
+    I->line_ended = false;
+    I->clean_at_next_prompt = false;
+    if( written > 0 )
+        I->user_input_pending = true; // the start of the line waits at the prompt
+    return CommandResult::Failed;
 }
 
 void ShellTask::Impl::CleanUp()
@@ -822,6 +969,9 @@ void ShellTask::Impl::DoCleanUp()
     requested_cwd = "";
     cwd = "";
     prompts_seen = 0;
+    user_input_pending = false;
+    line_ended = false;
+    clean_at_next_prompt = false;
 
     SetState(TaskState::Inactive);
 }
@@ -1089,7 +1239,7 @@ bool ShellTask::IsAtIdlePrompt() const
 {
     // master_fd is closed under this lock when the shell is cleaned up.
     const auto lock = std::lock_guard{I->lock};
-    return I->IsIdleLocked();
+    return I->IsIdleLocked() && !I->line_ended;
 }
 
 int ShellTask::ShellPID() const

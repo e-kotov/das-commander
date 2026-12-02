@@ -65,6 +65,9 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
     NCCommandLineBar *m_CommandLineBar;
     NSLayoutConstraint *m_CommandLineBarHeight;
     uint64_t m_CommandLineRequest;
+    // Set while the focus goes back to the panel after a command was typed into a terminal next to the panels: that
+    // terminal must not be sent to the panel's folder then, which could undo or hide what the command does.
+    bool m_SkipTerminalFolderSync;
 
     bool m_ShowTabs;
 

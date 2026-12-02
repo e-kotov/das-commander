@@ -74,11 +74,14 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
             return NSLocalizedString(@"The terminal is busy: a program is running in it, or it is changing its folder.",
                                      "Error in the command line below the panels");
         case TextAtPrompt:
-            return NSLocalizedString(@"Something is typed at the terminal's prompt. Run or clear it there first.",
+            return NSLocalizedString(@"Something may be typed at the terminal's prompt, also keys typed while a "
+                                     @"program ran. Press Return or Ctrl+C in the terminal first.",
                                      "Error in the command line below the panels");
         case NotReady:
             return NSLocalizedString(@"The terminal didn't get ready to run the command.",
                                      "Error in the command line below the panels");
+        case WindowClosed:
+            return @"";
         case EmptyCommand:
             return NSLocalizedString(@"Type a command after “!”.", "Error in the command line below the panels");
         case UnsafeCommand:
@@ -235,13 +238,26 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
     SaveSharedHistory();
 }
 
-// The line was carried out: remember it, clear the field and give the focus back to the panel.
+// The line was carried out: clear the field, give the focus back to the panel and remember the line.
 - (void)acceptCommandLine:(const std::string &)_line forPanel:(PanelController *)_panel
 {
-    [self rememberCommandLine:_line];
     m_CommandLineBar.text = @"";
     [m_CommandLineBar clearMessage];
     [self ActivatePanelByController:_panel];
+    [self rememberCommandLine:_line];
+}
+
+// A command has been typed into a terminal next to the panels. The focus goes back to the panel without sending the
+// terminals to the panel's folder: the command already runs there, and a "cd" sent once it ends would undo a "!cd"
+// or hide its error.
+- (void)acceptCommandLineRunInTerminal:(const std::string &)_line forPanel:(PanelController *)_panel
+{
+    m_CommandLineBar.text = @"";
+    [m_CommandLineBar clearMessage];
+    m_SkipTerminalFolderSync = true;
+    [self ActivatePanelByController:_panel];
+    m_SkipTerminalFolderSync = false;
+    [self rememberCommandLine:_line];
 }
 
 - (void)commandLineBarDidCancel:(NCCommandLineBar *) [[maybe_unused]] _bar
@@ -450,8 +466,11 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
             return;
         if( me->m_CommandLineRequest != command_line_request )
             return; // another line has been submitted or cleared since, the error would be confusing
+        NSString *const typed = me->m_CommandLineBar.text;
+        if( typed.length != 0 && ![typed isEqualToString:ToNS(line)] )
+            return; // the user is typing another line, the error would be shown next to it
         // E.g. no permission to read the folder: show why, and give the line back for correcting it.
-        if( me->m_CommandLineBar.text.length == 0 )
+        if( typed.length == 0 )
             me->m_CommandLineBar.text = ToNS(line);
         [me reportCommandLineError:[NSString stringWithFormat:NSLocalizedString(@"Can't open %@: %@",
                                                                                 "Error in the command line below the "
@@ -488,24 +507,20 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
     }
 
     // A terminal that is already visible is preferred, so that the output appears next to the panels. A terminal
-    // that is busy or has something typed in it is left alone.
-    const auto ready = [](FilePanelOverlappedTerminal *_terminal) {
-        return _terminal != nil && !_terminal.commandLineRefusal;
-    };
-    FilePanelOverlappedTerminal *const overlapped = m_OverlappedTerminal->terminal;
-    FilePanelOverlappedTerminal *const opposite = self.terminalInOppositePanel;
-    FilePanelOverlappedTerminal *terminal = nil;
-    if( self.overlappedTerminalVisible && ready(overlapped) )
-        terminal = overlapped;
-    else if( opposite != nil && self.panelOwningTerminalInOppositePanel == _panel && ready(opposite) )
-        terminal = opposite;
-
-    if( terminal != nil ) {
-        // The command is typed first. The panel gets the focus only afterwards: activating it makes an idle terminal
-        // follow the panel's folder, which would interrupt its prompt.
+    // that is busy or may have something typed in it is left alone: the next one is tried. Any other refusal, e.g. a
+    // command too long together with the "cd", is reported.
+    FilePanelOverlappedTerminal *const overlapped =
+        self.overlappedTerminalVisible ? m_OverlappedTerminal->terminal : nil;
+    FilePanelOverlappedTerminal *const opposite =
+        self.panelOwningTerminalInOppositePanel == _panel ? self.terminalInOppositePanel : nil;
+    for( FilePanelOverlappedTerminal *const &terminal : {overlapped, opposite} ) {
+        if( terminal == nil )
+            continue;
         const cmdline::RunResult result = [terminal runCommandLine:_command inFolder:folder];
+        if( result == cmdline::RunResult::Busy || result == cmdline::RunResult::TextAtPrompt )
+            continue;
         if( result == cmdline::RunResult::Sent )
-            [self acceptCommandLine:_line forPanel:_panel];
+            [self acceptCommandLineRunInTerminal:_line forPanel:_panel];
         else
             [self reportRunResult:result];
         return;
@@ -532,6 +547,8 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
                            result:(cmdline::RunResult)_result
                           request:(uint64_t)_request
 {
+    if( _result == cmdline::RunResult::WindowClosed )
+        return; // nothing to tell, and nobody to tell it
     const bool current = m_CommandLineRequest == _request;
     if( _result == cmdline::RunResult::Sent ) {
         [self rememberCommandLine:_line];
