@@ -1317,15 +1317,7 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
     CHECK(!shell.IsAtIdlePrompt());
 }
 
-// Types keys once the shell waits at its prompt, as a user does. (A Ctrl+C while tcsh's prompt hook still runs would
-// interrupt the hook, not discard a line.)
-static void PressAtIdlePrompt(ShellTask &_shell, std::string_view _keys)
-{
-    REQUIRE(WaitIdlePromptToSettle(_shell));
-    _shell.WriteUserInput(_keys);
-}
-
-TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt is clean")
+TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() types a line only into a shell idle at its prompt")
 {
     const TempTestDir dir;
     ShellTask shell;
@@ -1346,73 +1338,69 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     std::atomic_int prompts = 0;
     shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
     const auto next_prompt = [&](int _after) { return WaitFor([&] { return prompts > _after; }, 5s); };
-
-    // Typed before the first prompt: it shows up at that prompt.
+    // The observer is told after the task's lock is released: asking the task from it doesn't deadlock.
+    std::atomic_int external = 0;
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::ProgramExternal ) {
+            [[maybe_unused]] const bool idle = shell.IsAtIdlePrompt();
+            ++external;
+        }
+    });
     REQUIRE(shell.Launch(dir.directory));
-    shell.WriteUserInput("x");
     REQUIRE(WaitIdlePromptToSettle(shell));
-    CHECK(shell.HasPendingUserInput());
-    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::PendingUserInput);
 
-    // Ctrl+C at the prompt discards the line, and the shell shows a new prompt.
+    // The line runs in the shell.
     int seen = prompts;
-    PressAtIdlePrompt(shell, "\x03");
+    REQUIRE(shell.WriteCommandAtIdlePrompt("touch made\n") == CommandResult::Sent);
+    CHECK(external == 1);
     REQUIRE(next_prompt(seen));
-    CHECK(!shell.HasPendingUserInput());
+    CHECK(std::filesystem::exists(dir.directory / "made"));
 
-    // Any key at the prompt counts until the line is ended, also one that changes nothing on the screen, e.g. Escape
-    // switching a vi-mode editor to command mode.
-    PressAtIdlePrompt(shell, "\x1b");
-    CHECK(shell.HasPendingUserInput());
-    seen = prompts;
-    shell.WriteUserInput("\x03");
-    REQUIRE(next_prompt(seen));
-    CHECK(!shell.HasPendingUserInput());
-
-    // Return at the prompt runs the line: nothing is left over at the next prompt.
-    PressAtIdlePrompt(shell, "true");
-    CHECK(shell.HasPendingUserInput());
-    seen = prompts;
-    shell.WriteUserInput("\r");
-    REQUIRE(next_prompt(seen));
-    CHECK(!shell.HasPendingUserInput());
+    // Not while a program runs.
     REQUIRE(WaitIdlePromptToSettle(shell));
-
-    // Typed while a program runs: the text waits at the next prompt, so a command typed now would be appended to it.
     seen = prompts;
     REQUIRE(shell.WriteCommandAtIdlePrompt("sleep 1\n") == CommandResult::Sent);
     CHECK(!shell.IsAtIdlePrompt());
     CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Busy);
-    shell.WriteUserInput("echo typed-ahead");
     REQUIRE(next_prompt(seen));
-    REQUIRE(WaitIdlePromptToSettle(shell));
-    CHECK(shell.HasPendingUserInput());
-    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::PendingUserInput);
-    seen = prompts;
-    PressAtIdlePrompt(shell, "\x03");
-    REQUIRE(next_prompt(seen));
-    CHECK(!shell.HasPendingUserInput());
 
-    // Typed after a line was ended but before its prompt: the same.
+    // A key read by a program in the foreground, e.g. "q" quitting less, leaves nothing behind: the next prompt takes a
+    // command.
     REQUIRE(WaitIdlePromptToSettle(shell));
     seen = prompts;
-    REQUIRE(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Sent);
-    shell.WriteUserInput("y");
-    REQUIRE(next_prompt(seen));
-    CHECK(shell.HasPendingUserInput());
-    seen = prompts;
-    PressAtIdlePrompt(shell, "\x03");
-    REQUIRE(next_prompt(seen));
-    CHECK(!shell.HasPendingUserInput());
-
-    // A lone Ctrl+C for a running program leaves nothing behind.
-    REQUIRE(WaitIdlePromptToSettle(shell));
-    seen = prompts;
-    REQUIRE(shell.WriteCommandAtIdlePrompt("sleep 5\n") == CommandResult::Sent);
+    REQUIRE(shell.WriteCommandAtIdlePrompt(
+                "/bin/sh -c 'stty -icanon -echo min 1; head -c 1 >/dev/null; stty icanon echo'\n") ==
+            CommandResult::Sent);
     REQUIRE(WaitFor([&] { return !shell.ChildrenList().empty(); }, 2s));
-    shell.WriteUserInput("\x03");
+    std::this_thread::sleep_for(300ms); // stty has run
+    shell.WriteChildInput("q");
     REQUIRE(next_prompt(seen));
-    CHECK(!shell.HasPendingUserInput());
+    REQUIRE(WaitIdlePromptToSettle(shell));
+    seen = prompts;
+    CHECK(shell.WriteCommandAtIdlePrompt("touch after-key\n") == CommandResult::Sent);
+    REQUIRE(next_prompt(seen));
+    CHECK(std::filesystem::exists(dir.directory / "after-key"));
+
+    // After ChDir() the command runs in the new folder.
+    const auto sub = std::filesystem::canonical(dir.directory) / "sub dir";
+    std::filesystem::create_directory(sub);
+    shell.ChDir(sub);
+    REQUIRE(WaitFor([&] { return shell.IsCurrentWD(sub.native()); }, 5s));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+    seen = prompts;
+    CHECK(shell.WriteCommandAtIdlePrompt("touch after-chdir\n") == CommandResult::Sent);
+    REQUIRE(next_prompt(seen));
+    CHECK(std::filesystem::exists(sub / "after-chdir"));
+
+    // Return at an idle prompt, typed fast: the shell shows its next prompt and is idle again.
+    for( int i = 0; i != 20; ++i ) {
+        REQUIRE(WaitIdlePromptToSettle(shell));
+        seen = prompts;
+        shell.WriteChildInput("\r");
+        REQUIRE(next_prompt(seen));
+        REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+        CHECK(shell.State() == TaskState::Shell);
+    }
 
     // A fast command never leaves the shell looking busy: its prompt can't overtake the state change.
     for( int i = 0; i != 20; ++i ) {
@@ -1425,7 +1413,6 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     CHECK(shell.WriteCommandAtIdlePrompt("true") == CommandResult::Failed); // not a whole line
     shell.Terminate();
     CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Busy);
-    CHECK(!shell.HasPendingUserInput());
 }
 
 TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
@@ -1445,18 +1432,26 @@ TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
     {
         shell.SetShellPath("/bin/tcsh");
     }
-    std::atomic_int prompts = 0;
-    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    std::atomic_int external = 0;
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::ProgramExternal )
+            ++external;
+    });
     REQUIRE(shell.Launch(dir.directory));
     REQUIRE(WaitIdlePromptToSettle(shell));
 
     // Far more than the terminal's input queue takes at once: the write stops instead of blocking. Nothing counts as
-    // sent, the state is back at Shell, and the part that was written waits at the prompt.
+    // sent, and the state is back at Shell: only the start of a line was written, which waits at the prompt.
     const std::string huge = std::string(256 * 1024, 'x') + "\n";
     CHECK(shell.WriteCommandAtIdlePrompt(huge) == ShellTask::CommandResult::Failed);
     CHECK(shell.State() == TaskState::Shell);
-    CHECK(shell.HasPendingUserInput());
-    CHECK(shell.WriteCommandAtIdlePrompt("true\n") == ShellTask::CommandResult::PendingUserInput);
+    CHECK(external == 0);
+    shell.Terminate();
 
+    // If a part that was written ends a line, the shell runs it: the state stays ProgramExternal until its prompt.
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+    CHECK(shell.WriteCommandAtIdlePrompt("true\n" + huge) == ShellTask::CommandResult::Failed);
+    CHECK(external == 1);
     shell.Terminate();
 }

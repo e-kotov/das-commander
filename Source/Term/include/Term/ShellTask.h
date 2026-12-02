@@ -119,46 +119,28 @@ public:
     void ResizeWindow(int _sx, int _sy);
 
     /**
-     * Feeds child process with arbitrary input data, e.g. answers of the terminal to queries of a program.
+     * Feeds child process with arbitrary input data.
      * Task state should not be Inactive or Dead.
      * Thread-safe.
      */
     void WriteChildInput(std::string_view _data);
 
-    /**
-     * Like WriteChildInput(), for input of the user: keys, pasted text, file names put into the command line. The
-     * shell task keeps track of it, see HasPendingUserInput().
-     * Thread-safe.
-     */
-    void WriteUserInput(std::string_view _data);
-
-    /**
-     * True if text typed by the user may be waiting at the shell's prompt or in the terminal's input queue, so that
-     * anything typed now would be appended to it. Set by WriteUserInput(); cleared only when it is certain that nothing
-     * is left over: by the first prompt after a line was ended at the idle prompt (Return or Ctrl+C there), with no
-     * input since. Input given while a program runs or before the first prompt ("type-ahead") reaches the next prompt
-     * as text, or is read by the program; the two can't be told apart, so it keeps this set until then. A lone Ctrl+C
-     * given while a program runs leaves nothing behind and doesn't count.
-     * Thread-safe.
-     */
-    [[nodiscard]] bool HasPendingUserInput() const;
-
     enum class CommandResult : unsigned char {
         // The whole line was written; the state is ProgramExternal until the next prompt.
         Sent,
-        // The shell is not idle at its prompt, see IsAtIdlePrompt().
+        // The shell is not idle at its prompt (see IsAtIdlePrompt()), or another thread is writing to the terminal.
         Busy,
-        // Text typed by the user may wait at the prompt, see HasPendingUserInput().
-        PendingUserInput,
-        // The line couldn't be written (completely).
+        // The line couldn't be written completely; the part that was written may wait at the prompt.
         Failed
     };
 
     /**
-     * Writes a command line, which must end with a newline, if the shell is idle at its prompt with no text typed by
-     * the user pending. Checking and writing are one step: nothing can change in between. The state is set to
-     * ProgramExternal before writing, so that a prompt of a fast command can't arrive before it. If the line can't be
-     * written completely, the state is set back; if a part of it was written, it counts as pending user input.
+     * Writes a command line, which must end with a newline, if the shell is idle at its prompt. Checking and writing
+     * are one step: nothing can change in between. The state is set to ProgramExternal before writing, so that a
+     * prompt of a fast command can't arrive before it; the state-change callback is called afterwards, once the lock
+     * is released. The write never blocks: if the line can't be written completely, the state is set back to Shell,
+     * unless a part that ends a line (newline, carriage return, Ctrl+C) was written, which the shell carries out.
+     * It doesn't know about text the user has typed: that is up to the caller.
      * Thread-safe.
      */
     CommandResult WriteCommandAtIdlePrompt(std::string_view _line);
@@ -178,9 +160,10 @@ public:
 
     /**
      * True if _what names the shell's current working directory. Compares the folders, not only the paths: a shell
-     * started in /tmp reports /private/tmp, and both are the same folder here. May do file I/O. Thread-safe.
+     * started in /tmp reports /private/tmp, and both are the same folder here. May do file I/O, without holding a lock.
+     * Thread-safe.
      */
-    [[nodiscard]] bool IsCurrentWD(std::string_view _what) const noexcept;
+    [[nodiscard]] bool IsCurrentWD(std::string_view _what) const;
 
     /**
      * returns a list of children excluding topmost shell (ie bash).
@@ -206,8 +189,6 @@ public:
      * True if the shell is waiting at its prompt, so that input typed now becomes its next command line:
      * - the state is Shell and the shell has shown at least one prompt since it was launched,
      * - no ChDir() is in progress,
-     * - no line has been ended since its last prompt (by WriteChildInput(), WriteUserInput() or
-     *   WriteCommandAtIdlePrompt()), i.e. the shell isn't busy with it, e.g. running a builtin,
      * - the shell's process group owns the terminal (tcgetpgrp), i.e. no job runs in the foreground,
      * - no other live process is in the shell's process group, e.g. a program started by a key binding of the line
      *   editor. Zombies don't count; jobs in the background have process groups of their own.

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <expected>
 #include <optional>
@@ -66,8 +67,7 @@ enum class RunResult : unsigned char {
     Sent,
     // A program is running in the terminal, it is changing its folder, or its shell hasn't shown a prompt yet.
     Busy,
-    // Something is typed at the terminal's prompt, or may be: text typed while a program ran or before the first
-    // prompt reaches the next prompt unless the program read it, see nc::term::ShellTask::HasPendingUserInput().
+    // Something has been typed into the terminal since its prompt (or before its first prompt), see TypedAtPrompt.
     TextAtPrompt,
     // The terminal didn't get ready in time, was hidden, its shell couldn't be started, or the command couldn't be
     // written to it.
@@ -175,6 +175,36 @@ private:
     // Index of the shown entry while navigating.
     std::optional<std::size_t> m_Position;
     std::string m_Draft;
+};
+
+// What a terminal view knows about text typed into its shell: whether something may have been typed since the shell's
+// last prompt, so that a command typed now would be appended to it or taken as keys of the line editor. Keys that
+// leave the screen as it was count too, e.g. Escape switching a vi-mode editor to command mode, or a Ctrl+X prefix.
+// The next prompt forgets everything: keys typed while a program runs reach the program or wait at that prompt, which
+// can't be told apart, so such type-ahead is not detected. Only text typed before the first prompt of a shell that
+// has just been started is kept at that prompt, where it shows up.
+// Keys come on the main queue, prompts on a background queue: thread-safe.
+class TypedAtPrompt
+{
+public:
+    // A new shell is being started; it hasn't shown its first prompt yet.
+    void Launched() noexcept;
+
+    // The user typed _bytes into the terminal (keys, pasted text, a file name put in). _shell_state: the shell task is
+    // in its Shell state, so that a lone Ctrl+C discards the line at its prompt rather than going to a program.
+    void Typed(std::string_view _bytes, bool _shell_state) noexcept;
+
+    // The shell has shown a prompt.
+    void Prompt() noexcept;
+
+    // A command line couldn't be written completely: a part of it may wait at the prompt.
+    void WriteFailed() noexcept;
+
+    [[nodiscard]] bool Any() const noexcept;
+
+private:
+    std::atomic_bool m_Typed{false};
+    std::atomic_bool m_AwaitingFirstPrompt{false};
 };
 
 } // namespace nc::panel::cmdline

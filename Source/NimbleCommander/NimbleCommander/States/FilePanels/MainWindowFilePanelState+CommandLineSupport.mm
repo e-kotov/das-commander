@@ -22,6 +22,7 @@
 #include <VFS/VFS.h>
 #include <filesystem>
 #include <optional>
+#include <utility>
 
 using namespace nc;
 using namespace nc::panel;
@@ -64,6 +65,31 @@ static NSString *ToNS(const std::string &_s)
     return s ? s : @"";
 }
 
+// The terminals a command can be typed into, named in messages about them.
+enum class TerminalPlace : unsigned char {
+    BelowPanels,
+    OppositePanel,
+    FullWindow
+};
+
+static NSString *TextAtPromptMessage(TerminalPlace _place)
+{
+    switch( _place ) {
+        case TerminalPlace::BelowPanels:
+            return NSLocalizedString(@"The terminal below the panels has typed text; press Return or Ctrl+C there.",
+                                     "Error in the command line below the panels");
+        case TerminalPlace::OppositePanel:
+            return NSLocalizedString(@"The terminal in the other panel has typed text; press Return or Ctrl+C there.",
+                                     "Error in the command line below the panels");
+        case TerminalPlace::FullWindow:
+            return NSLocalizedString(@"The full-window terminal has typed text; press Return or Ctrl+C there.",
+                                     "Error in the command line below the panels");
+    }
+    return @"";
+}
+
+// Only the full-window terminal reports Busy and TextAtPrompt this way: busy terminals next to the panels are skipped,
+// and text typed into them is reported with TextAtPromptMessage().
 static NSString *MessageForRunResult(cmdline::RunResult _result)
 {
     using enum cmdline::RunResult;
@@ -71,12 +97,11 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
         case Sent:
             return @"";
         case Busy:
-            return NSLocalizedString(@"The terminal is busy: a program is running in it, or it is changing its folder.",
+            return NSLocalizedString(@"The full-window terminal is busy: a program is running in it, or it is changing "
+                                     @"its folder.",
                                      "Error in the command line below the panels");
         case TextAtPrompt:
-            return NSLocalizedString(@"Something may be typed at the terminal's prompt, also keys typed while a "
-                                     @"program ran. Press Return or Ctrl+C in the terminal first.",
-                                     "Error in the command line below the panels");
+            return TextAtPromptMessage(TerminalPlace::FullWindow);
         case NotReady:
             return NSLocalizedString(@"The terminal didn't get ready to run the command.",
                                      "Error in the command line below the panels");
@@ -507,20 +532,25 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
     }
 
     // A terminal that is already visible is preferred, so that the output appears next to the panels. A terminal
-    // that is busy or may have something typed in it is left alone: the next one is tried. Any other refusal, e.g. a
-    // command too long together with the "cd", is reported.
+    // that is busy is left alone: the next one is tried. Text typed into a terminal is not skipped silently: the
+    // command is refused, naming that terminal, so that it doesn't run somewhere unexpected while the text waits. Any
+    // other refusal, e.g. a command too long together with the "cd", is reported as well.
     FilePanelOverlappedTerminal *const overlapped =
         self.overlappedTerminalVisible ? m_OverlappedTerminal->terminal : nil;
     FilePanelOverlappedTerminal *const opposite =
         self.panelOwningTerminalInOppositePanel == _panel ? self.terminalInOppositePanel : nil;
-    for( FilePanelOverlappedTerminal *const &terminal : {overlapped, opposite} ) {
+    const std::pair<FilePanelOverlappedTerminal *, TerminalPlace> terminals[] = {
+        {overlapped, TerminalPlace::BelowPanels}, {opposite, TerminalPlace::OppositePanel}};
+    for( const auto &[terminal, place] : terminals ) {
         if( terminal == nil )
             continue;
         const cmdline::RunResult result = [terminal runCommandLine:_command inFolder:folder];
-        if( result == cmdline::RunResult::Busy || result == cmdline::RunResult::TextAtPrompt )
+        if( result == cmdline::RunResult::Busy )
             continue;
         if( result == cmdline::RunResult::Sent )
             [self acceptCommandLineRunInTerminal:_line forPanel:_panel];
+        else if( result == cmdline::RunResult::TextAtPrompt )
+            [self reportCommandLineError:TextAtPromptMessage(place)];
         else
             [self reportRunResult:result];
         return;

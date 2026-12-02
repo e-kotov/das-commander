@@ -69,8 +69,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
             return RunResult::Sent;
         case ShellTask::CommandResult::Busy:
             return RunResult::Busy;
-        case ShellTask::CommandResult::PendingUserInput:
-            return RunResult::TextAtPrompt;
         case ShellTask::CommandResult::Failed:
             return RunResult::NotReady;
     }
@@ -92,6 +90,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     std::string m_WindowTitle;
     std::string m_IconTitle;
     std::unique_ptr<ChildrenTracker> m_ChildrenTracker;
+    nc::panel::cmdline::TypedAtPrompt m_TypedAtPrompt;
     std::optional<PendingCommandLine> m_PendingCommandLine; // main queue only
 }
 
@@ -130,14 +129,17 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
         m_InputTranslator->SetOuput([weak_self, task_ptr](std::span<const std::byte> _bytes) {
             if( NCTermShellState *const me = weak_self; me != nil && !_bytes.empty() ) {
-                // The user takes over: a command line from the panels waiting for the first prompt is given up. The
-                // shell task keeps track of what is typed, see ShellTask::HasPendingUserInput().
+                // Text typed at the prompt would become a part of a command line typed from the panels.
+                me->m_TypedAtPrompt.Typed(
+                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
+                    task_ptr->State() == ShellTask::TaskState::Shell);
+                // The user takes over: a command line from the panels waiting for the first prompt is given up.
                 dispatch_or_run_in_main_queue([weak_self] {
                     if( NCTermShellState *const strong = weak_self )
                         [strong finishPendingCommandLine:RunResult::TextAtPrompt];
                 });
             }
-            task_ptr->WriteUserInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
 
         ParserImpl::Params parser_params;
@@ -282,6 +284,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
     m_Task->SetOnPwdPrompt([=]([[maybe_unused]] const std::string_view _cwd, [[maybe_unused]] bool _changed) {
         if( const auto strongself = weakself ) {
+            strongself->m_TypedAtPrompt.Prompt();
             strongself->m_IconTitle = "";
             strongself->m_WindowTitle = "";
             [strongself updateTitle];
@@ -296,6 +299,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     // need right CWD here
     if( m_Task->State() == ShellTask::TaskState::Inactive || m_Task->State() == ShellTask::TaskState::Dead ) {
         m_Task->ResizeWindow(m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
+        m_TypedAtPrompt.Launched();
         m_Task->Launch(m_InitalWD.c_str());
     }
 
@@ -399,7 +403,8 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 {
     if( !m_Task->IsAtIdlePrompt() )
         return RunResult::Busy;
-    if( m_Task->HasPendingUserInput() )
+    // Any key since the prompt counts, also one that leaves the screen as it was, e.g. Escape in a vi-mode editor.
+    if( m_TypedAtPrompt.Any() )
         return RunResult::TextAtPrompt;
     return std::nullopt;
 }
@@ -415,7 +420,10 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     if( !input )
         return input.error();
     // Checked once more together with writing, so that nothing can change in between.
-    return RunResultOf(m_Task->WriteCommandAtIdlePrompt(*input));
+    const ShellTask::CommandResult result = m_Task->WriteCommandAtIdlePrompt(*input);
+    if( result == ShellTask::CommandResult::Failed )
+        m_TypedAtPrompt.WriteFailed();
+    return RunResultOf(result);
 }
 
 - (void)runCommandLineWhenReady:(const std::string &)_command

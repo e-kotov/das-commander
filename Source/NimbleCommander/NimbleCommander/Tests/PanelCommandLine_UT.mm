@@ -208,15 +208,16 @@ TEST_CASE(PREFIX "ComposeShellInput")
                   "\\builtin cd -- '/a' && \\builtin eval -- 'test -f ok || rm *'\n");
             CHECK(ComposeShellInput("true; }; touch x; {", "/a", Elsewhere, shell) ==
                   "\\builtin cd -- '/a' && \\builtin eval -- 'true; }; touch x; {'\n");
-            CHECK(
-                ComposeShellInput("echo 'a!b' \"it's\" # c", "/a/it's!", Elsewhere, shell) ==
-                "\\builtin cd -- '/a/it'\\''s'\\!'' && \\builtin eval -- 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # c'\n");
+            CHECK(ComposeShellInput("echo 'a!b' \"it's\" # c", "/a/it's!", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a/it'\\''s'\\!'' && \\builtin eval -- 'echo '\\''a'\\!'b'\\'' \"it'\\''s\" # "
+                  "c'\n");
             CHECK(ComposeShellInput("sleep 1 &", "/a", Elsewhere, shell) ==
                   "\\builtin cd -- '/a' && \\builtin eval -- 'sleep 1 &'\n");
             // A command starting with "-" is a command for eval, not an option of it.
             CHECK(ComposeShellInput("-n", "/a", Elsewhere, shell) ==
                   "\\builtin cd -- '/a' && \\builtin eval -- '-n'\n");
-            CHECK(ComposeShellInput("-", "/a", Elsewhere, shell) == "\\builtin cd -- '/a' && \\builtin eval -- '-'\n");
+            CHECK(ComposeShellInput("-", "/a", Elsewhere, shell) ==
+                  "\\builtin cd -- '/a' && \\builtin eval -- '-'\n");
         }
     }
     SECTION("tcsh repeats history substitution inside eval, so it isn't asked to change the folder")
@@ -391,6 +392,85 @@ TEST_CASE(PREFIX "HistoryCursor")
         h.Assign({});
         CHECK(c.Previous(h, "") == std::nullopt);
         CHECK(c.Next(h) == "");
+    }
+}
+
+TEST_CASE(PREFIX "TypedAtPrompt")
+{
+    TypedAtPrompt t;
+    CHECK(!t.Any());
+    SECTION("Text typed before the first prompt of a new shell is kept at that prompt")
+    {
+        t.Launched();
+        t.Typed("x", true);
+        t.Prompt();
+        CHECK(t.Any());
+        t.Prompt(); // e.g. after Return
+        CHECK(!t.Any());
+    }
+    SECTION("Ctrl+C before the first prompt doesn't discard it")
+    {
+        t.Launched();
+        t.Typed("x", true);
+        t.Typed("\x03", true);
+        t.Prompt();
+        CHECK(t.Any());
+        t.Typed("\x03", true); // at the prompt
+        CHECK(!t.Any());
+    }
+    SECTION("Any key since the prompt counts, also one that changes nothing on the screen")
+    {
+        t.Launched();
+        t.Prompt();
+        CHECK(!t.Any());
+        t.Typed("\x1b", true); // Escape in a vi-mode line editor
+        CHECK(t.Any());
+        t.Prompt();
+        t.Typed("\x18", true); // the Ctrl+X prefix
+        CHECK(t.Any());
+        t.Prompt();
+        t.Typed("", true);
+        CHECK(!t.Any());
+    }
+    SECTION("Ctrl+C at the prompt discards the line; for a running program it is a key like others")
+    {
+        t.Launched();
+        t.Prompt();
+        t.Typed("ls", true);
+        t.Typed("\x03", true);
+        CHECK(!t.Any());
+        t.Typed("\x03", false);
+        CHECK(t.Any());
+        t.Typed("\x03\x03", true);
+        CHECK(t.Any());
+    }
+    SECTION("Keys typed while a program ran are forgotten at the next prompt")
+    {
+        t.Launched();
+        t.Prompt();
+        t.Typed("q", false);
+        CHECK(t.Any());
+        t.Prompt();
+        CHECK(!t.Any());
+    }
+    SECTION("A command line written only in part counts as typed text")
+    {
+        t.Launched();
+        t.Prompt();
+        t.WriteFailed();
+        CHECK(t.Any());
+        t.Prompt();
+        CHECK(!t.Any());
+    }
+    SECTION("A new launch starts afresh")
+    {
+        t.Launched();
+        t.Prompt();
+        t.Typed("x", true);
+        t.Launched();
+        CHECK(!t.Any());
+        t.Prompt();
+        CHECK(!t.Any());
     }
 }
 

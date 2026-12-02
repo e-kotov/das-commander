@@ -68,6 +68,9 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     std::atomic_bool m_HasUserInputSincePrompt;
     std::atomic_bool m_ExpectingChDirPrompt;
     std::atomic_uint64_t m_PromptSeq;
+    // Like m_HasUserInputSincePrompt, for commands from the command line, which check it rather than isShellVirgin: it
+    // also keeps text typed before the first prompt of a new shell, and a command line that couldn't be written whole.
+    nc::panel::cmdline::TypedAtPrompt m_TypedAtPrompt;
     volatile bool m_RunningLongTask;
 }
 
@@ -123,9 +126,13 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
                     else {
                         me->m_HasUserInputSincePrompt.store(true, std::memory_order_release);
                     }
+                    // Text typed at the prompt would become a part of a command from the command line.
+                    me->m_TypedAtPrompt.Typed(
+                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
+                        task_ptr->State() == ShellTask::TaskState::Shell);
                 }
             }
-            task_ptr->WriteUserInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
 
         // parser
@@ -251,6 +258,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     dispatch_assert_background_queue();
     m_PromptSeq.fetch_add(1, std::memory_order_acq_rel);
     m_HasUserInputSincePrompt.store(false, std::memory_order_release);
+    m_TypedAtPrompt.Prompt();
     const bool was_chdir = m_ExpectingChDirPrompt.exchange(false, std::memory_order_acq_rel);
 
     dispatch_to_main_queue_after(g_BashPromptInputDelay, [=] {
@@ -374,6 +382,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     const auto s = m_Task->State();
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
         m_Task->ResizeWindow(m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
+        m_TypedAtPrompt.Launched();
         m_Task->Launch(m_InitalWD.c_str());
     }
 }
@@ -417,7 +426,8 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( !esc.empty() ) {
         esc += ' ';
         m_HasUserInputSincePrompt.store(true, std::memory_order_release);
-        m_Task->WriteUserInput(esc);
+        m_TypedAtPrompt.Typed(esc, true);
+        m_Task->WriteChildInput(esc);
     }
 }
 
@@ -425,7 +435,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
-    m_Task->WriteUserInput("\n");
+    m_Task->WriteChildInput("\n");
 }
 
 - (std::optional<RunResult>)commandLineRefusal
@@ -434,8 +444,9 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         self.isChDirInProgress || !m_Task->IsAtIdlePrompt() )
         return RunResult::Busy;
     // Any input since the prompt counts, also keys that leave the screen as it was, e.g. Escape switching a vi-mode
-    // line editor to command mode, or the Ctrl+X prefix: the command would be taken as keys of the editor.
-    if( m_Task->HasPendingUserInput() )
+    // line editor to command mode, or the Ctrl+X prefix: the command would be taken as keys of the editor. Hence not
+    // isShellVirgin, which compares the screen.
+    if( m_TypedAtPrompt.Any() )
         return RunResult::TextAtPrompt;
     return std::nullopt;
 }
@@ -455,9 +466,8 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             return RunResult::Sent;
         case ShellTask::CommandResult::Busy:
             return RunResult::Busy;
-        case ShellTask::CommandResult::PendingUserInput:
-            return RunResult::TextAtPrompt;
         case ShellTask::CommandResult::Failed:
+            m_TypedAtPrompt.WriteFailed();
             return RunResult::NotReady;
     }
     return RunResult::NotReady;

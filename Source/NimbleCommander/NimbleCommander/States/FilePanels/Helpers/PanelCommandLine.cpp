@@ -306,4 +306,40 @@ bool HistoryCursor::IsNavigating() const noexcept
     return m_Position.has_value();
 }
 
+void TypedAtPrompt::Launched() noexcept
+{
+    m_Typed.store(false, std::memory_order_release);
+    m_AwaitingFirstPrompt.store(true, std::memory_order_release);
+}
+
+void TypedAtPrompt::Typed(std::string_view _bytes, bool _shell_state) noexcept
+{
+    if( _bytes.empty() )
+        return;
+    if( _bytes == "\x03" && _shell_state ) {
+        // Ctrl+C at the prompt discards the line. Before the first prompt it may only interrupt the shell's startup.
+        if( !m_AwaitingFirstPrompt.load(std::memory_order_acquire) )
+            m_Typed.store(false, std::memory_order_release);
+        return;
+    }
+    m_Typed.store(true, std::memory_order_release);
+}
+
+void TypedAtPrompt::Prompt() noexcept
+{
+    // Text typed before the first prompt shows up at it.
+    if( !m_AwaitingFirstPrompt.exchange(false, std::memory_order_acq_rel) )
+        m_Typed.store(false, std::memory_order_release);
+}
+
+void TypedAtPrompt::WriteFailed() noexcept
+{
+    m_Typed.store(true, std::memory_order_release);
+}
+
+bool TypedAtPrompt::Any() const noexcept
+{
+    return m_Typed.load(std::memory_order_acquire);
+}
+
 } // namespace nc::panel::cmdline
