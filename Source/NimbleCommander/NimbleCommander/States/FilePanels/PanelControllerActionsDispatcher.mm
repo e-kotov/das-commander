@@ -8,7 +8,6 @@
 #include "MainWindowFilePanelState.h"
 #include "Helpers/Pasteboard.h"
 #include "Actions/GoToFolder.h"
-#include "Actions/OpenFile.h"
 #include "Actions/Enter.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <VFS/VFS.h>

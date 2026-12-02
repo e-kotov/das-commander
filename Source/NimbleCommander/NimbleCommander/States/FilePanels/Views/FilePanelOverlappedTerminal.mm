@@ -9,7 +9,7 @@
 #include <Term/InterpreterImpl.h>
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/States/Terminal/SettingsAdaptor.h>
-#include <NimbleCommander/States/Terminal/ShellState.h>
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "FilePanelOverlappedTerminal.h"
 #include "../Helpers/PanelCommandLine.h"

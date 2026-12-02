@@ -9,6 +9,7 @@
 #include "Actions/ShowTerminal.h"
 #include "Actions/ShowCommandLine.h"
 #include "Actions/SyncPanels.h"
+#include "Actions/CompareFolders.h"
 #include "Actions/ExecuteExternalTool.h"
 #include "Actions/ChangePanelsPosition.h"
 #include "Actions/FocusOverlappedTerminal.h"

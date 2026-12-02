@@ -25,6 +25,7 @@
 #include "Views/BriefSystemOverview.h"
 #include "Views/FilePanelOverlappedTerminal.h"
 #include <NimbleCommander/States/Terminal/ShellState.h>
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include <Panel/PanelData.h>
 #include "PanelView.h"
 #include <Operations/Pool.h>

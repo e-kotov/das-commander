@@ -5,6 +5,7 @@
 #include <VFS/Native.h>
 #include "Views/FilePanelOverlappedTerminal.h"
 #include <NimbleCommander/States/Terminal/ShellState.h>
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include "Views/FilePanelMainSplitView.h"
 #include "PanelView.h"
 #include <Panel/PanelViewKeystrokeSink.h>

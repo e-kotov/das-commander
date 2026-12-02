@@ -8,6 +8,7 @@
 #include <VFS/Native.h>
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "Terminal/ShellState.h"
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include "FilePanels/Helpers/PanelCommandLine.h"
 #include "Terminal/ExternalEditorState.h"
 #include "InternalViewer/MainWindowInternalViewerState.h"
