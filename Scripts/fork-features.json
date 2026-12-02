@@ -21,7 +21,7 @@
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"
     ],
-    "manual": "Open the palette with Command-P and Esc. Run Reveal in Finder on a local file, then use Open With to choose an app. Remap both shortcuts in Settings and try them again."
+    "manual": "Open the palette with Command-P and Esc on a local file and on the .. row. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
   },
   "OpenSSH SFTP and connection restoration": {
     "tests": [

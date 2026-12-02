@@ -227,7 +227,9 @@ builds open the [command palette](#command-palette) with **Open With** first.
 The picker suggests the default app for a local item and apps you have used recently. Type an app name, then press
 `Return` to open the selected items with it. If nothing is selected, the app opens the item under the cursor.
 
-The application you pick is remembered and appears at the top of the `Recently Used` list next time.
+The application you pick is remembered and appears among the suggestions next time. In development
+builds, focus `..` in a local folder to open its parent in Finder or another app. If files are
+selected, the palette uses the selection. Right-click `..` to act on the parent directly.
 `Esc` opens the picker only when it isn't already in use for something else: clearing a quick search query, closing Quick Look, and similar actions take precedence.
 
 ## Panel Management
@@ -461,9 +463,15 @@ a file panel to open the same palette with **Open With** first. Change either sh
 **Settings → Hotkeys** under **Command Palette** or **Open With Palette**.
 
 - Type `sort ext` to find **Sort by Extension**, an app name to open the selected files with it, or a favorite folder name to switch the panel to that folder.
+- **Best Match** appears first when a result's name matches exactly or you recently chose a result
+  for the same search. For example, search for `re` and choose **Reveal in Finder**. The next time
+  you type `re` with a local item focused, you can press `Return` to reveal it. Search choices are
+  saved on this Mac and can influence results for up to 30 days.
 - `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
 - The palette shows menu paths and shortcuts. Unavailable commands appear in gray.
-- **Reveal in Finder** opens the containing folder and selects the local items. It also appears when you right-click local items.
+- **Reveal in Finder** selects local items in Finder, including the parent folder when you act on
+  `..`. It also appears in the right-click menu. In remote folders and archives, `..` remains
+  available for navigation and both shortcuts still open the palette.
 
 
 ## Tabs

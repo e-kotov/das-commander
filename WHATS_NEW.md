@@ -12,7 +12,9 @@ covers how to use them.
   folders in one place. Open it with `Cmd + P` or press `Esc` in a file panel to start with
   **Open With**. Both shortcuts are configurable in Settings → Hotkeys. Commands show their
   menu paths and shortcuts. **Reveal in Finder** is available for local items from the palette
-  and the context menu.
+  and the context menu. Both shortcuts work on the `..` row, and **Open With** and
+  **Reveal in Finder** act on the parent folder locally. **Best Match** brings exact names
+  and recent choices for the same search to the top.
 - SFTP connections run over the system OpenSSH client (`/usr/bin/ssh`), so `~/.ssh/config` (Host aliases,
   `ProxyJump`, `ProxyCommand`, `Include`, `Match`), the SSH agent, `known_hosts`, shared connections and
   certificates now apply. The server field accepts a config alias; user, key file and port are optional.
