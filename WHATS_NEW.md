@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clickable breadcrumbs in panel headers open parent folders and show their subfolders.
 - New: Compare Folders in Detail (`Edit > Compare Folders in Detail…`, `Shift + Alt + F2`) compares two folder trees recursively in its own window, optionally by contents, and copies the differences to the right, to the left or both ways. The quick Compare Folders (`Shift + F2`) stays.
 - Command palette (`Shift + Opt + Cmd + P`, `Command > Command Palette...`): type a part of a command's name to find
   and run any menu bar command from the keyboard. It shows each command's menu path and current hotkey, greys out the
@@ -14,6 +15,11 @@
 - `Use built-in SSH (legacy)` in the SFTP connection sheet keeps the previous libssh2-based client for a
   connection. It will be removed in a future version.
 - New: a Total Commander-style command line below the panels (`View > Focus Command Line`, `Ctrl + Cmd + L`; `View > Show/Hide Command Line`). A path or `cd <path>` sends the active panel there (a file opens its folder with the cursor on it), `!command` runs the command in a terminal in the panel's folder, only when that terminal waits at its prompt. `Escape` clears it, `Up`/`Down` recall earlier lines; lines starting with a space are not remembered.
+- Detailed folder comparison checks source and destination again as each copy job starts.
+- OpenSSH restores of the same saved connection share an in-progress login. Escape and Return
+  decline SSH confirmations. Jump hosts with identical prompts are asked separately.
+- The command bar pauses if terminal input may still be queued. Press Ctrl+C at the idle prompt
+  to clear the line before retrying.
 
 ## Version 2.1.0 (1 Dec 2026)
 
