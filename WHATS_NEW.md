@@ -20,6 +20,9 @@
   decline SSH confirmations. Jump hosts with identical prompts are asked separately.
 - The command bar pauses if terminal input may still be queued. Press Ctrl+C at the idle prompt
   to clear the line before retrying.
+- The command palette and Open With picker now share one search for commands, apps, favorites and recent folders.
+  Reveal in Finder is available in the palette and the context menu for local items.
+- Terminal startup failures show how to configure a supported shell and keep the file panels visible.
 
 ## Version 2.1.0 (1 Dec 2026)
 

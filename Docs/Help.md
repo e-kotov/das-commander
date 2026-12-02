@@ -220,14 +220,9 @@ Packages, such as applications, and files, such as archives, are still previewed
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
 
 ### Open With Picker
-For a faster, keyboard-driven alternative to the `Open With` menu, press `Esc` while a file panel is focused.
-A compact picker appears next to the panel and lets you choose an application without reaching for the mouse:
-
-- **Recently Used** — the picker initially lists up to nine applications you have recently opened items with, most recent first.
-- **Search** — start typing to search through all installed applications, including those in `/Applications`, `~/Applications`, their subfolders such as `Utilities`, and the macOS system applications.
-  The best matches are listed first, and recently used applications are ranked higher among equally good matches.
-- **Open** — choose an application with the arrow keys and press `Return`, or click it.
-  The picker applies to the selected items, or to the item under the cursor if nothing is selected.
+Press `Esc` while a file panel is focused to open the command palette with **Open With** first.
+The palette suggests the default app for a local item and apps you have used recently. Type an app name, then press
+`Return` to open the selected items with it. If nothing is selected, the app opens the item under the cursor.
 
 The application you pick is remembered and appears at the top of the `Recently Used` list next time.
 `Esc` opens the picker only when it isn't already in use for something else: clearing a quick search query, closing Quick Look, and similar actions take precedence.
@@ -448,17 +443,13 @@ This screenshot shows a `Volumes` Quick List:
 ![Quick List](Help-panel-quicklist.png)
 
 ## Command Palette
-The command palette runs any command from the menu bar by its name, without reaching for the mouse or remembering its hotkey.
-Open it with `Shift + Opt + Cmd + P` or the `Command > Command Palette...` menu item, type a part of a command's name and press `Return` to run the selected command.
-The palette lists the commands as their menu paths, e.g. `View > Sorting > Sort by Name`, together with their current hotkeys, so it is also a quick way to look a hotkey up.
+Press `Shift + Opt + Cmd + P` or choose `Command > Command Palette...` to search menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from the file panel to open the same palette with **Open With** first.
 
-- The search matches the letters in the order they are typed, but not necessarily next to each other, and ignores case: `cin` finds `Copy Item Name`, `sort ext` finds `View > Sorting > Sort by Extension`. Matches at the start of the name and at word starts come first.
-- `Up` / `Down` move the selection, `Return` runs the selected command, `Esc` closes the palette.
-- Commands that can't be used at the moment, e.g. because nothing is selected, are greyed out and can't be run.
-- With an empty search, the commands used recently in this session are listed first.
-- Commands run from the palette act exactly as if they were chosen from the menu bar, e.g. on the panel that had the focus.
+- Type `sort ext` to find **Sort by Extension**, an app name to open the selected files with it, or a favorite folder name to switch the panel to that folder.
+- `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
+- The palette shows menu paths and shortcuts. Unavailable commands appear in gray.
+- **Reveal in Finder** opens the containing folder and selects the local items. It also appears when you right-click local items.
 
-Lists that change on the fly, such as favorite locations, external tools, the Open With applications and the window list, are not included in the palette.
 
 ## Tabs
 File panels support a tabbed interface, allowing multiple locations to be opened simultaneously on either the left or right pane.
@@ -841,7 +832,7 @@ Das Commander includes a built-in terminal emulator supporting most VT100 sequen
 ![Terminal Emulator](Help-terminal.png)
 
 The terminal is context-aware and synchronizes the active panel's folder with the shell's working directory bi-directionally: running `cd` in the terminal updates the panel, and navigating in the panel updates the terminal.
-Supported shells include `bash`, `zsh`, `csh`, and `tcsh`.
+Supported shells are `bash`, `zsh`, `csh`, and `tcsh`. If your login shell is fish, open **Settings → Terminal**, select **Command (complete path)**, and enter `/bin/zsh` for Das Commander's terminal.
 
 There are three ways to use the terminal emulator in Das Commander:
 
