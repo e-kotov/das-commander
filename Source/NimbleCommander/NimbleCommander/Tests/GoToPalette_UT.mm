@@ -404,10 +404,13 @@ TEST_CASE(PREFIX "bounds folded matching text on composed boundaries but keeps c
     CHECK(snapshot.entries[0].path.length > g_MaxMatchLength);
     CHECK(snapshot.candidates[0].path.size() == g_MaxMatchLength - 1); // never retain half of the emoji
     CHECK(snapshot.candidates[0].title.size() == g_MaxMatchLength - 1);
+    CHECK(snapshot.candidates[0].exact_title.size() == g_MaxMatchLength - 1);
     CHECK(snapshot.candidates[1].title.size() <= g_MaxMatchLength); // folding can expand the last character
+    CHECK(snapshot.candidates[1].exact_title.size() <= g_MaxMatchLength);
     for( const auto &candidate : snapshot.candidates ) {
         CHECK(candidate.path.size() <= g_MaxMatchLength);
         CHECK(candidate.title.size() <= g_MaxMatchLength);
+        CHECK(candidate.exact_title.size() <= g_MaxMatchLength);
     }
 }
 

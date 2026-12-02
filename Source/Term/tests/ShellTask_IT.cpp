@@ -17,6 +17,7 @@
 #include <fmt/std.h>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <libproc.h>
 #include <magic_enum.hpp>
 #include <numeric>
@@ -1130,6 +1131,59 @@ static void IsolateShell(ShellTask &_shell, const TempTestDir &_dir)
     _shell.SetEnvVar("ZDOTDIR", _dir.directory.native());
     _shell.SetEnvVar("HISTFILE", (_dir.directory / "history").native());
     _shell.SetEnvVar("INPUTRC", "/dev/null");
+}
+
+static bool WaitFor(const std::function<bool()> &_condition, std::chrono::nanoseconds _deadline);
+
+TEST_CASE(PREFIX "rejects a fish shell and can then start a supported shell")
+{
+    const TempTestDir dir;
+    std::atomic_int prompts = 0;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    shell.SetShellPath("/opt/homebrew/bin/fish");
+    CHECK(shell.GetShellType() == ShellTask::ShellType::Unknown);
+    CHECK_FALSE(shell.Launch(dir.directory));
+    CHECK(shell.State() == TaskState::Inactive);
+    CHECK(prompts == 0);
+
+    shell.SetShellPath("/bin/zsh");
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
+    CHECK(shell.GetShellType() == ShellTask::ShellType::ZSH);
+}
+
+TEST_CASE(PREFIX "can reopen a terminal while its exited shell is being cleaned up")
+{
+    const TempTestDir dir;
+    std::promise<void> exited;
+    std::promise<void> release_cleanup;
+    auto cleanup_signal = release_cleanup.get_future();
+    std::atomic_int prompts = 0;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::Dead ) {
+            exited.set_value();
+            cleanup_signal.wait_for(5s);
+        }
+    });
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
+    shell.WriteChildInput("exit\r");
+    REQUIRE(exited.get_future().wait_for(5s) == std::future_status::ready);
+    CHECK(shell.State() == TaskState::Dead);
+    auto reopen = std::async(std::launch::async, [&] { return shell.Launch(dir.directory); });
+    const auto status = reopen.wait_for(50ms);
+    release_cleanup.set_value();
+    CHECK(status == std::future_status::timeout); // reuse waits for the old I/O cleanup
+    REQUIRE(reopen.get());
+    REQUIRE(WaitFor([&] { return prompts == 2; }, 5s));
+    shell.SetOnStateChange({});
+    shell.SetOnPwdPrompt({});
 }
 
 TEST_CASE(PREFIX "IsCurrentWD() compares folders, not paths")

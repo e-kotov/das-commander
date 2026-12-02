@@ -309,40 +309,56 @@ bool HistoryCursor::IsNavigating() const noexcept
 
 void TypedAtPrompt::Launched() noexcept
 {
-    m_Typed.store(false, std::memory_order_release);
-    m_AwaitingFirstPrompt.store(true, std::memory_order_release);
+    const auto lock = std::lock_guard{m_InputLock};
+    m_Typed = false;
+    m_AwaitingFirstPrompt = true;
+    m_InputMayBeQueued = false;
+    m_SubmittedLine = false;
 }
 
 void TypedAtPrompt::Typed(std::string_view _bytes, bool _shell_state, bool _idle_prompt) noexcept
 {
     if( _bytes.empty() )
         return;
+    const auto lock = std::lock_guard{m_InputLock};
     if( _bytes == "\x03" && _shell_state ) {
         // Ctrl+C at the prompt discards the line. Before the first prompt it may only interrupt the shell's startup.
-        if( m_AwaitingFirstPrompt.load(std::memory_order_acquire) )
+        if( m_AwaitingFirstPrompt )
             return;
         // A Ctrl+C taken by something a key binding started (e.g. fzf) leaves the line as it was.
-        m_Typed.store(!_idle_prompt, std::memory_order_release);
+        m_Typed = !_idle_prompt;
+        m_InputMayBeQueued = !_idle_prompt;
+        m_SubmittedLine = false;
         return;
     }
-    m_Typed.store(true, std::memory_order_release);
+    // A paste with more bytes after the first line could still be queued after that line's prompt.
+    if( !_shell_state || _bytes.substr(0, _bytes.size() - 1).find_first_of("\r\n") != std::string_view::npos )
+        m_InputMayBeQueued = true;
+    m_SubmittedLine = _shell_state && (_bytes.back() == '\r' || _bytes.back() == '\n');
+    m_Typed = true;
 }
 
 void TypedAtPrompt::Prompt() noexcept
 {
-    // Text typed before the first prompt shows up at it.
-    if( !m_AwaitingFirstPrompt.exchange(false, std::memory_order_acq_rel) )
-        m_Typed.store(false, std::memory_order_release);
+    const auto lock = std::lock_guard{m_InputLock};
+    // A prompt can arrive just after the user starts typing for it. It only clears a submitted line.
+    if( !m_AwaitingFirstPrompt && m_SubmittedLine )
+        m_Typed = false;
+    m_AwaitingFirstPrompt = false;
+    m_SubmittedLine = false;
 }
 
 void TypedAtPrompt::WriteFailed() noexcept
 {
-    m_Typed.store(true, std::memory_order_release);
+    const auto lock = std::lock_guard{m_InputLock};
+    m_Typed = true;
+    m_SubmittedLine = false;
 }
 
 bool TypedAtPrompt::Any() const noexcept
 {
-    return m_Typed.load(std::memory_order_acquire);
+    const auto lock = std::lock_guard{m_InputLock};
+    return m_Typed || m_InputMayBeQueued;
 }
 
 } // namespace nc::panel::cmdline

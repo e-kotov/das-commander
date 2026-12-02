@@ -41,9 +41,9 @@ A newer run on the same branch cancels the stale one (`concurrency`), and every 
 
 ## Jobs
 
-- **clang-format** - runs `Scripts/run_clang_format.sh --check` with pinned `clang-format`
-  `LLVM_VERSION` on `ubuntu-latest` (~30s, never waits for a macOS runner) before `unit-tests`
-  starts.
+- **clang-format** checks the upstream footprint and registered test wiring with the
+  [fork guards](UpstreamSync.md), runs the guard's regression tests, then checks source formatting
+  with the pinned LLVM version. It runs on `ubuntu-latest` before `unit-tests`.
 - **unit-tests** - `Scripts/run_all_unit_tests.sh <configuration>` builds the `UnitTests` umbrella
   and runs every test binary (`Debug`, `Release`, `ASAN`, `UBSAN`).
   Full runs group the four configurations onto **2** `macos-26` runners (`Debug-Release` and
@@ -131,13 +131,13 @@ Hidden tests (a tag starting with `.`) are skipped unless named explicitly. They
 `[!mayfail]` markers, which let a failing test pass silently while still costing its run time. Don't
 add `[!mayfail]` back - fix the test, or hide it behind a descriptive tag and document it here.
 
-Locally, the integration tests can run without Docker:
+Run the integration tests without Docker from the repository root.
 
 ```sh
-./run_all_integration_tests.sh --no-docker
-# or as part of the unit test run, exactly like the CI gate
-RUN_LOCAL_INTEGRATION_TESTS=1 ./run_all_unit_tests.sh Debug
+SHELL=/bin/zsh RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
 ```
+
+See [Tracking upstream](UpstreamSync.md) for running the guards alongside those tests.
 
 ## Tool versions
 

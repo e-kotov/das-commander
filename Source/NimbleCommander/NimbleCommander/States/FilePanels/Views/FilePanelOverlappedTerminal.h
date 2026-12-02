@@ -14,7 +14,8 @@ enum class RunResult : unsigned char;
 
 - (double)bottomGapForLines:(int)_lines_amount;
 - (int)totalScreenLines;
-- (void)runShell:(const std::string &)_initial_wd; // if _initital_wd is empty - use home directory
+- (bool)runShell:(const std::string &)_initial_wd; // an empty path starts in the home directory
+@property(nonatomic, readonly) bool hasSupportedShell;
 - (void)focusTerminal;
 - (void)changeWorkingDirectory:(const std::string &)_new_dir;
 - (void)feedShellWithInput:(const std::string &)_input;

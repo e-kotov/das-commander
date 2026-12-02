@@ -16,7 +16,7 @@ class NativeFSManager;
 
 namespace nc::term {
 class ShellTask;
-}
+} // namespace nc::term
 
 namespace nc::panel::cmdline {
 enum class RunResult : unsigned char;

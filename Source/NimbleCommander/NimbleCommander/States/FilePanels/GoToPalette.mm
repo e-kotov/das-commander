@@ -97,6 +97,7 @@ void Append(Snapshot &_snapshot, Entry _entry)
     command_palette::Candidate candidate{MatchPrefix(_entry.title), MatchPrefix(_entry.path), true, "location"};
     // Folding can expand a character (e.g. a ligature), so bound the folded buffers too.
     BoundFoldedText(candidate.title);
+    BoundFoldedText(candidate.exact_title);
     BoundFoldedText(candidate.path);
     _snapshot.candidates.emplace_back(std::move(candidate));
     _snapshot.entries.emplace_back(std::move(_entry));

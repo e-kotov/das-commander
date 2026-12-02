@@ -2,6 +2,7 @@
 #pragma once
 
 #include <VFS/VFS.h>
+#include <string_view>
 #include "DefaultAction.h"
 
 @class NCPanelOpenWithMenuDelegate;
@@ -40,16 +41,11 @@ private:
     FileOpener &m_FileOpener;
 };
 
-// Shows a popover with recently used applications and an incremental search over the installed ones, then opens the
-// selected/focused items with the chosen application.
-struct OpenFilesWithAppPicker final : PanelAction {
-    OpenFilesWithAppPicker(FileOpener &_file_opener);
-    [[nodiscard]] bool Predicate(PanelController *_target) const override;
-    void Perform(PanelController *_target, id _sender) const override;
-
-private:
-    FileOpener &m_FileOpener;
-};
+bool HasOpenablePanelItem(PanelController *_target);
+void OpenPanelItems(const std::vector<VFSListingItem> &_items,
+                    PanelController *_target,
+                    FileOpener &_file_opener,
+                    std::string_view _with_app_at_path = {});
 
 namespace context {
 

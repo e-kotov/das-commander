@@ -85,6 +85,12 @@ TEST_CASE(PREFIX "Normalizes POSIX path for actions")
     CHECK(NormalizePanelHeaderPOSIXPathForActions("Users/me") == "/Users/me");
 }
 
+TEST_CASE(PREFIX "Invalid directory context falls back to the plain path")
+{
+    CHECK(BuildPanelHeaderBreadcrumbs({"sftp://host/Users/me/", "/Users/me/", ""}).empty());
+    CHECK(BuildPanelHeaderBreadcrumbs({"sftp://host/Users/me/", "/Users/me/", "Users/me"}).empty());
+}
+
 TEST_CASE(PREFIX "Junction root current segment uses panel path for menu actions, not navigate link")
 {
     // Model: single crumb "sftp://host" with navigate "/" and isCurrentDirectory (see Root with junction prefix).

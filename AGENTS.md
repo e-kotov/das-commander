@@ -22,6 +22,13 @@ Nimble Commander, Nimble Commander-Fork and Dextra Commander can still be ported
 product name, the bundle ID (`pro.ekotov.dascommander`) and the privileged helper's label
 (`pro.ekotov.dascommander.PrivilegedIOHelper`) are ours.
 
+## Tracking upstream
+
+Follow `cfanmaoli/main` through dedicated sync branches. Keep Das Commander feature logic and tests
+in separate files, with small calls and registrations in inherited code. Register new fork tests in
+the feature inventory. Run both guards on feature and sync branches. See [Upstream sync](Docs/UpstreamSync.md)
+for the commands.
+
 ## Porting features from other forks
 
 Port one feature per commit or branch. Credit the source fork and commit in the commit message.

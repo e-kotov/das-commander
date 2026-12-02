@@ -183,7 +183,6 @@
 		CF0A48722BDDA42200833160 /* PanelViewHeader.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF84C8DE1DB74B3A00B4E888 /* PanelViewHeader.mm */; };
 		CF0A48732BDDA42700833160 /* PanelViewHeaderTheme.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFB2AB672157399E0009EB81 /* PanelViewHeaderTheme.mm */; };
 		CF0A48742BDDA42B00833160 /* PanelViewHeaderThemeImpl.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFB2AB6D21573BE30009EB81 /* PanelViewHeaderThemeImpl.mm */; };
-		CF3A1B2C3D4E5F6000A1B2C3 /* NCPanelPathBarPresentation.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2C3D4E5F6000A1B2C1 /* NCPanelPathBarPresentation.mm */; };
 		CF3A1B2E3D4E5F6000A1B2F9 /* NCPanelPathBarController.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2E3D4E5F6000A1B2F4 /* NCPanelPathBarController.mm */; };
 		CF3A1B2E3D4E5F6000A1B2FA /* NCPanelBreadcrumbsView.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2E3D4E5F6000A1B2F6 /* NCPanelBreadcrumbsView.mm */; };
 		CF3A1B2E3D4E5F6000A1B2FB /* NCPanelPathBarView.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2E3D4E5F6000A1B2F8 /* NCPanelPathBarView.mm */; };
@@ -431,6 +430,11 @@
 		DA5C0B2E0000000000000008 /* GoToPalette_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0B2E0000000000000007 /* GoToPalette_UT.mm */; };
 		DA5C0B2E000000000000000A /* CommandPopoverInput_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */; };
 		DA5C0B2E000000000000000C /* GoToPaletteNavigation_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */; };
+		DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000102 /* CompareFolders.mm */; };
+		DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000202 /* OpenWithPicker.mm */; };
+		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
+		DAC0F04B0000000000000403 /* ArchiveFileEditing.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */; };
+		DAC0F04B0000000000000503 /* TerminalLaunch.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000502 /* TerminalLaunch.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1286,7 +1290,6 @@
 		CFB2AB6C21573BE30009EB81 /* PanelViewHeaderThemeImpl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelViewHeaderThemeImpl.h; path = NimbleCommander/States/FilePanels/PanelViewHeaderThemeImpl.h; sourceTree = "<group>"; };
 		CFB2AB6D21573BE30009EB81 /* PanelViewHeaderThemeImpl.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelViewHeaderThemeImpl.mm; path = NimbleCommander/States/FilePanels/PanelViewHeaderThemeImpl.mm; sourceTree = "<group>"; };
 		CF3A1B2C3D4E5F6000A1B2C0 /* NCPanelPathBarPresentation.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCPanelPathBarPresentation.h; path = NimbleCommander/States/FilePanels/NCPanelPathBarPresentation.h; sourceTree = "<group>"; };
-		CF3A1B2C3D4E5F6000A1B2C1 /* NCPanelPathBarPresentation.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NCPanelPathBarPresentation.mm; path = NimbleCommander/States/FilePanels/NCPanelPathBarPresentation.mm; sourceTree = "<group>"; };
 		CF3A1B2E3D4E5F6000A1B2F3 /* NCPanelPathBarController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCPanelPathBarController.h; path = NimbleCommander/States/FilePanels/NCPanelPathBarController.h; sourceTree = "<group>"; };
 		CF3A1B2E3D4E5F6000A1B2F4 /* NCPanelPathBarController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NCPanelPathBarController.mm; path = NimbleCommander/States/FilePanels/NCPanelPathBarController.mm; sourceTree = "<group>"; };
 		CF3A1B2E3D4E5F6000A1B2F5 /* NCPanelBreadcrumbsView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCPanelBreadcrumbsView.h; path = NimbleCommander/States/FilePanels/NCPanelBreadcrumbsView.h; sourceTree = "<group>"; };
@@ -1496,6 +1499,16 @@
 		DA5C0B2E0000000000000007 /* GoToPalette_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GoToPalette_UT.mm; path = NimbleCommander/Tests/GoToPalette_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CommandPopoverInput_UT.mm; path = NimbleCommander/Tests/CommandPopoverInput_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GoToPaletteNavigation_UT.mm; path = NimbleCommander/Tests/GoToPaletteNavigation_UT.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000101 /* CompareFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CompareFolders.h; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000102 /* CompareFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CompareFolders.mm; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000201 /* OpenWithPicker.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenWithPicker.h; path = NimbleCommander/States/FilePanels/Actions/OpenWithPicker.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000202 /* OpenWithPicker.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = OpenWithPicker.mm; path = NimbleCommander/States/FilePanels/Actions/OpenWithPicker.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000301 /* FinderReveal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FinderReveal.h; path = NimbleCommander/States/FilePanels/FinderReveal.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000302 /* FinderReveal.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FinderReveal.mm; path = NimbleCommander/States/FilePanels/FinderReveal.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000401 /* ArchiveFileEditing.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ArchiveFileEditing.h; path = NimbleCommander/States/FilePanels/ArchiveFileEditing.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ArchiveFileEditing.mm; path = NimbleCommander/States/FilePanels/ArchiveFileEditing.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000501 /* TerminalLaunch.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TerminalLaunch.h; path = NimbleCommander/States/Terminal/TerminalLaunch.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000502 /* TerminalLaunch.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = TerminalLaunch.mm; path = NimbleCommander/States/Terminal/TerminalLaunch.mm; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1581,11 +1594,8 @@
 				CFB2AB6C21573BE30009EB81 /* PanelViewHeaderThemeImpl.h */,
 				CFB2AB6D21573BE30009EB81 /* PanelViewHeaderThemeImpl.mm */,
 				CF3A1B2C3D4E5F6000A1B2C0 /* NCPanelPathBarPresentation.h */,
-				CF3A1B2C3D4E5F6000A1B2C1 /* NCPanelPathBarPresentation.mm */,
 				DA5C0B1E0000000000000001 /* CommandPalette.h */,
 				DA5C0B1E0000000000000002 /* CommandPalette.mm */,
-				DA5C0B2E0000000000000001 /* GoToPalette.h */,
-				DA5C0B2E0000000000000002 /* GoToPalette.mm */,
 				CF3A1B2E3D4E5F6000A1B2F3 /* NCPanelPathBarController.h */,
 				CF3A1B2E3D4E5F6000A1B2F4 /* NCPanelPathBarController.mm */,
 				CF3A1B2E3D4E5F6000A1B2F5 /* NCPanelBreadcrumbsView.h */,
@@ -1688,6 +1698,7 @@
 				CF9F4AD11ECA8E7900E0AF82 /* NCPanelOpenWithMenuDelegate.h */,
 				CF9F4AD21ECA8E7900E0AF82 /* NCPanelOpenWithMenuDelegate.mm */,
 				CFDAC2BF1DFD0DE40039A104 /* PanelAux.h */,
+				DAC0F04B0000000000000001 /* Das Commander Features */,
 				CFDAC2C01DFD0DE40039A104 /* PanelAux.mm */,
 				CFDAC24A1DFBF0B30039A104 /* PanelController.h */,
 				CFDAC24B1DFBF0B30039A104 /* PanelController.mm */,
@@ -1986,8 +1997,6 @@
 				CFA0F1A22BDDAA00000000A2 /* ToggleFlatView.mm */,
 				DA5C0B1E0000000000000004 /* ShowCommandPalette.h */,
 				DA5C0B1E0000000000000005 /* ShowCommandPalette.mm */,
-				DA5C0B2E0000000000000004 /* ShowGoToPalette.h */,
-				DA5C0B2E0000000000000005 /* ShowGoToPalette.mm */,
 				CF5E9A361FCBC521005608F5 /* ViewFile.h */,
 				CF5E9A371FCBC521005608F5 /* ViewFile.mm */,
 			);
@@ -2437,6 +2446,27 @@
 			);
 			name = GeneralUI;
 			path = NimbleCommander/GeneralUI;
+			sourceTree = "<group>";
+		};
+		DAC0F04B0000000000000001 /* Das Commander Features */ = {
+			isa = PBXGroup;
+			children = (
+				DA5C0B2E0000000000000001 /* GoToPalette.h */,
+				DA5C0B2E0000000000000002 /* GoToPalette.mm */,
+				DA5C0B2E0000000000000004 /* ShowGoToPalette.h */,
+				DA5C0B2E0000000000000005 /* ShowGoToPalette.mm */,
+				DAC0F04B0000000000000101 /* CompareFolders.h */,
+				DAC0F04B0000000000000102 /* CompareFolders.mm */,
+				DAC0F04B0000000000000201 /* OpenWithPicker.h */,
+				DAC0F04B0000000000000202 /* OpenWithPicker.mm */,
+				DAC0F04B0000000000000301 /* FinderReveal.h */,
+				DAC0F04B0000000000000302 /* FinderReveal.mm */,
+				DAC0F04B0000000000000401 /* ArchiveFileEditing.h */,
+				DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */,
+				DAC0F04B0000000000000501 /* TerminalLaunch.h */,
+				DAC0F04B0000000000000502 /* TerminalLaunch.mm */,
+			);
+			name = "Das Commander Features";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -3227,7 +3257,6 @@
 				CF0A48382BDDA18200833160 /* ExecuteExternalTool.mm in Sources */,
 				CF0A48522BDDA2B900833160 /* TabsManagement.mm in Sources */,
 				CF0A48732BDDA42700833160 /* PanelViewHeaderTheme.mm in Sources */,
-				CF3A1B2C3D4E5F6000A1B2C3 /* NCPanelPathBarPresentation.mm in Sources */,
 				CF3A1B2E3D4E5F6000A1B2F9 /* NCPanelPathBarController.mm in Sources */,
 				CF3A1B2E3D4E5F6000A1B2FA /* NCPanelBreadcrumbsView.mm in Sources */,
 				CF3A1B2E3D4E5F6000A1B2FB /* NCPanelPathBarView.mm in Sources */,
@@ -3329,6 +3358,11 @@
 				DA5C0B1E0000000000000006 /* ShowCommandPalette.mm in Sources */,
 				DA5C0B2E0000000000000003 /* GoToPalette.mm in Sources */,
 				DA5C0B2E0000000000000006 /* ShowGoToPalette.mm in Sources */,
+				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
+				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
+				DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */,
+				DAC0F04B0000000000000403 /* ArchiveFileEditing.mm in Sources */,
+				DAC0F04B0000000000000503 /* TerminalLaunch.mm in Sources */,
 				DA5C0000000000000000C00E /* ShowCommandLine.mm in Sources */,
 				DA5C0000000000000000C00B /* MainWindowFilePanelState+CommandLineSupport.mm in Sources */,
 				DA5C0000000000000000C008 /* NCCommandLineBar.mm in Sources */,

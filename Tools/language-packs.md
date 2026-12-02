@@ -1,15 +1,13 @@
 # Language packs
 
-**Fork-only feature.** It was offered upstream in
-[#746](https://github.com/mikekazakov/nimble-commander/issues/746) and declined — the author prefers
-the app to ship a fixed set of translations and let macOS choose the language. It is therefore *not*
-a candidate for a pull request; it lives on `main` in this fork.
+Das Commander inherits language packs from Nimble Commander-Fork. The original Nimble Commander
+discussion is [issue #746](https://github.com/mikekazakov/nimble-commander/issues/746).
 
 ---
 
 ## What it does
 
-A **Preferences → Language** tab that
+A **Settings → Language** tab that
 
 * **exports** every string of the current interface language into a JSON file,
 * **imports** a translated copy of that file back,
@@ -18,10 +16,9 @@ A **Preferences → Language** tab that
 
 ## Why
 
-Nimble Commander ships English and Simplified Chinese only. Other languages are distributed
-separately: translations live in the [nc-language](https://github.com/cfanmaoli/nc-language)
-repository, and a user can download a JSON file and import it - no Xcode, signing or maintainer in
-the loop.
+Das Commander bundles English. You can import community translations as JSON files. The
+[nc-language](https://github.com/cfanmaoli/nc-language) repository collects translations for
+Nimble Commander-Fork. Packs written for an earlier revision may need updating for newer strings.
 
 The exported file is plain JSON with the English source sitting next to every entry — which is
 exactly the shape an AI can translate in one pass. Export, ask for a translation into your own
@@ -32,7 +29,7 @@ waiting for someone else. Finished translations are collected in
 
 ## Quick start
 
-1. **Preferences → Language → Export Current Language…** — writes one entry per string:
+1. Choose **Settings → Language → Export Current Language…** to write one entry per string.
 
    ```json
    { "bundle": "", "table": "MainMenu", "key": "129.title",
@@ -63,9 +60,9 @@ The **interface language** popup lists *follow the system*, every language the a
 imported pack. Changing it does not take effect until the app restarts — the **Restart to Apply**
 button next to the popup does that, after asking once.
 
-The selection is stored in `~/Library/Application Support/Nimble Commander-Fork/LanguagePacks/active.txt`:
+The selection is stored in `~/Library/Application Support/Das Commander/LanguagePacks/active.txt`.
 
-    builtin:zh-Hans one of the bundled languages
+    builtin:en      the bundled English language
     pack:ja         an imported pack
     (empty)         follow the system
 

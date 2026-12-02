@@ -2,9 +2,10 @@
 
 Implementation and verification notes, 3 December 2026.
 
-**Status at submission:** implementation with regression tests; the complete app and Cocoa tests have not been
-built or run locally on macOS. Developed against `main`, commit `6ac39c222e230105e6f05f911cb956bb48906d9b`.
-The pull request's checks record subsequent CI results; interactive macOS verification remains a separate gate.
+**Status:** draft pending the standard native test gate and interactive macOS verification. Originally developed
+against `main` at `6ac39c222e230105e6f05f911cb956bb48906d9b`, this branch now includes the changes from
+[PR #6](https://github.com/e-kotov/das-commander/pull/6) at `b68a882b1304ade76f748bc9268e83154fe70753`.
+PR #7 is stacked on that release branch until PR #6 lands. Its checks record subsequent CI results.
 
 ## Decision
 
@@ -16,6 +17,11 @@ or command line. Existing F1/F2 location popups and Go To Folder remain availabl
 This directly addresses the reasons the original palette was removed in
 [PR #1](https://github.com/e-kotov/das-commander/pull/1). It reuses the fuzzy engine and popover options merged in
 [PR #4](https://github.com/e-kotov/das-commander/pull/4).
+
+PR #6's unified command palette remains available alongside this dedicated folder palette. Its exact-title
+ranking is reused through `command_palette::Rank` with empty in-memory search history; Go To does not call the
+command palette's preference-backed usage recorder. The folded `exact_title` buffer has the same composed-safe
+bound as `title` and `path`; only the latter two take part in the dynamic-programming work budget.
 
 ## Existing code reused
 
@@ -110,6 +116,14 @@ New tests are registered in `NimbleCommanderUT`:
 | `GoToPalette_UT.mm` | 12 | Zero fake VFS/restoration calls while collecting/filtering; read counts/order; current/temporary history handling; ownership; distinct hosts/managers; raw identity; Unicode/fallback; missing tag; bounds and matching budget. |
 | `CommandPopoverInput_UT.mm` | 4 | Actual field-editor focus, marked-text command routing, composed Backspace, keyboard selection/activation. |
 | `GoToPaletteNavigation_UT.mm` | 7 | Actual palette controller/helpers with deterministic panel/window fakes; deferred selection; stale target/epoch guards; original host/path; null/exception/cancellation behavior; callback/token lifetime. |
+
+Native review of the original PR #7 head (`c26b7b0`) reported a successful app build. The normal app unit-test
+target failed compilation because the new fixtures used implicit property synthesis, interface-declared ivars,
+and C-style casts. With those three warning classes demoted for diagnosis, the reviewer reported all 172 app
+tests passed, including the 23 new cases. That diagnostic result is not a standard-gate pass. This revision uses
+explicit synthesis, implementation-declared ivars, and C++ casts without weakening compiler settings; the
+standard native build and tests must pass on the combined branch. All three files are registered in the fork
+feature inventory, and the inherited-source footprint budget covers the reviewed integrations.
 
 Local checks: LLVM 23 formatting gate, whitespace/diff checks, project/menu/catalog structural validation and patch
 application checks. A separate Linux probe compiled the exact existing `FuzzyScore` constants/helpers/function

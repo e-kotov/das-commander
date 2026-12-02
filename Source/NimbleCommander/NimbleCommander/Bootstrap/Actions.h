@@ -217,6 +217,7 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"panel.focus_left_panel",                          100'170},
     {"panel.focus_right_panel",                         100'171},
     {"panel.show_context_menu",                         100'180},
+    {"panel.open_with_palette",                         100'190},
         
     {"viewer.toggle_text",                              101'000},
     {"viewer.toggle_hex",                               101'001},
@@ -265,7 +266,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.file.find_next",                                 "⌘g"      }, // cmd+g
     {"menu.file.find_with_spotlight",                       "⌥⌘f"     }, // alt+cmd+f
     {"menu.file.page_setup",                                "⇧⌘p"     }, // shift+cmd+p
-    {"menu.file.print",                                     "⌘p"      }, // cmd+p
+    {"menu.file.print",                                     ""        }, // legacy action, no menu item
 
     {"menu.edit.copy",                                      "⌘c"      }, // cmd+c
     {"menu.edit.paste",                                     "⌘v"      }, // cmd+v
@@ -384,7 +385,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.command.link_create_hard",                       ""        },
     {"menu.command.link_edit",                              ""        },
     {"menu.command.open_xattr",                             "⌥⌘x"     }, // alt+cmd+x
-    {"menu.command.command_palette",                        "⇧⌥⌘p"    }, // shift+alt+cmd+p
+    {"menu.command.command_palette",                        "⌘p"       }, // cmd+p
 
     {"menu.window.minimize",                                "⌘m"      }, // cmd+m
     {"menu.window.fullscreen",                              "^⌘f"     }, // ctrl+cmd+f
@@ -428,6 +429,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"panel.focus_left_panel",                              "⇧⌘\uF702"}, // shift+cmd+left
     {"panel.focus_right_panel",                             "⇧⌘\uF703"}, // shift+cmd+right
     {"panel.show_context_menu",                             "^\\r"    }, // ctrl+↵
+    {"panel.open_with_palette",                             "\x1b"     }, // escape
     
     {"viewer.toggle_text",                                  "⌘1"      }, // cmd+1
     {"viewer.toggle_hex",                                   "⌘2"      }, // cmd+2

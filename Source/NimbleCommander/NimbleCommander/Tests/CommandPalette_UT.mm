@@ -1,25 +1,114 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <NimbleCommander/Bootstrap/Actions.h>
+#include <NimbleCommander/States/FilePanels/Actions/OpenWithPicker.h>
 #include <NimbleCommander/States/FilePanels/CommandPalette.h>
+#include <NimbleCommander/States/FilePanels/FinderReveal.h>
+#include <NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <Config/ConfigImpl.h>
 #include <Config/NonPersistentOverwritesStorage.h>
+#include <Panel/PanelData.h>
+#include <VFS/VFSListingInput.h>
 
+#include <dirent.h>
 #include <ranges>
 
 using namespace nc::panel::command_palette;
 
 #define PREFIX "nc::panel::command_palette "
 
+@interface NCCommandPaletteUTPanel : NSObject
+- (instancetype)initWithItem:(VFSListingItem)_item;
+@end
+
+@implementation NCCommandPaletteUTPanel {
+    VFSListingItem m_Item;
+    nc::panel::data::Model m_Data;
+}
+- (instancetype)initWithItem:(VFSListingItem)_item
+{
+    self = [super init];
+    if( self )
+        m_Item = std::move(_item);
+    return self;
+}
+- (instancetype)view
+{
+    return self;
+}
+- (VFSListingItem)item
+{
+    return m_Item;
+}
+- (const nc::panel::data::Model &)data
+{
+    return m_Data;
+}
+@end
+
+TEST_CASE(PREFIX "The palette defaults to Cmd+P and Open With can be reassigned from Escape")
+{
+    [NSApplication sharedApplication];
+    using nc::utility::ActionShortcut;
+    namespace priority = nc::panel::view::BiddingPriority;
+    nc::config::ConfigImpl config{"{}", std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    nc::core::ActionsShortcutsManager manager{
+        nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, config};
+    const auto commands = manager.ActionTagsFromShortcut(ActionShortcut{"⌘p"});
+    REQUIRE(commands);
+    REQUIRE(commands->size() == 1);
+    CHECK(manager.ActionFromTag(commands->front()) == "menu.command.command_palette");
+
+    nc::panel::PanelActionsMap actions;
+    nc::vfs::ListingInput input;
+    input.hosts[0] = VFSHost::DummyHost();
+    input.directories[0] = "/project/";
+    input.filenames.emplace_back("..");
+    input.unix_modes.emplace_back(S_IFDIR | 0755);
+    input.unix_types.emplace_back(DT_DIR);
+    const VFSListingItem parent{VFSListing::Build(std::move(input)), 0};
+    [[clang::objc_precise_lifetime]] NCCommandPaletteUTPanel *const panel =
+        [[NCCommandPaletteUTPanel alloc] initWithItem:parent];
+    actions[@selector(onOpenFileWithAppPicker:)] = std::make_unique<nc::panel::actions::OpenFilesWithAppPicker>();
+    NCPanelControllerActionsDispatcher *const dispatcher = [[NCPanelControllerActionsDispatcher alloc]
+             initWithController:static_cast<PanelController *>(static_cast<id>(panel))
+                     actionsMap:actions
+        actionsShortcutsManager:manager];
+    const auto event = [](NSString *_key, unsigned short _key_code, NSEventModifierFlags _modifiers) {
+        return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                location:NSZeroPoint
+                           modifierFlags:_modifiers
+                               timestamp:0
+                            windowNumber:0
+                                 context:nil
+                              characters:_key
+             charactersIgnoringModifiers:_key
+                               isARepeat:NO
+                                 keyCode:_key_code];
+    };
+    NSEvent *const escape = event(@"\x1b", 53, 0);
+    NSEvent *const custom = event(@"o", 31, NSEventModifierFlagControl | NSEventModifierFlagOption);
+    CHECK([dispatcher bidForHandlingKeyDown:escape forPanelView:nil] == priority::Low);
+    CHECK([dispatcher bidForHandlingKeyDown:custom forPanelView:nil] == priority::Skip);
+    REQUIRE(manager.SetShortcutOverride("panel.open_with_palette", ActionShortcut{"^⌥o"}));
+    CHECK([dispatcher bidForHandlingKeyDown:escape forPanelView:nil] == priority::Skip);
+    CHECK([dispatcher bidForHandlingKeyDown:custom forPanelView:nil] == priority::High);
+}
+
 // A target which reports its menu items as enabled or disabled
 @interface NCCommandPaletteUTTarget : NSObject <NSMenuItemValidation>
 @property(nonatomic) bool enable;
 - (void)run:(id)_sender;
+- (void)goToLocation:(id)_sender;
 @end
 
 @implementation NCCommandPaletteUTTarget
 @synthesize enable;
 - (void)run:(id) [[maybe_unused]] _sender
+{
+}
+- (void)goToLocation:(id) [[maybe_unused]] _sender
 {
 }
 - (BOOL)validateMenuItem:(NSMenuItem *) [[maybe_unused]] _item
@@ -65,6 +154,65 @@ TEST_CASE(PREFIX "FuzzyScore matches subsequences only")
     CHECK_FALSE(FuzzyScore(u"copyy", u"copy").has_value());
     CHECK_FALSE(FuzzyScore(u"x", u"copy").has_value());
     CHECK_FALSE(FuzzyScore(u"a", u"").has_value());
+}
+
+TEST_CASE(PREFIX "The palette includes opted-in locations without including other menu payloads")
+{
+    [NSApplication sharedApplication];
+    NCCommandPaletteUTTarget *const target = [[NCCommandPaletteUTTarget alloc] init];
+    target.enable = true;
+    NSMenu *const root = [[NSMenu alloc] initWithTitle:@"Menu Bar"];
+    NSMenu *const menu = [[NSMenu alloc] initWithTitle:@"Go"];
+    [root addItemWithTitle:@"Go" action:nil keyEquivalent:@""].submenu = menu;
+    NSMenuItem *const location = [menu addItemWithTitle:@"Project" action:@selector(goToLocation:) keyEquivalent:@""];
+    location.target = target;
+    location.representedObject = @"/tmp/projects";
+    NSMenuItem *const tool = [menu addItemWithTitle:@"External Tool" action:@selector(run:) keyEquivalent:@""];
+    tool.target = target;
+    tool.representedObject = @"tool";
+    CHECK(CollectMenuCommands(root, {}).empty());
+    const auto commands = CollectMenuCommands(root, { .location_action = @selector(goToLocation:) });
+    REQUIRE(commands.size() == 1);
+    CHECK(commands.front().item == location);
+    CHECK(commands.front().enabled);
+}
+
+TEST_CASE(PREFIX "Finder and Open With use the enclosing folder for a local dotdot row")
+{
+    struct LocalHost : VFSHost {
+        LocalHost() : VFSHost("", nullptr, "Finder eligibility test") {}
+        bool IsNativeFS() const noexcept override { return true; }
+    };
+    const auto item = [](const VFSHostPtr &_host, std::string _directory, std::string _name) {
+        nc::vfs::ListingInput input;
+        input.hosts[0] = _host;
+        input.directories[0] = std::move(_directory);
+        input.filenames.emplace_back(std::move(_name));
+        input.unix_modes.emplace_back(S_IFDIR | 0755);
+        input.unix_types.emplace_back(DT_DIR);
+        return VFSListingItem{VFSListing::Build(std::move(input)), 0};
+    };
+    const auto local = std::make_shared<LocalHost>();
+    using nc::panel::CanRevealInFinder;
+    using nc::panel::LocalParentForDotDot;
+    using nc::panel::actions::CanOpenWithApplication;
+    const auto folder = item(local, "/Users/example/", "project");
+    const auto parent = item(local, "/Users/example/project/", "..");
+    const auto parent_is_root = item(local, "/Users/", "..");
+    const auto no_parent = item(local, "/", "..");
+    const auto remote_parent = item(VFSHost::DummyHost(), "/project/", "..");
+    CHECK(LocalParentForDotDot(parent) == "/Users/example/");
+    CHECK(LocalParentForDotDot(parent_is_root) == "/");
+    CHECK(CanRevealInFinder(std::array{folder}));
+    CHECK(CanRevealInFinder(std::array{parent}));
+    CHECK(CanOpenWithApplication(std::array{parent}));
+    CHECK_FALSE(CanRevealInFinder(std::array{no_parent}));
+    CHECK_FALSE(CanOpenWithApplication(std::array{no_parent}));
+    CHECK_FALSE(CanRevealInFinder(std::array{remote_parent}));
+    CHECK_FALSE(CanOpenWithApplication(std::array{remote_parent}));
+    CHECK_FALSE(CanRevealInFinder(std::array{folder, remote_parent}));
+    CHECK_FALSE(CanOpenWithApplication(std::array{folder, parent}));
+    CHECK_FALSE(CanRevealInFinder({}));
 }
 
 TEST_CASE(PREFIX "FuzzyScore prefers prefixes, word starts and consecutive characters")
@@ -170,6 +318,45 @@ TEST_CASE(PREFIX "Rank keeps the menu order for an empty query and for ties")
         {@"Open", @"Go › Open"},
     });
     CHECK(Rank(@"open", twins) == std::vector<size_t>{0, 1});
+}
+
+TEST_CASE(PREFIX "Search remembers the latest chosen result for a query across launches")
+{
+    std::vector<Candidate> candidates;
+    candidates.emplace_back(@"Refresh", @"View › Refresh", true, "refresh");
+    candidates.emplace_back(@"Reveal in Finder", @"Reveal in Finder", true, "reveal");
+    const auto query = FoldQuery(@"  RE  ");
+    constexpr double now = 1234567890.;
+    SearchHistory history;
+    const auto initial = RankSearch(query, candidates, history, now);
+    CHECK(initial.matches == std::vector<size_t>{0, 1});
+    CHECK_FALSE(initial.best_match);
+
+    history.Record("refresh", query, now);
+    history.Record("reveal", query, now);
+    const SearchHistory reloaded{history.StoredVisits()};
+    const auto learned = RankSearch(FoldQuery(@"re"), candidates, reloaded, now);
+    CHECK(learned.matches == std::vector<size_t>{1, 0});
+    CHECK(learned.best_match == 1);
+    CHECK_FALSE(RankSearch(FoldQuery(@"rev"), candidates, reloaded, now).best_match);
+    CHECK_FALSE(RankSearch(query, candidates, reloaded, now + 31 * 86400.).best_match);
+}
+
+TEST_CASE(PREFIX "Best Match respects exact titles and current availability")
+{
+    std::vector<Candidate> candidates;
+    candidates.emplace_back(@"Copy", @"Edit › Copy", true, "copy");
+    candidates.emplace_back(@"Copy Item Name", @"Command › Copy Item Name", true, "copy-name");
+    const auto query = FoldQuery(@"copy");
+    constexpr double now = 1234567890.;
+    SearchHistory history;
+    history.Record("copy-name", query, now);
+    CHECK(RankSearch(query, candidates, history, now).best_match == 0);
+
+    candidates[0].enabled = false;
+    CHECK(RankSearch(query, candidates, history, now).best_match == 1);
+    candidates[1].enabled = false;
+    CHECK_FALSE(RankSearch(query, candidates, history, now).best_match);
 }
 
 TEST_CASE(PREFIX "RecentCommands")

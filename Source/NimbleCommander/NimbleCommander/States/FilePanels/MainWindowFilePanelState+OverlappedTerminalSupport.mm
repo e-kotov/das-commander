@@ -4,6 +4,8 @@
 #include <Utility/NativeFSManager.h>
 #include <VFS/Native.h>
 #include "Views/FilePanelOverlappedTerminal.h"
+#include <NimbleCommander/States/Terminal/ShellState.h>
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include "Views/FilePanelMainSplitView.h"
 #include "PanelView.h"
 #include <Panel/PanelViewKeystrokeSink.h>
@@ -73,7 +75,11 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     m_OverlappedTerminal->bottom_gap =
         std::min(m_OverlappedTerminal->bottom_gap, m_OverlappedTerminal->terminal.totalScreenLines);
     [self updateBottomConstraint];
-    [self activateOverlappedTerminal];
+    if( ![self activateOverlappedTerminal:true] ) {
+        --m_OverlappedTerminal->bottom_gap;
+        [self updateBottomConstraint];
+        return;
+    }
     if( m_OverlappedTerminal->bottom_gap == 1 ) {
         [self moveFocusToOverlappedTerminal];
     }
@@ -103,7 +109,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         [self moveFocusBackToPanels];
 }
 
-- (void)activateOverlappedTerminal
+- (bool)activateOverlappedTerminal:(bool)_report_error
 {
     auto s = m_OverlappedTerminal->terminal.state;
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
@@ -111,7 +117,11 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         if( auto p = self.activePanelController )
             wd = p.history.LastNativeDirectoryVisited();
 
-        [m_OverlappedTerminal->terminal runShell:wd];
+        if( ![m_OverlappedTerminal->terminal runShell:wd] ) {
+            if( _report_error )
+                ReportTerminalLaunchFailure(self.window, m_OverlappedTerminal->terminal.hasSupportedShell);
+            return false;
+        }
 
         __weak MainWindowFilePanelState *weakself = self;
         m_OverlappedTerminal->terminal.onShellCWDChanged = [=] {
@@ -124,6 +134,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
             [static_cast<MainWindowFilePanelState *>(weakself) onOverlappedTerminalLongTaskFinished];
         };
     }
+    return true;
 }
 
 - (void)onOverlappedTerminalShellCWDChanged
@@ -162,7 +173,8 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 {
     // The focus leaves the command line first, so that a terminal started now opens in the active panel's folder.
     [self moveFocusOutOfCommandLine];
-    [self activateOverlappedTerminal];
+    if( ![self activateOverlappedTerminal:true] )
+        return;
     m_SplitView.hidden = true;
     [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];
@@ -350,7 +362,10 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         m_OverlappedTerminal->bottom_gap =
             std::min(m_OverlappedTerminal->bottom_gap, m_OverlappedTerminal->terminal.totalScreenLines);
         [self updateBottomConstraint];
-        [self activateOverlappedTerminal];
+        if( ![self activateOverlappedTerminal:false] ) {
+            m_OverlappedTerminal->bottom_gap = 0;
+            [self updateBottomConstraint];
+        }
     }
 }
 

@@ -405,7 +405,8 @@ TEST_CASE(PREFIX "TypedAtPrompt")
         t.Typed("x", true);
         t.Prompt();
         CHECK(t.Any());
-        t.Prompt(); // e.g. after Return
+        t.Typed("\r", true);
+        t.Prompt();
         CHECK(!t.Any());
     }
     SECTION("Ctrl+C before the first prompt doesn't discard it")
@@ -428,6 +429,7 @@ TEST_CASE(PREFIX "TypedAtPrompt")
         t.Prompt();
         t.Typed("\x18", true); // the Ctrl+X prefix
         CHECK(t.Any());
+        t.Typed("\x03", true);
         t.Prompt();
         t.Typed("", true);
         CHECK(!t.Any());
@@ -454,14 +456,26 @@ TEST_CASE(PREFIX "TypedAtPrompt")
         t.Typed("\x03\x03", true);
         CHECK(t.Any());
     }
-    SECTION("Keys typed while a program ran are forgotten at the next prompt")
+    SECTION("Input sent to a running program may still be queued after the next prompt")
     {
         t.Launched();
         t.Prompt();
         t.Typed("q", false);
         CHECK(t.Any());
         t.Prompt();
-        CHECK(!t.Any());
+        CHECK(t.Any());
+        t.Typed("\x03", true);
+        CHECK_FALSE(t.Any());
+    }
+    SECTION("Text after the first line of a paste may be queued after the next prompt")
+    {
+        t.Launched();
+        t.Prompt();
+        t.Typed("echo first\necho second", true);
+        t.Prompt();
+        CHECK(t.Any());
+        t.Typed("\x03", true);
+        CHECK_FALSE(t.Any());
     }
     SECTION("A command line written only in part counts as typed text")
     {
@@ -470,7 +484,21 @@ TEST_CASE(PREFIX "TypedAtPrompt")
         t.WriteFailed();
         CHECK(t.Any());
         t.Prompt();
-        CHECK(!t.Any());
+        CHECK(t.Any());
+        t.Typed("\r", true);
+        t.Prompt();
+        CHECK_FALSE(t.Any());
+    }
+    SECTION("A prompt callback does not clear a newly started line")
+    {
+        t.Launched();
+        t.Prompt();
+        t.Typed("\r", true);
+        t.Typed("echo pending; ", true);
+        t.Prompt();
+        CHECK(t.Any());
+        t.Typed("\x03", true);
+        CHECK_FALSE(t.Any());
     }
     SECTION("A new launch starts afresh")
     {
