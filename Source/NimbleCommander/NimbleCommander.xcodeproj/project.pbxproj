@@ -183,7 +183,6 @@
 		CF0A48722BDDA42200833160 /* PanelViewHeader.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF84C8DE1DB74B3A00B4E888 /* PanelViewHeader.mm */; };
 		CF0A48732BDDA42700833160 /* PanelViewHeaderTheme.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFB2AB672157399E0009EB81 /* PanelViewHeaderTheme.mm */; };
 		CF0A48742BDDA42B00833160 /* PanelViewHeaderThemeImpl.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFB2AB6D21573BE30009EB81 /* PanelViewHeaderThemeImpl.mm */; };
-		CF3A1B2C3D4E5F6000A1B2C3 /* NCPanelPathBarPresentation.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2C3D4E5F6000A1B2C1 /* NCPanelPathBarPresentation.mm */; };
 		CF3A1B2E3D4E5F6000A1B2F9 /* NCPanelPathBarController.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2E3D4E5F6000A1B2F4 /* NCPanelPathBarController.mm */; };
 		CF3A1B2E3D4E5F6000A1B2FA /* NCPanelBreadcrumbsView.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2E3D4E5F6000A1B2F6 /* NCPanelBreadcrumbsView.mm */; };
 		CF3A1B2E3D4E5F6000A1B2FB /* NCPanelPathBarView.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3A1B2E3D4E5F6000A1B2F8 /* NCPanelPathBarView.mm */; };
@@ -1281,7 +1280,6 @@
 		CFB2AB6C21573BE30009EB81 /* PanelViewHeaderThemeImpl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelViewHeaderThemeImpl.h; path = NimbleCommander/States/FilePanels/PanelViewHeaderThemeImpl.h; sourceTree = "<group>"; };
 		CFB2AB6D21573BE30009EB81 /* PanelViewHeaderThemeImpl.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelViewHeaderThemeImpl.mm; path = NimbleCommander/States/FilePanels/PanelViewHeaderThemeImpl.mm; sourceTree = "<group>"; };
 		CF3A1B2C3D4E5F6000A1B2C0 /* NCPanelPathBarPresentation.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCPanelPathBarPresentation.h; path = NimbleCommander/States/FilePanels/NCPanelPathBarPresentation.h; sourceTree = "<group>"; };
-		CF3A1B2C3D4E5F6000A1B2C1 /* NCPanelPathBarPresentation.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NCPanelPathBarPresentation.mm; path = NimbleCommander/States/FilePanels/NCPanelPathBarPresentation.mm; sourceTree = "<group>"; };
 		CF3A1B2E3D4E5F6000A1B2F3 /* NCPanelPathBarController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCPanelPathBarController.h; path = NimbleCommander/States/FilePanels/NCPanelPathBarController.h; sourceTree = "<group>"; };
 		CF3A1B2E3D4E5F6000A1B2F4 /* NCPanelPathBarController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NCPanelPathBarController.mm; path = NimbleCommander/States/FilePanels/NCPanelPathBarController.mm; sourceTree = "<group>"; };
 		CF3A1B2E3D4E5F6000A1B2F5 /* NCPanelBreadcrumbsView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCPanelBreadcrumbsView.h; path = NimbleCommander/States/FilePanels/NCPanelBreadcrumbsView.h; sourceTree = "<group>"; };
@@ -1569,7 +1567,6 @@
 				CFB2AB6C21573BE30009EB81 /* PanelViewHeaderThemeImpl.h */,
 				CFB2AB6D21573BE30009EB81 /* PanelViewHeaderThemeImpl.mm */,
 				CF3A1B2C3D4E5F6000A1B2C0 /* NCPanelPathBarPresentation.h */,
-				CF3A1B2C3D4E5F6000A1B2C1 /* NCPanelPathBarPresentation.mm */,
 				DA5C0B1E0000000000000001 /* CommandPalette.h */,
 				DA5C0B1E0000000000000002 /* CommandPalette.mm */,
 				CF3A1B2E3D4E5F6000A1B2F3 /* NCPanelPathBarController.h */,
@@ -3208,7 +3205,6 @@
 				CF0A48382BDDA18200833160 /* ExecuteExternalTool.mm in Sources */,
 				CF0A48522BDDA2B900833160 /* TabsManagement.mm in Sources */,
 				CF0A48732BDDA42700833160 /* PanelViewHeaderTheme.mm in Sources */,
-				CF3A1B2C3D4E5F6000A1B2C3 /* NCPanelPathBarPresentation.mm in Sources */,
 				CF3A1B2E3D4E5F6000A1B2F9 /* NCPanelPathBarController.mm in Sources */,
 				CF3A1B2E3D4E5F6000A1B2FA /* NCPanelBreadcrumbsView.mm in Sources */,
 				CF3A1B2E3D4E5F6000A1B2FB /* NCPanelPathBarView.mm in Sources */,
