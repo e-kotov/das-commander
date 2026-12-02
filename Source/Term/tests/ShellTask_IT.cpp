@@ -1202,6 +1202,13 @@ static bool WaitFor(const std::function<bool()> &_condition, std::chrono::nanose
     return true;
 }
 
+// Waits until the shell has been idle at its prompt for a moment. tcsh reports its prompt from its prompt hook before
+// the hook starts dd to wait for the answer, so a single idle reading may come just before dd runs.
+static bool WaitIdlePromptToSettle(const ShellTask &_shell)
+{
+    return WaitFor([&] { return _shell.IsAtIdlePrompt() && IdlePromptStays(_shell, true, 100ms); }, 5s);
+}
+
 // The number of zombies in the process group, or -1 if the system can't tell.
 static int ZombiesInProcessGroup(pid_t _pgid)
 {
@@ -1285,7 +1292,7 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
     // A job in the background has a process group of its own: the shell waits at its prompt.
     shell.WriteChildInput("sleep 3 &\n");
     REQUIRE(WaitFor([&] { return !shell.ChildrenList().empty(); }, 2s));
-    CHECK(WaitIdlePromptToBecome(shell, true, 2s));
+    CHECK(WaitIdlePromptToSettle(shell));
     CHECK(IdlePromptStays(shell, true, 300ms));
     CHECK(!shell.ChildrenList().empty()); // still running
 
@@ -1296,7 +1303,7 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
                                       "exit 0 }}; sleep 3' &\n",
                                       pgid));
     REQUIRE(WaitFor([&] { return ZombiesInProcessGroup(pgid) > 0; }, 3s));
-    CHECK(WaitIdlePromptToBecome(shell, true, 2s));
+    CHECK(WaitIdlePromptToSettle(shell));
     CHECK(IdlePromptStays(shell, true, 300ms));
     CHECK(ZombiesInProcessGroup(pgid) > 0); // still there
 
@@ -1310,11 +1317,11 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
     CHECK(!shell.IsAtIdlePrompt());
 }
 
-// Types keys once the shell waits at its prompt, as a user does. (tcsh reports a prompt before its prompt hook's dd
-// has ended; a Ctrl+C then would interrupt the hook, not discard a line.)
+// Types keys once the shell waits at its prompt, as a user does. (A Ctrl+C while tcsh's prompt hook still runs would
+// interrupt the hook, not discard a line.)
 static void PressAtIdlePrompt(ShellTask &_shell, std::string_view _keys)
 {
-    REQUIRE(WaitIdlePromptToBecome(_shell, true, 5s));
+    REQUIRE(WaitIdlePromptToSettle(_shell));
     _shell.WriteUserInput(_keys);
 }
 
@@ -1343,7 +1350,7 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     // Typed before the first prompt: it shows up at that prompt.
     REQUIRE(shell.Launch(dir.directory));
     shell.WriteUserInput("x");
-    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    REQUIRE(WaitIdlePromptToSettle(shell));
     CHECK(shell.HasPendingUserInput());
     CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::PendingUserInput);
 
@@ -1369,7 +1376,7 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     shell.WriteUserInput("\r");
     REQUIRE(next_prompt(seen));
     CHECK(!shell.HasPendingUserInput());
-    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    REQUIRE(WaitIdlePromptToSettle(shell));
 
     // Typed while a program runs: the text waits at the next prompt, so a command typed now would be appended to it.
     seen = prompts;
@@ -1378,7 +1385,7 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Busy);
     shell.WriteUserInput("echo typed-ahead");
     REQUIRE(next_prompt(seen));
-    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    REQUIRE(WaitIdlePromptToSettle(shell));
     CHECK(shell.HasPendingUserInput());
     CHECK(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::PendingUserInput);
     seen = prompts;
@@ -1387,7 +1394,7 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     CHECK(!shell.HasPendingUserInput());
 
     // Typed after a line was ended but before its prompt: the same.
-    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    REQUIRE(WaitIdlePromptToSettle(shell));
     seen = prompts;
     REQUIRE(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Sent);
     shell.WriteUserInput("y");
@@ -1399,7 +1406,7 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
     CHECK(!shell.HasPendingUserInput());
 
     // A lone Ctrl+C for a running program leaves nothing behind.
-    REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    REQUIRE(WaitIdlePromptToSettle(shell));
     seen = prompts;
     REQUIRE(shell.WriteCommandAtIdlePrompt("sleep 5\n") == CommandResult::Sent);
     REQUIRE(WaitFor([&] { return !shell.ChildrenList().empty(); }, 2s));
@@ -1409,7 +1416,7 @@ TEST_CASE(PREFIX "HasPendingUserInput() keeps text typed ahead until the prompt 
 
     // A fast command never leaves the shell looking busy: its prompt can't overtake the state change.
     for( int i = 0; i != 20; ++i ) {
-        REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+        REQUIRE(WaitIdlePromptToSettle(shell));
         REQUIRE(shell.WriteCommandAtIdlePrompt("true\n") == CommandResult::Sent);
     }
     CHECK(WaitIdlePromptToBecome(shell, true, 5s));
