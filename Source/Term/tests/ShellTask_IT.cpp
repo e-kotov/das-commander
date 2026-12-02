@@ -12,14 +12,17 @@
 #include <ShellTask.h>
 #include <Utility/SystemInformation.h>
 #include <algorithm>
+#include <atomic>
 #include <fmt/format.h>
 #include <fmt/std.h>
 #include <fstream>
+#include <functional>
 #include <libproc.h>
 #include <magic_enum.hpp>
 #include <numeric>
 #include <sys/param.h>
 #include <sys/proc_info.h>
+#include <sys/sysctl.h>
 #include <unordered_map>
 
 #pragma clang diagnostic ignored "-Wframe-larger-than="
@@ -1175,45 +1178,131 @@ static bool WaitIdlePromptToBecome(const ShellTask &_shell, bool _expected, std:
     }
 }
 
+// True if IsAtIdlePrompt() gives _expected all the time for _duration. Waiting for a change is not enough: right
+// after fork() a child is in its parent's process group for a moment, which makes the shell look busy.
+static bool IdlePromptStays(const ShellTask &_shell, bool _expected, std::chrono::nanoseconds _duration)
+{
+    const auto end = nc::base::machtime() + _duration;
+    while( nc::base::machtime() < end ) {
+        if( _shell.IsAtIdlePrompt() != _expected )
+            return false;
+        std::this_thread::sleep_for(5ms);
+    }
+    return true;
+}
+
+static bool WaitFor(const std::function<bool()> &_condition, std::chrono::nanoseconds _deadline)
+{
+    const auto deadline = nc::base::machtime() + _deadline;
+    while( !_condition() ) {
+        if( nc::base::machtime() >= deadline )
+            return false;
+        std::this_thread::sleep_for(5ms);
+    }
+    return true;
+}
+
+// The number of zombies in the process group, or -1 if the system can't tell.
+static int ZombiesInProcessGroup(pid_t _pgid)
+{
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PGRP, _pgid};
+    size_t size = 0;
+    if( sysctl(mib, 4, nullptr, &size, nullptr, 0) != 0 )
+        return -1;
+    std::vector<kinfo_proc> procs(size / sizeof(kinfo_proc) + 8);
+    size = procs.size() * sizeof(kinfo_proc);
+    if( sysctl(mib, 4, procs.data(), &size, nullptr, 0) != 0 )
+        return -1;
+    procs.resize(size / sizeof(kinfo_proc));
+    return static_cast<int>(
+        std::ranges::count_if(procs, [](const kinfo_proc &_proc) { return _proc.kp_proc.p_stat == SZOMB; }));
+}
+
 TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
 {
-    // The shells get a home folder of their own, so that no startup files or histories of the user are touched.
     const TempTestDir dir;
     ShellTask shell;
-    shell.SetEnvVar("HOME", dir.directory.native());
-    shell.SetEnvVar("ZDOTDIR", dir.directory.native());
-    shell.SetEnvVar("HISTFILE", (dir.directory / "history").native());
+    IsolateShell(shell, dir);
+    // bash and zsh get a prompt hook that runs after the one of ShellTask: it starts a program in the foreground or a
+    // command substitution right after a prompt, when only the process group tells that the shell is busy.
+    std::string hook;
     SECTION("/bin/bash")
     {
         shell.SetShellPath("/bin/bash");
+        hook = " nc_hook() { if [ -e fg ]; then rm fg; sleep 1; fi; if [ -e sub ]; then rm sub; x=$(sleep 1); fi; }; "
+               "PROMPT_COMMAND=\"$PROMPT_COMMAND; nc_hook\"\n";
     }
     SECTION("/bin/zsh")
     {
         shell.SetShellPath("/bin/zsh");
+        hook = " nc_hook() { if [ -e fg ]; then rm fg; sleep 1; fi; if [ -e sub ]; then rm sub; x=$(sleep 1); fi; }; "
+               "precmd_functions+=(nc_hook)\n";
     }
+    SECTION("/bin/tcsh")
+    {
+        shell.SetShellPath("/bin/tcsh");
+    }
+    std::atomic_int prompts = 0;
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
     CHECK(!shell.IsAtIdlePrompt()); // not launched
     REQUIRE(shell.Launch(dir.directory));
     REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+    const auto next_prompt = [&](int _after) { return WaitFor([&] { return prompts > _after; }, 5s); };
 
-    // A program started without a trailing newline in the input leaves the state at Shell, as e.g. Ctrl+O does in
-    // zsh: only the terminal's foreground process group tells that it is busy.
-    shell.WriteChildInput("sleep 1\n ");
-    REQUIRE(shell.State() == TaskState::Shell);
+    // A program in the foreground.
+    shell.WriteChildInput("sleep 1\n");
     CHECK(WaitIdlePromptToBecome(shell, false, 1s));
     CHECK(WaitIdlePromptToBecome(shell, true, 5s));
-    shell.WriteChildInput("\x15"); // Ctrl+U: drop the space typed ahead
 
-    // A command substitution runs in the shell's own process group, as programs started by the line editor's key
-    // bindings do (e.g. fzf): the terminal still belongs to the shell, the other process tells that it is busy.
-    shell.WriteChildInput("x=$(sleep 1)\n ");
-    REQUIRE(shell.State() == TaskState::Shell);
-    CHECK(WaitIdlePromptToBecome(shell, false, 1s));
-    CHECK(WaitIdlePromptToBecome(shell, true, 5s));
-    shell.WriteChildInput("\x15");
+    if( !hook.empty() ) {
+        int seen = prompts;
+        shell.WriteChildInput(hook);
+        REQUIRE(next_prompt(seen));
+        REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
+
+        // After the prompt: the program's process group owns the terminal.
+        std::ofstream{dir.directory / "fg"};
+        seen = prompts;
+        shell.WriteChildInput("\n");
+        REQUIRE(next_prompt(seen));
+        REQUIRE(shell.State() == TaskState::Shell);
+        std::this_thread::sleep_for(300ms); // "sleep 1" has started
+        CHECK(IdlePromptStays(shell, false, 300ms));
+        CHECK(WaitIdlePromptToBecome(shell, true, 5s));
+
+        // After the prompt: a command substitution runs in the shell's own process group, as programs started by the
+        // line editor's key bindings do (e.g. fzf). The terminal still belongs to the shell, the other process tells.
+        std::ofstream{dir.directory / "sub"};
+        seen = prompts;
+        shell.WriteChildInput("\n");
+        REQUIRE(next_prompt(seen));
+        REQUIRE(shell.State() == TaskState::Shell);
+        std::this_thread::sleep_for(300ms); // "sleep 1" has started
+        CHECK(IdlePromptStays(shell, false, 300ms));
+        CHECK(WaitIdlePromptToBecome(shell, true, 5s));
+    }
+
+    // A job in the background has a process group of its own: the shell waits at its prompt.
+    shell.WriteChildInput("sleep 3 &\n");
+    REQUIRE(WaitFor([&] { return !shell.ChildrenList().empty(); }, 2s));
+    CHECK(WaitIdlePromptToBecome(shell, true, 2s));
+    CHECK(IdlePromptStays(shell, true, 300ms));
+    CHECK(!shell.ChildrenList().empty()); // still running
+
+    // A zombie in the shell's process group: a background job's child joins the group and ends, and nobody reaps it
+    // for a while. It can't read from the terminal, so the shell still waits at its prompt.
+    const pid_t pgid = shell.ShellPID();
+    shell.WriteChildInput(fmt::format("env NCPG={} /usr/bin/perl -e 'fork || do {{ setpgrp(0, $ENV{{NCPG}}) || die; "
+                                      "exit 0 }}; sleep 3' &\n",
+                                      pgid));
+    REQUIRE(WaitFor([&] { return ZombiesInProcessGroup(pgid) > 0; }, 3s));
+    CHECK(WaitIdlePromptToBecome(shell, true, 2s));
+    CHECK(IdlePromptStays(shell, true, 300ms));
+    CHECK(ZombiesInProcessGroup(pgid) > 0); // still there
 
     // Changing the folder is not idle until its prompt arrives.
-    std::filesystem::create_directory(dir.directory / "sub");
-    shell.ChDir(dir.directory / "sub");
+    std::filesystem::create_directory(dir.directory / "sub dir");
+    shell.ChDir(dir.directory / "sub dir");
     CHECK(!shell.IsAtIdlePrompt());
     CHECK(WaitIdlePromptToBecome(shell, true, 5s));
 

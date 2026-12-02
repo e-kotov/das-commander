@@ -23,6 +23,7 @@
 #include <iostream>
 #include <libproc.h>
 #include <memory_resource>
+#include <optional>
 #include <queue>
 #include <sys/ioctl.h>
 #include <sys/select.h>
@@ -30,6 +31,7 @@
 #include <sys/sysctl.h>
 #include <termios.h>
 #include <unistd.h>
+#include <vector>
 
 namespace nc::term {
 
@@ -249,6 +251,8 @@ struct ShellTask::Impl {
     void DoCalloutOnChildOutput(const void *_d, size_t _sz);
     void DoOnPwdPromptCallout(std::string_view _cwd, bool _changed) const;
     void SetState(TaskState _new_state);
+    // See ShellTask::IsAtIdlePrompt(); the lock must be held.
+    [[nodiscard]] bool IsIdleLocked() const;
     void CleanUp();
     void DoCleanUp();
 };
@@ -1040,37 +1044,52 @@ std::vector<std::string> ShellTask::ChildrenList() const
     return result;
 }
 
+// True if a live process other than _except belongs to the process group _pgid. Zombies are skipped: they have ended
+// and can't read from the terminal. Nothing if the system can't tell.
+static std::optional<bool> HasOtherLiveProcessInGroup(pid_t _pgid, pid_t _except) noexcept
+{
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PGRP, _pgid};
+    for( int attempt = 0; attempt != 4; ++attempt ) {
+        size_t size = 0;
+        if( sysctl(mib, 4, nullptr, &size, nullptr, 0) != 0 )
+            return std::nullopt;
+        // Room for a few more processes that may start meanwhile.
+        std::vector<kinfo_proc> procs(size / sizeof(kinfo_proc) + 4);
+        size = procs.size() * sizeof(kinfo_proc);
+        if( sysctl(mib, 4, procs.data(), &size, nullptr, 0) != 0 ) {
+            if( errno == ENOMEM )
+                continue; // the group has grown in between
+            return std::nullopt;
+        }
+        procs.resize(size / sizeof(kinfo_proc));
+        return std::ranges::any_of(procs, [_except](const kinfo_proc &_proc) {
+            return _proc.kp_proc.p_pid != _except && _proc.kp_proc.p_stat != SZOMB;
+        });
+    }
+    return std::nullopt;
+}
+
+bool ShellTask::Impl::IsIdleLocked() const
+{
+    if( state != TaskState::Shell || prompts_seen == 0 || temporary_suppressed || !requested_cwd.empty() ||
+        master_fd < 0 || shell_pid <= 0 )
+        return false;
+    const pid_t pid = shell_pid;
+    const pid_t pgid = getpgid(pid);
+    if( pgid < 0 )
+        return false;
+    if( tcgetpgrp(master_fd) != pgid )
+        return false; // a job runs in the foreground, or the terminal can't tell
+    // E.g. a command substitution, or a program started by a key binding of the line editor.
+    const std::optional<bool> others = HasOtherLiveProcessInGroup(pgid, pid);
+    return others.has_value() && !*others;
+}
+
 bool ShellTask::IsAtIdlePrompt() const
 {
-    pid_t shell_pgid = -1;
-    pid_t shell_pid = -1;
-    {
-        // master_fd is closed under this lock when the shell is cleaned up.
-        const auto lock = std::lock_guard{I->lock};
-        if( I->state != TaskState::Shell || I->prompts_seen == 0 || I->temporary_suppressed ||
-            !I->requested_cwd.empty() || I->master_fd < 0 || I->shell_pid <= 0 )
-            return false;
-        shell_pid = I->shell_pid;
-        shell_pgid = getpgid(shell_pid);
-        if( shell_pgid < 0 )
-            return false;
-        const pid_t foreground = tcgetpgrp(I->master_fd);
-        if( foreground != shell_pgid )
-            return false; // a job runs in the foreground, or the terminal can't tell
-    }
-
-    size_t proc_cnt = 0;
-    kinfo_proc *proc_list = nullptr;
-    if( nc::utility::GetBSDProcessList(&proc_list, &proc_cnt) != 0 )
-        return false;
-    bool alone = true;
-    for( size_t i = 0; i < proc_cnt; ++i )
-        if( proc_list[i].kp_eproc.e_pgid == shell_pgid && proc_list[i].kp_proc.p_pid != shell_pid ) {
-            alone = false;
-            break;
-        }
-    free(proc_list);
-    return alone;
+    // master_fd is closed under this lock when the shell is cleaned up.
+    const auto lock = std::lock_guard{I->lock};
+    return I->IsIdleLocked();
 }
 
 int ShellTask::ShellPID() const

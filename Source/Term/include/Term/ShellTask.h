@@ -169,8 +169,10 @@ public:
      * - the state is Shell and the shell has shown at least one prompt since it was launched,
      * - no ChDir() is in progress,
      * - the shell's process group owns the terminal (tcgetpgrp), i.e. no job runs in the foreground,
-     * - no other process is in the shell's process group, e.g. a program started by a key binding of the line editor.
-     * When in doubt it returns false. Scans the process list, so it may take a moment. Thread-safe.
+     * - no other live process is in the shell's process group, e.g. a program started by a key binding of the line
+     *   editor. Zombies don't count; jobs in the background have process groups of their own.
+     * When in doubt it returns false. Asks the system about the shell's process group only, which is cheap.
+     * Thread-safe.
      */
     [[nodiscard]] bool IsAtIdlePrompt() const;
 
