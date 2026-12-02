@@ -31,8 +31,11 @@ before=$(git rev-parse HEAD)
 git merge --no-ff cfanmaoli/main
 python3 Scripts/fork-footprint.py
 python3 Scripts/fork-feature-guard.py --before "$before"
-RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
+SHELL=/bin/zsh RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
 ```
+
+The terminal integration tests use a supported shell from `SHELL`. Setting it for the test
+command keeps the checks independent of your login shell.
 
 Use a `fork/` branch for feature work. Keep feature logic and regression tests in files
 owned by Das Commander. Keep the existing upstream target and directory names, and use
