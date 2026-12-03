@@ -36,6 +36,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)selectRowAndScrollToIt:(NSInteger)_row;
 - (void)moveSelectionBy:(long)_direction;
 - (void)updateFilteringPreservingSelection:(bool)_preserve_selection;
+- (void)focusSearchField;
 @property(readonly, nonatomic) bool numericHotkeysEnabled;
 @property(readonly, nonatomic) bool spaceTypesIntoSearch;
 // The maximum width of the popover, e.g. the width of the screen it's shown on. Zero means no limit.
@@ -302,7 +303,8 @@ static constexpr double g_ContentViewCornerRadius = 10.;
                                                               options:0
                                                               metrics:nil
                                                                 views:views]];
-    if( NSView *const accessory = m_Parent.searchAccessoryView ) {
+    NSView *const accessory = m_Parent.searchAccessoryView;
+    if( accessory != nil ) {
         accessory.translatesAutoresizingMaskIntoConstraints = false;
         [v addSubview:accessory];
         [NSLayoutConstraint activateConstraints:@[
@@ -339,7 +341,8 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 
     [v addConstraint:[NSLayoutConstraint constraintWithItem:m_ScrollView
                                                   attribute:NSLayoutAttributeWidth
-                                                  relatedBy:NSLayoutRelationGreaterThanOrEqual
+                                                  relatedBy:accessory != nil ? NSLayoutRelationEqual
+                                                                             : NSLayoutRelationGreaterThanOrEqual
                                                      toItem:nil
                                                   attribute:NSLayoutAttributeNotAnAttribute
                                                  multiplier:1.
@@ -377,7 +380,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 {
     [super viewDidAppear];
     if( m_Parent.focusesSearchField )
-        [self.view.window makeFirstResponder:m_LabelTextField];
+        [self focusSearchField];
     else
         [self.view.window makeFirstResponder:m_TableView];
     [self updateScrollViewHeighConstraint];
@@ -895,6 +898,13 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     [m_TableView scrollRowToVisible:_row];
 }
 
+- (void)focusSearchField
+{
+    NSWindow *const window = self.view.window;
+    if( m_LabelTextField.currentEditor == nil || window.firstResponder != m_LabelTextField.currentEditor )
+        [window makeFirstResponder:m_LabelTextField];
+}
+
 - (void)updateFiltering
 {
     [self updateFilteringPreservingSelection:false];
@@ -1355,6 +1365,12 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
 {
     if( m_Window )
         [m_Controller updateFilteringPreservingSelection:true];
+}
+
+- (void)focusSearchField
+{
+    if( m_Window )
+        [m_Controller focusSearchField];
 }
 
 - (void)windowDidResignKey:(NSNotification *)_notification

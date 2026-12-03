@@ -333,14 +333,28 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
 {
     if( (_sender.selectedSegment == 1) != m_TargetsPanelFolder )
         [self switchTarget];
+    [m_Popover focusSearchField];
 }
 
 - (bool)commandPopover:(NCCommandPopover *) [[maybe_unused]] _popover performKeyEquivalent:(NSEvent *)_event
 {
-    const nc::utility::ActionShortcut shortcut{nc::utility::ActionShortcut::EventData{_event}};
+    using nc::utility::ActionShortcut;
+    const ActionShortcut::EventData event_data{_event};
+    const ActionShortcut shortcut{event_data};
+    ActionShortcut unshifted = shortcut;
+    if( _event.modifierFlags & NSEventModifierFlagShift ) {
+        // The menu shortcut recorder uses the unmodified key, e.g. Shift+1 is stored as '1', not '!'.
+        if( NSString *const characters = [_event charactersByApplyingModifiers:0]; characters.length == 1 ) {
+            auto unshifted_data = event_data;
+            unshifted_data.char_without_modifiers = [characters characterAtIndex:0];
+            unshifted = ActionShortcut{unshifted_data};
+        }
+    }
     const auto matches = [&](std::string_view _action) {
         const auto shortcuts = m_ShortcutsManager->ShortcutsFromAction(_action);
-        return shortcuts && std::ranges::find(*shortcuts, shortcut) != shortcuts->end();
+        return shortcuts && std::ranges::any_of(*shortcuts, [&](ActionShortcut _candidate) {
+                   return _candidate == shortcut || _candidate == unshifted;
+               });
     };
     if( matches(g_PanelFolderAction) ) {
         if( !_event.isARepeat )

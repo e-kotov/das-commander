@@ -9,6 +9,7 @@
 #include <NimbleCommander/States/FilePanels/PanelAux.h>
 #include <NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
+#include <Base/algo.h>
 #include <Config/ConfigImpl.h>
 #include <Config/NonPersistentOverwritesStorage.h>
 #include <Panel/PanelData.h>
@@ -159,17 +160,18 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
       ++requests;
       return {};
     };
-    const auto make_palette = [&](bool _folder) {
+    const auto make_palette = [&](bool _folder, NSURL *_url) {
         return [[NCCommandPaletteController alloc] initWithPanel:static_cast<PanelController *>(static_cast<id>(panel))
                                                         commands:commands
                                                     folderSearch:[[NCCommandPaletteUTFolderSearch alloc] init]
-                                                     panelFolder:[NSURL fileURLWithPath:@"/fixture" isDirectory:YES]
+                                                     panelFolder:_url
                                               targetsPanelFolder:_folder
                                                       fileOpener:opener
                                                 shortcutsManager:manager
                                              requestApplications:request];
     };
-    NCCommandPaletteController *const palette = make_palette(false);
+    NSURL *const folder_url = [NSURL fileURLWithPath:@"/fixture" isDirectory:YES];
+    NCCommandPaletteController *const palette = make_palette(false, folder_url);
     NCCommandPopover *const popover = [[NCCommandPopover alloc] initWithTitle:@"Search"];
     const auto result_item =
         [&](NCCommandPaletteController *_palette, NSString *_query, NSString *_title) -> NCCommandPopoverItem * {
@@ -228,7 +230,7 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
 
     SECTION("The panel-folder entry point opens on the displayed folder")
     {
-        NCCommandPaletteController *const folder_palette = make_palette(true);
+        NCCommandPaletteController *const folder_palette = make_palette(true, folder_url);
         NCCommandPopoverItem *const finder = result_item(folder_palette, @"", @"Open in Finder");
         REQUIRE(finder != nil);
         CHECK([finder.toolTip isEqualToString:@"/fixture"]);
@@ -246,6 +248,85 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         CHECK_FALSE(has_result(@"copy", @"Copy Path"));
         REQUIRE([palette commandPopover:popover performKeyEquivalent:rebound]);
         CHECK(has_result(@"copy", @"Copy Path"));
+    }
+
+    SECTION("A visible palette keeps the search and refreshes the results when the target changes")
+    {
+        NSString *const basename = [@"" stringByPaddingToLength:240 withString:@"W" startingAtIndex:0];
+        NSURL *const url = [NSURL fileURLWithPath:[@"/" stringByAppendingString:basename] isDirectory:YES];
+        NCCommandPaletteController *const visible_palette = make_palette(false, url);
+        NSWindow *const host = [[NSWindow alloc] initWithContentRect:NSMakeRect(0., 0., 480., 320.)
+                                                           styleMask:NSWindowStyleMaskBorderless
+                                                             backing:NSBackingStoreBuffered
+                                                               defer:true];
+        host.releasedWhenClosed = false;
+        const auto close_windows = nc::base::at_scope_end([&] {
+            [visible_palette close];
+            [host close];
+        });
+        [visible_palette showRelativeToRect:host.contentView.bounds ofView:host.contentView];
+
+        NSWindow *window = nil;
+        for( NSWindow *candidate in NSApp.windows )
+            if( [candidate isKindOfClass:NSClassFromString(@"NCCommandPopoverWindow")] && candidate.isVisible ) {
+                window = candidate;
+                break;
+            }
+        REQUIRE(window != nil);
+        NSTextField *field = nil;
+        NSSegmentedControl *picker = nil;
+        NSTableView *table = nil;
+        for( NSView *view in window.contentView.subviews ) {
+            if( [view isKindOfClass:NSTextField.class] )
+                field = static_cast<NSTextField *>(view);
+            if( [view isKindOfClass:NSStackView.class] ) {
+                for( NSView *child in static_cast<NSStackView *>(view).arrangedSubviews )
+                    if( [child isKindOfClass:NSSegmentedControl.class] )
+                        picker = static_cast<NSSegmentedControl *>(child);
+            }
+            if( [view isKindOfClass:NSScrollView.class] )
+                table = static_cast<NSTableView *>(static_cast<NSScrollView *>(view).documentView);
+        }
+        REQUIRE(field != nil);
+        REQUIRE(picker != nil);
+        REQUIRE(table != nil);
+        NSTextView *const editor = static_cast<NSTextView *>(field.currentEditor);
+        REQUIRE(editor != nil);
+        CHECK(window.firstResponder == editor);
+        [editor insertText:@"copy" replacementRange:editor.selectedRange];
+        const auto shows = [&](NSString *_title) {
+            const NSInteger title_column = [table columnWithIdentifier:@"L"];
+            for( NSInteger row = 0; row < table.numberOfRows; ++row ) {
+                NSView *const view = [table viewAtColumn:title_column row:row makeIfNecessary:YES];
+                if( [view isKindOfClass:NSTableCellView.class] &&
+                    [static_cast<NSTableCellView *>(view).textField.stringValue isEqualToString:_title] )
+                    return true;
+            }
+            return false;
+        };
+        REQUIRE(shows(@"Copy fixture"));
+        CHECK_FALSE(shows(@"Copy Path"));
+
+        const auto modifiers = NSEventModifierFlagControl | NSEventModifierFlagCommand;
+        REQUIRE([window performKeyEquivalent:PaletteKey(@"p", 35, modifiers)]);
+        CHECK(picker.selectedSegment == 1);
+        CHECK([editor.string isEqualToString:@"copy"]);
+        CHECK(shows(@"Copy Path"));
+        CHECK_FALSE(shows(@"Copy fixture"));
+        NSScreen *const screen = window.screen ?: NSScreen.mainScreen;
+        REQUIRE(screen != nil);
+        CHECK(window.frame.size.width <= screen.visibleFrame.size.width);
+
+        picker.selectedSegment = 0;
+        REQUIRE([NSApp sendAction:picker.action to:picker.target from:picker]);
+        CHECK(window.firstResponder == field.currentEditor);
+        CHECK([field.currentEditor.string isEqualToString:@"copy"]);
+        CHECK(shows(@"Copy fixture"));
+
+        REQUIRE(manager.SetShortcutOverride("menu.command.panel_folder_palette", nc::utility::ActionShortcut{"^⌘b"}));
+        REQUIRE([window performKeyEquivalent:PaletteKey(@"b", 11, modifiers)]);
+        CHECK(picker.selectedSegment == 1);
+        CHECK(shows(@"Copy Path"));
     }
 
     SECTION("Dismissal discards the outstanding reply")

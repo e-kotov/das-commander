@@ -80,6 +80,9 @@ enum class NCCommandPopoverAlignment : uint8_t {
 // Re-filter the current query, keeping the selected item if it is still present.
 - (void)reloadSearchResults;
 
+// Return focus to the search field after an accessory control is used.
+- (void)focusSearchField;
+
 @property(nonatomic, nullable, weak) id<NCCommandPopoverDelegate> delegate;
 
 // An optional row between the search field and results. Set it before showing the popover.
