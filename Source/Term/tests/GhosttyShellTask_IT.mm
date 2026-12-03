@@ -98,7 +98,7 @@ TEST_CASE(PREFIX "Live zsh ShellTask preserves CWD, idle !command, ChDir, resize
         // 1. Initial prompt & CWD tracking.
         REQUIRE(wait_until(10s, [&] {
             return prompt_count.load(std::memory_order_acquire) >= 1 && shell.IsAtIdlePrompt() &&
-                   adapter.ViewportText().find("DC>") != std::string::npos;
+                   adapter.ViewportText().contains("DC>");
         }));
         CHECK(shell.IsCurrentWD(dir_path.string()));
 
@@ -112,7 +112,7 @@ TEST_CASE(PREFIX "Live zsh ShellTask preserves CWD, idle !command, ChDir, resize
         CHECK(shell.WriteCommandAtIdlePrompt("printf 'GHOSTTY_SHELLTASK_OK\\n'\n") == ShellTask::CommandResult::Sent);
         REQUIRE(wait_until(10s, [&] {
             return prompt_count.load(std::memory_order_acquire) > prompts_before_cmd && shell.IsAtIdlePrompt() &&
-                   adapter.ViewportText().find("GHOSTTY_SHELLTASK_OK") != std::string::npos;
+                   adapter.ViewportText().contains("GHOSTTY_SHELLTASK_OK");
         }));
 
         // 4. ShellTask::ChDir updates CWD cleanly while Ghostty consumes PTY output.
@@ -130,7 +130,7 @@ TEST_CASE(PREFIX "Live zsh ShellTask preserves CWD, idle !command, ChDir, resize
         CHECK(shell.WriteCommandAtIdlePrompt("stty size\n") == ShellTask::CommandResult::Sent);
         REQUIRE(wait_until(10s, [&] {
             return prompt_count.load(std::memory_order_acquire) > prompts_before_stty && shell.IsAtIdlePrompt() &&
-                   adapter.ViewportText().find("18 72") != std::string::npos;
+                   adapter.ViewportText().contains("18 72");
         }));
 
         shell.Terminate();

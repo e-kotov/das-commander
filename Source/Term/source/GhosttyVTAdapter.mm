@@ -464,7 +464,7 @@ std::string GhosttyVTAdapter::Title() const
         title.ptr == nullptr || title.len == 0 ) {
         return {};
     }
-    return std::string(reinterpret_cast<const char *>(title.ptr), title.len);
+    return {reinterpret_cast<const char *>(title.ptr), title.len};
 }
 
 void GhosttyVTAdapter::ScrollTop()
@@ -1221,8 +1221,9 @@ std::optional<std::string> GhosttyVTAdapter::SelectedText()
     if( !drag_sel.has_value() || !UpdateRenderStateLocked(false) )
         return std::nullopt;
 
-    if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &m_RowIterator) !=
-        GHOSTTY_SUCCESS ) {
+    if( ghostty_render_state_get(m_RenderState,
+                                 GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                                 static_cast<void *>(&m_RowIterator)) != GHOSTTY_SUCCESS ) {
         return std::nullopt;
     }
 
@@ -1231,8 +1232,9 @@ std::optional<std::string> GhosttyVTAdapter::SelectedText()
     size_t row_idx = 0;
     while( ghostty_render_state_row_iterator_next(m_RowIterator) ) {
         const size_t abs_row = sb_offset + row_idx;
-        if( ghostty_render_state_row_get(m_RowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &m_RowCells) !=
-            GHOSTTY_SUCCESS ) {
+        if( ghostty_render_state_row_get(m_RowIterator,
+                                         GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                                         static_cast<void *>(&m_RowCells)) != GHOSTTY_SUCCESS ) {
             ++row_idx;
             continue;
         }
@@ -1284,8 +1286,9 @@ std::string GhosttyVTAdapter::ViewportText()
         return {};
 
     std::string out;
-    if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &m_RowIterator) !=
-        GHOSTTY_SUCCESS ) {
+    if( ghostty_render_state_get(m_RenderState,
+                                 GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                                 static_cast<void *>(&m_RowIterator)) != GHOSTTY_SUCCESS ) {
         return {};
     }
 
@@ -1295,8 +1298,9 @@ std::string GhosttyVTAdapter::ViewportText()
             out.push_back('\n');
         first_row = false;
 
-        if( ghostty_render_state_row_get(m_RowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &m_RowCells) !=
-            GHOSTTY_SUCCESS ) {
+        if( ghostty_render_state_row_get(m_RowIterator,
+                                         GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                                         static_cast<void *>(&m_RowCells)) != GHOSTTY_SUCCESS ) {
             continue;
         }
 
@@ -1375,16 +1379,18 @@ std::optional<CellSnapshot> GhosttyVTAdapter::CaptureCell(uint16_t _col, uint16_
     if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_COLORS, &colors) != GHOSTTY_SUCCESS )
         return std::nullopt;
 
-    if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &m_RowIterator) !=
-        GHOSTTY_SUCCESS ) {
+    if( ghostty_render_state_get(m_RenderState,
+                                 GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                                 static_cast<void *>(&m_RowIterator)) != GHOSTTY_SUCCESS ) {
         return std::nullopt;
     }
 
     uint16_t current_row = 0;
     while( ghostty_render_state_row_iterator_next(m_RowIterator) ) {
         if( current_row == _row ) {
-            if( ghostty_render_state_row_get(m_RowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &m_RowCells) !=
-                GHOSTTY_SUCCESS ) {
+            if( ghostty_render_state_row_get(m_RowIterator,
+                                             GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                                             static_cast<void *>(&m_RowCells)) != GHOSTTY_SUCCESS ) {
                 return std::nullopt;
             }
             if( ghostty_render_state_row_cells_select(m_RowCells, _col) != GHOSTTY_SUCCESS )
@@ -1441,8 +1447,9 @@ bool GhosttyVTAdapter::RenderToContext(CGContextRef _ctx,
     ghostty_sized_init(&cursor, sizeof(cursor));
     if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_COLORS, &colors) != GHOSTTY_SUCCESS ||
         ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor) != GHOSTTY_SUCCESS ||
-        ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &m_RowIterator) !=
-            GHOSTTY_SUCCESS ) {
+        ghostty_render_state_get(m_RenderState,
+                                 GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                                 static_cast<void *>(&m_RowIterator)) != GHOSTTY_SUCCESS ) {
         return false;
     }
 
@@ -1502,8 +1509,9 @@ bool GhosttyVTAdapter::RenderToContext(CGContextRef _ctx,
 
     int row_idx = 0;
     while( ghostty_render_state_row_iterator_next(m_RowIterator) ) {
-        if( ghostty_render_state_row_get(m_RowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &m_RowCells) !=
-            GHOSTTY_SUCCESS ) {
+        if( ghostty_render_state_row_get(m_RowIterator,
+                                         GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                                         static_cast<void *>(&m_RowCells)) != GHOSTTY_SUCCESS ) {
             ++row_idx;
             continue;
         }
@@ -1840,7 +1848,7 @@ std::string GhosttyVTAdapter::ReadGrapheme(GhosttyRenderStateRowCells _cells)
     }
     if( rc != GHOSTTY_SUCCESS || buf.len == 0 )
         return {};
-    return std::string(reinterpret_cast<const char *>(stack_buf), buf.len);
+    return {reinterpret_cast<const char *>(stack_buf), buf.len};
 }
 
 void GhosttyVTAdapter::RebuildStyledFonts()
