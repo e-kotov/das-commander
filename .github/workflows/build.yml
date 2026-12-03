@@ -234,6 +234,8 @@ jobs:
         CONFIGS: ${{ matrix.group.configs }}
         RUN_TIDY: ${{ matrix.group.run_tidy }}
         EXPORT_TEST_APP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         set -euo pipefail
         mkdir -p Scripts/ci-logs
@@ -253,10 +255,13 @@ jobs:
               mkdir -p "$export_dir"
               app="Scripts/run_all_unit_tests.tmp/Debug_Unsigned/Das Commander.app"
               test -x "$app/Contents/MacOS/Das Commander"
-              build_number=$(git rev-list --count HEAD)
-              /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
+              git merge-base --is-ancestor "$PR_HEAD_SHA" HEAD
+              git merge-base --is-ancestor "$PR_BASE_SHA" HEAD
+              build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Contents/Info.plist")
+              tested_sha=$(git rev-parse HEAD)
               ditto -c -k --sequesterRsrc --keepParent "$app" "$export_dir/das-commander-test-app.zip"
-              git rev-parse HEAD > "$export_dir/build-commit.txt"
+              printf 'pr_head_sha=%s\npr_base_sha=%s\ntested_sha=%s\nbundle_version=%s\n' \
+                "$PR_HEAD_SHA" "$PR_BASE_SHA" "$tested_sha" "$build_number" > "$export_dir/build-commit.txt"
               (cd "$export_dir" && shasum -a 256 das-commander-test-app.zip > das-commander-test-app.zip.sha256)
             fi
             echo "::endgroup::"

@@ -5,12 +5,14 @@
 #include "../MainWindowFilePanelState.h"
 #include "../PanelController.h"
 #include "../PanelView.h"
+#include <Base/CommonPaths.h>
 #include <Base/dispatch_cpp.h>
 #include <CUI/CommandPopover.h>
 #include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
 #include <NimbleCommander/Core/AnyHolder.h>
 #include <Utility/StringExtras.h>
 #include <Utility/ObjCpp.h>
+#include <Utility/PathManip.h>
 
 #include <algorithm>
 #include <unordered_map>
@@ -55,54 +57,55 @@ void Navigate(const go_to_palette::Destination &_destination,
         });
     };
 
-    const auto load = [target = _target](std::string _path) {
-        return [target, path = std::move(_path)](VFSHostPtr _host) {
-            dispatch_to_main_queue([target, path, host = std::move(_host)] {
-                if( !target.IsCurrent() )
-                    return;
-                if( !host ) {
-                    NSBeep();
-                    return;
-                }
-                PanelController *const panel = target.panel;
-                const auto request = std::make_shared<DirectoryChangeRequest>();
-                request->RequestedDirectory = path;
-                request->VFS = host;
-                request->PerformAsynchronous = true;
-                request->InitiatedByUser = true;
-                // A pending request can be submitted more than once, advancing the epoch each time. Keep its
-                // actual epoch alive even when the request dies before its main-queue callback executes.
-                const auto result_epoch = std::make_shared<uint64_t>(0);
-                request->LoadingResultEpoch = result_epoch;
-                request->LoadingResultCallback = [target, result_epoch](const std::expected<void, nc::Error> &_result) {
-                    Target loading = target;
-                    loading.epoch = *result_epoch;
-                    if( !_result && !nc::IsCancellation(_result.error()) && loading.IsCurrent() )
-                        NSBeep();
-                };
-                const auto result = [panel GoToDirWithContext:request];
-                Target loading = target;
-                loading.epoch = *result_epoch;
-                if( !result && !nc::IsCancellation(result.error()) && loading.IsCurrent() )
-                    NSBeep();
-            });
+    const auto load = [target = _target](const std::string &_path, const VFSHostPtr &_host) {
+        if( !target.IsCurrent() )
+            return;
+        if( !_host ) {
+            NSBeep();
+            return;
+        }
+        PanelController *const panel = target.panel;
+        const auto request = std::make_shared<DirectoryChangeRequest>();
+        request->RequestedDirectory = _path;
+        request->VFS = _host;
+        request->PerformAsynchronous = true;
+        request->InitiatedByUser = true;
+        // A pending request can be submitted more than once, advancing the epoch each time. Keep its actual
+        // epoch alive even when the request dies before its main-queue callback executes.
+        const auto result_epoch = std::make_shared<uint64_t>(0);
+        request->LoadingResultEpoch = result_epoch;
+        request->LoadingResultCallback = [target, result_epoch](const std::expected<void, nc::Error> &_result) {
+            Target loading = target;
+            loading.epoch = *result_epoch;
+            if( !_result && !nc::IsCancellation(_result.error()) && loading.IsCurrent() )
+                NSBeep();
         };
+        const auto result = [panel GoToDirWithContext:request];
+        Target loading = target;
+        loading.epoch = *result_epoch;
+        if( !result && !nc::IsCancellation(result.error()) && loading.IsCurrent() )
+            NSBeep();
     };
 
     // Successful panel navigation performs the usual history and frecency updates.
     if( const auto path = std::get_if<nc::vfs::VFSPath>(&_destination) ) {
-        load(path->Path())(path->Host());
+        load(path->Path(), path->Host());
         return;
     }
+    const auto restore = [load](std::string _path) {
+        return [load, path = std::move(_path)](VFSHostPtr _host) {
+            dispatch_to_main_queue([load, path, host = std::move(_host)] { load(path, host); });
+        };
+    };
     // Restore known destinations via the same typed routes as ShowGoToPopup.
     if( const auto location = std::get_if<std::shared_ptr<const FavoriteLocationsStorage::Location>>(&_destination) ) {
         auto restorer = actions::AsyncPersistentLocationRestorer(panel, panel.vfsInstanceManager, _network_manager);
-        restorer.Restore((*location)->hosts_stack, load((*location)->hosts_stack.path), failure);
+        restorer.Restore((*location)->hosts_stack, restore((*location)->hosts_stack.path), failure);
     }
     else if( const auto listing = std::get_if<ListingPromise>(&_destination) ) {
         if( const auto uniform = std::get_if<ListingPromise::UniformListing>(&listing->Description()) ) {
             auto restorer = actions::AsyncVFSPromiseRestorer(panel, panel.vfsInstanceManager);
-            restorer.Restore(uniform->promise, load(uniform->directory), failure);
+            restorer.Restore(uniform->promise, restore(uniform->directory), failure);
         }
     }
 }
@@ -148,6 +151,7 @@ NCCommandPopoverItem *Message(NSString *_text)
 @end
 
 static NCGoToPaletteController *g_CurrentGoToPalette = nil;
+static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexedResults * 4;
 
 @implementation NCGoToPaletteController {
     Target m_Target;
@@ -223,37 +227,47 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     return item;
 }
 
+- (void)dealloc
+{
+    [self stopIndexedSearch];
+}
+
 - (void)stopIndexedSearch
 {
     if( m_MetadataQuery == nil )
         return;
-    [NSNotificationCenter.defaultCenter removeObserver:self
-                                                  name:NSMetadataQueryDidFinishGatheringNotification
-                                                object:m_MetadataQuery];
+    [NSNotificationCenter.defaultCenter removeObserver:self name:nil object:m_MetadataQuery];
     [m_MetadataQuery stopQuery];
     m_MetadataQuery = nil;
 }
 
-- (void)indexedSearchFinished:(NSNotification *)_notification
+- (void)indexedSearchUpdated:(NSNotification *)_notification
 {
     NSMetadataQuery *const query = nc::objc_cast<NSMetadataQuery>(_notification.object);
+    const bool finished = [_notification.name isEqualToString:NSMetadataQueryDidFinishGatheringNotification];
     __weak NCGoToPaletteController *const weak_self = self;
     dispatch_async(dispatch_get_main_queue(), ^{
-      [weak_self collectIndexedResults:query];
+      [weak_self collectIndexedResults:query finished:finished];
     });
 }
 
-- (void)collectIndexedResults:(NSMetadataQuery *)_query
+- (void)collectIndexedResults:(NSMetadataQuery *)_query finished:(bool)_finished
 {
-    if( _query == nil || _query != m_MetadataQuery )
+    if( _query == nil || _query != m_MetadataQuery || (!_finished && _query.resultCount < g_MaxIndexedCandidates) )
         return;
     [_query disableUpdates];
     NSMutableArray<NSURL *> *const urls = [NSMutableArray array];
     // Bound the snapshot even when the index matches thousands of folders.
-    const NSUInteger count = std::min(_query.resultCount, go_to_palette::g_MaxIndexedResults * 4);
+    const NSUInteger count = std::min(_query.resultCount, g_MaxIndexedCandidates);
     for( NSUInteger i = 0; i < count; ++i ) {
-        id value = [_query valueOfAttribute:NSMetadataItemURLKey forResultAtIndex:i];
-        if( NSURL *url = nc::objc_cast<NSURL>(value) )
+        const auto item = nc::objc_cast<NSMetadataItem>([_query resultAtIndex:i]);
+        NSURL *url = nc::objc_cast<NSURL>([item valueForAttribute:NSMetadataItemURLKey]);
+        if( url == nil ) {
+            const auto path = nc::objc_cast<NSString>([item valueForAttribute:NSMetadataItemPathKey]);
+            if( [path hasPrefix:@"/"] )
+                url = [NSURL fileURLWithPath:path isDirectory:YES];
+        }
+        if( url != nil )
             [urls addObject:url];
     }
     [self stopIndexedSearch];
@@ -292,10 +306,12 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     m_MetadataQuery = [NSMetadataQuery new];
     m_MetadataQuery.searchScopes = @[NSMetadataQueryIndexedLocalComputerScope];
     m_MetadataQuery.predicate = go_to_palette::IndexedFolderPredicate(m_Search, _match);
-    [NSNotificationCenter.defaultCenter addObserver:self
-                                           selector:@selector(indexedSearchFinished:)
-                                               name:NSMetadataQueryDidFinishGatheringNotification
-                                             object:m_MetadataQuery];
+    for( NSString *name in
+         @[NSMetadataQueryDidFinishGatheringNotification, NSMetadataQueryGatheringProgressNotification] )
+        [NSNotificationCenter.defaultCenter addObserver:self
+                                               selector:@selector(indexedSearchUpdated:)
+                                                   name:name
+                                                 object:m_MetadataQuery];
     if( ![m_MetadataQuery startQuery] ) {
         [self stopIndexedSearch];
         m_Searching = false;
@@ -336,7 +352,8 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     const auto input = go_to_palette::TypedPathBytes(_search, host->IsNativeFS());
     if( !input )
         return @[Message(NSLocalizedString(@"Invalid folder path", "Go To palette path error"))];
-    const auto path = [panel expandPath:*input];
+    const auto path = panel.isUniform ? [panel expandPath:*input]
+                                      : nc::utility::PathManip::Expand(*input, nc::base::CommonPaths::Home(), "/");
     if( path.empty() || path.front() != '/' || path.size() > go_to_palette::g_MaxPathBytes )
         return @[Message(NSLocalizedString(@"Invalid folder path", "Go To palette path error"))];
     const go_to_palette::Entry entry{
@@ -360,11 +377,16 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
 - (NSArray<NCCommandPopoverItem *> *)commandPopover:(NCCommandPopover *) [[maybe_unused]] _popover
                                itemsForSearchString:(NSString *)_search
 {
-    [self updateSearch:_search];
-    if( go_to_palette::IsExplicitPath(_search) )
-        return [self itemsForTypedPath:_search];
-    if( !go_to_palette::QueryFitsBudget(_search, m_Snapshot) )
+    NSString *const path_input = [_search stringByTrimmingLeadingWhitespace];
+    if( go_to_palette::IsExplicitPath(path_input) ) {
+        [self updateSearch:@""];
+        return [self itemsForTypedPath:path_input];
+    }
+    if( !go_to_palette::QueryFitsBudget(_search, m_Snapshot) ) {
+        [self updateSearch:@""];
         return @[Message(NSLocalizedString(@"Search is too long; use fewer characters", "Go To palette search limit"))];
+    }
+    [self updateSearch:_search];
     if( command_palette::IsBlankQuery(_search) )
         return m_InitialItems;
 

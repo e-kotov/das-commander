@@ -471,8 +471,6 @@ TEST_CASE(PREFIX "rejects expensive queries over a large corpus before running t
     CHECK(Rank(@"  \t", snapshot).size() == g_MaxFavorites);
 }
 
-#undef PREFIX
-
 TEST_CASE(PREFIX "Spotlight matches literal folder names and excludes packages")
 {
     NSPredicate *const predicate = IndexedFolderPredicate(@" café* ", IndexedMatch::Substring);
@@ -540,7 +538,11 @@ TEST_CASE(PREFIX "typed path mode retains significant spaces and rejects embedde
     CHECK(IsExplicitPath(@"../project"));
     CHECK(IsExplicitPath(@"~"));
     CHECK(TypedPathBytes(@"/folder with a space ", false) == "/folder with a space ");
+    CHECK(TypedPathBytes(@"/folder with a space ", true) == "/folder with a space ");
     const unichar chars[] = {'/', 'x', 0, 'y'};
     NSString *const embedded_nul = [NSString stringWithCharacters:chars length:4];
     CHECK_FALSE(TypedPathBytes(embedded_nul, false).has_value());
+    CHECK_FALSE(TypedPathBytes(embedded_nul, true).has_value());
 }
+
+#undef PREFIX

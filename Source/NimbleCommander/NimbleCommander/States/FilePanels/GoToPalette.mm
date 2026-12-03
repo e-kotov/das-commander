@@ -4,6 +4,7 @@
 #include <VFS/Native.h>
 
 #include <algorithm>
+#include <array>
 #include <string_view>
 #include <tuple>
 #include <unordered_set>
@@ -67,7 +68,8 @@ const std::string *NativePath(const Destination &_destination)
         if( tag != nullptr && std::string_view{tag} == VFSNativeHost::UniqueTag )
             return &uniform->directory;
     }
-    if( const auto *path = std::get_if<vfs::VFSPath>(&_destination); path && path->Host()->IsNativeFS() )
+    if( const auto *path = std::get_if<vfs::VFSPath>(&_destination);
+        path && path->Host() && path->Host()->IsNativeFS() )
         return &path->Path();
     return nullptr;
 }
@@ -180,7 +182,14 @@ std::optional<std::string> TypedPathBytes(NSString *_query, bool _native)
             NSNotFound )
         return std::nullopt;
 
-    const char *const bytes = _native ? _query.fileSystemRepresentation : _query.UTF8String;
+    if( _native ) {
+        std::array<char, g_MaxPathBytes + 1> bytes;
+        if( ![_query getFileSystemRepresentation:bytes.data() maxLength:bytes.size()] )
+            return std::nullopt;
+        return std::string{bytes.data()};
+    }
+
+    const char *const bytes = _query.UTF8String;
     if( bytes == nullptr )
         return std::nullopt;
     std::string path(bytes);
@@ -215,13 +224,17 @@ IndexedFolders(NSArray<NSURL *> *_urls, NSString *_query, const VFSHostPtr &_hos
         if( const auto *path = NativePath(entry.destination) )
             seen.emplace(WithoutTrailingSlash(*path));
 
+    std::array<char, g_MaxPathBytes + 1> buffer;
     for( NSURL *url in _urls ) {
-        const char *const path = url.isFileURL ? url.fileSystemRepresentation : nullptr;
-        if( path == nullptr || !ValidDirectory(path) || !seen.emplace(WithoutTrailingSlash(path)).second )
+        if( !url.isFileURL || ![url getFileSystemRepresentation:buffer.data() maxLength:buffer.size()] )
             continue;
-        entries.push_back(Entry{.destination = vfs::VFSPath(_host, path),
-                                .title = Basename(path),
-                                .path = DisplayString(path),
+        const std::string_view path{buffer.data()};
+        if( !ValidDirectory(path) || !seen.emplace(WithoutTrailingSlash(path)).second )
+            continue;
+        const std::string name{path};
+        entries.push_back(Entry{.destination = vfs::VFSPath(_host, name),
+                                .title = Basename(name),
+                                .path = DisplayString(name),
                                 .source = Source::Indexed});
     }
 
