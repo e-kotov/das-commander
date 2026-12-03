@@ -379,8 +379,12 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( _state == ShellTask::TaskState::Dead ) {
         dispatch_to_main_queue([weak_self] {
             FilePanelOverlappedTerminal *const me = weak_self;
-            if( me && me->m_OnShellDied )
-                me->m_OnShellDied();
+            if( me ) {
+                // The callback can terminate this terminal and clear its handlers.
+                const auto on_died = me->m_OnShellDied;
+                if( on_died )
+                    on_died();
+            }
         });
     }
     if( _state == ShellTask::TaskState::ProgramInternal || _state == ShellTask::TaskState::ProgramExternal ) {

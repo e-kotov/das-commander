@@ -359,16 +359,24 @@ TEST_CASE(PREFIX "SingleTask external editor flow preserves output, title, input
 
         task.Launch("/bin/sh", script_path.c_str(), 50, 10);
 
-        CHECK(wait_until(10s,
-                         [&] { return observed_title == "editor-title" && adapter.ViewportText().contains("READY"); }));
+        REQUIRE(wait_until(
+            10s, [&] { return observed_title == "editor-title" && adapter.ViewportText().contains("READY"); }));
 
-        CHECK(adapter.Resize(64, 16, 8.0, 16.0, 2.0));
-        task.ResizeWindow(64, 16);
+        SECTION("The editor receives keyboard text after resizing and exits")
+        {
+            CHECK(adapter.Resize(64, 16, 8.0, 16.0, 2.0));
+            task.ResizeWindow(64, 16);
+            CHECK(adapter.CommitText("saved\r"));
+            CHECK(wait_until(10s, [&] {
+                return child_died.load(std::memory_order_acquire) && adapter.ViewportText().contains("ECHO:saved");
+            }));
+        }
 
-        CHECK(adapter.CommitText("saved\r"));
-        CHECK(wait_until(10s, [&] {
-            return child_died.load(std::memory_order_acquire) && adapter.ViewportText().contains("ECHO:saved");
-        }));
+        SECTION("Explicit teardown drains the reader while the editor is waiting for input")
+        {
+            task.Terminate();
+            CHECK_FALSE(child_died.load(std::memory_order_acquire));
+        }
 
         task.SetOnChildOutput({});
         adapter.SetCallbacks({});

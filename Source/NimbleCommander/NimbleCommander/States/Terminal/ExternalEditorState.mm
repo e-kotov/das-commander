@@ -46,26 +46,6 @@ using namespace nc::term;
         __weak NCTermExternalEditorState *weak_self = self;
 
         m_Task = std::make_unique<SingleTask>();
-        m_Task->SetOnChildOutput([weak_self](const void *_d, size_t _sz) {
-            if( const auto strongself = weak_self ) {
-                const std::span<const std::byte> bytes{static_cast<const std::byte *>(_d), _sz};
-                if( strongself->m_GhosttyHost != nil ) {
-                    [strongself->m_GhosttyHost feedChildOutput:bytes];
-                    return;
-                }
-                auto cmds = strongself->m_Parser->Parse(bytes);
-                if( cmds.empty() )
-                    return;
-                dispatch_to_main_queue([weak_self, cmds = std::move(cmds)] {
-                    if( NCTermExternalEditorState *const me = weak_self ) {
-                        if( const auto lock = me->m_TermScrollView.screen.AcquireLock() )
-                            me->m_Interpreter->Interpret(cmds);
-                        [me->m_TermScrollView.view.fpsDrawer invalidate];
-                        [me->m_TermScrollView.view adjustSizes:false];
-                    }
-                });
-            }
-        });
         m_Task->SetOnChildDied([weak_self] {
             dispatch_to_main_queue([weak_self] {
                 if( const auto strongself = weak_self ) {
@@ -77,8 +57,12 @@ using namespace nc::term;
             });
         });
 
-        if( [self setupGhosttyTerminalIfSelected] )
+        if( [self setupGhosttyTerminalIfSelected] ) {
+            m_Task->SetOnChildOutput([host = m_GhosttyHost](const void *_d, size_t _sz) {
+                [host feedChildOutput:{static_cast<const std::byte *>(_d), _sz}];
+            });
             return self;
+        }
 
         m_TermScrollView = [[NCTermScrollView alloc] initWithFrame:self.bounds
                                                        attachToTop:true
@@ -105,6 +89,19 @@ using namespace nc::term;
         ParserImpl::Params parser_params;
         parser_params.error_log = [](std::string_view _error) { std::cerr << _error << '\n'; };
         m_Parser = std::make_unique<ParserImpl>(parser_params);
+        m_Task->SetOnChildOutput([parser = m_Parser.get(), weak_self](const void *_d, size_t _sz) {
+            auto cmds = parser->Parse({static_cast<const std::byte *>(_d), _sz});
+            if( cmds.empty() )
+                return;
+            dispatch_to_main_queue([weak_self, cmds = std::move(cmds)] {
+                if( NCTermExternalEditorState *const me = weak_self ) {
+                    if( const auto lock = me->m_TermScrollView.screen.AcquireLock() )
+                        me->m_Interpreter->Interpret(cmds);
+                    [me->m_TermScrollView.view.fpsDrawer invalidate];
+                    [me->m_TermScrollView.view adjustSizes:false];
+                }
+            });
+        });
 
         m_Interpreter = std::make_unique<InterpreterImpl>(m_TermScrollView.screen);
         m_Interpreter->SetOuput([=](std::span<const std::byte> _bytes) {
@@ -142,7 +139,7 @@ using namespace nc::term;
 - (void)dealloc
 {
     if( m_Task )
-        m_Task->SetOnChildOutput({});
+        m_Task->Terminate();
     [m_GhosttyHost clearCallbacks];
 }
 
@@ -158,9 +155,8 @@ using namespace nc::term;
                     me->m_Task->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
             },
         .on_terminal_reply =
-            [weak_self](std::span<const std::byte> _bytes) {
-                if( NCTermExternalEditorState *const me = weak_self )
-                    me->m_Task->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
+            [task = m_Task.get()](std::span<const std::byte> _bytes) {
+                task->WriteChildInput(_bytes.data(), _bytes.size());
             },
         .on_title_changed =
             [weak_self](std::string_view _title) {
@@ -229,7 +225,7 @@ using namespace nc::term;
 - (void)windowStateWillClose
 {
     if( m_Task )
-        m_Task->SetOnChildOutput({});
+        m_Task->Terminate();
     [m_GhosttyHost clearCallbacks];
 }
 
@@ -237,7 +233,7 @@ using namespace nc::term;
 {
     m_TopLayoutConstraint.active = false;
     if( m_Task )
-        m_Task->SetOnChildOutput({});
+        m_Task->Terminate();
     [m_GhosttyHost clearCallbacks];
 }
 
