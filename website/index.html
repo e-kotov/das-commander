@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A free, keyboard-driven dual-pane file manager for macOS with Spotlight folder search, a Ghostty terminal, recursive folder comparison, and OpenSSH SFTP.">
+  <title>Das Commander · Dual-pane file manager for macOS</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./base.css">
+  <style>
+    .header {
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+    }
+
+    .header-inner, .brand, .header nav, .actions, .install-links {
+      display: flex;
+      align-items: center;
+    }
+
+    .header-inner {
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-2xs) var(--gap-columns);
+      min-block-size: var(--nav-height);
+    }
+
+    .brand {
+      gap: var(--space-xs);
+      font-weight: 720;
+      text-decoration: none;
+    }
+
+    .brand, .header nav a, .actions a, .compound {
+      white-space: nowrap;
+    }
+
+    .header nav {
+      flex-wrap: wrap;
+      gap: var(--space-xs) var(--gap-columns);
+      font-size: var(--text-sm);
+    }
+
+    .header a, .actions a {
+      min-block-size: var(--control-height);
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .header nav a {
+      text-decoration-color: transparent;
+    }
+
+    a:hover, .header nav a:hover {
+      text-decoration-color: currentColor;
+    }
+
+    a:active {
+      color: var(--color-active);
+    }
+
+    .hero {
+      min-block-size: min(var(--hero-height), calc(100svh - var(--nav-height)));
+      display: grid;
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+      align-items: center;
+      gap: var(--space-xl);
+      padding-block: var(--space-2xl);
+    }
+
+    .lead-column h1 {
+      max-width: 13ch;
+    }
+
+    .intro, .platform, .feature-index p, .more-tools, footer {
+      color: var(--color-ink-2);
+    }
+
+    .intro {
+      margin-block-start: var(--space-lg);
+      max-width: 32ch;
+    }
+
+    .actions {
+      flex-wrap: wrap;
+      gap: var(--space-xs) var(--space-lg);
+      margin-block: var(--space-xl) var(--space-md);
+    }
+
+    .primary {
+      padding-inline: var(--space-md);
+      border-radius: var(--radius-card);
+      background: var(--color-accent);
+      color: var(--color-accent-ink);
+      font-weight: 680;
+      text-decoration: none;
+    }
+
+    .primary:hover, .primary:active {
+      background: var(--color-active);
+      color: var(--color-accent-ink);
+    }
+
+    .platform {
+      font-size: var(--text-sm);
+      max-width: 38ch;
+    }
+
+    .screen {
+      margin: 0;
+      padding: var(--space-lg);
+      border-radius: var(--radius-panel);
+      background: var(--color-field);
+      color: var(--color-accent-ink);
+    }
+
+    .screen img {
+      width: 100%;
+      clip-path: inset(2.7% 2.3% 2.8% 2% round var(--radius-card));
+    }
+
+    .feature-section {
+      border-top: var(--rule-hair) solid var(--color-rule);
+      padding-block: var(--section-gap-s);
+    }
+
+    .feature-index {
+      margin-block-start: var(--space-xl);
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+    }
+
+    .feature-index article {
+      display: grid;
+      grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+      align-items: baseline;
+      gap: var(--space-xs) var(--gap-columns);
+      border-top: var(--rule-hair) solid var(--color-rule);
+      padding-block: var(--space-xl);
+    }
+
+    .feature-index h3 a {
+      text-decoration-color: var(--color-rule-strong);
+    }
+
+    .feature-index h3 a:hover {
+      text-decoration-color: currentColor;
+    }
+
+    .more-tools {
+      margin-block-start: var(--space-xl);
+      font-size: var(--text-sm);
+    }
+
+    .installation {
+      display: grid;
+      grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+      align-items: center;
+      gap: var(--space-lg) var(--gap-columns);
+      border-radius: var(--radius-panel);
+      padding: var(--space-2xl);
+      background: var(--color-paper-2);
+    }
+
+    .installation p {
+      margin-block-start: var(--space-md);
+    }
+
+    .install-links {
+      flex-wrap: wrap;
+      gap: var(--space-xs) var(--space-lg);
+    }
+
+    pre, kbd, code {
+      font-family: var(--font-outlier);
+    }
+
+    pre {
+      margin: 0;
+      padding: var(--space-md);
+      border-radius: var(--radius-card);
+      background: var(--color-field);
+      color: var(--color-accent-ink);
+      font-size: var(--text-sm);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      margin-block-start: var(--space-2xl);
+      border-top: var(--rule-hair) solid var(--color-rule);
+      padding-block: var(--space-lg) var(--space-xl);
+      font-size: var(--text-sm);
+    }
+
+    footer a {
+      white-space: nowrap;
+    }
+
+    @media (max-width: 58rem) {
+      .hero {
+        grid-template-columns: minmax(0, 1fr);
+        min-block-size: auto;
+        padding-block: var(--space-xl);
+      }
+
+      .lead-column h1 {
+        max-width: 17ch;
+      }
+
+      .installation {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 40rem) {
+      .header-inner {
+        padding-block: var(--space-xs);
+      }
+
+      .header nav {
+        width: 100%;
+      }
+
+      .feature-index article {
+        grid-template-columns: minmax(0, 1fr);
+        padding-block: var(--space-lg);
+      }
+
+      .installation {
+        padding: var(--space-lg);
+      }
+
+      .screen {
+        padding: var(--space-md);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a class="brand" href="./"><img src="./icon.svg" width="39" height="39" alt="">Das Commander</a>
+      <nav aria-label="Project">
+        <a href="#features">Features</a>
+        <a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md">User guide</a>
+        <a href="#install">Install</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <section class="hero" aria-labelledby="headline">
+      <div class="lead-column">
+        <h1 id="headline">A <span class="compound">dual-pane</span> file manager for macOS</h1>
+        <p class="intro lead">Browse, compare, and move files from the keyboard.</p>
+        <div class="actions">
+          <a class="primary" href="https://github.com/e-kotov/das-commander/releases/latest">Download for macOS</a>
+          <a href="https://github.com/e-kotov/das-commander">View on GitHub</a>
+        </div>
+        <p class="platform">Free and open source for Apple Silicon Macs on macOS 13 or later.</p>
+      </div>
+      <figure class="screen">
+        <img class="app-view" src="./file-panels.png" width="667" height="518" fetchpriority="high"
+             alt="Two file panels showing different local folders side by side">
+      </figure>
+    </section>
+    <section class="feature-section" id="features" aria-labelledby="features-heading">
+      <h2 id="features-heading">Key features</h2>
+      <div class="feature-index">
+        <article>
+          <h3><a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#command-palette">Palette and Open With</a></h3>
+          <p>Press <kbd>⌘ P</kbd> for commands, Open With, favorites, and folders indexed by Spotlight. Press <kbd>⌃ ⌘ P</kbd> to open the folder shown in the panel in another app or copy its path.</p>
+        </article>
+        <article>
+          <h3><a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#file-panels">Browse and search</a></h3>
+          <p>Jump between folders with clickable breadcrumbs and saved tabs. Browse large folders as they load, flatten folder trees, filter with regex, or search by name or contents.</p>
+        </article>
+        <article>
+          <h3><a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#comparing-folders-in-detail">Folder comparison</a></h3>
+          <p>Compare folder trees recursively, check file contents, and copy differences in either direction. Use <kbd>⇧ F2</kbd> for a quick comparison and <kbd>Space</kbd> for folder sizes.</p>
+        </article>
+        <article>
+          <h3><a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#sftp-connections">Remote connections</a></h3>
+          <p>Use system OpenSSH for SFTP with SSH config aliases, jump hosts, and agent keys. Browse FTP and WebDAV or mount SMB, AFP, and NFS shares. The Network Share dialog accepts a custom port.</p>
+        </article>
+        <article>
+          <h3><a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#integrated-terminal">Ghostty terminal</a></h3>
+          <p>Open a Ghostty terminal beside or below the panels, or use the full window. Hiding it keeps your session running. Type <code>exit</code> in the full-window shell to return to the file panels.</p>
+        </article>
+        <article>
+          <h3><a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#saving-changes-into-archives">Archive editing</a></h3>
+          <p>Browse ZIP, 7z, and tar like folders and save edited files back into them. Choose compression settings, enable experimental archive editing, or add the optional RAR reader.</p>
+        </article>
+      </div>
+      <p class="more-tools">The guide also covers
+        <a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#batch-rename">batch rename</a>,
+        <a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#integrated-viewer">text and hex preview</a>, and
+        <a href="https://github.com/e-kotov/das-commander/blob/main/Docs/Help.md#language--importing-settings">settings import</a>.
+      </p>
+    </section>
+    <section class="installation" id="install" aria-labelledby="install-heading">
+      <div>
+        <h2 id="install-heading">Install</h2>
+        <p>Get the DMG from <a href="https://github.com/e-kotov/das-commander/releases/latest">GitHub Releases</a> or install with Homebrew.</p>
+      </div>
+      <div>
+        <pre><code>brew install --cask e-kotov/tap/das-commander</code></pre>
+        <p class="install-links"><a href="https://github.com/e-kotov/das-commander#installing">First-launch instructions</a>
+           <a href="https://github.com/e-kotov/das-commander/blob/main/WHATS_NEW.md">Changelog</a></p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="container">
+      GPLv3. Built on <a href="https://github.com/mikekazakov/nimble-commander">Nimble Commander</a> and
+      <a href="https://github.com/cfanmaoli/nimble-commander">Nimble Commander-Fork</a>, with ports from
+      <a href="https://github.com/ai-informatics/dextra-commander">Dextra Commander</a> and
+      <a href="https://github.com/yuriipavlov/nimble-commander">Yurii Pavlov’s fork</a>.
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,45 @@
+name: Publish homepage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'Source/NimbleCommander/NimbleCommander/Resources/DasCommander-Icon.svg'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Assemble homepage
+        run: |
+          cp -R website "$RUNNER_TEMP/website"
+          cp Source/NimbleCommander/NimbleCommander/Resources/DasCommander-Icon.svg "$RUNNER_TEMP/website/icon.svg"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/website
+      - name: Deploy homepage
+        id: deployment
+        uses: actions/deploy-pages@v4
