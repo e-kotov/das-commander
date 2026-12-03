@@ -166,6 +166,8 @@ bool DrainMainQueue()
 @interface NCGoToPaletteUTState : NSObject
 @property(nonatomic, strong) NCGoToPaletteUTWindow *window;
 @property(nonatomic, strong) NCGoToPaletteUTPanel *activePanelController;
+@property(nonatomic, strong) NCGoToPaletteUTPanel *lastFocusedPanel;
+- (NCGoToPaletteUTPanel *)commandLineTargetPanel;
 @property(nonatomic) bool containsPanel;
 - (bool)isLeftController:(PanelController *)_panel;
 - (bool)isRightController:(PanelController *)_panel;
@@ -174,11 +176,17 @@ bool DrainMainQueue()
 @implementation NCGoToPaletteUTState
 @synthesize window;
 @synthesize activePanelController;
+@synthesize lastFocusedPanel;
 @synthesize containsPanel;
+
+- (NCGoToPaletteUTPanel *)commandLineTargetPanel
+{
+    return self.activePanelController ?: self.lastFocusedPanel;
+}
 
 - (bool)isLeftController:(PanelController *)_panel
 {
-    return self.containsPanel && static_cast<id>(_panel) == self.activePanelController;
+    return self.containsPanel && static_cast<id>(_panel) == self.commandLineTargetPanel;
 }
 - (bool)isRightController:(PanelController *) [[maybe_unused]] _panel
 {
@@ -300,6 +308,19 @@ TEST_CASE(PREFIX "An indexed or typed path navigates on its captured host withou
     REQUIRE(DrainMainQueue());
     CHECK(ctx.panel->tasks.empty());
     CHECK(ctx.manager.restores == 0);
+    REQUIRE(ctx.panel->requests.size() == 1);
+    CHECK(ctx.panel->requests.front()->VFS == ctx.manager.host);
+    CHECK(ctx.panel->requests.front()->RequestedDirectory == "/unvisited/");
+}
+
+TEST_CASE(PREFIX "Folder activation uses the last focused panel while the command line has focus")
+{
+    NavigationContext ctx;
+    ctx.state.activePanelController = nil;
+    ctx.state.lastFocusedPanel = ctx.panel;
+    ctx.entry.destination = nc::vfs::VFSPath(ctx.manager.host, "/unvisited/");
+    ctx.Choose();
+    REQUIRE(DrainMainQueue());
     REQUIRE(ctx.panel->requests.size() == 1);
     CHECK(ctx.panel->requests.front()->VFS == ctx.manager.host);
     CHECK(ctx.panel->requests.front()->RequestedDirectory == "/unvisited/");

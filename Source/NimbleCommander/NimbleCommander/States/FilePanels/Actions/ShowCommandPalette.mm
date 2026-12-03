@@ -109,6 +109,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     bool m_Closed;
     actions::OpenWithApplicationsRequest m_RequestApplications;
     actions::OpenWithApplications m_Applications;
+    NSMutableDictionary<NSString *, NCCommandPopoverItem *> *m_ApplicationItems;
     std::vector<MenuCommand> m_Commands;
     std::vector<Candidate> m_Candidates;
     std::u16string m_Query;
@@ -134,6 +135,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
         m_FolderSearch = _folder_search;
         m_CanOpenWithApplication = actions::CanOpenWithApplication(*m_Selection);
         m_RequestApplications = [_request_applications copy];
+        m_ApplicationItems = [NSMutableDictionary dictionary];
         m_Commands = std::move(_commands);
 
         NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray arrayWithCapacity:m_Commands.size() + 1];
@@ -210,6 +212,9 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
 
 - (NCCommandPopoverItem *)applicationItem:(NSString *)_path name:(NSString *)_name
 {
+    if( NCCommandPopoverItem *const cached = m_ApplicationItems[_path] )
+        return cached;
+
     NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
     item.title = _name;
     item.toolTip = _path;
@@ -219,6 +224,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     item.representedObject = _path;
     item.target = self;
     item.action = @selector(onApplicationChosen:);
+    m_ApplicationItems[_path] = item;
     return item;
 }
 
@@ -285,8 +291,10 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
                                itemsForSearchString:(NSString *)_search
 {
     NSArray<NCCommandPopoverItem *> *const folders = [m_FolderSearch itemsMatchingString:_search];
-    if( m_FolderSearch != nil && go_to_palette::IsExplicitPath(_search.stringByTrimmingLeadingWhitespace) )
+    if( m_FolderSearch != nil && go_to_palette::IsExplicitPath(_search.stringByTrimmingLeadingWhitespace) ) {
+        m_Query.clear();
         return folders;
+    }
 
     // E.g. a typed space, show the same list as for an empty query, including the recently used commands.
     m_Query = FoldQuery(_search);

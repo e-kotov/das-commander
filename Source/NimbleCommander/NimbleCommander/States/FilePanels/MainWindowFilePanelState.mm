@@ -986,6 +986,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
         [self synchronizeTerminalInOppositePanelWithPanel:panel];
     }
     else {
+        [m_OppositePanelTerminal terminate];
         m_OppositePanelTerminal = terminal;
         __weak MainWindowFilePanelState *weak_self = self;
         __weak FilePanelOverlappedTerminal *weak_terminal = terminal;

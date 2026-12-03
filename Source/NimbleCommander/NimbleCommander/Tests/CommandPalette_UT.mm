@@ -160,12 +160,13 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
           return {};
         }];
     NCCommandPopover *const popover = [[NCCommandPopover alloc] initWithTitle:@"Search"];
-    const auto has_result = [&](NSString *_query, NSString *_title) {
+    const auto result_item = [&](NSString *_query, NSString *_title) -> NCCommandPopoverItem * {
         for( NCCommandPopoverItem *item in [palette commandPopover:popover itemsForSearchString:_query] )
             if( !item.sectionHeader && [item.title isEqualToString:_title] )
-                return true;
-        return false;
+                return item;
+        return nil;
     };
+    const auto has_result = [&](NSString *_query, NSString *_title) { return result_item(_query, _title) != nil; };
     CHECK(has_result(@"/fixture", @"Copy folder fixture"));
     CHECK_FALSE(has_result(@"/fixture", @"Copy fixture"));
     CHECK(requests == 0);
@@ -180,7 +181,9 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
     SECTION("The live palette can search applications after discovery")
     {
         complete(apps);
-        CHECK(has_result(@"viewer", @"Fixture Viewer"));
+        NCCommandPopoverItem *const first_app_row = result_item(@"viewer", @"Fixture Viewer");
+        REQUIRE(first_app_row != nil);
+        CHECK(result_item(@"viewer", @"Fixture Viewer") == first_app_row);
         CHECK(has_result(@"copy", @"Copy fixture"));
     }
 

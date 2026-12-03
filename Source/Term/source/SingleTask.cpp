@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <iostream>
+#include <poll.h>
 #include <syslog.h>
 #include <termios.h>
 #include <unistd.h>
@@ -163,24 +164,25 @@ void SingleTask::ReadChildOutput()
             fd = m_MasterFD;
         }
 
-        fd_set readable;
-        FD_ZERO(&readable);
-        FD_SET(fd, &readable);
-        // Closing a descriptor on another thread need not wake select immediately.
-        struct timeval timeout = {.tv_sec = 0, .tv_usec = 250'000};
-        const int ready = select(fd + 1, &readable, nullptr, nullptr, &timeout);
+        // Closing a descriptor on another thread need not wake poll immediately.
+        pollfd descriptor{.fd = fd, .events = POLLIN, .revents = 0};
+        const int ready = poll(&descriptor, 1, 250);
         if( ready == 0 || (ready < 0 && errno == EINTR) )
             continue;
-        if( ready < 0 )
+        if( ready < 0 || (descriptor.revents & POLLNVAL) != 0 )
             break;
 
         ssize_t size;
+        int read_error;
         {
             const std::lock_guard lock(m_MasterLock);
             if( m_MasterFD != fd || m_TaskPID < 0 )
                 break;
             size = read(fd, input.get(), input_sz);
+            read_error = size < 0 ? errno : 0;
         }
+        if( read_error == EINTR )
+            continue;
         if( size <= 0 )
             break;
         DoCalloutOnChildOutput(input.get(), static_cast<size_t>(size));
