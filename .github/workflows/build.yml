@@ -230,6 +230,7 @@ jobs:
       env:
         CONFIGS: ${{ matrix.group.configs }}
         RUN_TIDY: ${{ matrix.group.run_tidy }}
+        EXPORT_TEST_APP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
       run: |
         set -euo pipefail
         mkdir -p Scripts/ci-logs
@@ -242,9 +243,21 @@ jobs:
             # minus the cases that need the Docker containers (those stay on the nightly job).
             EMIT_COMPILE_DB=1 RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh "$cfg"
             cp Scripts/run_all_unit_tests.tmp/xcodebuild.log "Scripts/ci-logs/xcodebuild-${cfg}.log" || true
+            if [ "$EXPORT_TEST_APP" = "true" ]; then
+              # This is the app from the All build above, including the same sources and settings as
+              # the tests. Keep the bundle intact and publish it only if the job succeeds.
+              export_dir="$RUNNER_TEMP/das-commander-test-app"
+              mkdir -p "$export_dir"
+              app="Scripts/run_all_unit_tests.tmp/Debug/Das Commander.app"
+              test -x "$app/Contents/MacOS/Das Commander"
+              ditto -c -k --sequesterRsrc --keepParent "$app" "$export_dir/das-commander-test-app.zip"
+              git rev-parse HEAD > "$export_dir/build-commit.txt"
+              (cd "$export_dir" && shasum -a 256 das-commander-test-app.zip > das-commander-test-app.zip.sha256)
+            fi
             echo "::endgroup::"
             echo "::group::clang-tidy"
-            export PATH="$(brew --prefix)/opt/llvm@${LLVM_VERSION}/bin:$PATH"
+            brew_prefix=$(brew --prefix)
+            export PATH="$brew_prefix/opt/llvm@${LLVM_VERSION}/bin:$PATH"
             (cd Scripts && ./run_clang_tidy.sh --check --use-db run_all_unit_tests.tmp)
             rm -rf Scripts/run_all_unit_tests.tmp
             echo "::endgroup::"
@@ -253,6 +266,15 @@ jobs:
             echo "::endgroup::"
           fi
         done
+    - name: Upload the tested app
+      if: ${{ matrix.group.run_tidy && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: das-commander-test-app-${{ github.event.pull_request.head.sha }}
+        path: ${{ runner.temp }}/das-commander-test-app/
+        if-no-files-found: error
+        retention-days: 14
+        compression-level: 0
     - uses: actions/upload-artifact@v6
       if: always()
       with:
