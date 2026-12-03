@@ -215,6 +215,9 @@ jobs:
         fi
         xcodebuild -version
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0 # the test bundle uses the same commit-count build number as releases
+        persist-credentials: false
     - name: Install the test dependencies
       run: command -v xcpretty >/dev/null 2>&1 || gem install xcpretty
     - name: Cache the Homebrew downloads
@@ -248,8 +251,10 @@ jobs:
               # the tests. Keep the bundle intact and publish it only if the job succeeds.
               export_dir="$RUNNER_TEMP/das-commander-test-app"
               mkdir -p "$export_dir"
-              app="Scripts/run_all_unit_tests.tmp/Debug/Das Commander.app"
+              app="Scripts/run_all_unit_tests.tmp/Debug_Unsigned/Das Commander.app"
               test -x "$app/Contents/MacOS/Das Commander"
+              build_number=$(git rev-list --count HEAD)
+              /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
               ditto -c -k --sequesterRsrc --keepParent "$app" "$export_dir/das-commander-test-app.zip"
               git rev-parse HEAD > "$export_dir/build-commit.txt"
               (cd "$export_dir" && shasum -a 256 das-commander-test-app.zip > das-commander-test-app.zip.sha256)
