@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.3.0
 
 - **One command palette.** Open it with `Cmd + P`, `Esc`, or `Ctrl + Cmd + G` to search
   commands, apps, favorites, folder history, and frequently visited folders. Type a folder
@@ -10,10 +10,9 @@
   in the active panel. Use it again inside the palette to switch between that folder and
   the selection while keeping your search. Open the folder in Finder or another app,
   or copy its path. The selection target on `..` is the parent folder.
-- **Ghostty terminal backend.** Builds that include Ghostty can use it in the full-window,
-  opposite-panel, and below-panel terminals, as well as terminal external editors. The
-  Terminal setting applies to new windows and sessions. The GitHub Actions PR preview
-  defaults to Ghostty and lets you switch back to the legacy backend.
+- **Ghostty terminal backend.** The release defaults to Ghostty for full-window,
+  opposite-panel, and below-panel terminals, plus terminal external editors. You can
+  switch to the legacy backend for new windows and sessions in Settings → Terminal.
 - **Return to file panels on `exit`.** Ending a full-window shell restores the panels in
   the same window and folders. **Hide Terminal** keeps the shell running.
 

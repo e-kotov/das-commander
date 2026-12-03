@@ -97,10 +97,11 @@ The working tree must be clean. Then package the release locally:
 Scripts/build_release.sh
 ```
 
-The script refuses a dirty or untagged HEAD, asserts that the app's
-`CFBundleShortVersionString` matches the tag, and verifies the exported app's code signature and
-team ID. It stays unsigned unless `NC_CODESIGN_IDENTITY` and `NC_NOTARY_PROFILE` are provided (see
-step 5). Override the expected team with `NC_EXPECTED_TEAM_ID` if you deliberately use another one.
+The script refuses a dirty or untagged HEAD, downloads and verifies the pinned `libghostty-vt`,
+and archives the application with Ghostty enabled by default. It checks that the exported app's
+`CFBundleShortVersionString` matches the tag and verifies its code signature and team ID. The DMG
+itself is unsigned and unnotarised by default. See step 5 for the optional distribution settings.
+Override the expected team with `NC_EXPECTED_TEAM_ID` if you deliberately use another one.
 
 ## Step 8: Create a GitHub Release (only if binaries are to be published)
 
