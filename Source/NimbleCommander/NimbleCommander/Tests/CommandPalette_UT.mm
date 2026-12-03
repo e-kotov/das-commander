@@ -255,7 +255,11 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         NSString *const basename = [@"" stringByPaddingToLength:240 withString:@"W" startingAtIndex:0];
         NSURL *const url = [NSURL fileURLWithPath:[@"/" stringByAppendingString:basename] isDirectory:YES];
         NCCommandPaletteController *const visible_palette = make_palette(false, url);
-        NSWindow *const host = [[NSWindow alloc] initWithContentRect:NSMakeRect(0., 0., 480., 320.)
+        NSScreen *const screen = NSScreen.mainScreen;
+        REQUIRE(screen != nil);
+        const NSRect screen_frame = screen.visibleFrame;
+        const NSRect host_frame = NSMakeRect(NSMidX(screen_frame) - 240., NSMidY(screen_frame) - 160., 480., 320.);
+        NSWindow *const host = [[NSWindow alloc] initWithContentRect:host_frame
                                                            styleMask:NSWindowStyleMaskBorderless
                                                              backing:NSBackingStoreBuffered
                                                                defer:true];
@@ -264,7 +268,9 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
             [visible_palette close];
             [host close];
         });
-        [visible_palette showRelativeToRect:host.contentView.bounds ofView:host.contentView];
+        const auto bounds = host.contentView.bounds;
+        const auto anchor = NSMakeRect(0., NSHeight(bounds) - 8., NSWidth(bounds), 0.);
+        [visible_palette showRelativeToRect:anchor ofView:host.contentView];
 
         NSWindow *window = nil;
         for( NSWindow *candidate in NSApp.windows )
@@ -313,10 +319,10 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         CHECK([editor.string isEqualToString:@"copy"]);
         CHECK(shows(@"Copy Path"));
         CHECK_FALSE(shows(@"Copy fixture"));
-        NSScreen *const screen = window.screen ?: NSScreen.mainScreen;
-        REQUIRE(screen != nil);
-        CHECK(window.frame.size.width <= screen.visibleFrame.size.width);
+        CHECK(window.frame.size.width <= screen_frame.size.width);
 
+        REQUIRE([window makeFirstResponder:table]);
+        REQUIRE(window.firstResponder == table);
         picker.selectedSegment = 0;
         REQUIRE([NSApp sendAction:picker.action to:picker.target from:picker]);
         CHECK(window.firstResponder == field.currentEditor);
