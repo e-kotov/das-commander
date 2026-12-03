@@ -207,6 +207,8 @@ jobs:
       matrix:
         group: ${{ fromJSON(needs.preflight.outputs.unit_test_matrix) }}
     name: unit-tests (${{ matrix.group.name }})
+    env:
+      DAS_ENABLE_GHOSTTY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && '1' || '0' }}
     steps:
     - name: Select the Xcode version
       run: |
@@ -215,6 +217,12 @@ jobs:
         fi
         xcodebuild -version
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0 # the test bundle uses the same commit-count build number as releases
+        persist-credentials: false
+    - name: Prepare the pinned Ghostty library
+      if: env.DAS_ENABLE_GHOSTTY == '1'
+      run: 3rd_Party/libghostty-vt/bootstrap.sh
     - name: Install the test dependencies
       run: command -v xcpretty >/dev/null 2>&1 || gem install xcpretty
     - name: Cache the Homebrew downloads
@@ -230,6 +238,10 @@ jobs:
       env:
         CONFIGS: ${{ matrix.group.configs }}
         RUN_TIDY: ${{ matrix.group.run_tidy }}
+        DAS_GHOSTTY_DEFAULT_BACKEND: ${{ env.DAS_ENABLE_GHOSTTY }}
+        EXPORT_TEST_APP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         set -euo pipefail
         mkdir -p Scripts/ci-logs
@@ -242,9 +254,37 @@ jobs:
             # minus the cases that need the Docker containers (those stay on the nightly job).
             EMIT_COMPILE_DB=1 RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh "$cfg"
             cp Scripts/run_all_unit_tests.tmp/xcodebuild.log "Scripts/ci-logs/xcodebuild-${cfg}.log" || true
+            if [ "$EXPORT_TEST_APP" = "true" ]; then
+              # This is the app from the All build above, including the same sources and settings as
+              # the tests. Keep the bundle intact and publish it only if the job succeeds.
+              export_dir="$RUNNER_TEMP/das-commander-test-app"
+              mkdir -p "$export_dir"
+              app="Scripts/run_all_unit_tests.tmp/Debug_Unsigned/Das Commander.app"
+              executable="$app/Contents/MacOS/Das Commander"
+              test -x "$executable"
+              binaries=("$executable")
+              if [ -f "$executable.debug.dylib" ]; then
+                binaries+=("$executable.debug.dylib")
+              fi
+              nm -j "${binaries[@]}" > "$RUNNER_TEMP/das-commander-symbols.txt"
+              grep -Fxq '_ghostty_terminal_new' "$RUNNER_TEMP/das-commander-symbols.txt"
+              git merge-base --is-ancestor "$PR_HEAD_SHA" HEAD
+              git merge-base --is-ancestor "$PR_BASE_SHA" HEAD
+              build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Contents/Info.plist")
+              tested_sha=$(git rev-parse HEAD)
+              ditto -c -k --sequesterRsrc --keepParent "$app" "$export_dir/das-commander-test-app.zip"
+              {
+                printf 'pr_head_sha=%s\npr_base_sha=%s\ntested_sha=%s\nbundle_version=%s\n' \
+                  "$PR_HEAD_SHA" "$PR_BASE_SHA" "$tested_sha" "$build_number"
+                printf 'das_enable_ghostty=%s\ndas_ghostty_default_backend=%s\n' \
+                  "$DAS_ENABLE_GHOSTTY" "$DAS_GHOSTTY_DEFAULT_BACKEND"
+              } > "$export_dir/build-commit.txt"
+              (cd "$export_dir" && shasum -a 256 das-commander-test-app.zip > das-commander-test-app.zip.sha256)
+            fi
             echo "::endgroup::"
             echo "::group::clang-tidy"
-            export PATH="$(brew --prefix)/opt/llvm@${LLVM_VERSION}/bin:$PATH"
+            brew_prefix=$(brew --prefix)
+            export PATH="$brew_prefix/opt/llvm@${LLVM_VERSION}/bin:$PATH"
             (cd Scripts && ./run_clang_tidy.sh --check --use-db run_all_unit_tests.tmp)
             rm -rf Scripts/run_all_unit_tests.tmp
             echo "::endgroup::"
@@ -253,6 +293,15 @@ jobs:
             echo "::endgroup::"
           fi
         done
+    - name: Upload the tested app
+      if: ${{ matrix.group.run_tidy && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: das-commander-test-app-${{ github.event.pull_request.head.sha }}
+        path: ${{ runner.temp }}/das-commander-test-app/
+        if-no-files-found: error
+        retention-days: 14
+        compression-level: 0
     - uses: actions/upload-artifact@v6
       if: always()
       with:

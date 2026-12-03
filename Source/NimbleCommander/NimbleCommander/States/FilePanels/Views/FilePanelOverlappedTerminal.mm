@@ -8,7 +8,9 @@
 #include <Term/InputTranslatorImpl.h>
 #include <Term/InterpreterImpl.h>
 #include <NimbleCommander/Bootstrap/Config.h>
+#include <NimbleCommander/States/Terminal/GhosttyShellViewHost.h>
 #include <NimbleCommander/States/Terminal/SettingsAdaptor.h>
+#include <NimbleCommander/States/Terminal/TerminalBackend.h>
 #include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "FilePanelOverlappedTerminal.h"
@@ -48,6 +50,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 @implementation FilePanelOverlappedTerminal {
     NCTermScrollView *m_TermScrollView;
+    NCGhosttyShellViewHost *m_GhosttyHost;
     NSLayoutConstraint *m_TermScrollViewBottom;
     NSTextField *m_HintLabel;
     NSBox *m_HintBar;
@@ -90,6 +93,20 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         m_InitalWD = nc::base::CommonPaths::Home();
         __weak FilePanelOverlappedTerminal *weak_self = self;
 
+        m_Task = std::make_unique<ShellTask>();
+        m_Task->SetOnChildOutput([weak_self](const std::span<const std::byte> _data) {
+            [static_cast<FilePanelOverlappedTerminal *>(weak_self) onChildOutput:_data];
+        });
+        m_Task->SetOnPwdPrompt([weak_self](const std::string_view _cwd, bool _changed) {
+            [static_cast<FilePanelOverlappedTerminal *>(weak_self) onBashPrompt:_cwd cwdChanged:_changed];
+        });
+        m_Task->SetOnStateChange([weak_self](ShellTask::TaskState _state) {
+            [static_cast<FilePanelOverlappedTerminal *>(weak_self) onTaskStateChanged:_state];
+        });
+
+        if( [self setupGhosttyTerminalIfSelected] )
+            return self;
+
         m_TermScrollView = [[NCTermScrollView alloc] initWithFrame:self.bounds
                                                        attachToTop:false
                                                           settings:TerminalSettings()];
@@ -105,8 +122,6 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         [m_TermScrollView.topAnchor constraintEqualToAnchor:self.topAnchor].active = true;
         m_TermScrollViewBottom = [m_TermScrollView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];
         m_TermScrollViewBottom.active = true;
-
-        m_Task = std::make_unique<ShellTask>();
 
         auto task_ptr = m_Task.get();
 
@@ -161,18 +176,80 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             me->m_Interpreter->NotifyScreenResized();
             me->m_Task->ResizeWindow(_sx, _sy);
         };
-
-        m_Task->SetOnChildOutput([weak_self](const std::span<const std::byte> _data) {
-            [static_cast<FilePanelOverlappedTerminal *>(weak_self) onChildOutput:_data];
-        });
-        m_Task->SetOnPwdPrompt([weak_self](const std::string_view _cwd, bool _changed) {
-            [static_cast<FilePanelOverlappedTerminal *>(weak_self) onBashPrompt:_cwd cwdChanged:_changed];
-        });
-        m_Task->SetOnStateChange([weak_self](ShellTask::TaskState _state) {
-            [static_cast<FilePanelOverlappedTerminal *>(weak_self) onTaskStateChanged:_state];
-        });
     }
     return self;
+}
+
+- (void)dealloc
+{
+    if( m_Task ) {
+        m_Task->SetOnChildOutput({});
+        m_Task->SetOnPwdPrompt({});
+        m_Task->SetOnStateChange({});
+        m_Task->Terminate();
+    }
+    [m_GhosttyHost clearCallbacks];
+}
+
+- (bool)setupGhosttyTerminalIfSelected
+{
+    if( SelectedTerminalBackend() != TerminalBackend::Ghostty )
+        return false;
+    __weak FilePanelOverlappedTerminal *weak_self = self;
+    GhosttyShellCallbacks cbs = {
+        .on_user_input =
+            [weak_self](std::span<const std::byte> _bytes) {
+                FilePanelOverlappedTerminal *const me = weak_self;
+                if( me == nil )
+                    return;
+                if( !_bytes.empty() ) {
+                    if( _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
+                        me->m_Task->State() == ShellTask::TaskState::Shell ) {
+                        me->m_HasUserInputSincePrompt.store(false, std::memory_order_release);
+                    }
+                    else {
+                        me->m_HasUserInputSincePrompt.store(true, std::memory_order_release);
+                    }
+                    // Text typed at the prompt would become a part of a command from the command line.
+                    me->m_TypedAtPrompt.Typed(
+                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
+                        me->m_Task->State() == ShellTask::TaskState::Shell,
+                        _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
+                }
+                me->m_Task->WriteChildInput(
+                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            },
+        .on_terminal_reply =
+            [weak_self](std::span<const std::byte> _bytes) {
+                if( FilePanelOverlappedTerminal *const me = weak_self ) {
+                    me->m_Task->WriteChildInput(
+                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+                }
+            },
+        .on_title_changed = {},
+        .on_screen_resized =
+            [weak_self](int _sx, int _sy) {
+                if( FilePanelOverlappedTerminal *const me = weak_self )
+                    me->m_Task->ResizeWindow(_sx, _sy);
+            },
+    };
+    m_GhosttyHost = [NCGhosttyShellViewHost createWithFrame:self.bounds
+                                                   settings:TerminalSettings()
+                                                  callbacks:std::move(cbs)];
+    if( m_GhosttyHost == nil )
+        return false;
+    m_GhosttyHost.attachToBottom = true;
+    NSView *const ghostty_view = m_GhosttyHost.view;
+    ghostty_view.translatesAutoresizingMaskIntoConstraints = false;
+    [self addSubview:ghostty_view];
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(==0)-[ghostty_view]-(==0)-|"
+                                                                 options:0
+                                                                 metrics:nil
+                                                                   views:NSDictionaryOfVariableBindings(ghostty_view)]];
+    [ghostty_view.topAnchor constraintEqualToAnchor:self.topAnchor].active = true;
+    m_TermScrollViewBottom = [ghostty_view.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];
+    m_TermScrollViewBottom.active = true;
+    return true;
 }
 
 - (NSString *)hint
@@ -228,6 +305,15 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     dispatch_assert_background_queue();
 
+    if( m_GhosttyHost != nil ) {
+        [m_GhosttyHost feedChildOutput:_data];
+        if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) &&
+            m_Task->State() == ShellTask::TaskState::Shell ) {
+            [m_GhosttyHost capturePromptSnapshot];
+        }
+        return;
+    }
+
     auto cmds = m_Parser->Parse(_data);
     if( cmds.empty() )
         return;
@@ -258,49 +344,66 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     m_TypedAtPrompt.Prompt();
     const bool was_chdir = m_ExpectingChDirPrompt.exchange(false, std::memory_order_acq_rel);
 
-    dispatch_to_main_queue_after(g_BashPromptInputDelay, [=] {
-        if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
-            [self guessWhereCommandLineIs];
+    __weak FilePanelOverlappedTerminal *weak_self = self;
+    dispatch_to_main_queue_after(g_BashPromptInputDelay, [weak_self] {
+        if( FilePanelOverlappedTerminal *const me = weak_self ) {
+            if( !me->m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
+                [me guessWhereCommandLineIs];
+        }
     });
 
     if( was_chdir ) {
-        dispatch_to_main_queue([=] {
-            if( !m_PendingChDir.empty() && self.isShellVirgin ) {
-                auto next = std::move(m_PendingChDir);
-                m_PendingChDir.clear();
-                [self changeWorkingDirectory:next];
+        dispatch_to_main_queue([weak_self] {
+            if( FilePanelOverlappedTerminal *const me = weak_self ) {
+                if( !me->m_PendingChDir.empty() && me.isShellVirgin ) {
+                    auto next = std::move(me->m_PendingChDir);
+                    me->m_PendingChDir.clear();
+                    [me changeWorkingDirectory:next];
+                }
             }
         });
     }
     else if( _changed ) {
-        dispatch_to_main_queue([=] {
-            if( m_OnShellCWDChanged )
-                m_OnShellCWDChanged();
+        dispatch_to_main_queue([weak_self] {
+            if( FilePanelOverlappedTerminal *const me = weak_self ) {
+                if( me->m_OnShellCWDChanged )
+                    me->m_OnShellCWDChanged();
+            }
         });
     }
 }
 
 - (void)onTaskStateChanged:(ShellTask::TaskState)_state
 {
+    __weak FilePanelOverlappedTerminal *weak_self = self;
     if( _state == ShellTask::TaskState::Dead ) {
-        __weak FilePanelOverlappedTerminal *weak_self = self;
         dispatch_to_main_queue([weak_self] {
             FilePanelOverlappedTerminal *const me = weak_self;
-            if( me && me->m_OnShellDied )
-                me->m_OnShellDied();
+            if( me ) {
+                // The callback can terminate this terminal and clear its handlers.
+                const auto on_died = me->m_OnShellDied;
+                if( on_died )
+                    on_died();
+            }
         });
     }
     if( _state == ShellTask::TaskState::ProgramInternal || _state == ShellTask::TaskState::ProgramExternal ) {
-        dispatch_to_main_queue_after(g_TaskStartInputDelay, [=] {
-            const int task_pid = m_Task->ShellChildPID();
+        dispatch_to_main_queue_after(g_TaskStartInputDelay, [weak_self] {
+            FilePanelOverlappedTerminal *const me = weak_self;
+            if( me == nil )
+                return;
+            const int task_pid = me->m_Task->ShellChildPID();
             if( task_pid >= 0 )
-                dispatch_to_main_queue_after(g_LongProcessDelay, [=] {
-                    if( (m_Task->State() == ShellTask::TaskState::ProgramInternal ||
-                         m_Task->State() == ShellTask::TaskState::ProgramExternal) &&
-                        m_Task->ShellChildPID() == task_pid ) {
-                        m_RunningLongTask = true;
-                        if( m_OnLongTaskStarted )
-                            m_OnLongTaskStarted();
+                dispatch_to_main_queue_after(g_LongProcessDelay, [weak_self, task_pid] {
+                    FilePanelOverlappedTerminal *const strong = weak_self;
+                    if( strong == nil )
+                        return;
+                    if( (strong->m_Task->State() == ShellTask::TaskState::ProgramInternal ||
+                         strong->m_Task->State() == ShellTask::TaskState::ProgramExternal) &&
+                        strong->m_Task->ShellChildPID() == task_pid ) {
+                        strong->m_RunningLongTask = true;
+                        if( strong->m_OnLongTaskStarted )
+                            strong->m_OnLongTaskStarted();
                     }
                 });
         });
@@ -308,9 +411,11 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     else {
         if( m_RunningLongTask ) {
             m_RunningLongTask = false;
-            dispatch_to_main_queue([=] {
-                if( m_OnLongTaskFinished )
-                    m_OnLongTaskFinished();
+            dispatch_to_main_queue([weak_self] {
+                if( FilePanelOverlappedTerminal *const me = weak_self ) {
+                    if( me->m_OnLongTaskFinished )
+                        me->m_OnLongTaskFinished();
+                }
             });
         }
     }
@@ -331,12 +436,19 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (void)guessWhereCommandLineIs
 {
+    if( m_GhosttyHost != nil ) {
+        [m_GhosttyHost capturePromptSnapshot];
+        return;
+    }
     auto lock = m_TermScrollView.screen.AcquireLock();
     [self capturePromptPositionLocked];
 }
 
 - (double)bottomGapForLines:(int)_lines_amount
 {
+    if( m_GhosttyHost != nil )
+        return [m_GhosttyHost bottomGapForLines:_lines_amount inContainerHeight:self.frame.size.height];
+
     if( _lines_amount < 1 )
         return 0;
 
@@ -353,7 +465,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (int)totalScreenLines
 {
-    return m_TermScrollView.screen.Height();
+    return m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
 }
 
 - (ShellTask::TaskState)state
@@ -378,8 +490,12 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     const auto s = m_Task->State();
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
+        if( m_GhosttyHost != nil && self.superview != nil )
+            [self layoutSubtreeIfNeeded];
         ConfigureTerminalShell(*m_Task);
-        m_Task->ResizeWindow(m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
+        const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
+        const int rows = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
+        m_Task->ResizeWindow(cols, rows);
         m_TypedAtPrompt.Launched();
         return m_Task->Launch(m_InitalWD.c_str());
     }
@@ -413,7 +529,46 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (void)focusTerminal
 {
-    [self.window makeFirstResponder:m_TermScrollView.view];
+    [self.window makeFirstResponder:(m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView.view)];
+}
+
+- (void)setNonOverlappedHeight:(double)_height
+{
+    if( m_GhosttyHost != nil ) {
+        m_GhosttyHost.overlapped = true;
+        m_GhosttyHost.nonOverlappedHeight = _height;
+    }
+    else {
+        m_TermScrollView.nonOverlappedHeight = _height;
+    }
+}
+
+- (void)setFullNonOverlappedHeight
+{
+    if( m_GhosttyHost != nil ) {
+        m_GhosttyHost.overlapped = true;
+        m_GhosttyHost.nonOverlappedHeight = m_GhosttyHost.view.bounds.size.height;
+    }
+    else {
+        m_TermScrollView.nonOverlappedHeight = m_TermScrollView.bounds.size.height;
+    }
+}
+
+- (void)terminate
+{
+    dispatch_assert_main_queue();
+    m_OnShellCWDChanged = {};
+    m_OnLongTaskStarted = {};
+    m_OnLongTaskFinished = {};
+    m_OnShellDied = {};
+    m_PendingChDir.clear();
+    if( m_Task ) {
+        m_Task->SetOnChildOutput({});
+        m_Task->SetOnPwdPrompt({});
+        m_Task->SetOnStateChange({});
+        m_Task->Terminate();
+    }
+    [m_GhosttyHost clearCallbacks];
 }
 
 - (std::string)cwd
@@ -486,6 +641,9 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
         return true;
 
+    if( m_GhosttyHost != nil )
+        return [m_GhosttyHost isPromptLineClean];
+
     auto lock = m_TermScrollView.screen.AcquireLock();
     if( m_TermScrollView.screen.CursorY() != m_BashCommandStartY ||
         m_TermScrollView.screen.CursorX() != m_BashCommandStartX )
@@ -520,7 +678,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     NSMenu *menu = [[NSMenu alloc] init];
 
-    menu.font = m_TermScrollView.view.font;
+    menu.font = m_GhosttyHost != nil ? m_GhosttyHost.font : m_TermScrollView.view.font;
 
     for( auto &i : _strings ) {
         NSMenuItem *it = [[NSMenuItem alloc] init];
@@ -567,7 +725,10 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 - (bool)feedShellWithKeyDown:(NSEvent *)event
 {
     if( [self canFeedShellWithKeyDown:event] ) {
-        [m_TermScrollView.view keyDown:event];
+        if( m_GhosttyHost != nil )
+            [m_GhosttyHost.view keyDown:event];
+        else
+            [m_TermScrollView.view keyDown:event];
         return true;
     }
 

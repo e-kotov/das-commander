@@ -40,8 +40,17 @@ Distribution is a separate decision, driven by environment variables:
 CI does not sign anything: it builds unsigned DMGs, and the release notes explain that
 Administrator Mode and the privileged helper need a signed build.
 
-## Step 6: Write "What's New"
-Update 'WHATS_NEW.md' with the list of changes since the last release.
+## Step 6: Finalize the changelog
+
+1. Compare the release candidate with the previous stable tag. Check the release build settings
+   for optional features so the notes describe what users will get.
+2. In [What's New](../WHATS_NEW.md), move the entries that ship from `## Unreleased` into a
+   new `## Version X.Y.Z` section. Keep changes that will ship later under `## Unreleased`.
+   Remove that heading if it has no entries. Preserve the earlier version sections.
+3. In the [README](../README.md), move shipped highlights from **In development** to
+   **New in X.Y.Z** and link that section to the versioned changelog. Keep preview-only
+   highlights under **In development** and remove the section if it has no entries.
+4. Commit the changelog and README updates as part of release preparation, before tagging.
 
 ### Release notes: signing and permissions
 
@@ -105,7 +114,8 @@ The release DMG contains Das Commander. The optional UnRAR-based reader is distr
 For a versioned release:
 - Releases -> Draft a new release
 - Select the existing tag `vX.Y.Z` created in step 7 (do not create the tag after building)
-- Add the changelog and attach the DMG built by `Scripts/build_release.sh` in step 7. If it was
+- Use the matching version's section from [What's New](../WHATS_NEW.md) for the release notes
+  and attach the DMG built by `Scripts/build_release.sh` in step 7. If it was
   built unsigned, write the same notice the nightly carries: the app is unsigned and not notarised,
   Administrator Mode and its privileged helper need a signed build.
 

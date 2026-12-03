@@ -250,6 +250,10 @@ static int CountMainWindows()
         if( [i respondsToSelector:@selector(windowStateWillClose)] )
             [i windowStateWillClose];
 
+    // A hidden terminal still owns a PTY. Drain its callbacks while the window retains it so
+    // neither the shell task nor its AppKit view can be destroyed on the shell's own queue.
+    [m_Terminal terminate];
+
     self.window.contentView = nil;
     [self.window makeFirstResponder:nil];
 
@@ -419,6 +423,24 @@ static int CountMainWindows()
     }
     m_Terminal = state;
     return true;
+}
+
+- (void)terminalShellDidExit:(NCTermShellState *)_terminal
+{
+    dispatch_assert_main_queue();
+    if( _terminal == nil || _terminal != m_Terminal || _terminal.isShellAlive )
+        return;
+
+    [_terminal terminate];
+    // The shell cannot supply a working directory anymore. Keep the existing panel location.
+    m_Terminal = nil;
+    if( self.topmostState == _terminal ) {
+        [self ResignAsWindowState:_terminal];
+    }
+    else if( std::erase(m_WindowState, _terminal) != 0 ) {
+        // A viewer or an external editor can be above the terminal in the window state stack.
+        [_terminal windowStateDidResign];
+    }
 }
 
 - (void)requestTerminal:(const std::string &)_cwd

@@ -6,6 +6,7 @@
 #include <Utility/StringExtras.h>
 #include <Base/debug.h>
 #include "ConfigBinder.h"
+#include "../States/Terminal/TerminalBackend.h"
 
 @interface PreferencesWindowTerminalTab ()
 
@@ -16,6 +17,7 @@
 @implementation PreferencesWindowTerminalTab {
     NSFont *m_Font;
     std::unique_ptr<nc::ConfigBinder> m_B1;
+    NCTerminalBackendPreferencesHelper *m_BackendHelper;
 }
 @synthesize usesDefaultLoginShell;
 
@@ -37,6 +39,7 @@
 - (void)loadView
 {
     [super loadView];
+    m_BackendHelper = [NCTerminalBackendPreferencesHelper attachToPreferencesView:self.view];
     [self.view layoutSubtreeIfNeeded];
 }
 

@@ -1,5 +1,22 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **One command palette.** Open it with `Cmd + P`, `Esc`, or `Ctrl + Cmd + G` to search
+  commands, apps, favorites, folder history, and frequently visited folders. Type a folder
+  name to find unvisited folders in Spotlight’s index, or enter a path to go directly
+  there. Spotlight results come from indexed local volumes.
+- **Panel Folder actions.** `Ctrl + Cmd + P` opens the palette on the local folder shown
+  in the active panel. Use it again inside the palette to switch between that folder and
+  the selection while keeping your search. Open the folder in Finder or another app,
+  or copy its path. The selection target on `..` is the parent folder.
+- **Ghostty terminal backend.** Builds that include Ghostty can use it in the full-window,
+  opposite-panel, and below-panel terminals, as well as terminal external editors. The
+  Terminal setting applies to new windows and sessions. The GitHub Actions PR preview
+  defaults to Ghostty and lets you switch back to the legacy backend.
+- **Return to file panels on `exit`.** Ending a full-window shell restores the panels in
+  the same window and folders. **Hide Terminal** keeps the shell running.
+
 ## Version 2.2.0
 
 The [user guide](Docs/Help.md) covers how to use the new features.

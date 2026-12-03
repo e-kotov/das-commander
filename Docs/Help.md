@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.2.0. See
+This guide covers Das Commander 2.2.0 and the current development preview. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -166,6 +166,20 @@ Here is what the popup looks like:
 
 ![GoTo popup](Help-goto-popup.png)
 
+### Find folders in the Command Palette
+
+Press `Ctrl + Cmd + G` or choose `Go > Command Palette...`. This opens the same palette as `Cmd + P` and `Esc`. Type at least two characters of a folder name to
+search macOS Spotlight's index, including folders you have never opened in Das Commander. Favorites, panel
+history and frequently visited folders appear immediately. Indexed results appear in their own section.
+Use the arrow keys and Return to open a folder, or Escape to close the palette.
+
+Type an explicit path such as `~/Projects`, `/tmp` or `../reports` to navigate directly. Paths follow the
+active panel's filesystem, so you can also type a path on a connected server. Spotlight results come from
+indexed local volumes. Use a typed path for folders outside that index.
+
+The palette uses Spotlight's existing metadata without scanning folders. Access or authentication may be
+requested when you open a result.
+
 To navigate to an arbitrary location on the filesystem, you can use the Go To Folder dialog opened by `Shift + Cmd + G` or through the menu `Go > Go To Folder...`.
 In this dialog, you can type any path, and after clicking the Go button Das Commander will navigate to the specified folder.
 Below is the view of this dialog box:
@@ -221,16 +235,21 @@ On a regular folder, where a preview isn't useful, it calculates the size of the
 Packages, such as applications, and files, such as archives, are still previewed.
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
 
-### Open With Picker
-Press `Esc` while a file panel is focused to open the [command palette](#command-palette)
-with **Open With** first.
-The picker suggests the default app for a local item and apps you have used recently. Type an app name, then press
+### Open With in the Command Palette
+Open the [Command Palette](#command-palette) from a file panel. **Open With** suggests the default app
+for a local item and apps you have used recently. Type an app name, then press
 `Return` to open the selected items with it. If nothing is selected, the app opens the item under the cursor.
 
 The application you pick is remembered and appears among the suggestions next time.
 Focus `..` in a local folder to open its parent in Finder or another app. If files are
 selected, the palette uses the selection. Right-click `..` to act on the parent directly.
-`Esc` opens the picker only when it isn't already in use for something else: clearing a quick search query, closing Quick Look, and similar actions take precedence.
+Clearing a quick search or closing Quick Look takes precedence over opening the palette with `Esc`.
+
+Press `Ctrl + Cmd + P` to open the palette on the local folder displayed in the active
+panel. Type an app name, **Open in Finder**, or **Copy Path**. In an open palette,
+press the same shortcut or use **Panel Folder** and **Selection** to switch targets
+while keeping your search. If the cursor is on `..`, **Parent Folder** is the other
+target. The picker shows the name of the item or folder it will act on.
 
 ## Panel Management
 You can swap the contents of the left and right panels using the `Cmd + U` hotkey or the menu item `View > Swap Panels`.
@@ -457,10 +476,10 @@ This screenshot shows a `Volumes` Quick List:
 ![Quick List](Help-panel-quicklist.png)
 
 ## Command Palette
-Press `Cmd + P` or choose `Command > Command Palette...` to search
-menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from
-a file panel to open the same palette with **Open With** first. Change either shortcut in
-**Settings → Hotkeys** under **Command Palette** or **Open With Palette**.
+Press `Cmd + P`, `Ctrl + Cmd + G`, or `Esc` while working in a file panel. All three shortcuts
+open the same palette for commands, apps for the current selection, and folders. Set the aliases in
+**Settings → Hotkeys**. Spotlight results appear under **Indexed Folders**. Enter an explicit
+path to jump directly to a folder.
 
 - Type `sort ext` to find **Sort by Extension**, an app name to open the selected files with it, or a favorite folder name to switch the panel to that folder.
 - **Best Match** appears first when a result's name matches exactly or you recently chose a result
@@ -900,7 +919,9 @@ There are three ways to use the terminal emulator in Das Commander:
   In full-window mode, the terminal occupies the entire application window, temporarily hiding the file panels.
   This mode is ideal when you need to focus exclusively on command-line tasks.
   You can toggle this mode by pressing `Shift + Alt + Cmd + O` or selecting the `View > Show Terminal` menu item.
-  To exit and return to the file panels, press `Shift + Alt + Cmd + O` again or select the `View > Hide Terminal` menu item.
+  Type `exit` at the shell prompt to end the session and return to the file panels. To keep the
+  session running while you work in the panels, press `Shift + Alt + Cmd + O` or select
+  `View > Hide Terminal`.
 - Overlapped Mode.  
   In overlapped mode, the terminal is positioned below the file panels, allowing both to remain visible simultaneously.
   When folder synchronization is active, navigating in the panel updates an idle shell and
@@ -910,6 +931,10 @@ There are three ways to use the terminal emulator in Das Commander:
   To reveal the terminal in overlapped mode, press `Ctrl + Alt + Up` to move the file panels upward.
   You can hide it again by pressing `Ctrl + Alt + Down`.
   For a clearer view of the terminal, you can fully hide the file panels by pressing `Ctrl + Alt + O`, and press the same shortcut again to bring the panels back into view.
+
+In builds that include Ghostty, **Settings → Terminal → Use Ghostty terminal backend (new windows and
+sessions)** lets you choose the backend for integrated terminals (full-window, opposite-panel,
+overlapped, and terminal external editors). The GitHub Actions PR testing app defaults to Ghostty.
 
 # Hotkeys
 Below are the default hotkeys. Use `Settings > Hotkeys` to customize them.
@@ -1032,6 +1057,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Connections                    | Cmd + 5                   |
 | &nbsp; &nbsp; Tags                           | Cmd + 6                   |
 | &nbsp; Go To Folder...                       | Shift + Cmd + G           |
+| &nbsp; Command Palette...                    | Ctrl + Cmd + G            |
 | &nbsp; _**Connect To Submenu**_              |                           |
 | &nbsp; &nbsp; FTP Server...                  |                           |
 | &nbsp; &nbsp; SFTP Server...                 |                           |
@@ -1040,6 +1066,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Manage Connections...          | Cmd + K                   |
 | _**Command Menu**_                           |                           |
 | &nbsp; Command Palette...                    | Cmd + P                   |
+| &nbsp; Command Palette for Panel Folder...   | Ctrl + Cmd + P            |
 | &nbsp; Brief System Overview                 | Cmd + L                   |
 | &nbsp; Detailed Volume Information           |                           |
 | &nbsp; File Attributes                       | Ctrl + A                  |
@@ -1104,7 +1131,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Go to Home Folder              | Shift + ~                 |
 | &nbsp; &nbsp; Go to Root Folder              | /                         |
 | &nbsp; &nbsp; Show Preview / Folder Size     | Space                     |
-| &nbsp; &nbsp; Open With Palette              | Esc                       |
+| &nbsp; &nbsp; Command Palette                | Esc                       |
 | &nbsp; &nbsp; Show Tab №1..№10               |                           |
 | &nbsp; &nbsp; Focus Left Panel               | Shift + Cmd + Left        |
 | &nbsp; &nbsp; Focus Right Panel              | Shift + Cmd + Right       |

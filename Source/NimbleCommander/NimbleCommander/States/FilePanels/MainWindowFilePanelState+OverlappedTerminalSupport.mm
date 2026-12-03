@@ -202,12 +202,11 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     }
 
     if( m_OverlappedTerminal->did_hide_panels_for_long_task ) {
-        m_OverlappedTerminal->terminal.termScrollView.nonOverlappedHeight =
-            m_OverlappedTerminal->terminal.termScrollView.bounds.size.height;
+        [m_OverlappedTerminal->terminal setFullNonOverlappedHeight];
     }
     else {
         const double gap = [m_OverlappedTerminal->terminal bottomGapForLines:m_OverlappedTerminal->bottom_gap];
-        m_OverlappedTerminal->terminal.termScrollView.nonOverlappedHeight = gap;
+        [m_OverlappedTerminal->terminal setNonOverlappedHeight:gap];
     }
 }
 

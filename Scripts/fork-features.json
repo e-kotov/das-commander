@@ -21,7 +21,15 @@
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"
     ],
-    "manual": "Open the palette with Command-P and Esc on a local file and on the .. row. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
+    "manual": "Open the same palette with Command-P, Esc, and Control-Command-G on a local file and on the .. row. Confirm the initial sections and query results match across shortcuts. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Open directly on the displayed folder with Ctrl-Command-P, then type an app name. Switch the target with the same shortcut or the picker and confirm the search and intended destination. On .. compare Parent Folder and Panel Folder. Check Open in Finder, Copy Path, and the remapped shortcut. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
+  },
+  "Spotlight Go To palette": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/GoToPalette_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/GoToPaletteNavigation_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/CommandPopoverInput_UT.mm"
+    ],
+    "manual": "Open the Command Palette with Ctrl-Cmd-G. Find an indexed unvisited folder by name and navigate by an explicit local or remote path. Check keyboard focus, clearing, CJK input and paste. Trace candidate path access and privacy prompts while opening and typing. Select local, missing, offline and archive locations, including identical-looking paths on different hosts. Change tabs or close the window during a delayed restore and confirm that a stale result cannot navigate or report an error."
   },
   "OpenSSH SFTP and connection restoration": {
     "tests": [
@@ -45,6 +53,14 @@
       "Source/Term/tests/ShellTask_IT.cpp"
     ],
     "manual": "Show the terminal in the opposite panel, switch focus with Ctrl-Tab, change folders, then hide and reopen the same session. Try an unsupported shell path and confirm the startup error."
+  },
+  "Ghostty terminal backend (opt-in)": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/GhosttyShellViewHost_UT.mm",
+      "Source/Term/tests/GhosttyBackend_UT.mm",
+      "Source/Term/tests/GhosttyShellTask_IT.mm"
+    ],
+    "manual": "Run 3rd_Party/libghostty-vt/bootstrap.sh, build with DAS_ENABLE_GHOSTTY=1, enable the Ghostty backend in Settings -> Terminal (or DAS_TERMINAL_BACKEND=ghostty), and verify full-window, opposite-panel, overlapped/below-panel, and external-editor terminal modes: prompt/CWD tracking, idle !command (including refusal on busy or partially typed prompts), folder synchronization, occupied row bottom anchoring, window/split resize (stty size), typing/IME/routed keystrokes, scrollback/trackpad/scrollbar scrolling, copy/paste, and toggling back to Legacy. Close a window while full-window, opposite-panel, and overlapped shells are producing output, then repeat with each hidden. In full-window mode, type exit in each backend and confirm the same window restores its file panels in their previous folders. Hide and reopen a running shell to check that it stays alive."
   },
   "Archive editing": {
     "tests": [

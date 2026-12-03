@@ -34,6 +34,12 @@ for the commands.
 Port one feature per commit or branch. Credit the source fork and commit in the commit message.
 Keep the original author's copyright header on files taken over. All UI text is English only.
 
+## Changelog and releases
+
+Record user-visible changes under `## Unreleased` in [What's New](WHATS_NEW.md). Before tagging,
+follow the [release checklist](Docs/Release.md#step-6-finalize-the-changelog) to move shipped
+entries into the new version and update the README.
+
 ## Testing and quality gates
 
 - Every bug fix should include a regression test covering the fixed failure mode. If a test is

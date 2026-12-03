@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <iostream>
+#include <poll.h>
 #include <syslog.h>
 #include <termios.h>
 #include <unistd.h>
@@ -66,7 +67,15 @@ SingleTask::SingleTask() = default;
 
 SingleTask::~SingleTask()
 {
+    Terminate();
+}
+
+void SingleTask::Terminate()
+{
+    SetOnChildOutput({});
+    SetOnChildDied({});
     CleanUp();
+    m_Reader.Wait();
 }
 
 void SingleTask::Launch(const char *_full_binary_path, const char *_params, int _sx, int _sy)
@@ -100,7 +109,7 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
 
         // TODO: consider using single shared thread here, not a queue (mind maximum running queues
         // issue)
-        dispatch_async(dispatch_get_global_queue(0, 0), [this] { ReadChildOutput(); });
+        m_Reader.Run([this] { ReadChildOutput(); });
     }
     else { // slave/child
         SetupTermios(slave_fd);
@@ -135,75 +144,65 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
 
 void SingleTask::WriteChildInput(const void *_d, size_t _sz)
 {
+    const std::lock_guard lock(m_MasterLock);
     if( m_MasterFD < 0 || m_TaskPID < 0 || _sz == 0 )
         return;
-
-    const std::lock_guard<std::mutex> lock(m_MasterLock);
     write(m_MasterFD, _d, _sz);
 }
 
 void SingleTask::ReadChildOutput()
 {
-    int rc;
-    fd_set fd_in;
-    fd_set fd_err;
-
-    // just for cases when select() don't catch child death - we force to ask it for every 2 seconds
-    struct timeval timeout = {.tv_sec = 2, .tv_usec = 0};
-
     constexpr size_t input_sz = 65536;
-    const std::unique_ptr<char[]> input = std::make_unique<char[]>(input_sz);
+    const auto input = std::make_unique<char[]>(input_sz);
 
     while( true ) {
-        // Wait for data from standard input and master side of PTY
-        FD_ZERO(&fd_in);
-        FD_SET(m_MasterFD, &fd_in);
-
-        FD_ZERO(&fd_err);
-        FD_SET(m_MasterFD, &fd_err);
-
-        const int max_fd = m_MasterFD;
-
-        rc = select(max_fd + 1, &fd_in, nullptr, &fd_err, &timeout);
-        if( rc < 0 || m_TaskPID < 0 )
-            goto end_of_all; // error on select(), let's think that task has died
-
-        // If data on master side of PTY (some child's output)
-        if( FD_ISSET(m_MasterFD, &fd_in) ) {
-            rc = static_cast<int>(read(m_MasterFD, input.get(), input_sz));
-            if( rc > 0 ) {
-                DoCalloutOnChildOutput(input.get(), rc);
-            }
-            else if( rc < 0 ) {
-                std::cerr << "Error " << errno << " on read master PTY" << '\n';
-                goto end_of_all;
-            }
+        int fd;
+        {
+            const std::lock_guard lock(m_MasterLock);
+            if( m_MasterFD < 0 || m_TaskPID < 0 )
+                break;
+            fd = m_MasterFD;
         }
 
-        // check if child process died
-        if( FD_ISSET(m_MasterFD, &fd_err) ) {
-            // is that right - that we treat any err output as signal that task is
-            // dead?
-            read(m_MasterFD, input.get(), input_sz);
-            goto end_of_all;
+        // Closing a descriptor on another thread need not wake poll immediately.
+        pollfd descriptor{.fd = fd, .events = POLLIN, .revents = 0};
+        const int ready = poll(&descriptor, 1, 250);
+        if( ready == 0 || (ready < 0 && errno == EINTR) )
+            continue;
+        if( ready < 0 || (descriptor.revents & POLLNVAL) != 0 )
+            break;
+
+        ssize_t size;
+        int read_error;
+        {
+            const std::lock_guard lock(m_MasterLock);
+            if( m_MasterFD != fd || m_TaskPID < 0 )
+                break;
+            size = read(fd, input.get(), input_sz);
+            read_error = size < 0 ? errno : 0;
         }
+        if( read_error == EINTR )
+            continue;
+        if( size <= 0 )
+            break;
+        DoCalloutOnChildOutput(input.get(), static_cast<size_t>(size));
     }
-end_of_all:
 
-    if( m_OnChildDied != nullptr )
-        m_OnChildDied();
+    std::function<void()> on_child_died;
+    {
+        const std::lock_guard lock(m_MasterLock);
+        on_child_died = m_OnChildDied;
+    }
     CleanUp();
+    if( on_child_died != nullptr )
+        on_child_died();
 }
 
 void SingleTask::ResizeWindow(int _sx, int _sy)
 {
-    if( m_MasterFD < 0 || m_TaskPID < 0 )
+    const std::lock_guard lock(m_MasterLock);
+    if( m_MasterFD < 0 || m_TaskPID < 0 || (m_TermSX == _sx && m_TermSY == _sy) )
         return;
-
-    if( m_TermSX == _sx && m_TermSY == _sy )
-        return;
-
-    const std::lock_guard<std::mutex> lock(m_MasterLock);
 
     m_TermSX = _sx;
     m_TermSY = _sy;

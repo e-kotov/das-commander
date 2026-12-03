@@ -801,6 +801,8 @@ static const std::string &SessionTag()
 - (void)windowStateWillClose
 {
     [self saveOverlappedTerminalSettings];
+    [m_OverlappedTerminal->terminal terminate];
+    [m_OppositePanelTerminal terminate];
 
     for( auto pc : m_LeftPanelControllers )
         [self panelWillBeClosed:pc];
@@ -984,6 +986,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
         [self synchronizeTerminalInOppositePanelWithPanel:panel];
     }
     else {
+        [m_OppositePanelTerminal terminate];
         m_OppositePanelTerminal = terminal;
         __weak MainWindowFilePanelState *weak_self = self;
         __weak FilePanelOverlappedTerminal *weak_terminal = terminal;
@@ -995,6 +998,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
                 return;
             if( me.terminalInOppositePanel == dead_terminal )
                 [me closeTerminalInOppositePanel];
+            [dead_terminal terminate];
             me->m_OppositePanelTerminal = nil;
         };
 

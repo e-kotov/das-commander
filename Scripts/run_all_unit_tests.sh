@@ -2,6 +2,7 @@
 # Usage: ./run_all_unit_tests.sh [Debug|Release|ASAN|UBSAN]
 #   EMIT_COMPILE_DB=1              build the whole project and keep compile_commands.json for clang-tidy
 #   RUN_LOCAL_INTEGRATION_TESTS=1  also run the integration tests, minus the [docker] cases
+#   DAS_ENABLE_GHOSTTY=1          enable the prepared libghostty-vt dependency
 
 set -e
 set -o pipefail
@@ -71,6 +72,11 @@ if [ -n "${RUN_LOCAL_INTEGRATION_TESTS:-}" ]; then
     BUILD_TARGET="All"
 fi
 
+ghostty_settings=()
+if [[ ${DAS_ENABLE_GHOSTTY:-0} == 1 ]]; then
+    ghostty_settings=(DAS_ENABLE_GHOSTTY=1 "DAS_GHOSTTY_DEFAULT_BACKEND=${DAS_GHOSTTY_DEFAULT_BACKEND:-0}")
+fi
+
 # Build the xcodebuild execution command
 XC="xcodebuild \
     -project ${XCODEPROJ} \
@@ -96,8 +102,8 @@ XC_SETTINGS="xcodebuild \
     ${ubsan_flags}"
 
 # Extract the directories and the names of the built unit test binaries
-DIRS="$($XC_SETTINGS -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
-NAMES="$($XC_SETTINGS -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
+DIRS="$($XC_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
+NAMES="$($XC_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
 
 # Fill dirs[]
 dirs=()
@@ -123,11 +129,17 @@ for ((i=0; i<${#names[@]}; i++)); do
     binary_paths+=("${dirs[$i]}/${names[$i]}")
 done
 
-# Now actually build the unit tests
+# Keep compiler errors visible even if the formatter omits their source lines.
+formatter_args=()
 if [ -n "${EMIT_COMPILE_DB:-}" ]; then
-    ${XC} build | tee -a ${LOG_FILE} | xcpretty -r json-compilation-database --output "${BUILD_DIR}/compile_commands.json"
+    formatter_args=(-r json-compilation-database --output "${BUILD_DIR}/compile_commands.json")
+fi
+if ${XC} "${ghostty_settings[@]}" build 2>&1 | tee -a "${LOG_FILE}" | xcpretty "${formatter_args[@]}"; then
+    :
 else
-    ${XC} build | tee -a ${LOG_FILE} | xcpretty
+    build_status=$?
+    grep -E '(^|[[:space:]])(fatal )?error:|^Undefined symbols|^ld: ' "${LOG_FILE}" >&2 || true
+    exit "$build_status"
 fi
 
 # Run the produced binaries
@@ -147,8 +159,8 @@ if [ -n "${RUN_LOCAL_INTEGRATION_TESTS:-}" ]; then
         OBJROOT=${BUILD_DIR} \
         ${asan_flags} \
         ${ubsan_flags}"
-    IT_DIRS="$($XC_IT_SETTINGS -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
-    IT_NAMES="$($XC_IT_SETTINGS -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
+    IT_DIRS="$($XC_IT_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
+    IT_NAMES="$($XC_IT_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
     it_dirs=()
     while IFS= read -r d; do
         it_dirs+=("$d")

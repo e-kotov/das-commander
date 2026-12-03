@@ -1,0 +1,39 @@
+////////////////////////////////////////////////////////////////////////////////////////////////////
+// Optional libghostty-vt terminal backend (opt-in via DAS_ENABLE_GHOSTTY=1).
+//
+// Populate $(DAS_GHOSTTY_PREFIX) before building by running:
+//   3rd_Party/libghostty-vt/bootstrap.sh [--output <prefix>] [--archive <zip>]
+//
+// Clean builds leave DAS_ENABLE_GHOSTTY=0 and require no libghostty-vt headers or static archive.
+// Set DAS_GHOSTTY_DEFAULT_BACKEND=1 alongside DAS_ENABLE_GHOSTTY=1 for testing builds that default
+// integrated terminals to Ghostty while still allowing switching back to Legacy in Settings.
+////////////////////////////////////////////////////////////////////////////////////////////////////
+
+DAS_ENABLE_GHOSTTY = 0
+DAS_GHOSTTY_DEFAULT_BACKEND = 0
+DAS_GHOSTTY_PREFIX = $(THRDPTY)/libghostty-vt
+
+DAS_GHOSTTY_DEFAULT_FLAG_0 = DAS_GHOSTTY_DEFAULT_BACKEND=0
+DAS_GHOSTTY_DEFAULT_FLAG_NO = DAS_GHOSTTY_DEFAULT_BACKEND=0
+DAS_GHOSTTY_DEFAULT_FLAG_1 = DAS_GHOSTTY_DEFAULT_BACKEND=1
+DAS_GHOSTTY_DEFAULT_FLAG_YES = DAS_GHOSTTY_DEFAULT_BACKEND=1
+
+DAS_GHOSTTY_PP_FLAGS_0 = DAS_ENABLE_GHOSTTY=0 DAS_GHOSTTY_DEFAULT_BACKEND=0
+DAS_GHOSTTY_PP_FLAGS_NO = DAS_ENABLE_GHOSTTY=0 DAS_GHOSTTY_DEFAULT_BACKEND=0
+DAS_GHOSTTY_PP_FLAGS_1 = DAS_ENABLE_GHOSTTY=1 $(DAS_GHOSTTY_DEFAULT_FLAG_$(DAS_GHOSTTY_DEFAULT_BACKEND))
+DAS_GHOSTTY_PP_FLAGS_YES = DAS_ENABLE_GHOSTTY=1 $(DAS_GHOSTTY_DEFAULT_FLAG_$(DAS_GHOSTTY_DEFAULT_BACKEND))
+
+DAS_GHOSTTY_HEADER_PATHS_0 =
+DAS_GHOSTTY_HEADER_PATHS_NO =
+DAS_GHOSTTY_HEADER_PATHS_1 = $(DAS_GHOSTTY_PREFIX)/include
+DAS_GHOSTTY_HEADER_PATHS_YES = $(DAS_GHOSTTY_PREFIX)/include
+
+DAS_GHOSTTY_LIBRARY_PATHS_0 =
+DAS_GHOSTTY_LIBRARY_PATHS_NO =
+DAS_GHOSTTY_LIBRARY_PATHS_1 = $(DAS_GHOSTTY_PREFIX)/lib
+DAS_GHOSTTY_LIBRARY_PATHS_YES = $(DAS_GHOSTTY_PREFIX)/lib
+
+DAS_GHOSTTY_LDFLAGS_0 =
+DAS_GHOSTTY_LDFLAGS_NO =
+DAS_GHOSTTY_LDFLAGS_1 = -lghostty-vt
+DAS_GHOSTTY_LDFLAGS_YES = -lghostty-vt
