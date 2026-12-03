@@ -25,16 +25,27 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## In development
+
+See [What's New](WHATS_NEW.md#unreleased) for upcoming changes.
+
+- **[Unified palette](Docs/Help.md#command-palette)** searches commands, apps, and folders.
+  Spotlight finds indexed folders you have never opened. Enter a path to browse directly.
+- **[Panel Folder](Docs/Help.md#open-with-in-the-command-palette)** lets you open the folder
+  shown in the active panel in Finder or another app, or copy its path. Switch targets with
+  `Ctrl + Cmd + P`.
+- **[Integrated terminal](Docs/Help.md#integrated-terminal)** offers Ghostty in supported
+  builds. Type `exit` in the full-window shell to return to the file panels.
+
 ## New in 2.2.0
 
 See [What's New](WHATS_NEW.md#version-220) for the full list of changes.
 
-- **[Command palette](Docs/Help.md#command-palette)** opens with `Cmd + P`, `Esc`, or `Ctrl + Cmd + G`.
-  It searches commands, apps for the current selection, and folders by name or path, including Spotlight results.
-  Shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
+- **[Command palette](Docs/Help.md#command-palette)** (`Cmd + P` or `Esc`): search commands,
+  favorite and recent folders, and apps for the current selection. `Esc` starts with **Open With**.
+  Both shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
   for repeated searches. **Open With** and **Reveal in Finder** also work on the local parent
-  folder from the `..` row. Press `Ctrl + Cmd + P` to open the palette on the displayed
-  local folder, or to switch targets while keeping your search.
+  folder from the `..` row.
 - **[Clickable breadcrumbs](Docs/Help.md#header-path-bar)**: jump to a parent folder from a
   panel's path bar or open one of its subfolders.
 - **[Detailed folder comparison](Docs/Help.md#comparing-folders-in-detail)** (`Shift + Alt + F2`):
