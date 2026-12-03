@@ -193,6 +193,7 @@
   "Source/VFS/source/NetWebDAV/CURLConnection.cpp": 2,
   "Source/VFS/source/_VFS.cpp": 6,
   "Source/VFS/tests/Tests.cpp": 6,
+  "Source/VFS/tests/VFSNative_IT.mm": 147,
   "Source/VFS/tests/VFSSFTP_Tests.mm": 964,
   "Source/VFS/tests/_VFSUT.cpp": 4,
   "Source/Viewer/Viewer.xcodeproj/project.pbxproj": 2,
