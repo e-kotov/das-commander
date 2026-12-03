@@ -65,6 +65,7 @@ StateActionsMap BuildStateActionsMap(nc::config::Config &_global_config,
     add(@selector(onFocusLeftPanel:), new FocusLeftPanel);
     add(@selector(onFocusRightPanel:), new FocusRightPanel);
     add(@selector(onShowCommandPalette:), new ShowCommandPalette{_shortcuts_manager, _file_opener, _net_mgr});
+    add(@selector(onShowPanelFolderPalette:), new ShowCommandPalette{_shortcuts_manager, _file_opener, _net_mgr, true});
     add(@selector(onShowGoToPalette:), new ShowCommandPalette{_shortcuts_manager, _file_opener, _net_mgr});
     return m;
 }

@@ -33,7 +33,8 @@ See [What's New](WHATS_NEW.md#version-220) for the full list of changes.
   It searches commands, apps for the current selection, and folders by name or path, including Spotlight results.
   Shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
   for repeated searches. **Open With** and **Reveal in Finder** also work on the local parent
-  folder from the `..` row.
+  folder from the `..` row. Press `Ctrl + Cmd + P` to open the palette on the displayed
+  local folder, or to switch targets while keeping your search.
 - **[Clickable breadcrumbs](Docs/Help.md#header-path-bar)**: jump to a parent folder from a
   panel's path bar or open one of its subfolders.
 - **[Detailed folder comparison](Docs/Help.md#comparing-folders-in-detail)** (`Shift + Alt + F2`):

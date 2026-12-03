@@ -14,12 +14,14 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 
 @interface NCCommandPopover (Private)
 - (std::span<NCCommandPopoverItem *const>)commandItems;
+- (bool)performKeyEquivalent:(NSEvent *)_event;
 
 @property(nonatomic, readwrite) NSSize contentSize;
 
 @end
 
 @interface NCCommandPopoverWindow : NSWindow
+@property(nonatomic, weak) NCCommandPopover *popover;
 @end
 
 @interface NCCommandPopoverContentView : NSView
@@ -300,11 +302,26 @@ static constexpr double g_ContentViewCornerRadius = 10.;
                                                               options:0
                                                               metrics:nil
                                                                 views:views]];
-    [v addConstraints:[NSLayoutConstraint
-                          constraintsWithVisualFormat:@"V:|-(6)-[m_LabelTextField]-(4)-[m_ScrollView(>=20)]-(4)-|"
-                                              options:0
-                                              metrics:nil
-                                                views:views]];
+    if( NSView *const accessory = m_Parent.searchAccessoryView ) {
+        accessory.translatesAutoresizingMaskIntoConstraints = false;
+        [v addSubview:accessory];
+        [NSLayoutConstraint activateConstraints:@[
+            [m_LabelTextField.topAnchor constraintEqualToAnchor:v.topAnchor constant:6.],
+            [accessory.topAnchor constraintEqualToAnchor:m_LabelTextField.bottomAnchor constant:4.],
+            [accessory.leadingAnchor constraintEqualToAnchor:v.leadingAnchor constant:8.],
+            [accessory.trailingAnchor constraintEqualToAnchor:v.trailingAnchor constant:-8.],
+            [m_ScrollView.topAnchor constraintEqualToAnchor:accessory.bottomAnchor constant:4.],
+            [m_ScrollView.bottomAnchor constraintEqualToAnchor:v.bottomAnchor constant:-4.],
+            [m_ScrollView.heightAnchor constraintGreaterThanOrEqualToConstant:20.],
+        ]];
+    }
+    else {
+        [v addConstraints:[NSLayoutConstraint
+                              constraintsWithVisualFormat:@"V:|-(6)-[m_LabelTextField]-(4)-[m_ScrollView(>=20)]-(4)-|"
+                                                  options:0
+                                                  metrics:nil
+                                                    views:views]];
+    }
     [v addConstraint:[NSLayoutConstraint constraintWithItem:m_SearchIcon
                                                   attribute:NSLayoutAttributeCenterY
                                                   relatedBy:NSLayoutRelationEqual
@@ -1116,7 +1133,10 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
 @implementation NCCommandPopoverWindow {
     id m_GlobalEventMonitor;
     id m_LocalEventMonitor;
+    __weak NCCommandPopover *m_Popover;
 }
+
+@synthesize popover = m_Popover;
 
 - (instancetype)initWithContentRect:(NSRect)contentRect
 {
@@ -1165,6 +1185,11 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     const NSPoint local = [self.contentView convertPoint:global fromView:nil];
     if( !NSPointInRect(local, self.contentView.bounds) )
         [self close];
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)_event
+{
+    return [m_Popover performKeyEquivalent:_event] || [super performKeyEquivalent:_event];
 }
 
 - (void)keyDown:(NSEvent *)_event
@@ -1223,6 +1248,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     NCCommandPopoverWindow *m_Window;
     NSSize m_ContentSize;
     __weak id<NCCommandPopoverDelegate> m_Delegate;
+    NSView *m_SearchAccessoryView;
     double m_MinimumTitleWidth;
     size_t m_MaximumVisibleRows;
     bool m_AllowsNumericHotkeys;
@@ -1232,6 +1258,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
 }
 
 @synthesize delegate = m_Delegate;
+@synthesize searchAccessoryView = m_SearchAccessoryView;
 @synthesize minimumTitleWidth = m_MinimumTitleWidth;
 @synthesize maximumVisibleRows = m_MaximumVisibleRows;
 @synthesize allowsNumericHotkeys = m_AllowsNumericHotkeys;
@@ -1303,6 +1330,7 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     m_Window = [[NCCommandPopoverWindow alloc] initWithContentRect:NSMakeRect(x, y, sx, sy)];
     m_Window.contentView = view;
     m_Window.delegate = self;
+    m_Window.popover = self;
     [m_Window makeKeyAndOrderFront:nil];
 }
 
@@ -1314,6 +1342,13 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
 - (void)close
 {
     [m_Window close];
+}
+
+- (bool)performKeyEquivalent:(NSEvent *)_event
+{
+    id<NCCommandPopoverDelegate> delegate = m_Delegate;
+    return [delegate respondsToSelector:@selector(commandPopover:performKeyEquivalent:)] &&
+           [delegate commandPopover:self performKeyEquivalent:_event];
 }
 
 - (void)reloadSearchResults

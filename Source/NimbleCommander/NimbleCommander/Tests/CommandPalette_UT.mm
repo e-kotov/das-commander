@@ -74,6 +74,20 @@ using namespace nc::panel::command_palette;
 }
 @end
 
+static NSEvent *PaletteKey(NSString *_key, unsigned short _key_code, NSEventModifierFlags _modifiers)
+{
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                            location:NSZeroPoint
+                       modifierFlags:_modifiers
+                           timestamp:0
+                        windowNumber:0
+                             context:nil
+                          characters:_key
+         charactersIgnoringModifiers:_key
+                           isARepeat:NO
+                             keyCode:_key_code];
+}
+
 TEST_CASE(PREFIX "The palette defaults to Cmd+P and the panel alias can be reassigned from Escape")
 {
     [NSApplication sharedApplication];
@@ -86,6 +100,10 @@ TEST_CASE(PREFIX "The palette defaults to Cmd+P and the panel alias can be reass
     REQUIRE(commands);
     REQUIRE(commands->size() == 1);
     CHECK(manager.ActionFromTag(commands->front()) == "menu.command.command_palette");
+    const auto folder_commands = manager.ActionTagsFromShortcut(ActionShortcut{"^⌘p"});
+    REQUIRE(folder_commands);
+    REQUIRE(folder_commands->size() == 1);
+    CHECK(manager.ActionFromTag(folder_commands->front()) == "menu.command.panel_folder_palette");
 
     nc::panel::PanelActionsMap actions;
     nc::vfs::ListingInput input;
@@ -102,20 +120,8 @@ TEST_CASE(PREFIX "The palette defaults to Cmd+P and the panel alias can be reass
              initWithController:static_cast<PanelController *>(static_cast<id>(panel))
                      actionsMap:actions
         actionsShortcutsManager:manager];
-    const auto event = [](NSString *_key, unsigned short _key_code, NSEventModifierFlags _modifiers) {
-        return [NSEvent keyEventWithType:NSEventTypeKeyDown
-                                location:NSZeroPoint
-                           modifierFlags:_modifiers
-                               timestamp:0
-                            windowNumber:0
-                                 context:nil
-                              characters:_key
-             charactersIgnoringModifiers:_key
-                               isARepeat:NO
-                                 keyCode:_key_code];
-    };
-    NSEvent *const escape = event(@"\x1b", 53, 0);
-    NSEvent *const custom = event(@"o", 31, NSEventModifierFlagControl | NSEventModifierFlagOption);
+    NSEvent *const escape = PaletteKey(@"\x1b", 53, 0);
+    NSEvent *const custom = PaletteKey(@"o", 31, NSEventModifierFlagControl | NSEventModifierFlagOption);
     CHECK([dispatcher bidForHandlingKeyDown:escape forPanelView:nil] == priority::Low);
     CHECK([dispatcher bidForHandlingKeyDown:custom forPanelView:nil] == priority::Skip);
     REQUIRE(manager.SetShortcutOverride("panel.open_with_palette", ActionShortcut{"^⌥o"}));
@@ -148,30 +154,36 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
     using namespace nc::panel::actions;
     __block OpenWithApplicationsCompletion complete = nil;
     __block int requests = 0;
-    NCCommandPaletteController *const palette = [[NCCommandPaletteController alloc]
-              initWithPanel:static_cast<PanelController *>(static_cast<id>(panel))
-                   commands:std::move(commands)
-               folderSearch:[[NCCommandPaletteUTFolderSearch alloc] init]
-              currentFolder:[NSURL fileURLWithPath:@"/fixture" isDirectory:YES]
-                 fileOpener:opener
-           shortcutsManager:manager
-        requestApplications:^OpenWithApplications(OpenWithApplicationsCompletion _completion) {
-          complete = [_completion copy];
-          ++requests;
-          return {};
-        }];
+    const OpenWithApplicationsRequest request = ^OpenWithApplications(OpenWithApplicationsCompletion _completion) {
+      complete = [_completion copy];
+      ++requests;
+      return {};
+    };
+    const auto make_palette = [&](bool _folder) {
+        return [[NCCommandPaletteController alloc] initWithPanel:static_cast<PanelController *>(static_cast<id>(panel))
+                                                        commands:commands
+                                                    folderSearch:[[NCCommandPaletteUTFolderSearch alloc] init]
+                                                     panelFolder:[NSURL fileURLWithPath:@"/fixture" isDirectory:YES]
+                                              targetsPanelFolder:_folder
+                                                      fileOpener:opener
+                                                shortcutsManager:manager
+                                             requestApplications:request];
+    };
+    NCCommandPaletteController *const palette = make_palette(false);
     NCCommandPopover *const popover = [[NCCommandPopover alloc] initWithTitle:@"Search"];
-    const auto result_item = [&](NSString *_query, NSString *_title) -> NCCommandPopoverItem * {
-        for( NCCommandPopoverItem *item in [palette commandPopover:popover itemsForSearchString:_query] )
+    const auto result_item =
+        [&](NCCommandPaletteController *_palette, NSString *_query, NSString *_title) -> NCCommandPopoverItem * {
+        for( NCCommandPopoverItem *item in [_palette commandPopover:popover itemsForSearchString:_query] )
             if( !item.sectionHeader && [item.title isEqualToString:_title] )
                 return item;
         return nil;
     };
-    const auto has_result = [&](NSString *_query, NSString *_title) { return result_item(_query, _title) != nil; };
+    const auto has_result = [&](NSString *_query, NSString *_title) {
+        return result_item(palette, _query, _title) != nil;
+    };
     CHECK(has_result(@"/fixture", @"Copy folder fixture"));
     CHECK_FALSE(has_result(@"/fixture", @"Copy fixture"));
-    CHECK(requests == 0);
-    CHECK(has_result(@"", @"Open Current Folder in Finder"));
+    CHECK_FALSE(has_result(@"", @"Copy Path"));
     CHECK(requests == 0);
     const auto apps = std::make_shared<const std::vector<OpenWithApplication>>(
         std::vector<OpenWithApplication>{{.path = @"/System/Applications/Calculator.app", .name = @"Fixture Viewer"}});
@@ -184,33 +196,56 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         REQUIRE(complete != nil);
         CHECK(requests == 1);
         complete(apps);
-        NCCommandPopoverItem *const first_app_row = result_item(@"viewer", @"Fixture Viewer");
+        NCCommandPopoverItem *const first_app_row = result_item(palette, @"viewer", @"Fixture Viewer");
         REQUIRE(first_app_row != nil);
-        CHECK(result_item(@"viewer", @"Fixture Viewer") == first_app_row);
+        CHECK(result_item(palette, @"viewer", @"Fixture Viewer") == first_app_row);
         CHECK(has_result(@"copy", @"Copy fixture"));
     }
 
-    SECTION("Current folder actions have a separate target and reuse the app scan")
+    SECTION("The shortcut switches the target of an existing app query and reuses the app scan")
     {
-        NCCommandPopoverItem *const finder = result_item(@"current folder", @"Open Current Folder in Finder");
+        NSString *const query = @"viewer";
+        CHECK_FALSE(has_result(query, @"Fixture Viewer"));
+        REQUIRE(complete != nil);
+        complete(apps);
+        NCCommandPopoverItem *const selection_app = result_item(palette, query, @"Fixture Viewer");
+        REQUIRE(selection_app != nil);
+
+        NSEvent *const toggle = PaletteKey(@"p", 35, NSEventModifierFlagControl | NSEventModifierFlagCommand);
+        REQUIRE([palette commandPopover:popover performKeyEquivalent:toggle]);
+        NCCommandPopoverItem *const folder_app = result_item(palette, query, @"Fixture Viewer");
+        REQUIRE(folder_app != nil);
+        CHECK(folder_app.action != selection_app.action);
+        CHECK([folder_app.toolTip isEqualToString:@"/fixture"]);
+        CHECK(has_result(@"copy", @"Copy Path"));
+        CHECK_FALSE(has_result(@"copy", @"Copy fixture"));
+        CHECK_FALSE(has_result(@"copy", @"Copy folder fixture"));
+        REQUIRE([palette commandPopover:popover performKeyEquivalent:toggle]);
+        CHECK(result_item(palette, query, @"Fixture Viewer") == selection_app);
+        CHECK(has_result(@"copy", @"Copy folder fixture"));
+        CHECK(requests == 1);
+    }
+
+    SECTION("The panel-folder entry point opens on the displayed folder")
+    {
+        NCCommandPaletteController *const folder_palette = make_palette(true);
+        NCCommandPopoverItem *const finder = result_item(folder_palette, @"", @"Open in Finder");
         REQUIRE(finder != nil);
         CHECK([finder.toolTip isEqualToString:@"/fixture"]);
-        CHECK(has_result(@"current folder copy", @"Copy Current Folder Path"));
-        CHECK_FALSE(has_result(@"current folder copy", @"Copy fixture"));
-        CHECK_FALSE(has_result(@"current folder copy", @"Copy folder fixture"));
-        CHECK_FALSE(has_result(@"current folder viewer", @"Fixture Viewer"));
-        REQUIRE(complete != nil);
+        CHECK(result_item(folder_palette, @"copy", @"Copy Path") != nil);
+        CHECK(result_item(folder_palette, @"copy", @"Copy fixture") == nil);
         CHECK(requests == 1);
+    }
 
-        complete(apps);
-        NCCommandPopoverItem *const folder_app = result_item(@"  CURRENT FOLDER viewer", @"Fixture Viewer");
-        NCCommandPopoverItem *const selection_app = result_item(@"viewer", @"Fixture Viewer");
-        REQUIRE(folder_app != nil);
-        REQUIRE(selection_app != nil);
-        CHECK(folder_app.action != selection_app.action);
-        CHECK(result_item(@"current folder viewer", @"Fixture Viewer") == folder_app);
-        CHECK_FALSE(has_result(@"current folderish viewer", @"Fixture Viewer"));
-        CHECK(requests == 1);
+    SECTION("A rebind changes the shortcut inside the palette too")
+    {
+        REQUIRE(manager.SetShortcutOverride("menu.command.panel_folder_palette", nc::utility::ActionShortcut{"^⌘b"}));
+        NSEvent *const old = PaletteKey(@"p", 35, NSEventModifierFlagControl | NSEventModifierFlagCommand);
+        NSEvent *const rebound = PaletteKey(@"b", 11, NSEventModifierFlagControl | NSEventModifierFlagCommand);
+        CHECK_FALSE([palette commandPopover:popover performKeyEquivalent:old]);
+        CHECK_FALSE(has_result(@"copy", @"Copy Path"));
+        REQUIRE([palette commandPopover:popover performKeyEquivalent:rebound]);
+        CHECK(has_result(@"copy", @"Copy Path"));
     }
 
     SECTION("Dismissal discards the outstanding reply")

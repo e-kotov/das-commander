@@ -822,6 +822,12 @@ DQ
                                     <action selector="onShowCommandPalette:" target="-1" id="CmP-pl-Act"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Command Palette for Panel Folder..." tag="15251" id="CmP-pf-Itm">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="onShowPanelFolderPalette:" target="-1" id="CmP-pf-Act"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="CmP-pl-Sep"/>
                             <menuItem title="Brief System Overview" tag="15000" keyEquivalent="l" id="6qA-GV-cmZ">
                                 <connections>

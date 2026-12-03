@@ -245,9 +245,11 @@ Focus `..` in a local folder to open its parent in Finder or another app. If fil
 selected, the palette uses the selection. Right-click `..` to act on the parent directly.
 Clearing a quick search or closing Quick Look takes precedence over opening the palette with `Esc`.
 
-To act on the local folder displayed in the active panel, press `Cmd + P` and type
-`current folder`. Choose **Open Current Folder in Finder**, **Copy Current Folder Path**,
-or an app. For example, type `current folder Zed` to open that folder in Zed.
+Press `Ctrl + Cmd + P` to open the palette on the local folder displayed in the active
+panel. Type an app name, **Open in Finder**, or **Copy Path**. In an open palette,
+press the same shortcut or use **Panel Folder** and **Selection** to switch targets
+while keeping your search. If the cursor is on `..`, **Parent Folder** is the other
+target. The picker shows the name of the item or folder it will act on.
 
 ## Panel Management
 You can swap the contents of the left and right panels using the `Cmd + U` hotkey or the menu item `View > Swap Panels`.
@@ -1062,6 +1064,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Manage Connections...          | Cmd + K                   |
 | _**Command Menu**_                           |                           |
 | &nbsp; Command Palette...                    | Cmd + P                   |
+| &nbsp; Command Palette for Panel Folder...   | Ctrl + Cmd + P            |
 | &nbsp; Brief System Overview                 | Cmd + L                   |
 | &nbsp; Detailed Volume Information           |                           |
 | &nbsp; File Attributes                       | Ctrl + A                  |

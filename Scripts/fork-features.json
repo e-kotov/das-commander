@@ -21,7 +21,7 @@
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"
     ],
-    "manual": "Open the same palette with Command-P, Esc, and Control-Command-G on a local file and on the .. row. Confirm the initial sections and query results match across shortcuts. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Type current folder and an app name from a file selection in a local panel and confirm it opens the displayed folder. Check the Finder and Copy Path actions for the displayed folder. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
+    "manual": "Open the same palette with Command-P, Esc, and Control-Command-G on a local file and on the .. row. Confirm the initial sections and query results match across shortcuts. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Open directly on the displayed folder with Ctrl-Command-P, then type an app name. Switch the target with the same shortcut or the picker and confirm the search and intended destination. On .. compare Parent Folder and Panel Folder. Check Open in Finder, Copy Path, and the remapped shortcut. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
   },
   "Spotlight Go To palette": {
     "tests": [
