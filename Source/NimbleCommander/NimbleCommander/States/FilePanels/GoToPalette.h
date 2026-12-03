@@ -4,6 +4,7 @@
 #include "CommandPalette.h"
 #include "Favorites.h"
 #include "PanelHistory.h"
+#include <VFS/VFSPath.h>
 
 #include <cstdint>
 #include <variant>
@@ -17,15 +18,18 @@ inline constexpr size_t g_MaxEntries = g_MaxFavorites + g_MaxHistory + g_MaxFrec
 inline constexpr size_t g_MaxPathBytes = size_t{16} * 1024;
 inline constexpr NSUInteger g_MaxMatchLength = 2048;
 inline constexpr NSUInteger g_MaxQueryLength = 256;
+inline constexpr NSUInteger g_MaxIndexedResults = 64;
 inline constexpr size_t g_MaxMatchCells = 8'000'000;
 
 enum class Source : std::uint8_t {
     Favorite,
     History,
-    Frecent
+    Frecent,
+    Indexed
 };
 
-using Destination = std::variant<std::shared_ptr<const FavoriteLocationsStorage::Location>, ListingPromise>;
+using Destination =
+    std::variant<std::shared_ptr<const FavoriteLocationsStorage::Location>, ListingPromise, vfs::VFSPath>;
 
 struct Entry {
     // The original destination, including its host identity and unmodified path bytes.
@@ -46,6 +50,14 @@ struct Snapshot {
 // Only uniform history listings are folders. Identity is exact; display/folded strings are never identity keys.
 // Invalid or over-budget paths/display metadata are omitted; a destination is never shortened.
 Snapshot Collect(const FavoriteLocationsStorage &_storage, const History &_history);
+
+// Only explicit path prefixes switch the palette away from name search.
+bool IsExplicitPath(NSString *_query);
+std::optional<std::string> TypedPathBytes(NSString *_query, bool _native);
+
+// A parameterized, literal folder-name search against Spotlight's existing index.
+NSPredicate *IndexedFolderPredicate(NSString *_query);
+std::vector<Entry> IndexedFolders(NSArray<NSURL *> *_urls, VFSHostPtr _host, const Snapshot &_known);
 
 // Checks the raw query length before folding, then bounds its aggregate dynamic-programming work.
 // The UI can use this to distinguish an over-budget query from an ordinary query with no matches.

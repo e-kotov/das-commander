@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <unordered_set>
 
 namespace nc::panel::go_to_palette {
 namespace {
@@ -65,7 +66,16 @@ const std::string *NativePath(const Destination &_destination)
         if( tag != nullptr && std::string_view{tag} == VFSNativeHost::UniqueTag )
             return &uniform->directory;
     }
+    if( const auto *path = std::get_if<vfs::VFSPath>(&_destination); path && path->Host()->IsNativeFS() )
+        return &path->Path();
     return nullptr;
+}
+
+std::string_view WithoutTrailingSlash(std::string_view _path)
+{
+    while( _path.size() > 1 && _path.back() == '/' )
+        _path.remove_suffix(1);
+    return _path;
 }
 
 bool SameDestination(const Destination &_lhs, const Destination &_rhs)
@@ -152,6 +162,64 @@ Snapshot Collect(const FavoriteLocationsStorage &_storage, const History &_histo
         AppendLocation(snapshot, frecent[i], {}, Source::Frecent);
 
     return snapshot;
+}
+
+bool IsExplicitPath(NSString *_query)
+{
+    return [_query hasPrefix:@"/"] || [_query isEqualToString:@"~"] || [_query hasPrefix:@"~/"] ||
+           [_query hasPrefix:@"./"] || [_query hasPrefix:@"../"] || [_query isEqualToString:@"."] ||
+           [_query isEqualToString:@".."];
+}
+
+std::optional<std::string> TypedPathBytes(NSString *_query, bool _native)
+{
+    const unichar nul = 0;
+    if( !IsExplicitPath(_query) || _query.length > g_MaxPathBytes ||
+        [_query rangeOfString:[NSString stringWithCharacters:&nul length:1] options:NSLiteralSearch].location !=
+            NSNotFound )
+        return std::nullopt;
+
+    const char *const bytes = _native ? _query.fileSystemRepresentation : _query.UTF8String;
+    if( bytes == nullptr )
+        return std::nullopt;
+    std::string path(bytes);
+    return path.size() <= g_MaxPathBytes ? std::optional{std::move(path)} : std::nullopt;
+}
+
+NSPredicate *IndexedFolderPredicate(NSString *_query)
+{
+    NSString *const trimmed = [_query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if( trimmed.length < 2 || trimmed.length > g_MaxQueryLength || IsExplicitPath(trimmed) )
+        return nil;
+    return [NSPredicate predicateWithFormat:@"kMDItemContentType == %@ AND %K CONTAINS[cd] %@",
+                                            @"public.folder",
+                                            NSMetadataItemFSNameKey,
+                                            trimmed];
+}
+
+std::vector<Entry> IndexedFolders(NSArray<NSURL *> *_urls, VFSHostPtr _host, const Snapshot &_known)
+{
+    std::vector<Entry> entries;
+    if( !_host || !_host->IsNativeFS() )
+        return entries;
+
+    std::unordered_set<std::string> seen;
+    for( const auto &entry : _known.entries )
+        if( const auto *path = NativePath(entry.destination) )
+            seen.emplace(WithoutTrailingSlash(*path));
+
+    for( NSURL *url in _urls ) {
+        const char *const path = url.isFileURL ? url.fileSystemRepresentation : nullptr;
+        if( path == nullptr || !ValidDirectory(path) || !seen.emplace(WithoutTrailingSlash(path)).second )
+            continue;
+        entries.push_back(Entry{.destination = vfs::VFSPath(_host, path),
+                                .title = Basename(path),
+                                .path = DisplayString(path),
+                                .source = Source::Indexed});
+        if( entries.size() >= g_MaxIndexedResults )
+            break;
+    }
+    return entries;
 }
 
 bool QueryFitsBudget(NSString *_query, const Snapshot &_snapshot)

@@ -168,18 +168,17 @@ Here is what the popup looks like:
 
 ### Go To Palette
 
-`Ctrl + Cmd + G` or `Go > Go To Palette...` searches folders Das Commander already knows: the first 64 favorites,
-up to 128 entries in this panel's history, and 64 frequently visited folders. The current history location and
-temporary panels are omitted. Favorites appear first when the search is empty; typing ranks matches by favorite
-name or folder name and full path, ignoring case, accents and spaces. Digits are typed into the search. Use the
-arrow keys and Return to choose a folder, or Escape (or the palette shortcut again) to close it.
+Press `Ctrl + Cmd + G` or choose `Go > Go To Palette...`. Type at least two characters of a folder name to
+search macOS Spotlight's index, including folders you have never opened in Das Commander. Favorites, panel
+history and frequently visited folders appear immediately. Indexed results appear in their own section.
+Use the arrow keys and Return to open a folder, or Escape to close the palette.
 
-Opening or searching this palette does not scan folders, follow links, reconnect servers or request folder icons.
-The chosen folder is opened through normal panel navigation; that step may ask for access or authentication.
-An unavailable folder beeps. A delayed host restoration is discarded if the original panel or window context has changed.
-The palette adds no saved path cache or history. It uses the app's existing history and frequently visited data.
-Very long searches show a message asking for fewer characters. Matching uses the first 2,048 UTF-16 units of each
-name/path, without cutting a composed character; paths or display metadata above 16 KiB are omitted.
+Type an explicit path such as `~/Projects`, `/tmp` or `../reports` to navigate directly. Paths follow the
+active panel's filesystem, so you can also type a path on a connected server. Spotlight results come from
+indexed local volumes. Use a typed path for folders outside that index.
+
+The palette uses Spotlight's existing metadata without scanning folders. Access or authentication may be
+requested when you open a result.
 
 To navigate to an arbitrary location on the filesystem, you can use the Go To Folder dialog opened by `Shift + Cmd + G` or through the menu `Go > Go To Folder...`.
 In this dialog, you can type any path, and after clicking the Go button Das Commander will navigate to the specified folder.

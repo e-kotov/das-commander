@@ -472,3 +472,51 @@ TEST_CASE(PREFIX "rejects expensive queries over a large corpus before running t
 }
 
 #undef PREFIX
+
+TEST_CASE(PREFIX "Spotlight matches literal folder names and excludes packages")
+{
+    NSPredicate *const predicate = IndexedFolderPredicate(@" café* ");
+    REQUIRE(predicate != nil);
+    CHECK([predicate
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE* reports"}]);
+    CHECK_FALSE([predicate
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE reports"}]);
+    CHECK_FALSE([predicate evaluateWithObject:@{
+        @"kMDItemContentType": @"com.apple.application-bundle",
+        NSMetadataItemFSNameKey: @"CAFE* reports"
+    }]);
+    CHECK(IndexedFolderPredicate(@"~/unvisited/") == nil);
+    CHECK(IndexedFolderPredicate(@" ") == nil);
+}
+
+TEST_CASE(PREFIX "indexed results are native, deduplicated and require no VFS calls")
+{
+    const auto host = std::make_shared<CountingHost>(VFSNativeHost::UniqueTag);
+    Snapshot known;
+    known.entries.push_back({.destination = Location("/known/"), .title = @"Alias", .path = @"/known/"});
+    NSArray<NSURL *> *const urls = @[
+        [NSURL fileURLWithPath:@"/known" isDirectory:YES],
+        [NSURL fileURLWithPath:@"/unvisited" isDirectory:YES],
+        [NSURL fileURLWithPath:@"/unvisited/" isDirectory:YES],
+        [NSURL URLWithString:@"sftp://server/elsewhere/"]
+    ];
+    const auto indexed = IndexedFolders(urls, host, known);
+    REQUIRE(indexed.size() == 1);
+    REQUIRE(std::holds_alternative<nc::vfs::VFSPath>(indexed.front().destination));
+    const auto &path = std::get<nc::vfs::VFSPath>(indexed.front().destination);
+    CHECK(path.Host() == host);
+    CHECK((path.Path() == "/unvisited" || path.Path() == "/unvisited/"));
+    CHECK(indexed.front().source == Source::Indexed);
+    CHECK(host->io_calls == 0);
+}
+
+TEST_CASE(PREFIX "typed path mode retains significant spaces and rejects embedded NULs")
+{
+    CHECK_FALSE(IsExplicitPath(@"unvisited/project"));
+    CHECK(IsExplicitPath(@"../project"));
+    CHECK(IsExplicitPath(@"~"));
+    CHECK(TypedPathBytes(@"/folder with a space ", false) == "/folder with a space ");
+    const unichar chars[] = {'/', 'x', 0, 'y'};
+    NSString *const embedded_nul = [NSString stringWithCharacters:chars length:4];
+    CHECK_FALSE(TypedPathBytes(embedded_nul, false).has_value());
+}

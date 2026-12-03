@@ -7,7 +7,12 @@
 #include "../PanelView.h"
 #include <Base/dispatch_cpp.h>
 #include <CUI/CommandPopover.h>
+#include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
+#include <NimbleCommander/Core/AnyHolder.h>
+#include <Utility/StringExtras.h>
 #include <Utility/ObjCpp.h>
+
+#include <algorithm>
 
 using namespace nc::panel;
 
@@ -83,8 +88,12 @@ void Navigate(const go_to_palette::Destination &_destination,
         };
     };
 
-    // These are the same typed restoration routes used by ShowGoToPopup. No conversion to a native path, existence
-    // probe, or history write: successful panel navigation performs the usual history/frecency updates itself.
+    // Successful panel navigation performs the usual history and frecency updates.
+    if( const auto path = std::get_if<nc::vfs::VFSPath>(&_destination) ) {
+        load(path->Path())(path->Host());
+        return;
+    }
+    // Restore known destinations via the same typed routes as ShowGoToPopup.
     if( const auto location = std::get_if<std::shared_ptr<const FavoriteLocationsStorage::Location>>(&_destination) ) {
         auto restorer = actions::AsyncPersistentLocationRestorer(panel, panel.vfsInstanceManager, _network_manager);
         restorer.Restore((*location)->hosts_stack, load((*location)->hosts_stack.path), failure);
@@ -106,6 +115,8 @@ NSString *SourceTitle(go_to_palette::Source _source)
             return NSLocalizedString(@"Panel History", "Go To palette section");
         case go_to_palette::Source::Frecent:
             return NSLocalizedString(@"Frequently Visited", "Go To palette section");
+        case go_to_palette::Source::Indexed:
+            return NSLocalizedString(@"Indexed Folders", "Go To palette section");
     }
     return @"";
 }
@@ -138,6 +149,12 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     NSArray<NCCommandPopoverItem *> *m_Items;
     NSArray<NCCommandPopoverItem *> *m_InitialItems;
     NCCommandPopover *m_Popover;
+    NSString *m_Search;
+    NSMetadataQuery *m_MetadataQuery;
+    NSArray<NCCommandPopoverItem *> *m_IndexedItems;
+    uint64_t m_SearchGeneration;
+    bool m_Searching;
+    bool m_SearchFailed;
 }
 
 - (instancetype)initWithState:(MainWindowFilePanelState *)_state
@@ -159,25 +176,17 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
                 [initial addObject:[NCCommandPopoverItem sectionHeaderWithTitle:SourceTitle(entry.source)]];
                 previous_source = entry.source;
             }
-            NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
-            item.title = [entry.title isEqualToString:entry.path]
-                             ? entry.path
-                             : [NSString stringWithFormat:@"%@ — %@", entry.title, entry.path];
-            item.toolTip = entry.path;
-            // Intentionally no path-specific icon: NSWorkspace iconForFile: can access a volume or resolve a link.
-            item.tag = static_cast<NSInteger>(i);
-            item.target = self;
-            item.action = @selector(onLocationChosen:);
+            NCCommandPopoverItem *const item = [self itemForEntry:entry];
             [items addObject:item];
             [initial addObject:item];
         }
         if( initial.count == 0 )
-            [initial addObject:Message(NSLocalizedString(@"No known folders yet", "Empty Go To palette"))];
+            [initial addObject:Message(NSLocalizedString(@"Type a folder name or path", "Empty Go To palette"))];
         m_Items = items;
         m_InitialItems = initial;
 
         m_Popover = [[NCCommandPopover alloc]
-            initWithTitle:NSLocalizedString(@"Search known folders", "Go To palette search placeholder")];
+            initWithTitle:NSLocalizedString(@"Find a folder by name or path", "Go To palette search placeholder")];
         m_Popover.delegate = self;
         m_Popover.minimumTitleWidth = 480.;
         m_Popover.allowsNumericHotkeys = false;
@@ -189,6 +198,126 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
             [m_Popover addItem:item];
     }
     return self;
+}
+
+- (NCCommandPopoverItem *)itemForEntry:(const go_to_palette::Entry &)_entry
+{
+    NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
+    item.title = [_entry.title isEqualToString:_entry.path]
+                     ? _entry.path
+                     : [NSString stringWithFormat:@"%@ — %@", _entry.title, _entry.path];
+    item.toolTip = _entry.path;
+    // A path-specific icon can access the volume or resolve a link before selection.
+    item.representedObject = [[AnyHolder alloc] initWithAny:std::any{_entry.destination}];
+    item.target = self;
+    item.action = @selector(onLocationChosen:);
+    return item;
+}
+
+- (void)stopIndexedSearch
+{
+    if( m_MetadataQuery == nil )
+        return;
+    [NSNotificationCenter.defaultCenter removeObserver:self
+                                                  name:NSMetadataQueryDidFinishGatheringNotification
+                                                object:m_MetadataQuery];
+    [m_MetadataQuery stopQuery];
+    m_MetadataQuery = nil;
+}
+
+- (void)indexedSearchFinished:(NSNotification *)_notification
+{
+    NSMetadataQuery *const query = nc::objc_cast<NSMetadataQuery>(_notification.object);
+    __weak NCGoToPaletteController *const weak_self = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weak_self collectIndexedResults:query];
+    });
+}
+
+- (void)collectIndexedResults:(NSMetadataQuery *)_query
+{
+    if( _query == nil || _query != m_MetadataQuery )
+        return;
+    [_query disableUpdates];
+    NSMutableArray<NSURL *> *const urls = [NSMutableArray array];
+    // Bound the snapshot even when the index matches thousands of folders.
+    const NSUInteger count = std::min(_query.resultCount, go_to_palette::g_MaxIndexedResults * 4);
+    for( NSUInteger i = 0; i < count; ++i ) {
+        id value = [_query valueOfAttribute:NSMetadataItemURLKey forResultAtIndex:i];
+        if( NSURL *url = nc::objc_cast<NSURL>(value) )
+            [urls addObject:url];
+    }
+    [self stopIndexedSearch];
+
+    const auto host = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+    NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray array];
+    for( const auto &entry : go_to_palette::IndexedFolders(urls, host, m_Snapshot) )
+        [items addObject:[self itemForEntry:entry]];
+    m_IndexedItems = items;
+    m_Searching = false;
+    [m_Popover reloadSearchResults];
+}
+
+- (void)startIndexedSearch:(NSPredicate *)_predicate generation:(uint64_t)_generation
+{
+    if( _generation != m_SearchGeneration )
+        return;
+
+    m_MetadataQuery = [NSMetadataQuery new];
+    m_MetadataQuery.searchScopes = @[NSMetadataQueryIndexedLocalComputerScope];
+    m_MetadataQuery.predicate = _predicate;
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(indexedSearchFinished:)
+                                               name:NSMetadataQueryDidFinishGatheringNotification
+                                             object:m_MetadataQuery];
+    if( ![m_MetadataQuery startQuery] ) {
+        [self stopIndexedSearch];
+        m_Searching = false;
+        m_SearchFailed = true;
+        [m_Popover reloadSearchResults];
+    }
+}
+
+- (void)updateSearch:(NSString *)_search
+{
+    if( [m_Search isEqualToString:_search] )
+        return;
+    m_Search = [_search copy];
+    const uint64_t generation = ++m_SearchGeneration;
+    [self stopIndexedSearch];
+    m_IndexedItems = nil;
+    m_SearchFailed = false;
+    NSPredicate *const predicate = go_to_palette::IndexedFolderPredicate(_search);
+    m_Searching = predicate != nil;
+    if( predicate == nil )
+        return;
+
+    __weak NCGoToPaletteController *const weak_self = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      [weak_self startIndexedSearch:predicate generation:generation];
+    });
+}
+
+- (NSArray<NCCommandPopoverItem *> *)itemsForTypedPath:(NSString *)_search
+{
+    PanelController *const panel = m_Target.panel;
+    if( panel == nil )
+        return @[];
+    const auto host = panel.isUniform ? panel.vfs : nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+    if( !host )
+        return @[];
+    const auto input = go_to_palette::TypedPathBytes(_search, host->IsNativeFS());
+    if( !input )
+        return @[Message(NSLocalizedString(@"Invalid folder path", "Go To palette path error"))];
+    const auto path = [panel expandPath:*input];
+    if( path.empty() || path.front() != '/' || path.size() > go_to_palette::g_MaxPathBytes )
+        return @[Message(NSLocalizedString(@"Invalid folder path", "Go To palette path error"))];
+    const go_to_palette::Entry entry{
+        .destination = nc::vfs::VFSPath(host, path),
+        .title = NSLocalizedString(@"Go to folder", "Go To palette path action"),
+        .path = [NSString stringWithUTF8StdStringFallback:path],
+    };
+    return @[[self itemForEntry:entry]];
 }
 
 - (void)showRelativeToRect:(NSRect)_rect ofView:(NSView *)_view
@@ -204,25 +333,43 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
 - (NSArray<NCCommandPopoverItem *> *)commandPopover:(NCCommandPopover *) [[maybe_unused]] _popover
                                itemsForSearchString:(NSString *)_search
 {
+    [self updateSearch:_search];
+    if( go_to_palette::IsExplicitPath(_search) )
+        return [self itemsForTypedPath:_search];
     if( !go_to_palette::QueryFitsBudget(_search, m_Snapshot) )
         return @[Message(NSLocalizedString(@"Search is too long; use fewer characters", "Go To palette search limit"))];
     if( command_palette::IsBlankQuery(_search) )
         return m_InitialItems;
+
     NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray array];
     for( const size_t i : go_to_palette::Rank(_search, m_Snapshot) )
         [items addObject:m_Items[i]];
-    if( items.count == 0 )
-        [items addObject:Message(NSLocalizedString(@"No matching known folders", "Go To palette with no matches"))];
+    if( m_IndexedItems.count != 0 ) {
+        [items addObject:[NCCommandPopoverItem sectionHeaderWithTitle:SourceTitle(go_to_palette::Source::Indexed)]];
+        [items addObjectsFromArray:m_IndexedItems];
+    }
+    if( m_Searching )
+        [items addObject:Message(NSLocalizedString(@"Searching Spotlight…", "Go To palette search in progress"))];
+    else if( m_SearchFailed )
+        [items addObject:Message(NSLocalizedString(@"Spotlight search is unavailable. You can type a folder path.",
+                                                   "Go To palette search error"))];
+    else if( items.count == 0 )
+        [items addObject:Message(NSLocalizedString(@"No matching folders. Try a name or type a path.",
+                                                   "Go To palette with no matches"))];
     return items;
 }
 
 - (void)onLocationChosen:(id)_sender
 {
     const auto item = nc::objc_cast<NCCommandPopoverItem>(_sender);
-    if( item == nil || item.tag < 0 || static_cast<size_t>(item.tag) >= m_Snapshot.entries.size() )
+    const auto holder = nc::objc_cast<AnyHolder>(item.representedObject);
+    if( holder == nil )
+        return;
+    const auto *const selected = std::any_cast<go_to_palette::Destination>(&holder.any);
+    if( selected == nullptr )
         return;
     // NCCommandPopover closes before calling the action. Keep the payload, not a reference into its controller.
-    const auto destination = m_Snapshot.entries[static_cast<size_t>(item.tag)].destination;
+    const auto destination = *selected;
     const Target target = m_Target;
     NetworkConnectionsManager *const network_manager = m_NetworkManager;
     NSWindow *const window = target.window;
@@ -236,6 +383,8 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
 
 - (void)commandPopoverDidClose:(NCCommandPopover *) [[maybe_unused]] _popover
 {
+    ++m_SearchGeneration;
+    [self stopIndexedSearch];
     NCGoToPaletteController *const keep_alive = self;
     if( g_CurrentGoToPalette == self )
         g_CurrentGoToPalette = nil;

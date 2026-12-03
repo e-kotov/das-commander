@@ -192,6 +192,7 @@ bool DrainMainQueue()
                         panel:(PanelController *)_panel
                      snapshot:(palette::Snapshot)_snapshot
                networkManager:(NetworkConnectionsManager &)_network_manager;
+- (NCCommandPopoverItem *)itemForEntry:(const palette::Entry &)_entry;
 - (void)onLocationChosen:(id)_sender;
 @end
 
@@ -204,6 +205,7 @@ struct NavigationContext {
     NCGoToPaletteUTPanel *panel = [[NCGoToPaletteUTPanel alloc] init];
     NCGoToPaletteUTState *state = [[NCGoToPaletteUTState alloc] init];
     id<NCGoToPaletteNavigationUTController> controller;
+    palette::Entry entry;
     const std::string path = "/same-name/\xFF/"; // not UTF-8: navigation must retain the original bytes
 
     NavigationContext()
@@ -224,10 +226,11 @@ struct NavigationContext {
         const auto listing = VFSListing::Build(std::move(input));
         ListingPromise promise{*listing, [&](const VFSHostPtr &_host) { return manager.TameVFS(_host); }};
         palette::Snapshot snapshot;
-        snapshot.entries.push_back({.destination = promise,
-                                    .title = @"Folder",
-                                    .path = @"test://server/same-name/folder/",
-                                    .source = palette::Source::History});
+        entry = {.destination = promise,
+                 .title = @"Folder",
+                 .path = @"test://server/same-name/folder/",
+                 .source = palette::Source::History};
+        snapshot.entries.push_back(entry);
         snapshot.candidates.emplace_back(snapshot.entries[0].title, snapshot.entries[0].path);
         controller =
             [static_cast<id<NCGoToPaletteNavigationUTController>>([NSClassFromString(@"NCGoToPaletteController") alloc])
@@ -249,12 +252,7 @@ struct NavigationContext {
         panel = nil;
     }
 
-    void Choose()
-    {
-        NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
-        item.tag = 0;
-        [controller onLocationChosen:item];
-    }
+    void Choose() { [controller onLocationChosen:[controller itemForEntry:entry]]; }
 
     void Restore()
     {
@@ -291,6 +289,20 @@ TEST_CASE(PREFIX "Selection restores only after the deferred target check and pr
     CHECK(request->InitiatedByUser);
     CHECK(static_cast<bool>(request->LoadingResultCallback));
     CHECK(ctx.panel->epoch == 43);
+}
+
+TEST_CASE(PREFIX "An indexed or typed path navigates on its captured host without restoration")
+{
+    NavigationContext ctx;
+    ctx.entry.destination = nc::vfs::VFSPath(ctx.manager.host, "/unvisited/");
+    ctx.Choose();
+    CHECK(ctx.panel->requests.empty());
+    REQUIRE(DrainMainQueue());
+    CHECK(ctx.panel->tasks.empty());
+    CHECK(ctx.manager.restores == 0);
+    REQUIRE(ctx.panel->requests.size() == 1);
+    CHECK(ctx.panel->requests.front()->VFS == ctx.manager.host);
+    CHECK(ctx.panel->requests.front()->RequestedDirectory == "/unvisited/");
 }
 
 TEST_CASE(PREFIX "A target changed before deferred activation never starts restoration")
