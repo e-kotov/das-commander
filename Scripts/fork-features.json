@@ -21,7 +21,7 @@
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"
     ],
-    "manual": "Open the palette with Command-P and Esc on a local file and on the .. row. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
+    "manual": "Open the same palette with Command-P, Esc, and Control-Command-G on a local file and on the .. row. Confirm the initial sections and query results match across shortcuts. Use Reveal in Finder and Open With to act on the parent, including from the right-click menu. Repeat a search after making a choice and relaunching the app to check Best Match. Confirm both shortcuts still work on .. in a remote listing and after remapping in Settings."
   },
   "Spotlight Go To palette": {
     "tests": [
@@ -29,7 +29,7 @@
       "Source/NimbleCommander/NimbleCommander/Tests/GoToPaletteNavigation_UT.mm",
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPopoverInput_UT.mm"
     ],
-    "manual": "Open Go > Go To Palette with Ctrl-Cmd-G. Find an indexed unvisited folder by name and navigate by an explicit local or remote path. Check keyboard focus, clearing, CJK input and paste. Trace candidate path access and privacy prompts while opening and typing. Select local, missing, offline and archive locations, including identical-looking paths on different hosts. Change tabs or close the window during a delayed restore and confirm that a stale result cannot navigate or report an error."
+    "manual": "Open the Command Palette with Ctrl-Cmd-G. Find an indexed unvisited folder by name and navigate by an explicit local or remote path. Check keyboard focus, clearing, CJK input and paste. Trace candidate path access and privacy prompts while opening and typing. Select local, missing, offline and archive locations, including identical-looking paths on different hosts. Change tabs or close the window during a delayed restore and confirm that a stale result cannot navigate or report an error."
   },
   "OpenSSH SFTP and connection restoration": {
     "tests": [

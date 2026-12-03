@@ -233,7 +233,7 @@ struct NavigationContext {
         snapshot.entries.push_back(entry);
         snapshot.candidates.emplace_back(snapshot.entries[0].title, snapshot.entries[0].path);
         controller =
-            [static_cast<id<NCGoToPaletteNavigationUTController>>([NSClassFromString(@"NCGoToPaletteController") alloc])
+            [static_cast<id<NCGoToPaletteNavigationUTController>>([NSClassFromString(@"NCPaletteFolderSearch") alloc])
                  initWithState:reinterpret_cast<MainWindowFilePanelState *>(state)
                          panel:reinterpret_cast<PanelController *>(panel)
                       snapshot:std::move(snapshot)

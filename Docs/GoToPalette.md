@@ -1,6 +1,6 @@
-# Go To Palette
+# Folders in the Command Palette
 
-**Go > Go To Palette…** opens with **Ctrl + Cmd + G**. The first screen lists favorites, recent folders in
+**Cmd + P**, **Esc**, and **Ctrl + Cmd + G** open the same Command Palette. The first screen lists favorites, recent folders in
 the active panel, and frequently visited folders. Type at least two characters to discover folders by name
 on Spotlight-indexed volumes, or enter an explicit path beginning with `/`, `~/`, `./`, or `../`.
 The typed path opens on the active panel's filesystem. Spotlight results always open on the local filesystem.

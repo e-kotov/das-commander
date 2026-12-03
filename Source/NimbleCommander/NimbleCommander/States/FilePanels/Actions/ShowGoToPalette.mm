@@ -141,25 +141,14 @@ NCCommandPopoverItem *Message(NSString *_text)
 
 } // namespace
 
-@interface NCGoToPaletteController : NSObject <NCCommandPopoverDelegate>
-- (instancetype)initWithState:(MainWindowFilePanelState *)_state
-                        panel:(PanelController *)_panel
-                     snapshot:(go_to_palette::Snapshot)_snapshot
-               networkManager:(NetworkConnectionsManager &)_network_manager;
-- (void)showRelativeToRect:(NSRect)_rect ofView:(NSView *)_view;
-- (void)close;
-@end
-
-static NCGoToPaletteController *g_CurrentGoToPalette = nil;
 static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexedResults * 4;
 
-@implementation NCGoToPaletteController {
+@implementation NCPaletteFolderSearch {
     Target m_Target;
     NetworkConnectionsManager *m_NetworkManager;
     go_to_palette::Snapshot m_Snapshot;
     NSArray<NCCommandPopoverItem *> *m_Items;
     NSArray<NCCommandPopoverItem *> *m_InitialItems;
-    NCCommandPopover *m_Popover;
     NSString *m_Search;
     NSMetadataQuery *m_MetadataQuery;
     go_to_palette::IndexedMatch m_Match;
@@ -183,32 +172,23 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
         NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray array];
         NSMutableArray<NCCommandPopoverItem *> *const initial = [NSMutableArray array];
         std::optional<go_to_palette::Source> previous_source;
-        for( size_t i = 0; i < m_Snapshot.entries.size(); ++i ) {
-            const auto &entry = m_Snapshot.entries[i];
+        size_t suggestions = 0;
+        for( const auto &entry : m_Snapshot.entries ) {
+            NCCommandPopoverItem *const item = [self itemForEntry:entry];
+            [items addObject:item];
+
             if( previous_source != entry.source ) {
                 [initial addObject:[NCCommandPopoverItem sectionHeaderWithTitle:SourceTitle(entry.source)]];
                 previous_source = entry.source;
+                suggestions = 0;
             }
-            NCCommandPopoverItem *const item = [self itemForEntry:entry];
-            [items addObject:item];
-            [initial addObject:item];
+            if( suggestions < 3 ) {
+                [initial addObject:item];
+                ++suggestions;
+            }
         }
-        if( initial.count == 0 )
-            [initial addObject:Message(NSLocalizedString(@"Type a folder name or path", "Empty Go To palette"))];
         m_Items = items;
         m_InitialItems = initial;
-
-        m_Popover = [[NCCommandPopover alloc]
-            initWithTitle:NSLocalizedString(@"Find a folder by name or path", "Go To palette search placeholder")];
-        m_Popover.delegate = self;
-        m_Popover.minimumTitleWidth = 480.;
-        m_Popover.allowsNumericHotkeys = false;
-        m_Popover.allowsSpacesInSearch = true;
-        m_Popover.hoverSelectsRowsOnlyOnMovement = true;
-        m_Popover.focusesSearchField = true;
-        m_Popover.maximumVisibleRows = 18;
-        for( NCCommandPopoverItem *item in m_InitialItems )
-            [m_Popover addItem:item];
     }
     return self;
 }
@@ -216,9 +196,12 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
 - (NCCommandPopoverItem *)itemForEntry:(const go_to_palette::Entry &)_entry
 {
     NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
-    item.title = [_entry.title isEqualToString:_entry.path]
-                     ? _entry.path
-                     : [NSString stringWithFormat:@"%@ — %@", _entry.title, _entry.path];
+    NSString *const short_path = _entry.path.stringByAbbreviatingWithTildeInPath;
+    NSString *const title = [_entry.title isEqualToString:_entry.path]
+                                ? short_path
+                                : [NSString stringWithFormat:@"%@ — %@", _entry.title, short_path];
+    item.title =
+        StringByTruncatingToWidth(title, 520., kTruncateAtMiddle, @{NSFontAttributeName: [NSFont menuFontOfSize:0.]});
     item.toolTip = _entry.path;
     // A path-specific icon can access the volume or resolve a link before selection.
     item.representedObject = [[AnyHolder alloc] initWithAny:std::any{_entry.destination}];
@@ -245,7 +228,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
 {
     NSMetadataQuery *const query = nc::objc_cast<NSMetadataQuery>(_notification.object);
     const bool finished = [_notification.name isEqualToString:NSMetadataQueryDidFinishGatheringNotification];
-    __weak NCGoToPaletteController *const weak_self = self;
+    __weak NCPaletteFolderSearch *const weak_self = self;
     dispatch_async(dispatch_get_main_queue(), ^{
       [weak_self collectIndexedResults:query finished:finished];
     });
@@ -294,7 +277,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
     m_Searching = searching_exact && items.count < go_to_palette::g_MaxIndexedResults;
     if( m_Searching )
         [self startIndexedSearch:go_to_palette::IndexedMatch::Substring generation:m_SearchGeneration];
-    [m_Popover reloadSearchResults];
+    [self.popover reloadSearchResults];
 }
 
 - (void)startIndexedSearch:(go_to_palette::IndexedMatch)_match generation:(uint64_t)_generation
@@ -316,7 +299,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
         [self stopIndexedSearch];
         m_Searching = false;
         m_SearchFailed = true;
-        [m_Popover reloadSearchResults];
+        [self.popover reloadSearchResults];
     }
 }
 
@@ -335,7 +318,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
     if( predicate == nil )
         return;
 
-    __weak NCGoToPaletteController *const weak_self = self;
+    __weak NCPaletteFolderSearch *const weak_self = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
       [weak_self startIndexedSearch:go_to_palette::IndexedMatch::Exact generation:generation];
     });
@@ -365,18 +348,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
     return @[[self itemForEntry:entry]];
 }
 
-- (void)showRelativeToRect:(NSRect)_rect ofView:(NSView *)_view
-{
-    [m_Popover showRelativeToRect:_rect ofView:_view alignment:NCCommandPopoverAlignment::Center];
-}
-
-- (void)close
-{
-    [m_Popover close];
-}
-
-- (NSArray<NCCommandPopoverItem *> *)commandPopover:(NCCommandPopover *) [[maybe_unused]] _popover
-                               itemsForSearchString:(NSString *)_search
+- (NSArray<NCCommandPopoverItem *> *)itemsMatchingString:(NSString *)_search
 {
     NSString *const path_input = [_search stringByTrimmingLeadingWhitespace];
     if( go_to_palette::IsExplicitPath(path_input) ) {
@@ -392,8 +364,13 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
         return m_InitialItems;
 
     NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray array];
-    for( const size_t i : go_to_palette::Rank(_search, m_Snapshot) )
-        [items addObject:m_Items[i]];
+    const auto known = go_to_palette::Rank(_search, m_Snapshot);
+    if( !known.empty() ) {
+        [items addObject:[NCCommandPopoverItem
+                             sectionHeaderWithTitle:NSLocalizedString(@"Known Folders", "Palette section")]];
+        for( const size_t i : known )
+            [items addObject:m_Items[i]];
+    }
     if( m_IndexedItems.count != 0 ) {
         [items addObject:[NCCommandPopoverItem sectionHeaderWithTitle:SourceTitle(go_to_palette::Source::Indexed)]];
         [items addObjectsFromArray:m_IndexedItems];
@@ -403,9 +380,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
     else if( m_SearchFailed )
         [items addObject:Message(NSLocalizedString(@"Spotlight search is unavailable. You can type a folder path.",
                                                    "Go To palette search error"))];
-    else if( items.count == 0 )
-        [items addObject:Message(NSLocalizedString(@"No matching folders. Try a name or type a path.",
-                                                   "Go To palette with no matches"))];
+
     return items;
 }
 
@@ -428,54 +403,10 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
     });
 }
 
-- (void)commandPopoverDidClose:(NCCommandPopover *) [[maybe_unused]] _popover
+- (void)cancelPendingSearch
 {
     ++m_SearchGeneration;
     [self stopIndexedSearch];
-    NCGoToPaletteController *const keep_alive = self;
-    if( g_CurrentGoToPalette == self )
-        g_CurrentGoToPalette = nil;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      (void)keep_alive;
-    });
 }
 
 @end
-
-namespace nc::panel::actions {
-
-ShowGoToPalette::ShowGoToPalette(NetworkConnectionsManager &_network_manager) : m_NetworkManager(_network_manager)
-{
-}
-
-bool ShowGoToPalette::Predicate(MainWindowFilePanelState *_target) const
-{
-    if( g_CurrentGoToPalette != nil )
-        return true;
-    PanelController *const panel = _target.activePanelController;
-    if( panel == nil )
-        return false;
-    return Target{.state = _target, .panel = panel, .window = _target.window, .epoch = panel.navigationEpoch}
-        .IsCurrent();
-}
-
-void ShowGoToPalette::Perform(MainWindowFilePanelState *_target, [[maybe_unused]] id _sender) const
-{
-    if( g_CurrentGoToPalette != nil ) {
-        [g_CurrentGoToPalette close];
-        return;
-    }
-    if( !Predicate(_target) || !_target.favoriteLocationsStorage )
-        return;
-    PanelController *const panel = _target.activePanelController;
-    auto snapshot = go_to_palette::Collect(*_target.favoriteLocationsStorage, panel.history);
-    NCGoToPaletteController *const controller = [[NCGoToPaletteController alloc] initWithState:_target
-                                                                                         panel:panel
-                                                                                      snapshot:std::move(snapshot)
-                                                                                networkManager:m_NetworkManager];
-    g_CurrentGoToPalette = controller;
-    const NSRect bounds = _target.bounds;
-    [controller showRelativeToRect:NSMakeRect(0., bounds.size.height - 8., bounds.size.width, 0.) ofView:_target];
-}
-
-} // namespace nc::panel::actions

@@ -1214,13 +1214,13 @@
       }
     },
     "GtP-pl-Itm.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Go To Palette...\"; ObjectID = \"GtP-pl-Itm\";",
+      "comment" : "Class = \"NSMenuItem\"; title = \"Command Palette...\"; ObjectID = \"GtP-pl-Itm\";",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Go To Palette..."
+            "value" : "Command Palette..."
           }
         }
       }

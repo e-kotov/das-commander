@@ -29,10 +29,9 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
 
 See [What's New](WHATS_NEW.md#version-220) for the full list of changes.
 
-- **Go To Palette** finds indexed folders by name and opens typed paths in the active panel.
-- **[Command palette](Docs/Help.md#command-palette)** (`Cmd + P` or `Esc`): search commands,
-  favorite and recent folders, and apps for the current selection. `Esc` starts with **Open With**.
-  Both shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
+- **[Command palette](Docs/Help.md#command-palette)** opens with `Cmd + P`, `Esc`, or `Ctrl + Cmd + G`.
+  It searches commands, apps for the current selection, and folders by name or path, including Spotlight results.
+  Shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
   for repeated searches. **Open With** and **Reveal in Finder** also work on the local parent
   folder from the `..` row.
 - **[Clickable breadcrumbs](Docs/Help.md#header-path-bar)**: jump to a parent folder from a

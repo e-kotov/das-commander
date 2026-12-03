@@ -1,22 +1,27 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
 
-#include "DefaultAction.h"
+#include "../GoToPalette.h"
+#include <CUI/CommandPopover.h>
+
+@class MainWindowFilePanelState;
+@class PanelController;
 
 namespace nc::panel {
 class NetworkConnectionsManager;
 }
 
-namespace nc::panel::actions {
+// Supplies folder rows to the command palette and keeps their captured navigation context.
+@interface NCPaletteFolderSearch : NSObject
 
-// Searches a snapshot of already known folders. No path is accessed until a result is chosen.
-struct ShowGoToPalette final : StateAction {
-    explicit ShowGoToPalette(NetworkConnectionsManager &_network_manager);
-    [[nodiscard]] bool Predicate(MainWindowFilePanelState *_target) const override;
-    void Perform(MainWindowFilePanelState *_target, id _sender) const override;
+- (instancetype)initWithState:(MainWindowFilePanelState *)_state
+                        panel:(PanelController *)_panel
+                     snapshot:(nc::panel::go_to_palette::Snapshot)_snapshot
+               networkManager:(nc::panel::NetworkConnectionsManager &)_network_manager;
 
-private:
-    NetworkConnectionsManager &m_NetworkManager;
-};
+@property(nonatomic, weak) NCCommandPopover *popover;
 
-} // namespace nc::panel::actions
+- (NSArray<NCCommandPopoverItem *> *)itemsMatchingString:(NSString *)_search;
+- (void)cancelPendingSearch;
+
+@end

@@ -166,9 +166,9 @@ Here is what the popup looks like:
 
 ![GoTo popup](Help-goto-popup.png)
 
-### Go To Palette
+### Find folders in the Command Palette
 
-Press `Ctrl + Cmd + G` or choose `Go > Go To Palette...`. Type at least two characters of a folder name to
+Press `Ctrl + Cmd + G` or choose `Go > Command Palette...`. This opens the same palette as `Cmd + P` and `Esc`. Type at least two characters of a folder name to
 search macOS Spotlight's index, including folders you have never opened in Das Commander. Favorites, panel
 history and frequently visited folders appear immediately. Indexed results appear in their own section.
 Use the arrow keys and Return to open a folder, or Escape to close the palette.
@@ -235,16 +235,15 @@ On a regular folder, where a preview isn't useful, it calculates the size of the
 Packages, such as applications, and files, such as archives, are still previewed.
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
 
-### Open With Picker
-Press `Esc` while a file panel is focused to open the [command palette](#command-palette)
-with **Open With** first.
-The picker suggests the default app for a local item and apps you have used recently. Type an app name, then press
+### Open With in the Command Palette
+Open the [Command Palette](#command-palette) from a file panel. **Open With** suggests the default app
+for a local item and apps you have used recently. Type an app name, then press
 `Return` to open the selected items with it. If nothing is selected, the app opens the item under the cursor.
 
 The application you pick is remembered and appears among the suggestions next time.
 Focus `..` in a local folder to open its parent in Finder or another app. If files are
 selected, the palette uses the selection. Right-click `..` to act on the parent directly.
-`Esc` opens the picker only when it isn't already in use for something else: clearing a quick search query, closing Quick Look, and similar actions take precedence.
+Clearing a quick search or closing Quick Look takes precedence over opening the palette with `Esc`.
 
 ## Panel Management
 You can swap the contents of the left and right panels using the `Cmd + U` hotkey or the menu item `View > Swap Panels`.
@@ -471,10 +470,10 @@ This screenshot shows a `Volumes` Quick List:
 ![Quick List](Help-panel-quicklist.png)
 
 ## Command Palette
-Press `Cmd + P` or choose `Command > Command Palette...` to search
-menu commands, favorite and recent folders, and apps for the current selection. Press `Esc` from
-a file panel to open the same palette with **Open With** first. Change either shortcut in
-**Settings → Hotkeys** under **Command Palette** or **Open With Palette**.
+Press `Cmd + P`, `Ctrl + Cmd + G`, or `Esc` while working in a file panel. All three shortcuts
+open the same palette for commands, apps for the current selection, and folders. Set the aliases in
+**Settings → Hotkeys**. Spotlight results appear under **Indexed Folders**. Enter an explicit
+path to jump directly to a folder.
 
 - Type `sort ext` to find **Sort by Extension**, an app name to open the selected files with it, or a favorite folder name to switch the panel to that folder.
 - **Best Match** appears first when a result's name matches exactly or you recently chose a result
@@ -1049,7 +1048,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Connections                    | Cmd + 5                   |
 | &nbsp; &nbsp; Tags                           | Cmd + 6                   |
 | &nbsp; Go To Folder...                       | Shift + Cmd + G           |
-| &nbsp; Go To Palette...                      | Ctrl + Cmd + G            |
+| &nbsp; Command Palette...                    | Ctrl + Cmd + G            |
 | &nbsp; _**Connect To Submenu**_              |                           |
 | &nbsp; &nbsp; FTP Server...                  |                           |
 | &nbsp; &nbsp; SFTP Server...                 |                           |
@@ -1122,7 +1121,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Go to Home Folder              | Shift + ~                 |
 | &nbsp; &nbsp; Go to Root Folder              | /                         |
 | &nbsp; &nbsp; Show Preview / Folder Size     | Space                     |
-| &nbsp; &nbsp; Open With Palette              | Esc                       |
+| &nbsp; &nbsp; Command Palette                | Esc                       |
 | &nbsp; &nbsp; Show Tab №1..№10               |                           |
 | &nbsp; &nbsp; Focus Left Panel               | Shift + Cmd + Left        |
 | &nbsp; &nbsp; Focus Right Panel              | Shift + Cmd + Right       |

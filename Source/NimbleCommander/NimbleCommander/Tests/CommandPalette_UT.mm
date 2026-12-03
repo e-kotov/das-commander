@@ -3,6 +3,7 @@
 #include <NimbleCommander/Bootstrap/Actions.h>
 #include <NimbleCommander/States/FilePanels/Actions/OpenWithPicker.h>
 #include <NimbleCommander/States/FilePanels/Actions/ShowCommandPalette.h>
+#include <NimbleCommander/States/FilePanels/Actions/ShowGoToPalette.h>
 #include <NimbleCommander/States/FilePanels/CommandPalette.h>
 #include <NimbleCommander/States/FilePanels/FinderReveal.h>
 #include <NimbleCommander/States/FilePanels/PanelAux.h>
@@ -59,7 +60,21 @@ using namespace nc::panel::command_palette;
 }
 @end
 
-TEST_CASE(PREFIX "The palette defaults to Cmd+P and Open With can be reassigned from Escape")
+@interface NCCommandPaletteUTFolderSearch : NCPaletteFolderSearch
+@end
+
+@implementation NCCommandPaletteUTFolderSearch
+- (NSArray<NCCommandPopoverItem *> *)itemsMatchingString:(NSString *)_search
+{
+    if( ![_search isEqualToString:@"/fixture"] && ![_search isEqualToString:@"copy"] )
+        return @[];
+    NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
+    item.title = @"Copy folder fixture";
+    return @[item];
+}
+@end
+
+TEST_CASE(PREFIX "The palette defaults to Cmd+P and the panel alias can be reassigned from Escape")
 {
     [NSApplication sharedApplication];
     using nc::utility::ActionShortcut;
@@ -136,7 +151,7 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
     NCCommandPaletteController *const palette = [[NCCommandPaletteController alloc]
               initWithPanel:static_cast<PanelController *>(static_cast<id>(panel))
                    commands:std::move(commands)
-                  appsFirst:false
+               folderSearch:[[NCCommandPaletteUTFolderSearch alloc] init]
                  fileOpener:opener
            shortcutsManager:manager
         requestApplications:^OpenWithApplications(OpenWithApplicationsCompletion _completion) {
@@ -151,7 +166,11 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
                 return true;
         return false;
     };
+    CHECK(has_result(@"/fixture", @"Copy folder fixture"));
+    CHECK_FALSE(has_result(@"/fixture", @"Copy fixture"));
+    CHECK(requests == 0);
     CHECK(has_result(@"copy", @"Copy fixture"));
+    CHECK(has_result(@"copy", @"Copy folder fixture"));
     CHECK_FALSE(has_result(@"viewer", @"Fixture Viewer"));
     REQUIRE(complete != nil);
     CHECK(requests == 1);
