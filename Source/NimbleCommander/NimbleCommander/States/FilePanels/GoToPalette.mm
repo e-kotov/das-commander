@@ -11,8 +11,7 @@ namespace {
 
 bool ValidDirectory(std::string_view _path)
 {
-    return !_path.empty() && _path.front() == '/' && _path.size() <= g_MaxPathBytes &&
-           _path.find('\0') == std::string_view::npos;
+    return !_path.empty() && _path.front() == '/' && _path.size() <= g_MaxPathBytes && !_path.contains('\0');
 }
 
 NSString *DisplayString(const std::string &_text)

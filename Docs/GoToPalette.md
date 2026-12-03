@@ -2,8 +2,9 @@
 
 Implementation and verification notes, 3 December 2026.
 
-**Status:** draft pending the standard native test gate and interactive macOS verification. Originally developed
-against `main` at `6ac39c222e230105e6f05f911cb956bb48906d9b`, this branch now includes the changes from
+**Status:** draft pending a clean static-analysis gate and interactive macOS verification. The standard Debug
+native build and tests passed at `9365434c1`; subsequent cleanup commits require their own CI check. Originally
+developed against `main` at `6ac39c222e230105e6f05f911cb956bb48906d9b`, this branch now includes the changes from
 [PR #6](https://github.com/e-kotov/das-commander/pull/6) at `b68a882b1304ade76f748bc9268e83154fe70753`.
 PR #7 is stacked on that release branch until PR #6 lands. Its checks record subsequent CI results.
 
@@ -121,9 +122,17 @@ Native review of the original PR #7 head (`c26b7b0`) reported a successful app b
 target failed compilation because the new fixtures used implicit property synthesis, interface-declared ivars,
 and C-style casts. With those three warning classes demoted for diagnosis, the reviewer reported all 172 app
 tests passed, including the 23 new cases. That diagnostic result is not a standard-gate pass. This revision uses
-explicit synthesis, implementation-declared ivars, and C++ casts without weakening compiler settings; the
-standard native build and tests must pass on the combined branch. All three files are registered in the fork
-feature inventory, and the inherited-source footprint budget covers the reviewed integrations.
+explicit synthesis, implementation-declared ivars, and C++ casts without weakening compiler settings. All three
+files are registered in the fork feature inventory, and the inherited-source footprint budget covers the reviewed
+integrations.
+
+[Hosted Debug CI on `9365434c1`](https://github.com/e-kotov/das-commander/actions/runs/46999441604/job/143888266158)
+then passed the standard native build and all executed unit/local integration suites. `NimbleCommanderUT` passed
+3,158 assertions in 180 cases, including the 23 new cases. The six VFS skips and exclusion of Docker integration
+cases remain. The job failed later in clang-tidy: 226 warning lines matched the PR #6 baseline, while 41 came from
+the new palette sources/tests. This follow-up corrects the new findings without changing warning settings or adding
+`NOLINT` comments. It uses explicit integer/enum types, named fixture parameters, a reserved test vector, designated target initialization,
+`[[nodiscard]]`, and `string_view::contains`. CI on the updated head must confirm that cleanup.
 
 Local checks: LLVM 23 formatting gate, whitespace/diff checks, project/menu/catalog structural validation and patch
 application checks. A separate Linux probe compiled the exact existing `FuzzyScore` constants/helpers/function
@@ -134,7 +143,8 @@ snapshot/controller or an app build.
 The scorer-only stress case that motivated the work limit took about 950 ms for 268 million cells on this host;
 about 8 million cells took 33 ms. These are Linux measurements, not macOS latency claims.
 
-**Still required on macOS:** compile the app and run the new/existing tests, then check real keyboard focus and
+**Still required on macOS:** confirm subsequent changes through the standard build/tests, run the sanitizer
+configurations, and check real keyboard focus and
 toggle behavior, clicks/scrolling/placement, CJK input methods/dead keys/paste, inaccessible/deleted folders,
 symlink loops, offline/removable/network volumes, same-looking paths on different hosts, archive restoration,
 and changing/closing tabs or windows during a delayed load. Use a separate test account/app copy. Trace candidate
@@ -153,5 +163,6 @@ xcodebuild -project Source/NimbleCommander/NimbleCommander.xcodeproj \
 (cd Scripts && ./run_all_unit_tests.sh UBSAN)
 ```
 
-No macOS compilation, Cocoa test pass, interactive verification, or TCC/no-I/O runtime guarantee is asserted by
-this local patch. The base repository's previously reported test results do not validate these changes.
+The local workspace is Linux; the hosted native result above applies to its named commit and Debug configuration.
+It does not establish an interactive verification or TCC/no-I/O runtime guarantee. The base repository's previously
+reported test results do not validate these changes.

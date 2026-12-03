@@ -5,6 +5,7 @@
 #include "Favorites.h"
 #include "PanelHistory.h"
 
+#include <cstdint>
 #include <variant>
 
 namespace nc::panel::go_to_palette {
@@ -13,12 +14,12 @@ inline constexpr size_t g_MaxFavorites = 64;
 inline constexpr size_t g_MaxHistory = 128;
 inline constexpr size_t g_MaxFrecent = 64;
 inline constexpr size_t g_MaxEntries = g_MaxFavorites + g_MaxHistory + g_MaxFrecent;
-inline constexpr size_t g_MaxPathBytes = 16 * 1024;
+inline constexpr size_t g_MaxPathBytes = size_t{16} * 1024;
 inline constexpr NSUInteger g_MaxMatchLength = 2048;
 inline constexpr NSUInteger g_MaxQueryLength = 256;
 inline constexpr size_t g_MaxMatchCells = 8'000'000;
 
-enum class Source {
+enum class Source : std::uint8_t {
     Favorite,
     History,
     Frecent

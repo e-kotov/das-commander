@@ -24,9 +24,10 @@ public:
     bool throw_error = false;
     std::function<void()> during_restore;
 
-    Promise TameVFS(const VFSHostPtr &) override { return SpawnPromise(1); }
-    Promise PreserveVFS(const std::weak_ptr<VFSHost> &) override { return SpawnPromise(1); }
-    VFSHostPtr RetrieveVFS(const Promise &, std::function<bool()>) override
+    Promise TameVFS([[maybe_unused]] const VFSHostPtr &_instance) override { return SpawnPromise(1); }
+    Promise PreserveVFS([[maybe_unused]] const std::weak_ptr<VFSHost> &_instance) override { return SpawnPromise(1); }
+    VFSHostPtr RetrieveVFS([[maybe_unused]] const Promise &_promise,
+                           [[maybe_unused]] std::function<bool()> _cancel_checker) override
     {
         ++restores;
         if( during_restore )
@@ -35,18 +36,24 @@ public:
             throw nc::ErrorException{nc::Error{nc::Error::POSIX, EIO}};
         return return_null ? nullptr : host;
     }
-    const char *GetTag(const Promise &) override { return "palette-navigation-test"; }
-    Promise GetParentPromise(const Promise &) override { return {}; }
-    std::string GetVerboseVFSTitle(const Promise &) override { return "test://server"; }
+    const char *GetTag([[maybe_unused]] const Promise &_promise) override { return "palette-navigation-test"; }
+    Promise GetParentPromise([[maybe_unused]] const Promise &_promise) override { return {}; }
+    std::string GetVerboseVFSTitle([[maybe_unused]] const Promise &_promise) override { return "test://server"; }
     std::vector<std::weak_ptr<VFSHost>> AliveHosts() override { return {host}; }
     unsigned KnownVFSCount() override { return 1; }
-    Promise GetVFSPromiseByPosition(unsigned) override { return SpawnPromise(1); }
-    ObservationTicket ObserveAliveVFSListChanged(std::function<void()>) override { return {}; }
-    ObservationTicket ObserveKnownVFSListChanged(std::function<void()>) override { return {}; }
+    Promise GetVFSPromiseByPosition([[maybe_unused]] unsigned _at) override { return SpawnPromise(1); }
+    ObservationTicket ObserveAliveVFSListChanged([[maybe_unused]] std::function<void()> _callback) override
+    {
+        return {};
+    }
+    ObservationTicket ObserveKnownVFSListChanged([[maybe_unused]] std::function<void()> _callback) override
+    {
+        return {};
+    }
 
 private:
-    void IncPromiseCount(uint64_t) override {}
-    void DecPromiseCount(uint64_t) override {}
+    void IncPromiseCount([[maybe_unused]] uint64_t _inst_id) override {}
+    void DecPromiseCount([[maybe_unused]] uint64_t _inst_id) override {}
 };
 
 class PaletteUTNetworkManager : public NetworkConnectionsManager

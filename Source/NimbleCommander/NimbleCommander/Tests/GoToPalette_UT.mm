@@ -28,39 +28,48 @@ public:
 
     bool IsNativeFS() const noexcept override { return std::string_view{Tag()} == VFSNativeHost::UniqueTag; }
 
-    std::expected<VFSStat, nc::Error> Stat(std::string_view, unsigned long, const VFSCancelChecker &) override
+    std::expected<VFSStat, nc::Error> Stat([[maybe_unused]] std::string_view _path,
+                                           [[maybe_unused]] unsigned long _flags,
+                                           [[maybe_unused]] const VFSCancelChecker &_cancel_checker) override
     {
         ++io_calls;
         return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
     }
 
-    std::expected<VFSStatFS, nc::Error> StatFS(std::string_view, const VFSCancelChecker &) override
+    std::expected<VFSStatFS, nc::Error> StatFS([[maybe_unused]] std::string_view _path,
+                                               [[maybe_unused]] const VFSCancelChecker &_cancel_checker) override
     {
         ++io_calls;
         return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
     }
 
-    std::expected<std::string, nc::Error> ReadSymlink(std::string_view, const VFSCancelChecker &) override
+    std::expected<std::string, nc::Error> ReadSymlink([[maybe_unused]] std::string_view _path,
+                                                      [[maybe_unused]] const VFSCancelChecker &_cancel_checker) override
     {
         ++io_calls;
         return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
     }
 
     std::expected<VFSListingPtr, nc::Error>
-    FetchDirectoryListing(std::string_view, unsigned long, const VFSCancelChecker &) override
+    FetchDirectoryListing([[maybe_unused]] std::string_view _path,
+                          [[maybe_unused]] unsigned long _flags,
+                          [[maybe_unused]] const VFSCancelChecker &_cancel_checker) override
     {
         ++io_calls;
         return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
     }
 
-    std::expected<void, nc::Error> IterateDirectoryListing(std::string_view,
-                                                           const std::function<bool(const VFSDirEnt &)> &) override
+    std::expected<void, nc::Error>
+    IterateDirectoryListing([[maybe_unused]] std::string_view _path,
+                            [[maybe_unused]] const std::function<bool(const VFSDirEnt &)> &_handler) override
     {
         ++io_calls;
         return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
     }
 
-    std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view, const VFSCancelChecker &) override
+    std::expected<std::shared_ptr<VFSFile>, nc::Error>
+    CreateFile([[maybe_unused]] std::string_view _path,
+               [[maybe_unused]] const VFSCancelChecker &_cancel_checker) override
     {
         ++io_calls;
         return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
@@ -86,7 +95,8 @@ public:
     }
 
     Promise PreserveVFS(const std::weak_ptr<VFSHost> &_host) override { return TameVFS(_host.lock()); }
-    std::shared_ptr<VFSHost> RetrieveVFS(const Promise &, std::function<bool()>) override
+    std::shared_ptr<VFSHost> RetrieveVFS([[maybe_unused]] const Promise &_promise,
+                                         [[maybe_unused]] std::function<bool()> _cancel_checker) override
     {
         ++restorations;
         return nullptr;
@@ -95,7 +105,7 @@ public:
     {
         return return_null_tag ? nullptr : hosts.at(_promise.id() - 1)->Tag();
     }
-    Promise GetParentPromise(const Promise &) override { return {}; }
+    Promise GetParentPromise([[maybe_unused]] const Promise &_promise) override { return {}; }
     std::string GetVerboseVFSTitle(const Promise &_promise) override
     {
         const auto &host = hosts.at(_promise.id() - 1);
@@ -104,12 +114,18 @@ public:
     std::vector<std::weak_ptr<VFSHost>> AliveHosts() override { return {}; }
     unsigned KnownVFSCount() override { return static_cast<unsigned>(hosts.size()); }
     Promise GetVFSPromiseByPosition(unsigned _at) override { return SpawnPromise(_at + 1); }
-    ObservationTicket ObserveAliveVFSListChanged(std::function<void()>) override { return {}; }
-    ObservationTicket ObserveKnownVFSListChanged(std::function<void()>) override { return {}; }
+    ObservationTicket ObserveAliveVFSListChanged([[maybe_unused]] std::function<void()> _callback) override
+    {
+        return {};
+    }
+    ObservationTicket ObserveKnownVFSListChanged([[maybe_unused]] std::function<void()> _callback) override
+    {
+        return {};
+    }
 
 private:
-    void IncPromiseCount(uint64_t) override {}
-    void DecPromiseCount(uint64_t) override {}
+    void IncPromiseCount([[maybe_unused]] uint64_t _inst_id) override {}
+    void DecPromiseCount([[maybe_unused]] uint64_t _inst_id) override {}
 };
 
 class MetadataStorage final : public FavoriteLocationsStorage
@@ -121,18 +137,26 @@ public:
     mutable int frecent_reads = 0;
     mutable int requested_frecent = 0;
 
-    std::optional<Favorite> ComposeFavoriteLocation(VFSHost &, const std::string &, const std::string &) const override
+    std::optional<Favorite> ComposeFavoriteLocation([[maybe_unused]] VFSHost &_host,
+                                                    [[maybe_unused]] const std::string &_directory,
+                                                    [[maybe_unused]] const std::string &_title) const override
     {
         throw std::logic_error("collection must not compose or probe a location");
     }
-    void AddFavoriteLocation(Favorite) override { throw std::logic_error("collection must not write"); }
-    void SetFavorites(const std::vector<Favorite> &) override { throw std::logic_error("collection must not write"); }
+    void AddFavoriteLocation([[maybe_unused]] Favorite _favorite) override
+    {
+        throw std::logic_error("collection must not write");
+    }
+    void SetFavorites([[maybe_unused]] const std::vector<Favorite> &_new_favorites) override
+    {
+        throw std::logic_error("collection must not write");
+    }
     std::vector<Favorite> Favorites() const override
     {
         ++favorite_reads;
         return favorites;
     }
-    void ReportLocationVisit(VFSHost &, const std::string &) override
+    void ReportLocationVisit([[maybe_unused]] VFSHost &_host, [[maybe_unused]] const std::string &_directory) override
     {
         throw std::logic_error("collection must not record a visit");
     }
@@ -143,7 +167,7 @@ public:
         return frecent; // deliberately return too many in the limits test; Collect still enforces its cap
     }
     void ClearVisitedLocations() override { throw std::logic_error("collection must not write"); }
-    ObservationTicket ObserveFavoritesChanges(std::function<void()>) override { return {}; }
+    ObservationTicket ObserveFavoritesChanges([[maybe_unused]] std::function<void()> _callback) override { return {}; }
 };
 
 std::shared_ptr<const FavoriteLocationsStorage::Location>
@@ -190,6 +214,7 @@ std::string Directory(const Entry &_entry)
 std::vector<std::string> Directories(const Snapshot &_snapshot)
 {
     std::vector<std::string> result;
+    result.reserve(_snapshot.entries.size());
     for( const Entry &entry : _snapshot.entries )
         result.push_back(Directory(entry));
     return result;

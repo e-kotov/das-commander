@@ -20,7 +20,7 @@ struct Target {
     __weak NSWindow *window;
     uint64_t epoch;
 
-    bool IsCurrent() const
+    [[nodiscard]] bool IsCurrent() const
     {
         MainWindowFilePanelState *const s = state;
         PanelController *const p = panel;
@@ -147,7 +147,7 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
 {
     self = [super init];
     if( self ) {
-        m_Target = Target{_state, _panel, _state.window, _panel.navigationEpoch};
+        m_Target = Target{.state = _state, .panel = _panel, .window = _state.window, .epoch = _panel.navigationEpoch};
         m_NetworkManager = &_network_manager;
         m_Snapshot = std::move(_snapshot);
         NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray array];
@@ -259,7 +259,8 @@ bool ShowGoToPalette::Predicate(MainWindowFilePanelState *_target) const
     PanelController *const panel = _target.activePanelController;
     if( panel == nil )
         return false;
-    return Target{_target, panel, _target.window, panel.navigationEpoch}.IsCurrent();
+    return Target{.state = _target, .panel = panel, .window = _target.window, .epoch = panel.navigationEpoch}
+        .IsCurrent();
 }
 
 void ShowGoToPalette::Perform(MainWindowFilePanelState *_target, [[maybe_unused]] id _sender) const
