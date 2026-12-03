@@ -46,7 +46,7 @@
     return host;
 }
 
-- (NSView *)view
+- (nullable NSView *)view
 {
     return m_View;
 }
@@ -90,7 +90,7 @@
     return nil;
 }
 
-- (NSView *)view
+- (nullable NSView *)view
 {
     return nil;
 }

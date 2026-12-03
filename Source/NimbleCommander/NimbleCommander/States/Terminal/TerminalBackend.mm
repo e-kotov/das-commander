@@ -49,7 +49,7 @@ TerminalBackend SelectedTerminalBackend()
 
 @implementation NCTerminalBackendPreferencesHelper
 
-+ (nullable instancetype)attachToPreferencesView:(NSView *)_view
++ (nullable instancetype)attachToPreferencesView:(nullable NSView *)_view
 {
     if( _view == nil )
         return nil;
@@ -110,7 +110,7 @@ TerminalBackend SelectedTerminalBackend()
 
 @implementation NCTerminalBackendPreferencesHelper
 
-+ (nullable instancetype)attachToPreferencesView:(NSView *) [[maybe_unused]] _view
++ (nullable instancetype)attachToPreferencesView:(nullable NSView *) [[maybe_unused]] _view
 {
     return nil;
 }

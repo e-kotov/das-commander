@@ -17,7 +17,7 @@ namespace nc::term {
 
 @interface NCTerminalBackendPreferencesHelper : NSObject
 
-+ (nullable instancetype)attachToPreferencesView:(NSView *)_view;
++ (nullable instancetype)attachToPreferencesView:(nullable NSView *)_view;
 
 @end
 

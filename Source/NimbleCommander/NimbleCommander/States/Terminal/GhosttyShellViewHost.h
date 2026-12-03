@@ -28,7 +28,7 @@ struct GhosttyShellCallbacks {
                                 settings:(std::shared_ptr<nc::term::Settings>)_settings
                                callbacks:(nc::term::GhosttyShellCallbacks)_callbacks;
 
-@property(nonatomic, readonly) NSView *view;
+@property(nonatomic, readonly, nullable) NSView *view;
 @property(nonatomic, readonly) int cols;
 @property(nonatomic, readonly) int rows;
 
