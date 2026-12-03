@@ -177,7 +177,7 @@ private:
     static void OnRenderHoldTrampoline(GhosttyTerminal _terminal, void *_userdata, bool _held);
     static bool OnSizeTrampoline(GhosttyTerminal _terminal, void *_userdata, GhosttySizeReportSize *_out_size);
 
-    void EmitUserInputUnlocked(const std::string &_bytes);
+    void EmitUserInputUnlocked(std::string_view _bytes);
     bool UpdateRenderStateLocked(bool _respect_hold);
     [[nodiscard]] static std::string ReadGrapheme(GhosttyRenderStateRowCells _cells);
     [[nodiscard]] std::optional<std::string> FormatTerminalPlainLocked(const GhosttySelection *_selection) const;

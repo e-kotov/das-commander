@@ -898,42 +898,16 @@ void GhosttyVTAdapter::UnmarkText()
 
 bool GhosttyVTAdapter::CommitText(std::string_view _utf8)
 {
-    std::string emitted;
     {
         const std::lock_guard lock(m_Mutex);
         m_MarkedText.clear();
         m_MarkedSelectedRange = NSMakeRange(0, 0);
         if( m_Terminal == nullptr || _utf8.empty() )
             return false;
-
-        PasteSliceContext ctx{.utf8 = _utf8};
-        const GhosttyString mimes[1] = {
-            {.ptr = reinterpret_cast<const uint8_t *>(kMimeTextPlain.data()), .len = kMimeTextPlain.size()},
-        };
-        GhosttyPaste paste{};
-        ghostty_sized_init(&paste, sizeof(paste));
-        paste.location = GHOSTTY_CLIPBOARD_LOCATION_STANDARD;
-        paste.source = GHOSTTY_PASTE_SOURCE_TEXT;
-        paste.mimes = mimes;
-        paste.mimes_len = 1;
-        paste.reader = GhosttyMimeReader{.read = PasteMimeReader, .userdata = &ctx};
-        paste.allow_unsafe = true;
-
-        bool pasted = false;
-        m_PendingPasteOutput.clear();
-        m_HasPendingWritePtyUserRoute = true;
-        const GhosttyResult rc = ghostty_terminal_paste(m_Terminal, &paste, &pasted);
-        m_HasPendingWritePtyUserRoute = false;
-        if( rc != GHOSTTY_SUCCESS || !pasted ) {
-            m_PendingPasteOutput.clear();
-            return false;
-        }
-        emitted = std::move(m_PendingPasteOutput);
     }
 
-    if( emitted.empty() )
-        return false;
-    EmitUserInputUnlocked(emitted);
+    // Committed IME text is keyboard input. Clipboard paste uses Ghostty's paste encoder.
+    EmitUserInputUnlocked(_utf8);
     return true;
 }
 
@@ -1803,7 +1777,7 @@ bool GhosttyVTAdapter::OnSizeTrampoline([[maybe_unused]] GhosttyTerminal _termin
     return true;
 }
 
-void GhosttyVTAdapter::EmitUserInputUnlocked(const std::string &_bytes)
+void GhosttyVTAdapter::EmitUserInputUnlocked(std::string_view _bytes)
 {
     if( _bytes.empty() )
         return;

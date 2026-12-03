@@ -291,13 +291,14 @@ TEST_CASE(PREFIX "GhosttyVTAdapter selection modes, IME, paste, and flipped/unfl
         CHECK(adapter.Paste("hello\nworld", false) == GHOSTTY_SUCCESS);
         CHECK(user_input == "\x1b[200~hello\nworld\x1b[201~");
 
-        // IME preedit + commit.
+        // Committing preedit remains keyboard input even while bracketed paste is enabled.
         adapter.SetMarkedText("かな", NSMakeRange(0, 2));
         CHECK(adapter.HasMarkedText());
         user_input.clear();
         CHECK(adapter.CommitText("仮名"));
         CHECK(!adapter.HasMarkedText());
         CHECK(user_input == "仮名");
+        CHECK(adapter.IsModeEnabled(GHOSTTY_MODE_BRACKETED_PASTE));
 
         // Offscreen render works in both unflipped (CGBitmapContext) and flipped (NSView) modes.
         adapter.FeedOutput("\x1b[2J\x1b[H\x1b[48;2;240;10;20m \x1b[0mX");
