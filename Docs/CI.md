@@ -54,6 +54,11 @@ A newer run on the same branch cancels the stale one (`concurrency`), and every 
   `All` build already produces the integration test binaries, the Debug step also runs them
   (`RUN_LOCAL_INTEGRATION_TESTS=1`) **minus the `[docker]` cases**, so copying, deletion, linking,
   archives and the terminal integration tests run on every gate, not only nightly.
+  Maintainer PRs can reuse Xcode's compiler cache across runs using the same Xcode build and
+  runner architecture. Xcode checks the compilation inputs for each cache lookup. The build still
+  links and packages a fresh preview, regenerates the compilation database, and runs all the
+  usual tests. Check `hits / cacheable tasks` in the Debug log to see how much compilation was
+  reused. The first run on a PR or after an Xcode upgrade starts with a cold cache.
 - **clang-tidy** (inside the Debug step) - `Scripts/run_clang_tidy.sh --check --use-db run_all_unit_tests.tmp`,
   reusing the compilation database that the Debug build has just produced.
 - **integration-tests** - starts the docker/colima dependencies and runs

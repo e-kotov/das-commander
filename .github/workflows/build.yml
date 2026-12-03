@@ -211,11 +211,14 @@ jobs:
       DAS_ENABLE_GHOSTTY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && '1' || '0' }}
     steps:
     - name: Select the Xcode version
+      id: xcode
       run: |
         if [ -d "/Applications/Xcode_${XC_VERSION}.app" ]; then
           sudo xcode-select -s "/Applications/Xcode_${XC_VERSION}.app"
         fi
-        xcodebuild -version
+        xcode_version=$(xcodebuild -version)
+        printf '%s\n' "$xcode_version"
+        printf 'cache-toolchain=%s\n' "$(printf '%s\n' "$xcode_version" | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
     - uses: actions/checkout@v5
       with:
         fetch-depth: 0 # the test bundle uses the same commit-count build number as releases
@@ -234,8 +237,17 @@ jobs:
     - name: Install LLVM
       if: matrix.group.run_tidy
       run: brew install llvm@${{ env.LLVM_VERSION }}
+    - name: Cache Xcode compilation outputs
+      id: xcode_cache
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/das-xcode-cas
+        key: xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.cache-toolchain }}-${{ github.sha }}
+        restore-keys: xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.cache-toolchain }}-
     - name: Build and run the unit tests
       env:
+        DAS_XCODE_CACHE_PATH: ${{ steps.xcode_cache.outcome == 'success' && format('{0}/das-xcode-cas', runner.temp) || '' }}
         CONFIGS: ${{ matrix.group.configs }}
         RUN_TIDY: ${{ matrix.group.run_tidy }}
         DAS_GHOSTTY_DEFAULT_BACKEND: ${{ env.DAS_ENABLE_GHOSTTY }}
@@ -254,6 +266,9 @@ jobs:
             # minus the cases that need the Docker containers (those stay on the nightly job).
             EMIT_COMPILE_DB=1 RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh "$cfg"
             cp Scripts/run_all_unit_tests.tmp/xcodebuild.log "Scripts/ci-logs/xcodebuild-${cfg}.log" || true
+            if [ -n "$DAS_XCODE_CACHE_PATH" ]; then
+              grep -E 'hits / [0-9]+ cacheable tasks' Scripts/run_all_unit_tests.tmp/xcodebuild.log || true
+            fi
             if [ "$EXPORT_TEST_APP" = "true" ]; then
               # This is the app from the All build above, including the same sources and settings as
               # the tests. Keep the bundle intact and publish it only if the job succeeds.
