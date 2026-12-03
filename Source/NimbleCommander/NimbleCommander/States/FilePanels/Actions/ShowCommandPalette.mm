@@ -341,19 +341,26 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     using nc::utility::ActionShortcut;
     const ActionShortcut::EventData event_data{_event};
     const ActionShortcut shortcut{event_data};
-    ActionShortcut unshifted = shortcut;
-    if( _event.modifierFlags & NSEventModifierFlagShift ) {
+    ActionShortcut menu_shortcut = shortcut;
+    // The Settings recorder uses menu equivalents for the two delete keys.
+    if( shortcut.unicode == NSDeleteCharacter ) {
+        menu_shortcut.unicode = NSBackspaceCharacter;
+    }
+    else if( shortcut.unicode == NSDeleteFunctionKey ) {
+        menu_shortcut.unicode = 0x2326; // Erase to the Right
+    }
+    else if( _event.modifierFlags & NSEventModifierFlagShift ) {
         // The menu shortcut recorder uses the unmodified key, e.g. Shift+1 is stored as '1', not '!'.
         if( NSString *const characters = [_event charactersByApplyingModifiers:0]; characters.length == 1 ) {
             auto unshifted_data = event_data;
             unshifted_data.char_without_modifiers = [characters characterAtIndex:0];
-            unshifted = ActionShortcut{unshifted_data};
+            menu_shortcut = ActionShortcut{unshifted_data};
         }
     }
     const auto matches = [&](std::string_view _action) {
         const auto shortcuts = m_ShortcutsManager->ShortcutsFromAction(_action);
         return shortcuts && std::ranges::any_of(*shortcuts, [&](ActionShortcut _candidate) {
-                   return _candidate == shortcut || _candidate == unshifted;
+                   return _candidate == shortcut || _candidate == menu_shortcut;
                });
     };
     if( matches(g_PanelFolderAction) ) {

@@ -333,6 +333,11 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         REQUIRE([window performKeyEquivalent:PaletteKey(@"b", 11, modifiers)]);
         CHECK(picker.selectedSegment == 1);
         CHECK(shows(@"Copy Path"));
+
+        REQUIRE(manager.SetShortcutOverride("menu.command.panel_folder_palette", nc::utility::ActionShortcut{"⌘\x08"}));
+        REQUIRE([window performKeyEquivalent:PaletteKey(@"\x7f", 51, NSEventModifierFlagCommand)]);
+        CHECK(picker.selectedSegment == 0);
+        CHECK(shows(@"Copy fixture"));
     }
 
     SECTION("Dismissal discards the outstanding reply")
