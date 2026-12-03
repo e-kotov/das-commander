@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
 # Packaging for a signed release. The app itself (and the privileged helper inside it) is signed by
 # the Xcode archive/export with the NonMAS configuration's identity - by default the maintainer's
@@ -13,12 +13,12 @@ set -o pipefail
 
 if ! [ -x "$(command -v xcpretty)" ] ; then
     echo 'xcpretty is not found, aborting. (https://github.com/xcpretty/xcpretty)'
-    exit -1
+    exit 1
 fi
 
 if ! [ -x "$(command -v create-dmg)" ] ; then
     echo 'create-dmg is not found, aborting. (https://github.com/create-dmg/create-dmg)'
-    exit -1
+    exit 1
 fi
 
 # https://github.com/xcpretty/xcpretty/issues/48
@@ -54,24 +54,28 @@ fi
 mkdir -p "${BUILD_DIR}"
 mkdir -p "${ARCHIVE_PATH}"
 
-# Gather common flags in the XC variable
-XC="xcodebuild \
- -project ${XCODEPROJ} \
- -scheme NimbleCommander-NonMAS \
- -configuration Release \
- OTHER_CFLAGS=\"-fdebug-prefix-map=${ROOT_DIR}=.\""
+"${ROOT_DIR}/3rd_Party/libghostty-vt/bootstrap.sh"
+
+XC=(xcodebuild
+    -project "${XCODEPROJ}"
+    -scheme NimbleCommander-NonMAS
+    -configuration Release
+    "OTHER_CFLAGS=-fdebug-prefix-map=${ROOT_DIR}=."
+    DAS_ENABLE_GHOSTTY=1
+    DAS_GHOSTTY_DEFAULT_BACKEND=1
+)
 
 # Build and archive the project
-$XC -archivePath ${ARCHIVE_PATH} archive | xcpretty
+"${XC[@]}" -archivePath "${ARCHIVE_PATH}" archive | xcpretty
 
 # Export a signed version
 xcodebuild -exportArchive \
- -archivePath $ARCHIVE_PATH \
- -exportPath $BUILT_PATH \
+ -archivePath "${ARCHIVE_PATH}" \
+ -exportPath "${BUILT_PATH}" \
  -exportOptionsPlist "${EXPORT_OPTIONS}"
 
 # Extract the version number and the build number
-APP_NAME=$($XC -showBuildSettings | grep " FULL_PRODUCT_NAME =" | sed -e 's/.*= *//' )
+APP_NAME=$("${XC[@]}" -showBuildSettings | sed -n 's/^ *FULL_PRODUCT_NAME = *//p')
 APP_PATH="${BUILT_PATH}/${APP_NAME}"
 VERSION=$( $PBUDDY -c "Print CFBundleShortVersionString" "${APP_PATH}/Contents/Info.plist" )
 BUILD=$( $PBUDDY -c "Print CFBundleVersion" "${APP_PATH}/Contents/Info.plist" )
@@ -97,7 +101,7 @@ set -- \
  --volname "Das Commander" \
  --window-pos 200 200 \
  --window-size 610 386 \
- --background "dmg/background.png" \
+ --background "${SCRIPTS_DIR}/dmg/background.png" \
  --text-size 12 \
  --icon-size 128 \
  --icon "${APP_NAME}" 176 192 \
