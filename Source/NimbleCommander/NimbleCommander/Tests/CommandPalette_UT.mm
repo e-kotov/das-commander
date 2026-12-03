@@ -264,7 +264,7 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
                                                              backing:NSBackingStoreBuffered
                                                                defer:true];
         host.releasedWhenClosed = false;
-        const auto close_windows = nc::base::at_scope_end([&] {
+        const auto close_windows = at_scope_end([&] {
             [visible_palette close];
             [host close];
         });
