@@ -1328,6 +1328,147 @@ std::string GhosttyVTAdapter::ViewportText()
     return out;
 }
 
+int GhosttyVTAdapter::OccupiedViewportRows(bool _respect_hold)
+{
+    const std::lock_guard render_lock(m_RenderMutex);
+    if( !UpdateRenderStateLocked(_respect_hold) )
+        return 0;
+
+    uint16_t rows = 0;
+    bool full_height = false;
+    {
+        const std::lock_guard lock(m_Mutex);
+        if( m_Terminal == nullptr )
+            return 0;
+        rows = m_Rows;
+        if( rows == 0 )
+            return 0;
+        GhosttyTerminalScrollbar sb{};
+        ghostty_terminal_get(m_Terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &sb);
+        GhosttyTerminalScreen screen = GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+        ghostty_terminal_get(m_Terminal, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+        full_height = (sb.total > sb.len) || (screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE);
+    }
+
+    if( full_height )
+        return static_cast<int>(rows);
+
+    GhosttyRenderStateCursor cursor{};
+    ghostty_sized_init(&cursor, sizeof(cursor));
+    int occupied = 1;
+    if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor) == GHOSTTY_SUCCESS &&
+        cursor.viewport_has_value ) {
+        occupied = std::max(occupied, static_cast<int>(cursor.viewport_y) + 1);
+    }
+
+    GhosttyRenderStateColors colors{};
+    ghostty_sized_init(&colors, sizeof(colors));
+    const bool has_colors =
+        ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_COLORS, &colors) == GHOSTTY_SUCCESS;
+
+    if( ghostty_render_state_get(m_RenderState,
+                                 GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                                 static_cast<void *>(&m_RowIterator)) == GHOSTTY_SUCCESS ) {
+        int row_idx = 0;
+        while( ghostty_render_state_row_iterator_next(m_RowIterator) ) {
+            if( row_idx + 1 > occupied &&
+                ghostty_render_state_row_get(m_RowIterator,
+                                             GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                                             static_cast<void *>(&m_RowCells)) == GHOSTTY_SUCCESS ) {
+                while( ghostty_render_state_row_cells_next(m_RowCells) ) {
+                    const std::string grapheme = ReadGrapheme(m_RowCells);
+                    bool cell_occupied = !grapheme.empty() && grapheme != " ";
+                    if( !cell_occupied && has_colors ) {
+                        GhosttyColorRgb bg = colors.background;
+                        GhosttyStyle style{};
+                        ghostty_render_state_row_cells_get(
+                            m_RowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR, &bg);
+                        ghostty_render_state_row_cells_get(
+                            m_RowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style);
+                        cell_occupied = !ColorsEqual(bg, colors.background) || (style.flags & kStyleInverse) != 0;
+                    }
+                    if( cell_occupied ) {
+                        occupied = row_idx + 1;
+                        break;
+                    }
+                }
+            }
+            ++row_idx;
+        }
+    }
+
+    return std::clamp(occupied, 1, static_cast<int>(rows));
+}
+
+PromptLineSnapshot GhosttyVTAdapter::CapturePromptLine()
+{
+    const std::lock_guard render_lock(m_RenderMutex);
+    PromptLineSnapshot snap;
+    if( !UpdateRenderStateLocked(false) )
+        return snap;
+
+    GhosttyRenderStateCursor cursor{};
+    ghostty_sized_init(&cursor, sizeof(cursor));
+    if( ghostty_render_state_get(m_RenderState, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor) != GHOSTTY_SUCCESS ||
+        !cursor.viewport_has_value ) {
+        return snap;
+    }
+
+    if( ghostty_render_state_get(m_RenderState,
+                                 GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                                 static_cast<void *>(&m_RowIterator)) != GHOSTTY_SUCCESS ) {
+        return snap;
+    }
+
+    uint16_t row_idx = 0;
+    while( ghostty_render_state_row_iterator_next(m_RowIterator) ) {
+        if( row_idx == cursor.viewport_y ) {
+            if( ghostty_render_state_row_get(m_RowIterator,
+                                             GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                                             static_cast<void *>(&m_RowCells)) != GHOSTTY_SUCCESS ) {
+                return snap;
+            }
+            snap.valid = true;
+            snap.cursor_x = static_cast<int>(cursor.viewport_x);
+            snap.cursor_y = static_cast<int>(cursor.viewport_y);
+            uint16_t col = 0;
+            while( ghostty_render_state_row_cells_next(m_RowCells) ) {
+                if( col >= cursor.viewport_x )
+                    snap.tail_cells.push_back(ReadGrapheme(m_RowCells));
+                ++col;
+            }
+            return snap;
+        }
+        ++row_idx;
+    }
+
+    return snap;
+}
+
+bool GhosttyVTAdapter::IsPromptLineClean(const PromptLineSnapshot &_captured,
+                                         const PromptLineSnapshot &_current) noexcept
+{
+    if( !_captured.valid || !_current.valid )
+        return false;
+    if( _current.cursor_x != _captured.cursor_x || _current.cursor_y != _captured.cursor_y )
+        return false;
+
+    const auto is_blank = [](const std::string &_cell) noexcept { return _cell.empty() || _cell == " "; };
+    if( _current.tail_cells.size() == _captured.tail_cells.size() ) {
+        for( size_t i = 0; i < _current.tail_cells.size(); ++i ) {
+            const bool cur_blank = is_blank(_current.tail_cells[i]);
+            const bool orig_blank = is_blank(_captured.tail_cells[i]);
+            if( cur_blank && orig_blank )
+                continue;
+            if( _current.tail_cells[i] != _captured.tail_cells[i] )
+                return false;
+        }
+        return true;
+    }
+
+    return std::ranges::all_of(_current.tail_cells, is_blank);
+}
+
 CursorSnapshot GhosttyVTAdapter::CaptureCursor()
 {
     const std::lock_guard render_lock(m_RenderMutex);

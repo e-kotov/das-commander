@@ -6,7 +6,7 @@
 //
 // Clean builds leave DAS_ENABLE_GHOSTTY=0 and require no libghostty-vt headers or static archive.
 // Set DAS_GHOSTTY_DEFAULT_BACKEND=1 alongside DAS_ENABLE_GHOSTTY=1 for testing builds that default
-// the full-window terminal to Ghostty while still allowing switching back to Legacy in Settings.
+// integrated terminals to Ghostty while still allowing switching back to Legacy in Settings.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 DAS_ENABLE_GHOSTTY = 0

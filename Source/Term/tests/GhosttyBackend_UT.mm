@@ -399,4 +399,131 @@ TEST_CASE(PREFIX "NCGhosttyTermView resizes, tracks IME preedit, and copies sele
     }
 }
 
+TEST_CASE(PREFIX "GhosttyVTAdapter occupied viewport rows and prompt-line display checks")
+{
+    @autoreleasepool {
+        GhosttyVTAdapter adapter(30, 8, 8.0, 16.0, 1.0);
+        REQUIRE(adapter.IsValid());
+
+        TestSettings settings;
+        adapter.ApplySettings(settings);
+
+        // Fresh single-line prompt: 1 occupied row, clean prompt snapshot.
+        adapter.FeedOutput("DC> ");
+        CHECK(adapter.OccupiedViewportRows() == 1);
+        const PromptLineSnapshot prompt_snap = adapter.CapturePromptLine();
+        REQUIRE(prompt_snap.valid);
+        CHECK(prompt_snap.cursor_x == 4);
+        CHECK(prompt_snap.cursor_y == 0);
+        CHECK(GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+
+        // Partial typing dirties the prompt; erasing restores clean state.
+        adapter.FeedOutput("ls");
+        CHECK(!GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+        adapter.FeedOutput("\b \b\b \b");
+        CHECK(GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+
+        // Cursor returned to prompt start with text still to the right must remain dirty.
+        adapter.FeedOutput("abc\x1b[3D");
+        CHECK(!GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+        adapter.FeedOutput("\x1b[K");
+        CHECK(GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+
+        // Right-aligned prompt tail (e.g. zsh RPROMPT) is preserved across type + erase.
+        adapter.FeedOutput("\x1b[2J\x1b[HDC> \x1b[1;28HRPR\x1b[1;5H");
+        const PromptLineSnapshot rprompt_snap = adapter.CapturePromptLine();
+        REQUIRE(rprompt_snap.valid);
+        CHECK(GhosttyVTAdapter::IsPromptLineClean(rprompt_snap, adapter.CapturePromptLine()));
+        adapter.FeedOutput("x");
+        CHECK(!GhosttyVTAdapter::IsPromptLineClean(rprompt_snap, adapter.CapturePromptLine()));
+        adapter.FeedOutput("\b \b");
+        CHECK(GhosttyVTAdapter::IsPromptLineClean(rprompt_snap, adapter.CapturePromptLine()));
+
+        // Width change fallback: blank tail remains clean, non-blank tail is dirty.
+        REQUIRE(adapter.Resize(40, 8, 8.0, 16.0, 1.0));
+        adapter.FeedOutput("\x1b[2J\x1b[HDC> ");
+        CHECK(GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+        adapter.FeedOutput("x\x1b[1D");
+        CHECK(!GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+
+        // Occupied row sizing tracks text, cursor position, and non-default background rows.
+        adapter.FeedOutput("\x1b[2J\x1b[Hline1\r\nline2\r\nline3");
+        CHECK(adapter.OccupiedViewportRows() == 3);
+        adapter.FeedOutput("\x1b[1;1H");
+        CHECK(adapter.OccupiedViewportRows() == 3);
+        adapter.FeedOutput("\x1b[5;1H\x1b[41m \x1b[0m\x1b[1;1H");
+        CHECK(adapter.OccupiedViewportRows() == 5);
+        adapter.FeedOutput("\x1b[2J\x1b[H");
+        CHECK(adapter.OccupiedViewportRows() == 1);
+
+        // Alternate screen always occupies the full viewport; leaving restores primary sizing.
+        adapter.FeedOutput("\x1b[?1049hALT");
+        CHECK(adapter.OccupiedViewportRows() == 8);
+        adapter.FeedOutput("\x1b[?1049l");
+        CHECK(adapter.OccupiedViewportRows() == 1);
+
+        // Scrollback fills the full viewport and scrolling away invalidates prompt-line capture.
+        for( int i = 1; i <= 12; ++i )
+            adapter.FeedOutput("row-" + std::to_string(i) + (i < 12 ? "\r\n" : ""));
+        CHECK(adapter.OccupiedViewportRows() == 8);
+        adapter.ScrollTop();
+        CHECK(!adapter.CapturePromptLine().valid);
+        CHECK(!GhosttyVTAdapter::IsPromptLineClean(prompt_snap, adapter.CapturePromptLine()));
+    }
+}
+
+TEST_CASE(PREFIX "NCGhosttyTermView bottom-anchored occupied rows and overlapped tracking areas")
+{
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+
+        auto settings = std::make_shared<TestSettings>();
+        NCGhosttyTermView *const view = [[NCGhosttyTermView alloc] initWithFrame:NSMakeRect(0.0, 0.0, 400.0, 200.0)
+                                                                        settings:settings];
+        REQUIRE(view != nil);
+        REQUIRE(view.adapter.IsValid());
+        REQUIRE(view.rows >= 6);
+
+        // Top-attached by default.
+        CHECK(!view.attachToBottom);
+        CHECK(view.topPaddingRowsForContent == 0);
+        CHECK(view.terminalRenderRect.origin.y == Catch::Approx(view.contentInsets.top));
+
+        // Bottom-attached anchors occupied primary rows to the bottom of the grid.
+        const std::string_view one_line = "\x1b[2J\x1b[H\x1b[48;2;240;10;20m \x1b[0m";
+        [view feedOutput:{reinterpret_cast<const std::byte *>(one_line.data()), one_line.size()}];
+        view.attachToBottom = true;
+        CHECK(view.topPaddingRowsForContent == view.rows - 1);
+        const double expected_y_1 = view.contentInsets.top + (static_cast<double>(view.rows - 1) * view.charHeight);
+        CHECK(view.terminalRenderRect.origin.y == Catch::Approx(expected_y_1));
+
+        // Additional occupied rows shift the origin upward row by row.
+        const std::string_view two_more = "\r\nsecond\r\nthird";
+        [view feedOutput:{reinterpret_cast<const std::byte *>(two_more.data()), two_more.size()}];
+        CHECK(view.topPaddingRowsForContent == view.rows - 3);
+        const double expected_y_3 = view.contentInsets.top + (static_cast<double>(view.rows - 3) * view.charHeight);
+        CHECK(view.terminalRenderRect.origin.y == Catch::Approx(expected_y_3));
+
+        // Overflowing into scrollback removes top padding so the full viewport is used.
+        const std::string_view next_line = "\r\nscroll-line";
+        for( int i = 0; i < view.rows + 4; ++i )
+            [view feedOutput:{reinterpret_cast<const std::byte *>(next_line.data()), next_line.size()}];
+        CHECK(view.topPaddingRowsForContent == 0);
+        CHECK(view.terminalRenderRect.origin.y == Catch::Approx(view.contentInsets.top));
+
+        // Overlapped mode restricts cursor tracking to the exposed bottom strip.
+        CHECK(view.trackingAreas.count == 1);
+        view.overlapped = true;
+        view.nonOverlappedHeight = 0.0;
+        CHECK(view.trackingAreas.count == 0);
+        view.nonOverlappedHeight = 48.0;
+        REQUIRE(view.trackingAreas.count == 1);
+        const NSRect tracking_rect = view.trackingAreas.firstObject.rect;
+        CHECK(tracking_rect.origin.y == Catch::Approx(view.bounds.size.height - 48.0));
+        CHECK(tracking_rect.size.height == Catch::Approx(48.0));
+        view.overlapped = false;
+        CHECK(view.trackingAreas.count == 1);
+    }
+}
+
 #endif // defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY

@@ -1,5 +1,7 @@
 // Copyright (C) 2014-2024 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "ExternalEditorState.h"
+#include "GhosttyShellViewHost.h"
+#include "TerminalBackend.h"
 #include "../../../NimbleCommander/States/MainWindowController.h"
 #include <Term/SingleTask.h>
 #include <Term/Screen.h>
@@ -22,6 +24,7 @@ using namespace nc::term;
     std::unique_ptr<InputTranslator> m_InputTranslator;
     std::unique_ptr<Interpreter> m_Interpreter;
     NCTermScrollView *m_TermScrollView;
+    NCGhosttyShellViewHost *m_GhosttyHost;
     std::filesystem::path m_BinaryPath;
     std::string m_Params;
     std::string m_FileTitle;
@@ -40,6 +43,43 @@ using namespace nc::term;
         m_Params = _params;
         m_FileTitle = _file_title;
 
+        __weak NCTermExternalEditorState *weak_self = self;
+
+        m_Task = std::make_unique<SingleTask>();
+        m_Task->SetOnChildOutput([weak_self](const void *_d, size_t _sz) {
+            if( const auto strongself = weak_self ) {
+                const std::span<const std::byte> bytes{static_cast<const std::byte *>(_d), _sz};
+                if( strongself->m_GhosttyHost != nil ) {
+                    [strongself->m_GhosttyHost feedChildOutput:bytes];
+                    return;
+                }
+                auto cmds = strongself->m_Parser->Parse(bytes);
+                if( cmds.empty() )
+                    return;
+                dispatch_to_main_queue([weak_self, cmds = std::move(cmds)] {
+                    if( NCTermExternalEditorState *const me = weak_self ) {
+                        if( const auto lock = me->m_TermScrollView.screen.AcquireLock() )
+                            me->m_Interpreter->Interpret(cmds);
+                        [me->m_TermScrollView.view.fpsDrawer invalidate];
+                        [me->m_TermScrollView.view adjustSizes:false];
+                    }
+                });
+            }
+        });
+        m_Task->SetOnChildDied([weak_self] {
+            dispatch_to_main_queue([weak_self] {
+                if( const auto strongself = weak_self ) {
+                    if( strongself.window != nil ) {
+                        [static_cast<NCMainWindowController *>(strongself.window.delegate)
+                            ResignAsWindowState:strongself];
+                    }
+                }
+            });
+        });
+
+        if( [self setupGhosttyTerminalIfSelected] )
+            return self;
+
         m_TermScrollView = [[NCTermScrollView alloc] initWithFrame:self.bounds
                                                        attachToTop:true
                                                           settings:term::TerminalSettings()];
@@ -55,9 +95,6 @@ using namespace nc::term;
                                                                      metrics:nil
                                                                        views:views]];
 
-        __weak NCTermExternalEditorState *weak_self = self;
-
-        m_Task = std::make_unique<SingleTask>();
         auto task_raw_ptr = m_Task.get();
 
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
@@ -98,29 +135,64 @@ using namespace nc::term;
             me->m_Interpreter->NotifyScreenResized();
             me->m_Task->ResizeWindow(_sx, _sy);
         };
-
-        m_Task->SetOnChildOutput([=](const void *_d, int _sz) {
-            if( const auto strongself = weak_self ) {
-                const auto cmds =
-                    strongself->m_Parser->Parse({static_cast<const std::byte *>(_d), static_cast<size_t>(_sz)});
-                if( cmds.empty() )
-                    return;
-                dispatch_to_main_queue([=] {
-                    if( const auto lock = strongself->m_TermScrollView.screen.AcquireLock() )
-                        strongself->m_Interpreter->Interpret(cmds);
-                    [strongself->m_TermScrollView.view.fpsDrawer invalidate];
-                    [strongself->m_TermScrollView.view adjustSizes:false];
-                });
-            }
-        });
-        m_Task->SetOnChildDied([weak_self] {
-            dispatch_to_main_queue([=] {
-                if( const auto strongself = weak_self )
-                    [static_cast<NCMainWindowController *>(strongself.window.delegate) ResignAsWindowState:strongself];
-            });
-        });
     }
     return self;
+}
+
+- (void)dealloc
+{
+    if( m_Task )
+        m_Task->SetOnChildOutput({});
+    [m_GhosttyHost clearCallbacks];
+}
+
+- (bool)setupGhosttyTerminalIfSelected
+{
+    if( SelectedTerminalBackend() != TerminalBackend::Ghostty )
+        return false;
+    __weak NCTermExternalEditorState *weak_self = self;
+    GhosttyShellCallbacks cbs = {
+        .on_user_input =
+            [weak_self](std::span<const std::byte> _bytes) {
+                if( NCTermExternalEditorState *const me = weak_self )
+                    me->m_Task->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
+            },
+        .on_terminal_reply =
+            [weak_self](std::span<const std::byte> _bytes) {
+                if( NCTermExternalEditorState *const me = weak_self )
+                    me->m_Task->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
+            },
+        .on_title_changed =
+            [weak_self](std::string_view _title) {
+                if( NCTermExternalEditorState *const me = weak_self ) {
+                    me->m_Title.assign(_title);
+                    [me updateTitle];
+                }
+            },
+        .on_screen_resized =
+            [weak_self](int _sx, int _sy) {
+                if( NCTermExternalEditorState *const me = weak_self )
+                    me->m_Task->ResizeWindow(_sx, _sy);
+            },
+    };
+    m_GhosttyHost = [NCGhosttyShellViewHost createWithFrame:self.bounds
+                                                   settings:term::TerminalSettings()
+                                                  callbacks:std::move(cbs)];
+    if( m_GhosttyHost == nil )
+        return false;
+    NSView *const ghostty_view = m_GhosttyHost.view;
+    ghostty_view.translatesAutoresizingMaskIntoConstraints = false;
+    [self addSubview:ghostty_view];
+    const auto views = NSDictionaryOfVariableBindings(ghostty_view);
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(==0)-[ghostty_view]-(==0)-|"
+                                                                 options:0
+                                                                 metrics:nil
+                                                                   views:views]];
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|-(==0@250)-[ghostty_view]-(==0)-|"
+                                                                 options:0
+                                                                 metrics:nil
+                                                                   views:views]];
+    return true;
 }
 
 - (NSView *)windowStateContentView
@@ -135,7 +207,8 @@ using namespace nc::term;
 
 - (void)windowStateDidBecomeAssigned
 {
-    m_TopLayoutConstraint = [NSLayoutConstraint constraintWithItem:m_TermScrollView
+    NSView *const active_container = m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView;
+    m_TopLayoutConstraint = [NSLayoutConstraint constraintWithItem:active_container
                                                          attribute:NSLayoutAttributeTop
                                                          relatedBy:NSLayoutRelationEqual
                                                             toItem:self.window.contentLayoutGuide
@@ -145,16 +218,27 @@ using namespace nc::term;
     m_TopLayoutConstraint.active = true;
     [self layoutSubtreeIfNeeded];
 
-    m_Task->Launch(
-        m_BinaryPath.c_str(), m_Params.c_str(), m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
+    const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
+    const int rows = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
+    m_Task->Launch(m_BinaryPath.c_str(), m_Params.c_str(), cols, rows);
 
-    [self.window makeFirstResponder:m_TermScrollView.view];
+    [self.window makeFirstResponder:(m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView.view)];
     [self updateTitle];
+}
+
+- (void)windowStateWillClose
+{
+    if( m_Task )
+        m_Task->SetOnChildOutput({});
+    [m_GhosttyHost clearCallbacks];
 }
 
 - (void)windowStateDidResign
 {
     m_TopLayoutConstraint.active = false;
+    if( m_Task )
+        m_Task->SetOnChildOutput({});
+    [m_GhosttyHost clearCallbacks];
 }
 
 - (void)updateTitle

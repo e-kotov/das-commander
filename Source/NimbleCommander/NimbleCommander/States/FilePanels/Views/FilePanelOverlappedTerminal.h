@@ -17,6 +17,9 @@ enum class RunResult : unsigned char;
 - (bool)runShell:(const std::string &)_initial_wd; // an empty path starts in the home directory
 @property(nonatomic, readonly) bool hasSupportedShell;
 - (void)focusTerminal;
+- (void)setNonOverlappedHeight:(double)_height;
+- (void)setFullNonOverlappedHeight;
+- (void)terminate;
 - (void)changeWorkingDirectory:(const std::string &)_new_dir;
 - (void)feedShellWithInput:(const std::string &)_input;
 - (void)commitShell;

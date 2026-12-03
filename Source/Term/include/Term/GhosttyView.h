@@ -23,10 +23,15 @@
 - (instancetype)initWithFrame:(NSRect)_frameRect settings:(std::shared_ptr<nc::term::Settings>)_settings;
 
 @property(nonatomic, readonly) FPSLimitedDrawer *fpsDrawer;
+@property(nonatomic, readonly) NSFont *font;
 @property(nonatomic, readonly) int cols;
 @property(nonatomic, readonly) int rows;
 @property(nonatomic, readonly) double charWidth;
 @property(nonatomic, readonly) double charHeight;
+@property(nonatomic, readonly) NSEdgeInsets contentInsets;
+@property(nonatomic, readwrite) bool attachToBottom;
+@property(nonatomic, readwrite) bool overlapped;
+@property(nonatomic, readwrite) double nonOverlappedHeight;
 @property(nonatomic, readwrite) std::function<void(int sx, int sy)> onScreenResized;
 
 - (nc::term::ghostty::GhosttyVTAdapter &)adapter;
@@ -39,6 +44,8 @@
 - (void)scrollToBottom;
 - (void)syncDisplayAfterStateChange;
 - (void)deselectAll:(id)_sender;
+- (int)topPaddingRowsForContent;
+- (NSRect)terminalRenderRect;
 
 @end
 

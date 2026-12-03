@@ -29,9 +29,18 @@ struct GhosttyShellCallbacks {
                                callbacks:(nc::term::GhosttyShellCallbacks)_callbacks;
 
 @property(nonatomic, readonly, nullable) NSView *view;
+@property(nonatomic, readonly, nullable) NSFont *font;
 @property(nonatomic, readonly) int cols;
 @property(nonatomic, readonly) int rows;
+@property(nonatomic, readonly) double charHeight;
+@property(nonatomic, readonly) NSEdgeInsets contentInsets;
+@property(nonatomic, readwrite) bool attachToBottom;
+@property(nonatomic, readwrite) bool overlapped;
+@property(nonatomic, readwrite) double nonOverlappedHeight;
 
+- (double)bottomGapForLines:(int)_lines_amount inContainerHeight:(double)_containerHeight;
+- (void)capturePromptSnapshot;
+- (bool)isPromptLineClean;
 - (void)feedChildOutput:(std::span<const std::byte>)_data;
 - (void)scrollToBottom;
 - (void)clearCallbacks;

@@ -95,6 +95,9 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     double m_BackingScale;
     bool m_IsFirstResponder;
     bool m_HideScrollbar;
+    bool m_AttachToBottom;
+    bool m_Overlapped;
+    double m_NonOverlappedHeight;
 
     // Coalesces background PTY output notifications onto the main queue.
     std::atomic<bool> m_OutputUpdatePending;
@@ -130,6 +133,9 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         m_BackingScale = NSScreen.mainScreen != nil ? NSScreen.mainScreen.backingScaleFactor : 2.0;
         m_IsFirstResponder = false;
         m_HideScrollbar = m_Settings->HideScrollbar();
+        m_AttachToBottom = false;
+        m_Overlapped = false;
+        m_NonOverlappedHeight = 0.0;
         m_OutputUpdatePending.store(false, std::memory_order_relaxed);
         m_InKeyDown = false;
         m_KeyDownHadMarkedText = false;
@@ -199,6 +205,56 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 - (GhosttyVTAdapter &)adapter
 {
     return *m_Adapter;
+}
+
+- (NSFont *)font
+{
+    return m_Font;
+}
+
+- (NSEdgeInsets)contentInsets
+{
+    return kContentInsets;
+}
+
+- (bool)attachToBottom
+{
+    return m_AttachToBottom;
+}
+
+- (void)setAttachToBottom:(bool)_attachToBottom
+{
+    if( m_AttachToBottom == _attachToBottom )
+        return;
+    m_AttachToBottom = _attachToBottom;
+    [self syncDisplayAfterStateChange];
+}
+
+- (bool)overlapped
+{
+    return m_Overlapped;
+}
+
+- (void)setOverlapped:(bool)_overlapped
+{
+    if( m_Overlapped == _overlapped )
+        return;
+    m_Overlapped = _overlapped;
+    [self updateTrackingAreas];
+}
+
+- (double)nonOverlappedHeight
+{
+    return m_NonOverlappedHeight;
+}
+
+- (void)setNonOverlappedHeight:(double)_height
+{
+    if( m_NonOverlappedHeight == _height )
+        return;
+    m_NonOverlappedHeight = _height;
+    if( m_Overlapped )
+        [self updateTrackingAreas];
 }
 
 - (int)cols
@@ -310,6 +366,39 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     const double w = std::max(1.0, _bounds.size.width - kContentInsets.left - kContentInsets.right - scroller_w);
     const double h = std::max(1.0, _bounds.size.height - kContentInsets.top - kContentInsets.bottom);
     return NSMakeRect(x, y, w, h);
+}
+
+- (int)topPaddingRowsForContentRespectingHold:(bool)_respectHold
+{
+    if( !m_AttachToBottom || m_Adapter == nullptr || !m_Adapter->IsValid() )
+        return 0;
+    const int total_rows = static_cast<int>(m_Adapter->Rows());
+    if( total_rows <= 1 )
+        return 0;
+    const int occupied = m_Adapter->OccupiedViewportRows(_respectHold);
+    return std::clamp(total_rows - occupied, 0, total_rows - 1);
+}
+
+- (int)topPaddingRowsForContent
+{
+    return [self topPaddingRowsForContentRespectingHold:false];
+}
+
+- (NSRect)terminalRenderRectForBounds:(NSRect)_bounds respectHold:(bool)_respectHold
+{
+    NSRect rect = [self terminalContentRectForBounds:_bounds];
+    const int pad_rows = [self topPaddingRowsForContentRespectingHold:_respectHold];
+    if( pad_rows > 0 ) {
+        const double shift = static_cast<double>(pad_rows) * m_CharHeight;
+        rect.origin.y += shift;
+        rect.size.height = std::max(0.0, rect.size.height - shift);
+    }
+    return rect;
+}
+
+- (NSRect)terminalRenderRect
+{
+    return [self terminalRenderRectForBounds:self.bounds respectHold:false];
 }
 
 - (std::pair<uint16_t, uint16_t>)gridSizeForContentRect:(NSRect)_contentRect
@@ -506,6 +595,8 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 {
     [super setFrameSize:_newSize];
     [self layoutScroller];
+    if( m_Overlapped )
+        [self updateTrackingAreas];
     [self recalculateGridSizeAndNotify:true];
 }
 
@@ -513,6 +604,8 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 {
     [super layout];
     [self layoutScroller];
+    if( m_Overlapped )
+        [self updateTrackingAreas];
     [self recalculateGridSizeAndNotify:true];
 }
 
@@ -539,14 +632,39 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         [self removeTrackingArea:m_TrackingArea];
         m_TrackingArea = nil;
     }
-    const NSTrackingAreaOptions options =
-        NSTrackingActiveInKeyWindow | NSTrackingCursorUpdate | NSTrackingInVisibleRect | NSTrackingMouseMoved;
-    m_TrackingArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:options owner:self userInfo:nil];
-    [self addTrackingArea:m_TrackingArea];
+    if( m_Overlapped ) {
+        if( m_NonOverlappedHeight > 0.0 ) {
+            const double clamped_h = std::clamp(m_NonOverlappedHeight, 0.0, std::max(0.0, self.bounds.size.height));
+            const NSRect rc = NSMakeRect(0.0, self.bounds.size.height - clamped_h, self.bounds.size.width, clamped_h);
+            const NSTrackingAreaOptions options =
+                NSTrackingActiveInKeyWindow | NSTrackingCursorUpdate | NSTrackingMouseMoved;
+            m_TrackingArea = [[NSTrackingArea alloc] initWithRect:rc options:options owner:self userInfo:nil];
+            [self addTrackingArea:m_TrackingArea];
+        }
+    }
+    else {
+        const NSTrackingAreaOptions options =
+            NSTrackingActiveInKeyWindow | NSTrackingCursorUpdate | NSTrackingInVisibleRect | NSTrackingMouseMoved;
+        m_TrackingArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:options owner:self userInfo:nil];
+        [self addTrackingArea:m_TrackingArea];
+    }
 }
 
-- (void)cursorUpdate:(NSEvent *) [[maybe_unused]] _event
+- (void)cursorUpdate:(NSEvent *)_event
 {
+    if( m_Overlapped ) {
+        if( m_TrackingArea == nil || self.window == nil ) {
+            [super cursorUpdate:_event];
+            return;
+        }
+        const NSPoint global_mouse = NSEvent.mouseLocation;
+        const NSPoint window_mouse = [self.window convertPointFromScreen:global_mouse];
+        const NSPoint local_mouse = [self convertPoint:window_mouse fromView:nil];
+        if( !NSPointInRect(local_mouse, m_TrackingArea.rect) ) {
+            [super cursorUpdate:_event];
+            return;
+        }
+    }
     if( m_Adapter != nullptr && m_Adapter->IsMouseTrackingEnabled() )
         [NSCursor.arrowCursor set];
     else
@@ -571,7 +689,11 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     [self updateBlinkSchedulingForCursor:cursor];
     const bool blink_visible = !cursor.blinking || m_BlinkScheduler.Visible();
     const NSRect content_rect = [self terminalContentRectForBounds:self.bounds];
-    m_Adapter->RenderToContext(ctx, NSRectToCGRect(content_rect), focused, blink_visible, true);
+    const NSRect render_rect = [self terminalRenderRectForBounds:self.bounds respectHold:true];
+    CGContextSaveGState(ctx);
+    CGContextClipToRect(ctx, NSRectToCGRect(content_rect));
+    m_Adapter->RenderToContext(ctx, NSRectToCGRect(render_rect), focused, blink_visible, true);
+    CGContextRestoreGState(ctx);
 }
 
 #pragma mark - Keyboard & NSTextInputClient
@@ -733,8 +855,8 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 {
     if( m_Adapter == nullptr || self.window == nil )
         return NSZeroRect;
-    const NSRect content_rect = [self terminalContentRectForBounds:self.bounds];
-    const CGRect view_rect = m_Adapter->MarkedTextRect(CGPointMake(content_rect.origin.x, content_rect.origin.y));
+    const NSRect render_rect = [self terminalRenderRectForBounds:self.bounds respectHold:false];
+    const CGRect view_rect = m_Adapter->MarkedTextRect(CGPointMake(render_rect.origin.x, render_rect.origin.y));
     const NSRect win_rect = [self convertRect:NSRectFromCGRect(view_rect) toView:nil];
     return [self.window convertRectToScreen:win_rect];
 }
@@ -749,9 +871,9 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 - (CGPoint)contentPointForEvent:(NSEvent *)_event
 {
     const NSPoint local = [self convertPoint:_event.locationInWindow fromView:nil];
-    const NSRect content_rect = [self terminalContentRectForBounds:self.bounds];
-    const double x = std::clamp(local.x - content_rect.origin.x, 0.0, std::max(0.0, content_rect.size.width));
-    const double y = std::clamp(local.y - content_rect.origin.y, 0.0, std::max(0.0, content_rect.size.height));
+    const NSRect render_rect = [self terminalRenderRectForBounds:self.bounds respectHold:false];
+    const double x = std::clamp(local.x - render_rect.origin.x, 0.0, std::max(0.0, render_rect.size.width));
+    const double y = std::clamp(local.y - render_rect.origin.y, 0.0, std::max(0.0, render_rect.size.height));
     return CGPointMake(x, y);
 }
 

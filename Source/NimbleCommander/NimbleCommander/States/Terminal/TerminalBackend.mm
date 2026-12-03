@@ -67,7 +67,7 @@ TerminalBackend SelectedTerminalBackend()
 
     NCTerminalBackendPreferencesHelper *const helper = [[NCTerminalBackendPreferencesHelper alloc] init];
     NSButton *const checkbox = [NSButton
-        checkboxWithTitle:NSLocalizedStringFromTable(@"Use Ghostty backend for full-window terminal (new windows)",
+        checkboxWithTitle:NSLocalizedStringFromTable(@"Use Ghostty terminal backend (new windows and sessions)",
                                                      @"Preferences",
                                                      "Terminal preferences: opt-in Ghostty terminal backend checkbox")
                    target:helper

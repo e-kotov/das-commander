@@ -566,8 +566,8 @@
         "oppositePanelFollowsFolder": true,
 
         /**
-         * Terminal emulator backend for the full-window terminal: "default", "legacy", or "ghostty"
-         * (requires building with DAS_ENABLE_GHOSTTY=1).
+         * Terminal emulator backend for integrated terminals (full-window, opposite-panel, overlapped,
+         * and external editor): "default", "legacy", or "ghostty" (requires building with DAS_ENABLE_GHOSTTY=1).
          */
         "backend": "default"
     },

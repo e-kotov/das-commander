@@ -21,6 +21,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace nc::term::ghostty {
 
@@ -51,6 +52,13 @@ struct CellSnapshot {
     GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
     bool selected = false;
     bool default_fg = true;
+};
+
+struct PromptLineSnapshot {
+    bool valid = false;
+    int cursor_x = 0;
+    int cursor_y = 0;
+    std::vector<std::string> tail_cells;
 };
 
 struct AdapterCallbacks {
@@ -154,6 +162,10 @@ public:
     [[nodiscard]] std::string ViewportText();
 
     // Render-state inspection & CoreGraphics/CoreText rendering.
+    [[nodiscard]] int OccupiedViewportRows(bool _respect_hold = false);
+    [[nodiscard]] PromptLineSnapshot CapturePromptLine();
+    [[nodiscard]] static bool IsPromptLineClean(const PromptLineSnapshot &_captured,
+                                                const PromptLineSnapshot &_current) noexcept;
     [[nodiscard]] CursorSnapshot CaptureCursor();
     [[nodiscard]] std::optional<CellSnapshot> CaptureCell(uint16_t _col, uint16_t _row);
     bool RenderToContext(CGContextRef _ctx,

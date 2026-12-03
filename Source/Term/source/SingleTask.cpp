@@ -174,7 +174,10 @@ void SingleTask::ReadChildOutput()
             if( rc > 0 ) {
                 DoCalloutOnChildOutput(input.get(), rc);
             }
-            else if( rc < 0 ) {
+            else if( rc == 0 ) {
+                goto end_of_all;
+            }
+            else {
                 std::cerr << "Error " << errno << " on read master PTY" << '\n';
                 goto end_of_all;
             }
@@ -190,9 +193,10 @@ void SingleTask::ReadChildOutput()
     }
 end_of_all:
 
-    if( m_OnChildDied != nullptr )
-        m_OnChildDied();
+    const auto on_child_died = m_OnChildDied;
     CleanUp();
+    if( on_child_died != nullptr )
+        on_child_died();
 }
 
 void SingleTask::ResizeWindow(int _sx, int _sy)
