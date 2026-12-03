@@ -429,12 +429,6 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         case NSScrollerIncrementPage:
             m_Adapter->ScrollDelta(static_cast<intptr_t>(page_rows));
             break;
-        case NSScrollerDecrementLine:
-            m_Adapter->ScrollDelta(-1);
-            break;
-        case NSScrollerIncrementLine:
-            m_Adapter->ScrollDelta(1);
-            break;
         default:
             return;
     }

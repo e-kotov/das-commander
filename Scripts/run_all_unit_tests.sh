@@ -129,11 +129,17 @@ for ((i=0; i<${#names[@]}; i++)); do
     binary_paths+=("${dirs[$i]}/${names[$i]}")
 done
 
-# Now actually build the unit tests
+# Keep compiler errors visible even if the formatter omits their source lines.
+formatter_args=()
 if [ -n "${EMIT_COMPILE_DB:-}" ]; then
-    ${XC} "${ghostty_settings[@]}" build | tee -a ${LOG_FILE} | xcpretty -r json-compilation-database --output "${BUILD_DIR}/compile_commands.json"
+    formatter_args=(-r json-compilation-database --output "${BUILD_DIR}/compile_commands.json")
+fi
+if ${XC} "${ghostty_settings[@]}" build 2>&1 | tee -a "${LOG_FILE}" | xcpretty "${formatter_args[@]}"; then
+    :
 else
-    ${XC} "${ghostty_settings[@]}" build | tee -a ${LOG_FILE} | xcpretty
+    build_status=$?
+    grep -E '(^|[[:space:]])(fatal )?error:|^Undefined symbols|^ld: ' "${LOG_FILE}" >&2 || true
+    exit "$build_status"
 fi
 
 # Run the produced binaries
