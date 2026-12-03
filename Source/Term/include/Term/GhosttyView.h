@@ -38,6 +38,7 @@
 
 - (void)scrollToBottom;
 - (void)syncDisplayAfterStateChange;
+- (void)deselectAll:(id)_sender;
 
 @end
 
