@@ -365,9 +365,13 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     m_Task->SetOnPwdPrompt([=]([[maybe_unused]] const std::string_view _cwd, [[maybe_unused]] bool _changed) {
         if( const auto strongself = weakself ) {
             strongself->m_TypedAtPrompt.Prompt();
-            strongself->m_IconTitle = "";
-            strongself->m_WindowTitle = "";
-            [strongself updateTitle];
+            dispatch_to_main_queue([weakself] {
+                if( const auto terminal = weakself ) {
+                    terminal->m_IconTitle.clear();
+                    terminal->m_WindowTitle.clear();
+                    [terminal updateTitle];
+                }
+            });
         }
     });
 
@@ -412,7 +416,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (NSString *)buildTitle
 {
-    // NB! may be called from a background thread
     const auto sx = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
     const auto sy = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
 
@@ -608,7 +611,12 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (void)terminate
 {
+    dispatch_assert_main_queue();
+    m_Task->SetOnChildOutput({});
+    m_Task->SetOnPwdPrompt({});
+    m_Task->SetOnStateChange({});
     m_Task->Terminate();
+    [m_GhosttyHost clearCallbacks];
 }
 
 - (std::string)cwd

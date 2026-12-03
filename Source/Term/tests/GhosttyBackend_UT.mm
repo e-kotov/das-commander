@@ -15,10 +15,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #pragma clang diagnostic ignored "-Wframe-larger-than="
@@ -56,6 +58,12 @@ TEST_CASE(PREFIX "ResolveTerminalBackendForBuild honors compile flag, env overri
 
 TEST_CASE(PREFIX "Compile-time backend availability matches build flag")
 {
+    if( const char *enabled = std::getenv("DAS_ENABLE_GHOSTTY") )
+        CHECK(IsGhosttyBackendCompiledIn() == (std::string_view{enabled} == "1"));
+    if( const char *enabled = std::getenv("DAS_GHOSTTY_DEFAULT_BACKEND") )
+        CHECK(IsGhosttyBackendDefault() == (std::string_view{enabled} == "1"));
+    CHECK(ResolveTerminalBackend("default", std::nullopt) ==
+          (IsGhosttyBackendDefault() ? TerminalBackend::Ghostty : TerminalBackend::Legacy));
 #if defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY
     CHECK(IsGhosttyBackendCompiledIn());
     CHECK(ResolveTerminalBackend("ghostty", std::nullopt) == TerminalBackend::Ghostty);

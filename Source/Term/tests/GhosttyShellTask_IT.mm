@@ -48,6 +48,11 @@ TEST_CASE(PREFIX "Live zsh ShellTask preserves CWD, idle !command, ChDir, resize
             return signal_cv.wait_for(lock, _timeout, _pred);
         };
 
+        // Callback state must outlive the shell and the adapter if a REQUIRE unwinds the test.
+        std::atomic<bool> user_typed_at_prompt{false};
+        std::atomic<size_t> terminal_reply_count{0};
+        std::atomic<size_t> prompt_count{0};
+
         GhosttyVTAdapter adapter(60, 12, 8.0, 16.0, 2.0);
         REQUIRE(adapter.IsValid());
 
@@ -57,10 +62,6 @@ TEST_CASE(PREFIX "Live zsh ShellTask preserves CWD, idle !command, ChDir, resize
         shell.AddCustomShellArgument("zsh");
         shell.AddCustomShellArgument("-f");
         shell.ResizeWindow(60, 12);
-
-        std::atomic<bool> user_typed_at_prompt{false};
-        std::atomic<size_t> terminal_reply_count{0};
-        std::atomic<size_t> prompt_count{0};
 
         adapter.SetCallbacks({
             .on_user_input =
