@@ -60,7 +60,7 @@
       "Source/Term/tests/GhosttyBackend_UT.mm",
       "Source/Term/tests/GhosttyShellTask_IT.mm"
     ],
-    "manual": "Run 3rd_Party/libghostty-vt/bootstrap.sh, build with DAS_ENABLE_GHOSTTY=1, enable the Ghostty backend in Settings -> Terminal (or DAS_TERMINAL_BACKEND=ghostty), and verify full-window, opposite-panel, overlapped/below-panel, and external-editor terminal modes: prompt/CWD tracking, idle !command (including refusal on busy or partially typed prompts), folder synchronization, occupied row bottom anchoring, window/split resize (stty size), typing/IME/routed keystrokes, scrollback/trackpad/scrollbar scrolling, copy/paste, and toggling back to Legacy. Close a window while full-window, opposite-panel, and overlapped shells are producing output, then repeat with each hidden."
+    "manual": "Run 3rd_Party/libghostty-vt/bootstrap.sh, build with DAS_ENABLE_GHOSTTY=1, enable the Ghostty backend in Settings -> Terminal (or DAS_TERMINAL_BACKEND=ghostty), and verify full-window, opposite-panel, overlapped/below-panel, and external-editor terminal modes: prompt/CWD tracking, idle !command (including refusal on busy or partially typed prompts), folder synchronization, occupied row bottom anchoring, window/split resize (stty size), typing/IME/routed keystrokes, scrollback/trackpad/scrollbar scrolling, copy/paste, and toggling back to Legacy. Close a window while full-window, opposite-panel, and overlapped shells are producing output, then repeat with each hidden. In full-window mode, type exit in each backend and confirm the same window restores its file panels in their previous folders. Hide and reopen a running shell to check that it stays alive."
   },
   "Archive editing": {
     "tests": [
