@@ -170,6 +170,21 @@ jobs:
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Check fork integrations and feature tests
+      env:
+        FORK_BASE: ${{ startsWith(github.head_ref, 'sync/') && github.event.pull_request.base.sha || '' }}
+      run: |
+        python3 Scripts/test_fork_feature_guard.py
+        git fetch --no-tags https://github.com/cfanmaoli/nimble-commander.git +refs/heads/main:refs/remotes/cfanmaoli/main
+        python3 Scripts/fork-footprint.py
+        args=()
+        if [ -n "$FORK_BASE" ]; then
+          args+=(--before "$FORK_BASE")
+        fi
+        python3 Scripts/fork-feature-guard.py "${args[@]}"
     - name: Install clang-format ${{ env.LLVM_VERSION }}
       run: |
         python3 -m pip install --user --break-system-packages --quiet "clang-format==${LLVM_VERSION}.*"
@@ -225,7 +240,7 @@ jobs:
             # Build the whole project and keep the compilation database so clang-tidy can reuse it.
             # The "All" build also produces the integration test binaries, so run them as well,
             # minus the cases that need the Docker containers (those stay on the nightly job).
-            (cd Scripts && EMIT_COMPILE_DB=1 RUN_LOCAL_INTEGRATION_TESTS=1 ./run_all_unit_tests.sh "$cfg")
+            EMIT_COMPILE_DB=1 RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh "$cfg"
             cp Scripts/run_all_unit_tests.tmp/xcodebuild.log "Scripts/ci-logs/xcodebuild-${cfg}.log" || true
             echo "::endgroup::"
             echo "::group::clang-tidy"
@@ -234,7 +249,7 @@ jobs:
             rm -rf Scripts/run_all_unit_tests.tmp
             echo "::endgroup::"
           else
-            (cd Scripts && ./run_all_unit_tests.sh "$cfg")
+            Scripts/run_all_unit_tests.sh "$cfg"
             echo "::endgroup::"
           fi
         done

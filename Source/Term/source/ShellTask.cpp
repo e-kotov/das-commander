@@ -268,6 +268,11 @@ ShellTask::ShellTask() : I(std::make_unique<Impl>())
     TurnOffSigPipe();
 }
 
+std::filesystem::path ShellTask::DefaultShellPath()
+{
+    return GetDefaultShell();
+}
+
 ShellTask::~ShellTask()
 {
     I->CleanUp();
@@ -290,7 +295,10 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
 {
     using namespace std::literals;
 
-    // TODO: write integration tests for double Launch
+    // Dead is published before asynchronous PTY cleanup finishes. A caller reopening a terminal
+    // in that interval must drain the old I/O sources before a new launch can reuse the task.
+    if( I->state == TaskState::Dead )
+        I->CleanUp();
     if( I->state != TaskState::Inactive )
         throw std::logic_error("ShellTask::Launch called when the object is not pristine");
 
@@ -1145,7 +1153,7 @@ static std::optional<bool> HasOtherLiveProcessInGroup(pid_t _pgid, pid_t _except
         if( sysctl(mib, 4, nullptr, &size, nullptr, 0) != 0 )
             return std::nullopt;
         // Room for a few more processes that may start meanwhile.
-        std::vector<kinfo_proc> procs(size / sizeof(kinfo_proc) + 4);
+        std::vector<kinfo_proc> procs((size / sizeof(kinfo_proc)) + 4);
         size = procs.size() * sizeof(kinfo_proc);
         if( sysctl(mib, 4, procs.data(), &size, nullptr, 0) != 0 ) {
             if( errno == ENOMEM )

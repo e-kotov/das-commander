@@ -2,7 +2,11 @@
 #include "Tests.h"
 #include <Panel/DeepFolderComparison.h>
 #include <Base/algo.h>
+#include <VFS/VFSListingInput.h>
+#include <VFS/NetFTP.h>
+#include <VFS/NetWebDAV.h>
 #include <algorithm>
+#include <cstddef>
 #include <fstream>
 #include <map>
 #include <sys/stat.h>
@@ -36,6 +40,17 @@ std::map<std::string, Difference> Run(const fs::path &_left, const fs::path &_ri
 }
 
 constexpr time_t t0 = 1'700'000'000;
+
+VFSListingPtr NamedListing(std::vector<std::string> _names)
+{
+    nc::vfs::ListingInput input;
+    input.directories[0] = "/";
+    input.hosts[0] = VFSHost::DummyHost();
+    input.unix_modes.assign(_names.size(), S_IFREG | 0644);
+    input.unix_types.assign(_names.size(), DT_REG);
+    input.filenames = std::move(_names);
+    return VFSListing::Build(std::move(input));
+}
 
 } // namespace
 
@@ -96,7 +111,7 @@ TEST_CASE(PREFIX "compares contents only when asked to")
           Difference::ContentDiffers);
 
     // Equal contents larger than one read chunk.
-    const std::string big(600 * 1024, 'q');
+    const std::string big(size_t{600} * 1024, 'q');
     Write(dir.directory / "l" / "big", big, t0);
     Write(dir.directory / "r" / "big", big, t0);
     CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("big") ==
@@ -212,9 +227,9 @@ TEST_CASE(PREFIX "reports an unreadable subfolder and goes on")
 TEST_CASE(PREFIX "finds a content difference past the first read chunk")
 {
     const TempTestDir dir;
-    std::string a(600 * 1024, 'q');
+    std::string a(size_t{600} * 1024, 'q');
     std::string b = a;
-    b[300 * 1024] = 'z';
+    b[size_t{300} * 1024] = 'z';
     Write(dir.directory / "l" / "big", a, t0);
     Write(dir.directory / "r" / "big", b, t0);
     CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("big") ==
@@ -364,6 +379,118 @@ TEST_CASE(PREFIX "matching keys")
     CHECK(MatchingKey("Report.txt", false) != MatchingKey("report.txt", false));
     CHECK(MatchingKey("CAFE\u0301", true) == MatchingKey("caf\u00e9", true));
     CHECK(MatchingKey("\xff\xfe", true) == "\xff\xfe"); // not UTF-8: byte by byte
+}
+
+TEST_CASE(PREFIX "a new source-side namesake invalidates the copy")
+{
+    const FolderSnapshot original(NamedListing({"Report.txt"}), true);
+    const auto source = SideOf(original.Listing(), 0, {});
+    const FolderSnapshot destination(NamedListing({}), true);
+    CHECK(StillAsCompared(original, source, destination, std::nullopt, "Report.txt") == 0);
+
+    const auto changed = NamedListing({"Report.txt", "report.txt"});
+    CHECK_FALSE(StillAsCompared(FolderSnapshot(changed, true), source, destination, std::nullopt, "Report.txt"));
+    CHECK(StillAsCompared(FolderSnapshot(changed, false), source, destination, std::nullopt, "Report.txt") == 0);
+}
+
+TEST_CASE(PREFIX "names that fold to the same key are reported separately")
+{
+    struct Host final : VFSHost {
+        explicit Host(std::vector<std::string> _names)
+            : VFSHost("", nullptr, "compare-test"), listing(NamedListing(std::move(_names)))
+        {
+        }
+        std::expected<VFSListingPtr, nc::Error>
+        FetchDirectoryListing(std::string_view /*_path*/,
+                              unsigned long /*_flags*/,
+                              const VFSCancelChecker & /*_cancel_checker*/) override
+        {
+            return listing;
+        }
+        VFSListingPtr listing;
+    };
+    Host left({"report.txt", "Report.txt", "a.txt"});
+    Host right({"REPORT.TXT", "z.txt"});
+    const auto result = Compare(left, "/", right, "/", Options{.case_insensitive = true});
+    REQUIRE(result);
+    REQUIRE(result->size() == 5);
+    CHECK((*result)[0].path == "a.txt");
+    CHECK((*result)[1].path == "Report.txt");
+    CHECK((*result)[2].path == "report.txt");
+    CHECK((*result)[3].path == "REPORT.TXT");
+    CHECK((*result)[4].path == "z.txt");
+    for( size_t i = 1; i < 4; ++i )
+        CHECK((*result)[i].difference == Difference::NameClash);
+}
+
+TEST_CASE(PREFIX "refuses to copy through a substituted ancestor directory")
+{
+    const TempTestDir dir;
+    const auto root = dir.directory / "root";
+    const auto outside = dir.directory / "outside";
+    const auto nested = root / "sub" / "nested";
+    fs::create_directories(nested);
+    fs::create_directories(outside / "nested");
+    auto &host = *TestEnv().vfs_native;
+    const auto identity = IdentifyCopyRoot(host, root.native(), {});
+    REQUIRE(identity);
+    CHECK(CopyDirectoryIsSafe(host, root.native() + "/", identity, nested.native() + "/", {}));
+    fs::rename(root / "sub", root / "old");
+    fs::create_directory_symlink(outside, root / "sub");
+    REQUIRE(fs::is_directory(nested));
+    CHECK_FALSE(CopyDirectoryIsSafe(host, root.native() + "/", identity, nested.native() + "/", {}));
+}
+
+TEST_CASE(PREFIX "detects a changed selected root and allows an unchanged selected symlink")
+{
+    const TempTestDir dir;
+    const auto root = dir.directory / "root";
+    const auto outside = dir.directory / "outside";
+    const auto moved = dir.directory / "old";
+    fs::create_directories(root);
+    fs::create_directories(outside);
+    auto &host = *TestEnv().vfs_native;
+    const auto path = root.native() + "/";
+    const auto original = IdentifyCopyRoot(host, path, {});
+    REQUIRE(original);
+    fs::rename(root, moved);
+    fs::create_directory_symlink(outside, root);
+    CHECK_FALSE(CopyDirectoryIsSafe(host, path, original, path, {}));
+
+    const auto selected_link = IdentifyCopyRoot(host, path, {});
+    REQUIRE(selected_link);
+    CHECK(CopyDirectoryIsSafe(host, path, selected_link, path, {}));
+    fs::remove(root);
+    fs::create_directory_symlink(moved, root);
+    CHECK_FALSE(CopyDirectoryIsSafe(host, path, selected_link, path, {}));
+}
+
+TEST_CASE(PREFIX "FTP and WebDAV can use a readable root with an inaccessible parent")
+{
+    struct Host final : VFSHost {
+        explicit Host(const char *_tag) : VFSHost("", nullptr, _tag) {}
+        std::expected<VFSStat, nc::Error> Stat(std::string_view /*_path*/,
+                                               unsigned long /*_flags*/,
+                                               const VFSCancelChecker & /*_cancel_checker*/) override
+        {
+            return std::unexpected(nc::Error{nc::Error::POSIX, EACCES});
+        }
+        std::expected<VFSListingPtr, nc::Error>
+        FetchDirectoryListing(std::string_view /*_path*/,
+                              unsigned long /*_flags*/,
+                              const VFSCancelChecker & /*_cancel_checker*/) override
+        {
+            return NamedListing({"file"});
+        }
+    };
+    for( const char *tag : {nc::vfs::FTPHost::UniqueTag, nc::vfs::WebDAVHost::UniqueTag} ) {
+        Host host(tag);
+        const std::string root = "/shared/project/";
+        REQUIRE(host.FetchDirectoryListing(root, VFSFlags::F_ForceRefresh, {}));
+        const auto identity = IdentifyCopyRoot(host, root, {});
+        REQUIRE(identity);
+        CHECK(CopyDirectoryIsSafe(host, root, identity, root, {}));
+    }
 }
 
 TEST_CASE(PREFIX "copy and sync rules")

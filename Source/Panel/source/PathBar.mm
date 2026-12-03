@@ -36,6 +36,8 @@ std::vector<PanelHeaderBreadcrumb> BuildPanelHeaderBreadcrumbs(const PanelPathCo
         junction.remove_suffix(1);
 
     const std::string_view path_only = path_context.posix_path;
+    if( path_only.empty() || path_only.front() != '/' )
+        return {};
 
     if( !junction.empty() ) {
         PanelHeaderBreadcrumb j;
@@ -53,9 +55,6 @@ std::vector<PanelHeaderBreadcrumb> BuildPanelHeaderBreadcrumbs(const PanelPathCo
         MarkCurrentDirectoryBreadcrumb(out);
         return out;
     }
-
-    if( path_only.empty() || path_only.front() != '/' )
-        return out;
 
     if( junction.empty() ) {
         PanelHeaderBreadcrumb root;

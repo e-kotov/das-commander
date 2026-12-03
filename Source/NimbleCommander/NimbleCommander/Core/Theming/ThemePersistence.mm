@@ -3,7 +3,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
-#include <stdlib.h>
+#include <cstdlib>
 #include <xlocale.h>
 #include <Utility/HexadecimalColor.h>
 #include <Utility/FontExtras.h>

@@ -31,6 +31,7 @@ static HelperResult RunHelper(const std::vector<std::string> &_env, const std::s
         env_storage.emplace_back(*e);
     env_storage.insert(env_storage.end(), _env.begin(), _env.end());
     std::vector<char *> envp;
+    envp.reserve(env_storage.size() + 1);
     for( auto &e : env_storage )
         envp.push_back(e.data());
     envp.push_back(nullptr);
@@ -246,7 +247,7 @@ TEST_CASE(PREFIX "a rejected typed password is forgotten even when the retry is 
     CHECK(user.asked.size() == 3);
 }
 
-TEST_CASE(PREFIX "a late rejection doesn't forget a newer typed password")
+TEST_CASE(PREFIX "a late rejection gets the replacement instead of asking again")
 {
     FakeUser user;
     AskpassResponder responder{{.stored = "", .keypath = "", .user = "", .ask = user.Handler()}};
@@ -259,29 +260,31 @@ TEST_CASE(PREFIX "a late rejection doesn't forget a newer typed password")
     AskpassRequest first_retry = Request("joe@h's password: ", 2);
     first_retry.rejected = "wrong";
     CHECK(responder.Answer(first_retry) == "right");
-    // the second one's rejection arrives later, and its user cancels
+    // The second one's rejection arrives later. It should get the replacement without asking.
     user.reply = std::nullopt;
     AskpassRequest second_retry = Request("joe@h's password: ", 2);
     second_retry.rejected = "wrong";
-    CHECK(responder.Answer(second_retry) == std::nullopt);
+    CHECK(responder.Answer(second_retry) == "right");
     // the newer answer is still offered
     CHECK(responder.Answer(Request("joe@h's password: ")) == "right");
-    CHECK(user.asked.size() == 3);
+    CHECK(user.asked.size() == 2);
 }
 
-TEST_CASE(PREFIX "answers typed for a hop and for the destination are kept apart")
+TEST_CASE(PREFIX "answers for hops with identical prompts are not replayed")
 {
     FakeUser user;
     AskpassResponder responder{{.stored = "", .keypath = "", .user = "", .ask = user.Handler()}};
-    // e.g. the hop and the destination are the same host on different ports
+    // Two hops and the destination can print the same login, e.g. when they use different ports.
+    const auto hop = Request("joe@10.0.0.1's password: ", 1, false);
     user.reply = "hop password";
-    CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, false)) == "hop password");
+    CHECK(responder.Answer(hop) == "hop password");
+    user.reply = "second hop password";
+    CHECK(responder.Answer(hop) == "second hop password");
     user.reply = "destination password";
     CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, true)) == "destination password");
     user.reply = "unused";
-    CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, false)) == "hop password");
     CHECK(responder.Answer(Request("joe@10.0.0.1's password: ", 1, true)) == "destination password");
-    CHECK(user.asked.size() == 2);
+    CHECK(user.asked.size() == 3);
 }
 
 TEST_CASE(PREFIX "a non-interactive question gets only what is stored")
@@ -314,6 +317,7 @@ TEST_CASE(PREFIX "concurrent questions are asked one at a time and answered once
                                 .poll = std::chrono::milliseconds{5}}};
     std::vector<std::thread> threads;
     std::atomic_int answered = 0;
+    threads.reserve(4);
     for( int i = 0; i < 4; ++i )
         threads.emplace_back([&] {
             if( responder.Answer(Request("joe@h's password: ")) == "pw" )
@@ -467,6 +471,7 @@ struct RunningHelper {
             env_storage.emplace_back(*e);
         env_storage.insert(env_storage.end(), _env.begin(), _env.end());
         std::vector<char *> envp;
+        envp.reserve(env_storage.size() + 1);
         for( auto &e : env_storage )
             envp.push_back(e.data());
         envp.push_back(nullptr);

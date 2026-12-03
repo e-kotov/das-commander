@@ -40,6 +40,7 @@ public:
     const std::vector<VFSListingItem> &SourceItems() const noexcept;
     const std::string &DestinationPath() const noexcept;
     const CopyingOptions &Options() const noexcept;
+    void SetPreflight(std::function<bool(const VFSCancelChecker &)> _check);
 
 private:
     using ChecksumVerification = CopyingOptions::ChecksumVerification;
@@ -208,6 +209,7 @@ private:
     enum Stage m_Stage = Stage::Default;
 
     CopyingOptions m_Options;
+    std::function<bool(const VFSCancelChecker &)> m_Preflight;
 };
 
 } // namespace nc::ops

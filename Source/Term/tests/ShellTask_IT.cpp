@@ -15,8 +15,10 @@
 #include <atomic>
 #include <fmt/format.h>
 #include <fmt/std.h>
+#include <cstddef>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <libproc.h>
 #include <magic_enum.hpp>
 #include <numeric>
@@ -1132,6 +1134,59 @@ static void IsolateShell(ShellTask &_shell, const TempTestDir &_dir)
     _shell.SetEnvVar("INPUTRC", "/dev/null");
 }
 
+static bool WaitFor(const std::function<bool()> &_condition, std::chrono::nanoseconds _deadline);
+
+TEST_CASE(PREFIX "rejects a fish shell and can then start a supported shell")
+{
+    const TempTestDir dir;
+    std::atomic_int prompts = 0;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    shell.SetShellPath("/opt/homebrew/bin/fish");
+    CHECK(shell.GetShellType() == ShellTask::ShellType::Unknown);
+    CHECK_FALSE(shell.Launch(dir.directory));
+    CHECK(shell.State() == TaskState::Inactive);
+    CHECK(prompts == 0);
+
+    shell.SetShellPath("/bin/zsh");
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
+    CHECK(shell.GetShellType() == ShellTask::ShellType::ZSH);
+}
+
+TEST_CASE(PREFIX "can reopen a terminal while its exited shell is being cleaned up")
+{
+    const TempTestDir dir;
+    std::promise<void> exited;
+    std::promise<void> release_cleanup;
+    auto cleanup_signal = release_cleanup.get_future();
+    std::atomic_int prompts = 0;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::Dead ) {
+            exited.set_value();
+            cleanup_signal.wait_for(5s);
+        }
+    });
+    shell.SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
+    shell.WriteChildInput("exit\r");
+    REQUIRE(exited.get_future().wait_for(5s) == std::future_status::ready);
+    CHECK(shell.State() == TaskState::Dead);
+    auto reopen = std::async(std::launch::async, [&] { return shell.Launch(dir.directory); });
+    const auto status = reopen.wait_for(50ms);
+    release_cleanup.set_value();
+    CHECK(status == std::future_status::timeout); // reuse waits for the old I/O cleanup
+    REQUIRE(reopen.get());
+    REQUIRE(WaitFor([&] { return prompts == 2; }, 5s));
+    shell.SetOnStateChange({});
+    shell.SetOnPwdPrompt({});
+}
+
 TEST_CASE(PREFIX "IsCurrentWD() compares folders, not paths")
 {
     // A shell started through a symlink reports the folder behind it, like one started in /tmp reports /private/tmp.
@@ -1216,7 +1271,7 @@ static int ZombiesInProcessGroup(pid_t _pgid)
     size_t size = 0;
     if( sysctl(mib, 4, nullptr, &size, nullptr, 0) != 0 )
         return -1;
-    std::vector<kinfo_proc> procs(size / sizeof(kinfo_proc) + 8);
+    std::vector<kinfo_proc> procs((size / sizeof(kinfo_proc)) + 8);
     size = procs.size() * sizeof(kinfo_proc);
     if( sysctl(mib, 4, procs.data(), &size, nullptr, 0) != 0 )
         return -1;
@@ -1268,7 +1323,7 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
         REQUIRE(WaitIdlePromptToBecome(shell, true, 5s));
 
         // After the prompt: the program's process group owns the terminal.
-        std::ofstream{dir.directory / "fg"};
+        REQUIRE(std::ofstream{dir.directory / "fg"}.good());
         seen = prompts;
         shell.WriteChildInput("\n");
         REQUIRE(next_prompt(seen));
@@ -1279,7 +1334,7 @@ TEST_CASE(PREFIX "IsAtIdlePrompt() sees programs in the foreground")
 
         // After the prompt: a command substitution runs in the shell's own process group, as programs started by the
         // line editor's key bindings do (e.g. fzf). The terminal still belongs to the shell, the other process tells.
-        std::ofstream{dir.directory / "sub"};
+        REQUIRE(std::ofstream{dir.directory / "sub"}.good());
         seen = prompts;
         shell.WriteChildInput("\n");
         REQUIRE(next_prompt(seen));
@@ -1442,7 +1497,7 @@ TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
 
     // Far more than the terminal's input queue takes at once: the write stops instead of blocking. Nothing counts as
     // sent, and the state is back at Shell: only the start of a line was written, which waits at the prompt.
-    const std::string huge = std::string(256 * 1024, 'x') + "\n";
+    const std::string huge = std::string(size_t{256} * 1024, 'x') + "\n";
     CHECK(shell.WriteCommandAtIdlePrompt(huge) == ShellTask::CommandResult::Failed);
     CHECK(shell.State() == TaskState::Shell);
     CHECK(external == 0);

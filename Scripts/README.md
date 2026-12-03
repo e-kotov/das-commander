@@ -6,12 +6,12 @@ Builds tests and the main application without running so that CodeQL can interce
 `xcodebuild` and `xcpretty` must be available in the environment in order for this script to run.  
 
 ## `build_mas_archive.sh`
-Builds and archive Das Commander for submission to MacAppStore.
+Builds the inherited Mac App Store target. Das Commander distributes the standalone build.
 
 ## `build_nightly.sh`
-Builds Das Commander with the `NimbleCommander-NonMAS` scheme / `Release` configuration, signs it, packages the runnable build into a `.dmg` image and notarizes the final image.  
-`xcodebuild`, `xcpretty` and `create-dmg` must be available in the environment in order for this script to run.  
-It also requires the codesigning certificate to be properly signed.  
+Packages a locally signed `NimbleCommander-NonMAS` build into a DMG. DMG signing and notarization
+use the optional settings in [the release checklist](../Docs/Release.md#step-5-check-the-signing-configuration).
+The GitHub nightly workflow uses `build_unsigned.sh` instead.
 
 ## `build_release.sh`  
 Same a `build_nightly.sh`, but creates a release build. 
@@ -30,8 +30,9 @@ Builds and executes all integration tests with the Debug/ASAN configuration.
 `docker` must be available to run the VMs required for NC's virtual file systems.  
 
 ## `run_all_unit_tests.sh [Debug|Release|ASAN|UBSAN]`
-Builds and executes all unit tests with the specified configuration.  
-`xcodebuild` and `xcpretty` must be available in the environment in order for this script to run.  
+Builds and runs the unit tests with the specified configuration from the repository root or
+`Scripts/`. Set `RUN_LOCAL_INTEGRATION_TESTS=1` to include integration cases that don't need Docker.
+Use a supported `SHELL`, such as `/bin/zsh`, when running the terminal integration tests.
 
 ## `run_clang_format.sh`
 Executes `clang-format` against all source files in the `Source` directory, re-formatting them in-place if necessary.  
@@ -46,9 +47,7 @@ Rules from `Source/.clang-tidy` are used in the process.
 It's recommended to execute `run_clang_format.sh` afterwards.
 
 ## Dependencies installation:
-  * xcodebuild:
-    * XCode: https://download.developer.apple.com/Developer_Tools/Xcode_16/Xcode_16.xip             
-    * Or just build tools: https://download.developer.apple.com/Developer_Tools/Command_Line_Tools_for_Xcode_16/Command_Line_Tools_for_Xcode_16.dmg
+  * Xcode: see the current version in [Building Das Commander](../Docs/Building.md).
   * [xcpretty](https://github.com/xcpretty/xcpretty): `gem install xcpretty`
   * [clang-format](https://clang.llvm.org/docs/ClangFormat.html): `brew install clang-format`
   * [clang-tidy](https://clang.llvm.org/extra/clang-tidy/): `brew install llvm`

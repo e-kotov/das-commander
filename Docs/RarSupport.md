@@ -1,8 +1,9 @@
 # Optional RAR support
 
-Das Commander reads RAR archives through libarchive by default. Better RAR support --
-correct handling of solid archives, encrypted headers and payloads, and automatic following of
-multi-volume sets -- is available through a **separate, optional component**: `ncrar-helper`.
+Das Commander reads RAR archives through libarchive by default. The optional
+`ncrar-helper` component adds support for solid archives, encrypted headers and payloads, and
+multi-volume sets. Use it to browse and extract RAR files.
+[Creating and editing archives](Help.md#saving-changes-into-archives)
 
 ## Why it is a separate program
 
@@ -33,11 +34,9 @@ The executable must carry a valid code signature - an ad-hoc one is fine, a comp
 binary is not: the application refuses to spawn it rather than running whatever happens to sit at
 that path. The packaged helper is ad-hoc signed, so it passes this check.
 
-The lookup is cached: the application searches for the helper once whenever the component is
-enabled - at launch, or when the checkbox is toggled in **Preferences → Compression** - and reuses
-the result. Installing or removing the bundle therefore requires toggling the checkbox off and on
-once (or restarting the application) to be noticed. The same pane shows whether the helper is
-installed and its version.
+In **Settings → Compression**, enable **Use the ncrar-helper component for RAR archives**. The
+same pane shows whether the helper is installed and its version. After installing or removing the
+bundle, toggle the checkbox off and back on or restart Das Commander to refresh the lookup.
 
 The component is ad-hoc signed and not notarised. macOS will refuse to launch it on the first run
 until you allow it explicitly in **System Settings → Privacy & Security** ("Open Anyway"), or

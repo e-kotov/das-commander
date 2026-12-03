@@ -2,10 +2,32 @@
 #pragma once
 
 #include "DefaultAction.h"
+#include "OpenWithPicker.h"
+#include "../CommandPalette.h"
+#include <CUI/CommandPopover.h>
 
 namespace nc::utility {
 class ActionsShortcutsManager;
 }
+
+namespace nc::panel {
+class FileOpener;
+}
+
+@interface NCCommandPaletteController : NSObject <NCCommandPopoverDelegate>
+
+- (instancetype)initWithPanel:(PanelController *)_panel
+                     commands:(std::vector<nc::panel::command_palette::MenuCommand>)_commands
+                    appsFirst:(bool)_apps_first
+                   fileOpener:(nc::panel::FileOpener &)_file_opener
+             shortcutsManager:(const nc::utility::ActionsShortcutsManager &)_shortcuts_manager
+          requestApplications:(nc::panel::actions::OpenWithApplicationsRequest)_request_applications;
+
+- (void)showRelativeToRect:(NSRect)_rect ofView:(NSView *)_view;
+
+- (void)close;
+
+@end
 
 namespace nc::panel::actions {
 
@@ -14,12 +36,13 @@ namespace nc::panel::actions {
 // The palette can only be opened while the state's window is key and has no sheet attached, otherwise the commands
 // would be validated against another window or could act on this one behind a sheet.
 struct ShowCommandPalette final : StateAction {
-    explicit ShowCommandPalette(const nc::utility::ActionsShortcutsManager &_shortcuts_manager);
+    ShowCommandPalette(const nc::utility::ActionsShortcutsManager &_shortcuts_manager, FileOpener &_file_opener);
     [[nodiscard]] bool Predicate(MainWindowFilePanelState *_target) const override;
     void Perform(MainWindowFilePanelState *_target, id _sender) const override;
 
 private:
     const nc::utility::ActionsShortcutsManager &m_ShortcutsManager;
+    FileOpener &m_FileOpener;
 };
 
 } // namespace nc::panel::actions

@@ -113,8 +113,8 @@ TEST_CASE(PREFIX "restoring a host doesn't block other users of the manager")
 
     // While the host is being restored, e.g. the main thread copies and destroys promises and reads titles.
     auto other = std::async(std::launch::async, [&] {
-        const nc::core::VFSInstanceManager::Promise copy =
-            promise; // NOLINT(performance-unnecessary-copy-initialization)
+        // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): this exercises copy and destruction.
+        const nc::core::VFSInstanceManager::Promise copy = promise;
         return mgr.GetVerboseVFSTitle(copy) + std::to_string(mgr.KnownVFSCount() > 0);
     });
     const bool other_finished = other.wait_for(2s) == std::future_status::ready;

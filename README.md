@@ -1,52 +1,68 @@
 # Das Commander
 
-Das Commander is a free dual-pane file manager for macOS (Apple Silicon, macOS 13 or newer), focused
-on speed and keyboard-driven work.
+Das Commander is a free dual-pane file manager for Apple Silicon Macs running macOS 13 or later.
+
+## Key features
+
+- **Navigate and search.** Work in two panels with saved tabs, favorites, and keyboard shortcuts.
+  Browse large local folders as they load, flatten a folder tree, filter with regex, or search
+  recursively by filename, content, and size. [File panels](Docs/Help.md#file-panels) ·
+  [Find Files](Docs/Help.md#searching-for-files)
+- **Compare and manage files.** Use `Shift + F2` to select differences between the panels,
+  batch rename with a preview, calculate folder sizes with `Space`, and restore items from
+  Trash. [Folder comparison](Docs/Help.md#comparing-folders) · [File operations](Docs/Help.md#operations)
+- **Work inside archives.** Browse archives like folders, save edits back into local ZIP, 7z,
+  and tar files, or opt into experimental editing of supported archive contents. Choose the
+  compression format and level or install the optional RAR reader. [Archive editing](Docs/Help.md#saving-changes-into-archives) ·
+  [RAR support](Docs/RarSupport.md)
+- **Connect to servers.** Browse FTP, SFTP, and WebDAV, or mount SMB, AFP, and NFS shares.
+  The Network Share dialog accepts a custom port as `host:port`. [Remote connections](Docs/Help.md#virtual-file-systems)
+- **Keep tools close to your files.** Open a terminal in the opposite panel, below the panels,
+  or full-window. Preview with Quick Look, inspect text and hex in the viewer, or use your own
+  editors and commands. [Terminal](Docs/Help.md#integrated-terminal) · [Viewer](Docs/Help.md#integrated-viewer)
+- **Customize the workspace.** Set your own hotkeys and panel layouts, choose a theme, import a
+  language pack, or bring settings over from the original Nimble Commander. The app keeps its
+  settings, updates, and signed Admin Mode helper under its own identity.
+  [Settings and language packs](Docs/Help.md#language--importing-settings)
+
+## New in 2.2.0
+
+See [What's New](WHATS_NEW.md#version-220) for the full list of changes.
+
+- **[Command palette](Docs/Help.md#command-palette)** (`Cmd + P` or `Esc`): search commands,
+  favorite and recent folders, and apps for the current selection. `Esc` starts with **Open With**.
+  Both shortcuts are configurable in Settings → Hotkeys. **Best Match** remembers choices
+  for repeated searches. **Open With** and **Reveal in Finder** also work on the local parent
+  folder from the `..` row.
+- **[Clickable breadcrumbs](Docs/Help.md#header-path-bar)**: jump to a parent folder from a
+  panel's path bar or open one of its subfolders.
+- **[Detailed folder comparison](Docs/Help.md#comparing-folders-in-detail)** (`Shift + Alt + F2`):
+  compare two folder trees recursively, optionally check file contents, and review differences
+  before copying them in either direction. `Shift + F2` still runs the quick comparison.
+- **[OpenSSH SFTP](Docs/Help.md#sftp-connections)**: connect with the macOS OpenSSH client using
+  SSH config aliases, jump hosts, the SSH agent, and known hosts. Saved connections reopen with
+  OpenSSH by default, with a legacy SSH option per connection.
+- **[Panel command line](Docs/Help.md#command-line)** (`Ctrl + Cmd + L`): type a path to navigate,
+  or use `!` to run a command in the active panel's folder when the terminal is ready. The
+  [integrated terminal](Docs/Help.md#integrated-terminal) reports startup errors and explains
+  how to select a supported shell.
 
 ## Where it comes from
 
-Das Commander is a fork, and most of its code is other people's work:
+- **[Nimble Commander](https://github.com/mikekazakov/nimble-commander)** by Michael Kazakov provides
+  the original dual-pane app, including the file operations, viewer, and terminal.
+- **[Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander)** is our direct parent.
+  Das Commander starts from that fork's 2.0.2 release and archive editing work at `f6dd368`. It
+  inherits streaming folder listings, faster searches, Flat View, Trash, themes, language packs,
+  compression settings, optional RAR support, and the modern Admin Mode helper.
+- **[Dextra Commander](https://github.com/ai-informatics/dextra-commander)** by Alexey Irkhin
+  contributed six ports from 2.2.0: the opposite-panel terminal, quick folder comparison, folder
+  size on `Space`, Open With picker, custom-port network shares, and saving edited archive files.
+- **[Yurii Pavlov's fork](https://github.com/yuriipavlov/nimble-commander)** contributed the
+  clickable panel breadcrumbs.
 
-- **[Nimble Commander](https://github.com/mikekazakov/nimble-commander)** by Michael Kazakov is the
-  original application. Its development ended with version 1.9.0 (November 2026).
-- **[Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander)** by the Nimble
-  Commander-Fork contributors continues Nimble Commander 1.9.0. Das Commander is a GitHub fork of
-  this project. It starts from its version 2.0.2 plus its archive editing work of 1 December 2026
-  (commit `f6dd368`), so everything listed under "From Nimble Commander-Fork" below is theirs.
-- **[Dextra Commander](https://github.com/ai-informatics/dextra-commander)** by Alexey Irkhin is a
-  separate fork of Nimble Commander 1.9.0. Its file-management features up to version 2.2.0, listed under
-  "From Dextra Commander" below, were ported into Das Commander commit by commit. The commits keep
-  Alexey Irkhin as their author.
-
-What Das Commander adds itself is the integration of the two forks, its own name and app identity,
-and smaller changes listed in [WHATS_NEW.md](WHATS_NEW.md). Thanks to all of these authors.
-
-## What it has on top of Nimble Commander
-
-From Dextra Commander:
-
-- **Open With picker** (`Esc`): open the selected items with a recently used or any installed app.
-- **Terminal in the opposite panel** (`Opt + Cmd + O`), following the active panel's folder.
-- **Compare Folders** (`Shift + F2`): select the items that differ between the two panels.
-- **Folder size on `Space`**, network shares on custom ports (`host:port`), and saving files edited
-  from inside ZIP, 7z and tar archives back into the archive.
-
-From Nimble Commander-Fork:
-
-- **Fast with huge folders**: a million-entry folder shows its first screen in well under a
-  second and keeps up with changes incrementally (see [Docs/Performance.md](Docs/Performance.md)).
-- **Flat view** (`View > Flat View`, `Option + Command + B`): the whole subtree of a folder in one
-  panel.
-- **Trash**: browse the Trash of every volume and put items back.
-- **Archives**: experimental in-place editing of archive contents (off by default). RAR is read
-  through libarchive, with optional
-  full RAR support through the separate [ncrar-helper](https://github.com/cfanmaoli/ncrar-helper/releases)
-  component (see [Docs/RarSupport.md](Docs/RarSupport.md)). Compression format and level are set
-  in *Settings → Compression*.
-- **More themes**: Solarized, Nord, Dracula, Gruvbox, One Dark, Tokyo Night, Catppuccin, GitHub
-  Dark and Monokai.
-- **Smaller things**: a regular-expression quick filter, mouse back/forward buttons, a modern
-  Admin Mode helper, and many bug fixes.
+Das Commander integrates these features and adds the unified palette, Finder reveal, detailed
+comparison, system OpenSSH SFTP, panel command line, and its own app identity.
 
 ## Installing
 
@@ -67,7 +83,7 @@ notarization, macOS blocks the app the first time you open it. To allow it, eith
 
 - open *System Settings → Privacy & Security* and click **Open Anyway** next to the message about
   Das Commander; or
-- remove the quarantine flag in Terminal:
+- verify the release's published SHA-256, then remove the quarantine flag in Terminal:
   `xattr -dr com.apple.quarantine "/Applications/Das Commander.app"`.
 
 Builds you make yourself from source are unsigned, and Admin Mode does not work in them.
@@ -80,7 +96,8 @@ their arm64 slices. Run `3rd_Party/bootstrap.sh` to rebuild them from their sour
 ## Documentation
 
 The user guide is [Docs/Help.md](Docs/Help.md). The changes in each version are in
-[WHATS_NEW.md](WHATS_NEW.md).
+[WHATS_NEW.md](WHATS_NEW.md). The maintainer guide covers
+[tracking Nimble Commander-Fork](Docs/UpstreamSync.md).
 
 ## License
 

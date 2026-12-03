@@ -9,6 +9,7 @@
 #include <Term/InterpreterImpl.h>
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/States/Terminal/SettingsAdaptor.h>
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "FilePanelOverlappedTerminal.h"
 #include "../Helpers/PanelCommandLine.h"
@@ -23,8 +24,6 @@ using namespace nc;
 using namespace nc::term;
 using namespace std::literals;
 
-static const auto g_UseDefault = "terminal.useDefaultLoginShell";
-static const auto g_CustomPath = "terminal.customShellPath";
 static const auto g_BashPromptInputDelay = 10ms;
 static const auto g_TaskStartInputDelay = 50ms;
 static const auto g_LongProcessDelay = 100ms;
@@ -108,9 +107,6 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         m_TermScrollViewBottom.active = true;
 
         m_Task = std::make_unique<ShellTask>();
-        if( !GlobalConfig().GetBool(g_UseDefault) )
-            if( GlobalConfig().Has(g_CustomPath) )
-                m_Task->SetShellPath(GlobalConfig().GetString(g_CustomPath));
 
         auto task_ptr = m_Task.get();
 
@@ -375,17 +371,24 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     return m_TermScrollView;
 }
 
-- (void)runShell:(const std::string &)_initial_wd
+- (bool)runShell:(const std::string &)_initial_wd
 {
     if( !_initial_wd.empty() )
         m_InitalWD = _initial_wd;
 
     const auto s = m_Task->State();
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
+        ConfigureTerminalShell(*m_Task);
         m_Task->ResizeWindow(m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
         m_TypedAtPrompt.Launched();
-        m_Task->Launch(m_InitalWD.c_str());
+        return m_Task->Launch(m_InitalWD.c_str());
     }
+    return true;
+}
+
+- (bool)hasSupportedShell
+{
+    return m_Task->GetShellType() != ShellTask::ShellType::Unknown;
 }
 
 - (void)changeWorkingDirectory:(const std::string &)_new_dir
@@ -436,6 +439,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
+    m_TypedAtPrompt.Typed("\n", true);
     m_Task->WriteChildInput("\n");
 }
 

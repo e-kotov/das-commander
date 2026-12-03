@@ -122,29 +122,10 @@ bool AskpassRequest::IsAbandoned() const
 
 // Words in a server's keyboard-interactive question that mark something else than the account password, which
 // must neither be answered with the stored password nor be remembered.
-static constexpr std::string_view g_NotThePassword[] = {"one-time",
-                                                        "one time",
-                                                        "onetime",
-                                                        "otp",
-                                                        "verification",
-                                                        "token",
-                                                        "code",
-                                                        "pin",
-                                                        "passcode",
-                                                        "new",
-                                                        "old",
-                                                        "retype",
-                                                        "re-enter",
-                                                        "current",
-                                                        "change",
-                                                        "expired",
-                                                        "temporary",
-                                                        "confirm",
-                                                        "repeat",
-                                                        "again",
-                                                        "second",
-                                                        "2fa",
-                                                        "mfa"};
+static constexpr std::string_view g_NotThePassword[] = {
+    "one-time",  "one time", "onetime", "otp",    "verification", "token",   "code",   "pin",
+    "passcode",  "new",      "old",     "retype", "re-enter",     "current", "change", "expired",
+    "temporary", "confirm",  "repeat",  "again",  "second",       "2fa",     "mfa"};
 
 PromptClassification ClassifyPrompt(std::string_view _prompt)
 {
@@ -243,7 +224,7 @@ std::string CurrentExecutablePath()
     std::string path(size, '\0');
     if( _NSGetExecutablePath(path.data(), &size) != 0 )
         return {};
-    path.resize(strlen(path.c_str()));
+    path.resize(strnlen(path.data(), path.size()));
     char resolved[PATH_MAX];
     if( realpath(path.c_str(), resolved) )
         return resolved;
@@ -292,9 +273,9 @@ struct Client {
     bool interactive = true;
     AskpassHandler responder;
     std::mutex lock;
-    std::map<std::pair<pid_t, std::string>, int> attempts;          // by the asking process and the question
+    std::map<std::pair<pid_t, std::string>, int> attempts;         // by the asking process and the question
     std::map<std::pair<pid_t, std::string>, std::string> answered; // the last answer sent, by the same
-    std::atomic_int active = 0;                                     // questions being answered right now
+    std::atomic_int active = 0;                                    // questions being answered right now
     std::atomic_bool registered = true; // false once the ssh process is gone or doesn't need answers any longer
     std::atomic<pid_t> ssh_pid = 0;     // the ssh process the client was set up for, 0 until it's started
 
@@ -379,8 +360,11 @@ private:
         std::string base;
         if( const size_t len = confstr(_CS_DARWIN_USER_TEMP_DIR, nullptr, 0); len > 0 ) {
             base.resize(len);
-            confstr(_CS_DARWIN_USER_TEMP_DIR, base.data(), len);
-            base.resize(strlen(base.c_str()));
+            const size_t written = confstr(_CS_DARWIN_USER_TEMP_DIR, base.data(), len);
+            if( written > 0 && written <= len )
+                base.resize(written - 1);
+            else
+                base.clear();
         }
         if( base.empty() )
             base = "/tmp/";
@@ -643,17 +627,10 @@ bool AskpassResponder::StoredSecretAnswers(const AskpassRequest &_request,
     return false;
 }
 
-// The same text may be asked by the destination's ssh and by a hop's one (e.g. the same host on another port),
-// so their answers are kept apart.
-std::string AskpassResponder::RememberedKey(const AskpassRequest &_request)
-{
-    return (_request.from_destination ? "destination\n" : "other\n") + _request.prompt;
-}
-
 std::optional<std::string> AskpassResponder::Remembered(const AskpassRequest &_request)
 {
     const auto lock = std::lock_guard{m_Lock};
-    if( const auto it = m_Typed.find(RememberedKey(_request)); it != m_Typed.end() )
+    if( const auto it = m_Typed.find(_request.prompt); it != m_Typed.end() )
         return it->second;
     return std::nullopt;
 }
@@ -662,7 +639,8 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
 {
     const PromptClassification cls =
         _request.kind == AskpassRequest::Kind::Secret ? ClassifyPrompt(_request.prompt) : PromptClassification{};
-    const bool rememberable = _request.kind == AskpassRequest::Kind::Secret && IsRememberable(cls);
+    const bool rememberable =
+        _request.kind == AskpassRequest::Kind::Secret && IsRememberable(cls) && _request.from_destination;
 
     if( rememberable && _request.attempt == 1 )
         if( auto typed = Remembered(_request) )
@@ -671,7 +649,7 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
         // ssh asks again, so the answer it got was rejected: don't offer it to later processes either, even
         // if this question is cancelled. A newer answer typed for another process meanwhile is kept.
         const auto lock = std::lock_guard{m_Lock};
-        if( const auto it = m_Typed.find(RememberedKey(_request));
+        if( const auto it = m_Typed.find(_request.prompt);
             it != m_Typed.end() && !_request.rejected.empty() && it->second == _request.rejected ) {
             Wipe(it->second);
             m_Typed.erase(it);
@@ -698,14 +676,15 @@ std::optional<std::string> AskpassResponder::Answer(const AskpassRequest &_reque
             return std::nullopt;
     if( _request.IsAbandoned() ) // e.g. cancelled while another question was shown
         return std::nullopt;
-    if( rememberable && _request.attempt == 1 )
-        if( auto typed = Remembered(_request) ) // answered for another process meanwhile
-            return typed;
+    if( rememberable )
+        if( auto typed = Remembered(_request);
+            typed && (_request.attempt == 1 || (!_request.rejected.empty() && *typed != _request.rejected)) )
+            return typed; // a different process already got a replacement
 
     std::optional<std::string> answer = ask(_request);
     if( answer && rememberable ) {
         const auto lock = std::lock_guard{m_Lock};
-        m_Typed[RememberedKey(_request)] = *answer;
+        m_Typed[_request.prompt] = *answer;
     }
     return answer;
 }
@@ -724,7 +703,7 @@ int AskpassHelperMain(int _argc, char *_argv[])
     signal(SIGPIPE, SIG_IGN);
     const char *socket_path = getenv(g_SocketEnv);
     const char *token = getenv(g_TokenEnv);
-    if( socket_path == nullptr || token == nullptr || strlen(token) != g_TokenLength )
+    if( socket_path == nullptr || token == nullptr || strnlen(token, g_TokenLength + 1) != g_TokenLength )
         return 1;
     const std::string_view prompt = _argc > 1 ? std::string_view(_argv[1]) : std::string_view{};
     if( prompt.size() > g_MaxMessage )
@@ -740,7 +719,7 @@ int AskpassHelperMain(int _argc, char *_argv[])
 
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    if( strlen(socket_path) >= sizeof(addr.sun_path) )
+    if( strnlen(socket_path, sizeof(addr.sun_path)) == sizeof(addr.sun_path) )
         return 1;
     strlcpy(addr.sun_path, socket_path, sizeof(addr.sun_path));
     const int fd = socket(AF_UNIX, SOCK_STREAM, 0);

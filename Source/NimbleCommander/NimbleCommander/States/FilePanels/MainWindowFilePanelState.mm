@@ -24,6 +24,8 @@
 #include "Views/FilePanelMainSplitView.h"
 #include "Views/BriefSystemOverview.h"
 #include "Views/FilePanelOverlappedTerminal.h"
+#include <NimbleCommander/States/Terminal/ShellState.h>
+#include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include <Panel/PanelData.h>
 #include "PanelView.h"
 #include <Operations/Pool.h>
@@ -1000,7 +1002,12 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
         std::string working_directory;
         if( panel.isUniform && panel.vfs->IsNativeFS() )
             working_directory = panel.currentDirectoryPath;
-        [terminal runShell:working_directory];
+        if( ![terminal runShell:working_directory] ) {
+            [self closeTerminalInOppositePanel];
+            m_OppositePanelTerminal = nil;
+            nc::term::ReportTerminalLaunchFailure(self.window, terminal.hasSupportedShell);
+            return;
+        }
     }
     [terminal focusTerminal];
 }

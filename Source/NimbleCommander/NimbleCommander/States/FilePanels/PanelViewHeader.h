@@ -20,7 +20,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setPath:(NSString *)path;
 
 // One-time after PanelView exists; then setPath: can show breadcrumbs.
-- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>(void)>)context_source
+- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>()>)context_source
                    navigationHandler:(std::function<void(const std::string &)>)navigation_handler
                    contextMenuAction:(nc::panel::NCPanelPathBarContextMenuAction)context_menu_action;
 
