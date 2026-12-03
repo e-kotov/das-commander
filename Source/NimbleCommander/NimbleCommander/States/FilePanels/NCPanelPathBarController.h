@@ -13,7 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property(nonatomic, readonly) NSView *view;
 @property(nonatomic, weak, nullable) NSResponder *defaultResponder;
-@property(nonatomic) std::function<std::optional<nc::panel::PanelPathContext>(void)> directoryContextProvider;
+@property(nonatomic) std::function<std::optional<nc::panel::PanelPathContext>()> directoryContextProvider;
 @property(nonatomic) std::function<void(const std::string &)> navigateToVFSPathCallback;
 @property(nonatomic) nc::panel::NCPanelPathBarContextMenuAction contextMenuAction;
 @property(nonatomic, readonly) bool fullPathSelectionActive;

@@ -6,6 +6,7 @@
 #include <VFS/NetFTP.h>
 #include <VFS/NetWebDAV.h>
 #include <algorithm>
+#include <cstddef>
 #include <fstream>
 #include <map>
 #include <sys/stat.h>
@@ -110,7 +111,7 @@ TEST_CASE(PREFIX "compares contents only when asked to")
           Difference::ContentDiffers);
 
     // Equal contents larger than one read chunk.
-    const std::string big(600 * 1024, 'q');
+    const std::string big(size_t{600} * 1024, 'q');
     Write(dir.directory / "l" / "big", big, t0);
     Write(dir.directory / "r" / "big", big, t0);
     CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("big") ==
@@ -226,9 +227,9 @@ TEST_CASE(PREFIX "reports an unreadable subfolder and goes on")
 TEST_CASE(PREFIX "finds a content difference past the first read chunk")
 {
     const TempTestDir dir;
-    std::string a(600 * 1024, 'q');
+    std::string a(size_t{600} * 1024, 'q');
     std::string b = a;
-    b[300 * 1024] = 'z';
+    b[size_t{300} * 1024] = 'z';
     Write(dir.directory / "l" / "big", a, t0);
     Write(dir.directory / "r" / "big", b, t0);
     CHECK(Run(dir.directory / "l", dir.directory / "r", Options{.compare_contents = true}).at("big") ==
@@ -400,7 +401,9 @@ TEST_CASE(PREFIX "names that fold to the same key are reported separately")
         {
         }
         std::expected<VFSListingPtr, nc::Error>
-        FetchDirectoryListing(std::string_view, unsigned long, const VFSCancelChecker &) override
+        FetchDirectoryListing(std::string_view /*_path*/,
+                              unsigned long /*_flags*/,
+                              const VFSCancelChecker & /*_cancel_checker*/) override
         {
             return listing;
         }
@@ -466,12 +469,16 @@ TEST_CASE(PREFIX "FTP and WebDAV can use a readable root with an inaccessible pa
 {
     struct Host final : VFSHost {
         explicit Host(const char *_tag) : VFSHost("", nullptr, _tag) {}
-        std::expected<VFSStat, nc::Error> Stat(std::string_view, unsigned long, const VFSCancelChecker &) override
+        std::expected<VFSStat, nc::Error> Stat(std::string_view /*_path*/,
+                                               unsigned long /*_flags*/,
+                                               const VFSCancelChecker & /*_cancel_checker*/) override
         {
             return std::unexpected(nc::Error{nc::Error::POSIX, EACCES});
         }
         std::expected<VFSListingPtr, nc::Error>
-        FetchDirectoryListing(std::string_view, unsigned long, const VFSCancelChecker &) override
+        FetchDirectoryListing(std::string_view /*_path*/,
+                              unsigned long /*_flags*/,
+                              const VFSCancelChecker & /*_cancel_checker*/) override
         {
             return NamedListing({"file"});
         }

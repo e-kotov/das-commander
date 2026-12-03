@@ -45,17 +45,15 @@ static NSString *DisplayString(const std::string &_s)
 }
 
 // Runs the alert modally and aborts it once the question is given up. Returns NSModalResponseAbort then.
-static NSModalResponse
-RunModal(NSAlert *_alert, const std::shared_ptr<PromptState> &_state, bool _decline_shortcuts = false)
+static NSModalResponse RunModal(NSAlert *_alert, std::shared_ptr<PromptState> _state, bool _decline_shortcuts = false)
 {
     NSWindow *const window = _alert.window;
-    const std::shared_ptr<PromptState> state = _state;
     NSTimer *const timer = [NSTimer timerWithTimeInterval:0.2
                                                   repeats:YES
                                                     block:^(NSTimer *) {
                                                       // Another alert may run on top of this one; only this one
                                                       // may be aborted.
-                                                      if( state->abandoned && NSApp.modalWindow == window )
+                                                      if( _state->abandoned && NSApp.modalWindow == window )
                                                           [NSApp abortModal];
                                                     }];
     [NSRunLoop.currentRunLoop addTimer:timer forMode:NSModalPanelRunLoopMode];

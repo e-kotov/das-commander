@@ -35,7 +35,7 @@ static NSRect NCBreadcrumbPaddedLinkRect(NSRect hoverBase, CGFloat padX, CGFloat
 {
     return NSMakeRect(hoverBase.origin.x - padX,
                       hoverBase.origin.y - padYTop,
-                      hoverBase.size.width + 2. * padX,
+                      hoverBase.size.width + (2. * padX),
                       hoverBase.size.height + padYTop + padYBottom);
 }
 
@@ -144,7 +144,7 @@ static CGFloat NCBreadcrumbSeparatorAdvance(NSDictionary *separatorAttributes, N
                                                                        stripH:0
                                                                         viewX:0];
     const CGFloat glyphWidth = lay ? lay.advance : NCBreadcrumbTextFallbackAdvance(kSep, separatorAttributes);
-    return glyphWidth + 2. * NCBreadcrumbSeparatorSideInset(font);
+    return glyphWidth + (2. * NCBreadcrumbSeparatorSideInset(font));
 }
 
 /// Center text container by the actual visual glyph box, no fixed optical offsets.
@@ -152,7 +152,7 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
 {
     if( visualRect.size.height <= 0. )
         return 0.;
-    return (stripH - visualRect.size.height) * 0.5 - visualRect.origin.y;
+    return ((stripH - visualRect.size.height) * 0.5) - visualRect.origin.y;
 }
 
 @implementation NCBreadcrumbTextLayout {
@@ -219,7 +219,7 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
         const CGFloat baselineY = [lm locationForGlyphAtIndex:glyphRange.location].y;
         // Place the container so the cap-height range is centered in the strip.
         // Cap-height top in view = (stripH - capH) / 2  =>  yContainer = (stripH+capH)/2 - baselineY
-        yContainer = (stripH + capH) * 0.5 - baselineY;
+        yContainer = ((stripH + capH) * 0.5) - baselineY;
         hoverBase = NSMakeRect(viewX, (stripH - capH) * 0.5, used.size.width, capH);
     }
     else {
@@ -433,7 +433,7 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
                                                     stripH:stripH
                                                      viewX:0.];
     m_DrawCacheSepSideInset = NCBreadcrumbSeparatorSideInset(font);
-    m_DrawCacheSepAdvance = (m_DrawCacheSep ? m_DrawCacheSep.advance : 0.) + 2. * m_DrawCacheSepSideInset;
+    m_DrawCacheSepAdvance = (m_DrawCacheSep ? m_DrawCacheSep.advance : 0.) + (2. * m_DrawCacheSepSideInset);
 
     CGFloat x = m_ContentOriginX;
 
@@ -513,8 +513,11 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
     if( m_Breadcrumbs.empty() )
         return plain.length ? plain : nil;
     const NSInteger idx = [self segmentIndexAtPoint:p];
-    if( idx < 0 )
-        return fallback.length ? fallback : (plain.length ? plain : nil);
+    if( idx < 0 ) {
+        if( fallback.length )
+            return fallback;
+        return plain.length ? plain : nil;
+    }
     const auto &segment = m_Breadcrumbs[static_cast<size_t>(idx)];
     const auto resolved = nc::panel::ResolvePanelBreadcrumbSegmentPOSIXForMenu(segment.is_current_directory,
                                                                                segment.navigate_to_vfs_path,

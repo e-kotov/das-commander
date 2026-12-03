@@ -21,7 +21,8 @@ static std::string ToUTF8(NSString *s)
 
 TEST_CASE(PREFIX "Root without junction")
 {
-    const auto crumbs = BuildPanelHeaderBreadcrumbs({"/", "/", "/"});
+    const auto crumbs =
+        BuildPanelHeaderBreadcrumbs({.verbose_full_path = "/", .directory_path = "/", .posix_path = "/"});
     REQUIRE(crumbs.size() == 1);
     CHECK(ToUTF8(crumbs[0].label) == "/");
     CHECK(!crumbs[0].navigate_to_vfs_path.has_value());
@@ -30,8 +31,9 @@ TEST_CASE(PREFIX "Root without junction")
 
 TEST_CASE(PREFIX "Simple path without junction")
 {
-    const auto crumbs =
-        BuildPanelHeaderBreadcrumbs({"/Users/me/Projects/", "/Users/me/Projects/", "/Users/me/Projects"});
+    const auto crumbs = BuildPanelHeaderBreadcrumbs({.verbose_full_path = "/Users/me/Projects/",
+                                                     .directory_path = "/Users/me/Projects/",
+                                                     .posix_path = "/Users/me/Projects"});
     REQUIRE(crumbs.size() == 4);
     CHECK(ToUTF8(crumbs[0].label) == "/");
     CHECK(crumbs[0].navigate_to_vfs_path == "/");
@@ -52,7 +54,8 @@ TEST_CASE(PREFIX "Simple path without junction")
 
 TEST_CASE(PREFIX "Root with junction prefix")
 {
-    const auto crumbs = BuildPanelHeaderBreadcrumbs({"sftp://host/", "/", "/"});
+    const auto crumbs =
+        BuildPanelHeaderBreadcrumbs({.verbose_full_path = "sftp://host/", .directory_path = "/", .posix_path = "/"});
     REQUIRE(crumbs.size() == 1);
     CHECK(ToUTF8(crumbs[0].label) == "sftp://host");
     CHECK(crumbs[0].navigate_to_vfs_path == "/");
@@ -61,7 +64,8 @@ TEST_CASE(PREFIX "Root with junction prefix")
 
 TEST_CASE(PREFIX "Non-root with junction prefix")
 {
-    const auto crumbs = BuildPanelHeaderBreadcrumbs({"sftp://host/Users/me/", "/Users/me/", "/Users/me"});
+    const auto crumbs = BuildPanelHeaderBreadcrumbs(
+        {.verbose_full_path = "sftp://host/Users/me/", .directory_path = "/Users/me/", .posix_path = "/Users/me"});
     REQUIRE(crumbs.size() == 3);
     CHECK(ToUTF8(crumbs[0].label) == "sftp://host");
     CHECK(crumbs[0].navigate_to_vfs_path == "/");

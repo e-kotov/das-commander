@@ -7,12 +7,10 @@ class FTPHost;
 
 namespace ftp {
 struct CURLInstance;
-struct Entry;
 struct Directory;
 class ReadBuffer;
 class WriteBuffer;
 class Cache;
-class File;
 } // namespace ftp
 
 } // namespace nc::vfs
