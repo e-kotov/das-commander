@@ -851,8 +851,9 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)moveSelectionBy:(long)_direction
 {
     const long rows = m_TableView.numberOfRows;
-    const long selected = m_TableView.selectedRow;
-    long row = selected == -1 ? (_direction > 0 ? -1 : rows) : selected;
+    long row = m_TableView.selectedRow;
+    if( row == -1 )
+        row = _direction > 0 ? -1 : rows;
     for( row += _direction; row >= 0 && row < rows; row += _direction ) {
         if( [self tableView:m_TableView shouldSelectRow:row] ) {
             [self selectRowAndScrollToIt:row];
