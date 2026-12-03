@@ -352,8 +352,9 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
     const auto input = go_to_palette::TypedPathBytes(_search, host->IsNativeFS());
     if( !input )
         return @[Message(NSLocalizedString(@"Invalid folder path", "Go To palette path error"))];
-    const auto path = panel.isUniform ? [panel expandPath:*input]
-                                      : nc::utility::PathManip::Expand(*input, nc::base::CommonPaths::Home(), "/");
+    const std::string path = panel.isUniform
+                                 ? [panel expandPath:*input]
+                                 : nc::utility::PathManip::Expand(*input, nc::base::CommonPaths::Home(), "/").native();
     if( path.empty() || path.front() != '/' || path.size() > go_to_palette::g_MaxPathBytes )
         return @[Message(NSLocalizedString(@"Invalid folder path", "Go To palette path error"))];
     const go_to_palette::Entry entry{
