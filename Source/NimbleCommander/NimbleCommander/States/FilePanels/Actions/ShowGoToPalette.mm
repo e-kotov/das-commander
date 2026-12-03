@@ -13,6 +13,7 @@
 #include <Utility/ObjCpp.h>
 
 #include <algorithm>
+#include <unordered_map>
 
 using namespace nc::panel;
 
@@ -121,6 +122,12 @@ NSString *SourceTitle(go_to_palette::Source _source)
     return @"";
 }
 
+const go_to_palette::Destination *ItemDestination(NCCommandPopoverItem *_item)
+{
+    const auto holder = nc::objc_cast<AnyHolder>(_item.representedObject);
+    return holder != nil ? std::any_cast<go_to_palette::Destination>(&holder.any) : nullptr;
+}
+
 NCCommandPopoverItem *Message(NSString *_text)
 {
     NCCommandPopoverItem *const item = [[NCCommandPopoverItem alloc] init];
@@ -151,6 +158,8 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     NCCommandPopover *m_Popover;
     NSString *m_Search;
     NSMetadataQuery *m_MetadataQuery;
+    go_to_palette::IndexedMatch m_Match;
+    NSArray<NSURL *> *m_ExactURLs;
     NSArray<NCCommandPopoverItem *> *m_IndexedItems;
     uint64_t m_SearchGeneration;
     bool m_Searching;
@@ -249,23 +258,40 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     }
     [self stopIndexedSearch];
 
+    const bool searching_exact = m_Match == go_to_palette::IndexedMatch::Exact;
+    if( searching_exact )
+        m_ExactURLs = urls;
+
+    // Preserve the menu items already on screen so a late substring result cannot change
+    // which exact match Return activates.
+    std::unordered_map<std::string, NCCommandPopoverItem *> previous;
+    for( NCCommandPopoverItem *item in m_IndexedItems )
+        if( const auto *destination = ItemDestination(item) )
+            previous.emplace(std::get<nc::vfs::VFSPath>(*destination).Path(), item);
+    NSArray<NSURL *> *const candidates =
+        m_ExactURLs != nil && !searching_exact ? [m_ExactURLs arrayByAddingObjectsFromArray:urls] : urls;
     const auto host = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
     NSMutableArray<NCCommandPopoverItem *> *const items = [NSMutableArray array];
-    for( const auto &entry : go_to_palette::IndexedFolders(urls, host, m_Snapshot) )
-        [items addObject:[self itemForEntry:entry]];
+    for( const auto &entry : go_to_palette::IndexedFolders(candidates, m_Search, host, m_Snapshot) ) {
+        const auto old = previous.find(std::get<nc::vfs::VFSPath>(entry.destination).Path());
+        [items addObject:(old != previous.end() ? old->second : [self itemForEntry:entry])];
+    }
     m_IndexedItems = items;
-    m_Searching = false;
+    m_Searching = searching_exact && items.count < go_to_palette::g_MaxIndexedResults;
+    if( m_Searching )
+        [self startIndexedSearch:go_to_palette::IndexedMatch::Substring generation:m_SearchGeneration];
     [m_Popover reloadSearchResults];
 }
 
-- (void)startIndexedSearch:(NSPredicate *)_predicate generation:(uint64_t)_generation
+- (void)startIndexedSearch:(go_to_palette::IndexedMatch)_match generation:(uint64_t)_generation
 {
     if( _generation != m_SearchGeneration )
         return;
 
+    m_Match = _match;
     m_MetadataQuery = [NSMetadataQuery new];
     m_MetadataQuery.searchScopes = @[NSMetadataQueryIndexedLocalComputerScope];
-    m_MetadataQuery.predicate = _predicate;
+    m_MetadataQuery.predicate = go_to_palette::IndexedFolderPredicate(m_Search, _match);
     [NSNotificationCenter.defaultCenter addObserver:self
                                            selector:@selector(indexedSearchFinished:)
                                                name:NSMetadataQueryDidFinishGatheringNotification
@@ -285,16 +311,17 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
     m_Search = [_search copy];
     const uint64_t generation = ++m_SearchGeneration;
     [self stopIndexedSearch];
+    m_ExactURLs = nil;
     m_IndexedItems = nil;
     m_SearchFailed = false;
-    NSPredicate *const predicate = go_to_palette::IndexedFolderPredicate(_search);
+    NSPredicate *const predicate = go_to_palette::IndexedFolderPredicate(_search, go_to_palette::IndexedMatch::Exact);
     m_Searching = predicate != nil;
     if( predicate == nil )
         return;
 
     __weak NCGoToPaletteController *const weak_self = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-      [weak_self startIndexedSearch:predicate generation:generation];
+      [weak_self startIndexedSearch:go_to_palette::IndexedMatch::Exact generation:generation];
     });
 }
 
@@ -362,10 +389,7 @@ static NCGoToPaletteController *g_CurrentGoToPalette = nil;
 - (void)onLocationChosen:(id)_sender
 {
     const auto item = nc::objc_cast<NCCommandPopoverItem>(_sender);
-    const auto holder = nc::objc_cast<AnyHolder>(item.representedObject);
-    if( holder == nil )
-        return;
-    const auto *const selected = std::any_cast<go_to_palette::Destination>(&holder.any);
+    const auto *const selected = ItemDestination(item);
     if( selected == nullptr )
         return;
     // NCCommandPopover closes before calling the action. Keep the payload, not a reference into its controller.

@@ -475,7 +475,7 @@ TEST_CASE(PREFIX "rejects expensive queries over a large corpus before running t
 
 TEST_CASE(PREFIX "Spotlight matches literal folder names and excludes packages")
 {
-    NSPredicate *const predicate = IndexedFolderPredicate(@" café* ");
+    NSPredicate *const predicate = IndexedFolderPredicate(@" café* ", IndexedMatch::Substring);
     REQUIRE(predicate != nil);
     CHECK([predicate
         evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE* reports"}]);
@@ -485,8 +485,8 @@ TEST_CASE(PREFIX "Spotlight matches literal folder names and excludes packages")
         @"kMDItemContentType": @"com.apple.application-bundle",
         NSMetadataItemFSNameKey: @"CAFE* reports"
     }]);
-    CHECK(IndexedFolderPredicate(@"~/unvisited/") == nil);
-    CHECK(IndexedFolderPredicate(@" ") == nil);
+    CHECK(IndexedFolderPredicate(@"~/unvisited/", IndexedMatch::Substring) == nil);
+    CHECK(IndexedFolderPredicate(@" ", IndexedMatch::Substring) == nil);
 }
 
 TEST_CASE(PREFIX "indexed results are native, deduplicated and require no VFS calls")
@@ -500,13 +500,37 @@ TEST_CASE(PREFIX "indexed results are native, deduplicated and require no VFS ca
         [NSURL fileURLWithPath:@"/unvisited/" isDirectory:YES],
         [NSURL URLWithString:@"sftp://server/elsewhere/"]
     ];
-    const auto indexed = IndexedFolders(urls, host, known);
+    const auto indexed = IndexedFolders(urls, @"unvisited", host, known);
     REQUIRE(indexed.size() == 1);
     REQUIRE(std::holds_alternative<nc::vfs::VFSPath>(indexed.front().destination));
     const auto &path = std::get<nc::vfs::VFSPath>(indexed.front().destination);
     CHECK(path.Host() == host);
     CHECK((path.Path() == "/unvisited" || path.Path() == "/unvisited/"));
     CHECK(indexed.front().source == Source::Indexed);
+    CHECK(host->io_calls == 0);
+}
+
+TEST_CASE(PREFIX "exact and prefix matches survive the indexed results limit")
+{
+    NSPredicate *const exact = IndexedFolderPredicate(@"café*", IndexedMatch::Exact);
+    REQUIRE(exact != nil);
+    CHECK([exact evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE*"}]);
+    CHECK_FALSE([exact
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE* reports"}]);
+
+    NSMutableArray<NSURL *> *const urls = [NSMutableArray array];
+    for( NSUInteger i = 0; i < g_MaxIndexedResults * 5; ++i ) {
+        NSString *const path = [NSString stringWithFormat:@"/catalog/old work %03lu", i];
+        [urls addObject:[NSURL fileURLWithPath:path isDirectory:YES]];
+    }
+    [urls addObject:[NSURL fileURLWithPath:@"/projects/Work Notes" isDirectory:YES]];
+    [urls addObject:[NSURL fileURLWithPath:@"/projects/Work" isDirectory:YES]];
+
+    const auto host = std::make_shared<CountingHost>(VFSNativeHost::UniqueTag);
+    const auto entries = IndexedFolders(urls, @"work", host, {});
+    REQUIRE(entries.size() == g_MaxIndexedResults);
+    CHECK([entries[0].title isEqualToString:@"Work"]);
+    CHECK([entries[1].title isEqualToString:@"Work Notes"]);
     CHECK(host->io_calls == 0);
 }
 

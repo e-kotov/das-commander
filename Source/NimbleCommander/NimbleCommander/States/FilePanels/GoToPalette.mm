@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <tuple>
 #include <unordered_set>
 
 namespace nc::panel::go_to_palette {
@@ -186,18 +187,24 @@ std::optional<std::string> TypedPathBytes(NSString *_query, bool _native)
     return path.size() <= g_MaxPathBytes ? std::optional{std::move(path)} : std::nullopt;
 }
 
-NSPredicate *IndexedFolderPredicate(NSString *_query)
+NSPredicate *IndexedFolderPredicate(NSString *_query, IndexedMatch _match)
 {
     NSString *const trimmed = [_query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if( trimmed.length < 2 || trimmed.length > g_MaxQueryLength || IsExplicitPath(trimmed) )
         return nil;
+    if( _match == IndexedMatch::Exact )
+        return [NSPredicate predicateWithFormat:@"kMDItemContentType == %@ AND %K ==[cd] %@",
+                                                @"public.folder",
+                                                NSMetadataItemFSNameKey,
+                                                trimmed];
     return [NSPredicate predicateWithFormat:@"kMDItemContentType == %@ AND %K CONTAINS[cd] %@",
                                             @"public.folder",
                                             NSMetadataItemFSNameKey,
                                             trimmed];
 }
 
-std::vector<Entry> IndexedFolders(NSArray<NSURL *> *_urls, VFSHostPtr _host, const Snapshot &_known)
+std::vector<Entry>
+IndexedFolders(NSArray<NSURL *> *_urls, NSString *_query, const VFSHostPtr &_host, const Snapshot &_known)
 {
     std::vector<Entry> entries;
     if( !_host || !_host->IsNativeFS() )
@@ -216,9 +223,23 @@ std::vector<Entry> IndexedFolders(NSArray<NSURL *> *_urls, VFSHostPtr _host, con
                                 .title = Basename(path),
                                 .path = DisplayString(path),
                                 .source = Source::Indexed});
-        if( entries.size() >= g_MaxIndexedResults )
-            break;
     }
+
+    NSString *const name = [_query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    const auto rank = [name](const Entry &_entry) {
+        constexpr NSStringCompareOptions options = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+        const auto match = [_entry.title rangeOfString:name options:options];
+        int tier = 2;
+        if( [_entry.title compare:name options:options] == NSOrderedSame )
+            tier = 0;
+        else if( match.location == 0 )
+            tier = 1;
+        const std::string_view path = std::get<vfs::VFSPath>(_entry.destination).Path();
+        return std::tuple{tier, _entry.title.length, path};
+    };
+    std::ranges::sort(entries, std::ranges::less{}, rank);
+    if( entries.size() > g_MaxIndexedResults )
+        entries.resize(g_MaxIndexedResults);
     return entries;
 }
 
