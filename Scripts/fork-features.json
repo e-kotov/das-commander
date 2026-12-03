@@ -54,6 +54,13 @@
     ],
     "manual": "Show the terminal in the opposite panel, switch focus with Ctrl-Tab, change folders, then hide and reopen the same session. Try an unsupported shell path and confirm the startup error."
   },
+  "Ghostty terminal backend (opt-in)": {
+    "tests": [
+      "Source/Term/tests/GhosttyBackend_UT.mm",
+      "Source/Term/tests/GhosttyShellTask_IT.mm"
+    ],
+    "manual": "Run 3rd_Party/libghostty-vt/bootstrap.sh, build with DAS_ENABLE_GHOSTTY=1, enable the Ghostty backend in Settings -> Terminal (or DAS_TERMINAL_BACKEND=ghostty), open the full-window terminal, and verify prompt/CWD tracking, idle !command, window resize (stty size), typing/IME, scrollback/trackpad/scrollbar scrolling, copy/paste, and toggling back to Legacy."
+  },
   "Archive editing": {
     "tests": [
       "Source/VFS/tests/ArchiveUpdater_UT.cpp"

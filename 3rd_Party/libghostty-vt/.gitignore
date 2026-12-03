@@ -1,0 +1,4 @@
+# Downloaded/thinned libghostty-vt artifacts stay out of Git.
+# Run 3rd_Party/libghostty-vt/bootstrap.sh before building with DAS_ENABLE_GHOSTTY=1.
+include/
+lib/

@@ -17,6 +17,11 @@
 		CFF762262EDA3352002DD1EE /* _Term.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CFF762252EDA3352002DD1EE /* _Term.cpp */; };
 		CFF762342EDA3422002DD1EE /* _Term.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFF762332EDA3422002DD1EE /* _Term.mm */; };
 		CFF762432EDC67C5002DD1EE /* _TermUT.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CFF762422EDC67C5002DD1EE /* _TermUT.cpp */; };
+		DAC0F04B0000000000001111 /* GhosttyBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001101 /* GhosttyBackend.cpp */; };
+		DAC0F04B0000000000001112 /* GhosttyVTAdapter.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001102 /* GhosttyVTAdapter.mm */; };
+		DAC0F04B0000000000001113 /* GhosttyView.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001103 /* GhosttyView.mm */; };
+		DAC0F04B0000000000001211 /* GhosttyBackend_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001201 /* GhosttyBackend_UT.mm */; };
+		DAC0F04B0000000000001212 /* GhosttyShellTask_IT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001202 /* GhosttyShellTask_IT.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -129,6 +134,14 @@
 		CFF762252EDA3352002DD1EE /* _Term.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = _Term.cpp; sourceTree = "<group>"; };
 		CFF762332EDA3422002DD1EE /* _Term.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = _Term.mm; sourceTree = "<group>"; };
 		CFF762422EDC67C5002DD1EE /* _TermUT.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = _TermUT.cpp; sourceTree = "<group>"; };
+		DAC0F04B0000000000001001 /* GhosttyBackend.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GhosttyBackend.h; path = include/Term/GhosttyBackend.h; sourceTree = "<group>"; };
+		DAC0F04B0000000000001002 /* GhosttyVTAdapter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GhosttyVTAdapter.h; path = include/Term/GhosttyVTAdapter.h; sourceTree = "<group>"; };
+		DAC0F04B0000000000001003 /* GhosttyView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GhosttyView.h; path = include/Term/GhosttyView.h; sourceTree = "<group>"; };
+		DAC0F04B0000000000001101 /* GhosttyBackend.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = GhosttyBackend.cpp; sourceTree = "<group>"; };
+		DAC0F04B0000000000001102 /* GhosttyVTAdapter.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyVTAdapter.mm; sourceTree = "<group>"; };
+		DAC0F04B0000000000001103 /* GhosttyView.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyView.mm; sourceTree = "<group>"; };
+		DAC0F04B0000000000001201 /* GhosttyBackend_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyBackend_UT.mm; sourceTree = "<group>"; };
+		DAC0F04B0000000000001202 /* GhosttyShellTask_IT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyShellTask_IT.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -190,6 +203,9 @@
 				CF739CC4297205A1004758C5 /* ExtendedCharRegistry.mm */,
 				CF50996F1F948400000AFDE7 /* FlippableHolder.h */,
 				CF5099701F948400000AFDE7 /* FlippableHolder.mm */,
+				DAC0F04B0000000000001101 /* GhosttyBackend.cpp */,
+				DAC0F04B0000000000001102 /* GhosttyVTAdapter.mm */,
+				DAC0F04B0000000000001103 /* GhosttyView.mm */,
 				CFC4F4C524CA396600DF4ED6 /* InputTranslator.cpp */,
 				CFC4F4CB24CA3D2000DF4ED6 /* InputTranslatorImpl.mm */,
 				CF5F392C242F7D56004DF1F8 /* Interpreter.cpp */,
@@ -222,6 +238,9 @@
 				CF739CDF297F3EEE004758C5 /* CTCache.h */,
 				CF4135221F890BC8007429B6 /* CursorMode.h */,
 				CF739CC22972059A004758C5 /* ExtendedCharRegistry.h */,
+				DAC0F04B0000000000001001 /* GhosttyBackend.h */,
+				DAC0F04B0000000000001002 /* GhosttyVTAdapter.h */,
+				DAC0F04B0000000000001003 /* GhosttyView.h */,
 				CFC4F4C724CA397600DF4ED6 /* InputTranslator.h */,
 				CFC4F4C924CA3D1B00DF4ED6 /* InputTranslatorImpl.h */,
 				CFB7456A2416E5850088F5EF /* Interpreter.h */,
@@ -259,6 +278,8 @@
 				CF4D0D3A2A9B8BA5006E4D5A /* ChildrenTracker_UT.cpp */,
 				CF739C77295B2610004758C5 /* Color_UT.cpp */,
 				CF739CDC297C166E004758C5 /* ExtendedCharRegistry_UT.cpp */,
+				DAC0F04B0000000000001201 /* GhosttyBackend_UT.mm */,
+				DAC0F04B0000000000001202 /* GhosttyShellTask_IT.mm */,
 				CF50997B1F948E7C000AFDE7 /* Info.plist */,
 				CF0A49CC2516676A008EC7B0 /* InputTranslator_UT.mm */,
 				CF83CF27243A21C7003AC820 /* Interpreter_UT.cpp */,
@@ -400,6 +421,7 @@
 			files = (
 				CF0A49E8251F1A51008EC7B0 /* Tests.cpp in Sources */,
 				CF0A49E7251F1A42008EC7B0 /* ShellTask_IT.cpp in Sources */,
+				DAC0F04B0000000000001212 /* GhosttyShellTask_IT.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -409,6 +431,9 @@
 			files = (
 				CFF762342EDA3422002DD1EE /* _Term.mm in Sources */,
 				CFF762262EDA3352002DD1EE /* _Term.cpp in Sources */,
+				DAC0F04B0000000000001111 /* GhosttyBackend.cpp in Sources */,
+				DAC0F04B0000000000001112 /* GhosttyVTAdapter.mm in Sources */,
+				DAC0F04B0000000000001113 /* GhosttyView.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -417,6 +442,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CFF762432EDC67C5002DD1EE /* _TermUT.cpp in Sources */,
+				DAC0F04B0000000000001211 /* GhosttyBackend_UT.mm in Sources */,
 				CF5F3934242FCD2B004DF1F8 /* Term_IT.cpp in Sources */,
 				CFE08B3D23DCFC15007E99B8 /* Tests.cpp in Sources */,
 			);

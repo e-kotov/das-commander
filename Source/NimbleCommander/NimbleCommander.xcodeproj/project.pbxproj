@@ -435,6 +435,8 @@
 		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
 		DAC0F04B0000000000000403 /* ArchiveFileEditing.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */; };
 		DAC0F04B0000000000000503 /* TerminalLaunch.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000502 /* TerminalLaunch.mm */; };
+		DAC0F04B0000000000000B03 /* TerminalBackend.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000B02 /* TerminalBackend.mm */; };
+		DAC0F04B0000000000000C03 /* GhosttyShellViewHost.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000C02 /* GhosttyShellViewHost.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1509,6 +1511,10 @@
 		DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ArchiveFileEditing.mm; path = NimbleCommander/States/FilePanels/ArchiveFileEditing.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000501 /* TerminalLaunch.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TerminalLaunch.h; path = NimbleCommander/States/Terminal/TerminalLaunch.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000502 /* TerminalLaunch.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = TerminalLaunch.mm; path = NimbleCommander/States/Terminal/TerminalLaunch.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000B01 /* TerminalBackend.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TerminalBackend.h; path = NimbleCommander/States/Terminal/TerminalBackend.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000B02 /* TerminalBackend.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = TerminalBackend.mm; path = NimbleCommander/States/Terminal/TerminalBackend.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000C01 /* GhosttyShellViewHost.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GhosttyShellViewHost.h; path = NimbleCommander/States/Terminal/GhosttyShellViewHost.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000C02 /* GhosttyShellViewHost.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GhosttyShellViewHost.mm; path = NimbleCommander/States/Terminal/GhosttyShellViewHost.mm; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2465,6 +2471,10 @@
 				DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */,
 				DAC0F04B0000000000000501 /* TerminalLaunch.h */,
 				DAC0F04B0000000000000502 /* TerminalLaunch.mm */,
+				DAC0F04B0000000000000B01 /* TerminalBackend.h */,
+				DAC0F04B0000000000000B02 /* TerminalBackend.mm */,
+				DAC0F04B0000000000000C01 /* GhosttyShellViewHost.h */,
+				DAC0F04B0000000000000C02 /* GhosttyShellViewHost.mm */,
 			);
 			name = "Das Commander Features";
 			sourceTree = "<group>";
@@ -3363,6 +3373,8 @@
 				DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */,
 				DAC0F04B0000000000000403 /* ArchiveFileEditing.mm in Sources */,
 				DAC0F04B0000000000000503 /* TerminalLaunch.mm in Sources */,
+				DAC0F04B0000000000000B03 /* TerminalBackend.mm in Sources */,
+				DAC0F04B0000000000000C03 /* GhosttyShellViewHost.mm in Sources */,
 				DA5C0000000000000000C00E /* ShowCommandLine.mm in Sources */,
 				DA5C0000000000000000C00B /* MainWindowFilePanelState+CommandLineSupport.mm in Sources */,
 				DA5C0000000000000000C008 /* NCCommandLineBar.mm in Sources */,

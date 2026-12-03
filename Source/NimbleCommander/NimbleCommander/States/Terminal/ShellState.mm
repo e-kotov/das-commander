@@ -1,5 +1,7 @@
 // Copyright (C) 2013-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "ShellState.h"
+#include "GhosttyShellViewHost.h"
+#include "TerminalBackend.h"
 #include <NimbleCommander/States/Terminal/TerminalLaunch.h>
 #include <Base/CommonPaths.h>
 #include <Utility/NativeFSManager.h>
@@ -76,6 +78,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 @implementation NCTermShellState {
     NCTermScrollView *m_TermScrollView;
+    NCGhosttyShellViewHost *m_GhosttyHost;
     std::unique_ptr<ShellTask> m_Task;
     std::unique_ptr<InputTranslator> m_InputTranslator;
     std::unique_ptr<Parser> m_Parser;
@@ -102,6 +105,18 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
         m_ActionsShortcutsManager = &_actions_shortcuts_manager;
         m_InitalWD = nc::base::CommonPaths::Home();
 
+        m_Task = std::make_unique<ShellTask>();
+        auto task_ptr = m_Task.get();
+
+        if( [self setupGhosttyTerminalIfSelected] ) {
+            self.wantsLayer = true;
+            [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self
+                                                               selector:@selector(volumeWillUnmount:)
+                                                                   name:NSWorkspaceWillUnmountNotification
+                                                                 object:nil];
+            return self;
+        }
+
         m_TermScrollView = [[NCTermScrollView alloc] initWithFrame:self.bounds
                                                        attachToTop:true
                                                           settings:TerminalSettings()];
@@ -116,9 +131,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
                                                                      options:0
                                                                      metrics:nil
                                                                        views:views]];
-
-        m_Task = std::make_unique<ShellTask>();
-        auto task_ptr = m_Task.get();
 
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
         m_InputTranslator->SetOuput([weak_self, task_ptr](std::span<const std::byte> _bytes) {
@@ -195,7 +207,74 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (void)dealloc
 {
+    [m_GhosttyHost clearCallbacks];
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
+}
+
+- (bool)setupGhosttyTerminalIfSelected
+{
+    if( SelectedTerminalBackend() != TerminalBackend::Ghostty )
+        return false;
+    __weak NCTermShellState *weak_self = self;
+    GhosttyShellCallbacks cbs = {
+        .on_user_input =
+            [weak_self](std::span<const std::byte> _bytes) {
+                NCTermShellState *const me = weak_self;
+                if( me == nil )
+                    return;
+                if( !_bytes.empty() ) {
+                    me->m_TypedAtPrompt.Typed(
+                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
+                        me->m_Task->State() == ShellTask::TaskState::Shell,
+                        _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
+                    dispatch_or_run_in_main_queue([weak_self] {
+                        if( NCTermShellState *const strong = weak_self )
+                            [strong finishPendingCommandLine:RunResult::TextAtPrompt];
+                    });
+                }
+                me->m_Task->WriteChildInput(
+                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            },
+        .on_terminal_reply =
+            [weak_self](std::span<const std::byte> _bytes) {
+                if( NCTermShellState *const me = weak_self ) {
+                    me->m_Task->WriteChildInput(
+                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+                }
+            },
+        .on_title_changed =
+            [weak_self](std::string_view _title) {
+                if( NCTermShellState *const me = weak_self ) {
+                    me->m_WindowTitle.assign(_title);
+                    [me updateTitle];
+                }
+            },
+        .on_screen_resized =
+            [weak_self](int _sx, int _sy) {
+                if( NCTermShellState *const me = weak_self ) {
+                    me->m_Task->ResizeWindow(_sx, _sy);
+                    [me updateTitle];
+                }
+            },
+    };
+    m_GhosttyHost = [NCGhosttyShellViewHost createWithFrame:self.bounds
+                                                   settings:TerminalSettings()
+                                                  callbacks:std::move(cbs)];
+    if( m_GhosttyHost == nil )
+        return false;
+    NSView *const ghostty_view = m_GhosttyHost.view;
+    ghostty_view.translatesAutoresizingMaskIntoConstraints = false;
+    [self addSubview:ghostty_view];
+    const auto views = NSDictionaryOfVariableBindings(ghostty_view);
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(==0)-[ghostty_view]-(==0)-|"
+                                                                 options:0
+                                                                 metrics:nil
+                                                                   views:views]];
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|-(==0@250)-[ghostty_view]-(==0)-|"
+                                                                 options:0
+                                                                 metrics:nil
+                                                                   views:views]];
+    return true;
 }
 
 - (BOOL)canDrawSubviewsIntoLayer
@@ -244,7 +323,8 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (void)windowStateDidBecomeAssigned
 {
-    m_TopLayoutConstraint = [NSLayoutConstraint constraintWithItem:m_TermScrollView
+    NSView *const active_container = m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView;
+    m_TopLayoutConstraint = [NSLayoutConstraint constraintWithItem:active_container
                                                          attribute:NSLayoutAttributeTop
                                                          relatedBy:NSLayoutRelationEqual
                                                             toItem:self.window.contentLayoutGuide
@@ -261,6 +341,11 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
             return;
 
         [strongself dumpRawInputIfRequired:_data];
+
+        if( strongself->m_GhosttyHost != nil ) {
+            [strongself->m_GhosttyHost feedChildOutput:_data];
+            return;
+        }
 
         auto cmds = strongself->m_Parser->Parse(_data);
         if( cmds.empty() )
@@ -294,15 +379,22 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     // need right CWD here
     if( m_Task->State() == ShellTask::TaskState::Inactive || m_Task->State() == ShellTask::TaskState::Dead ) {
         ConfigureTerminalShell(*m_Task);
-        m_Task->ResizeWindow(m_TermScrollView.screen.Width(), m_TermScrollView.screen.Height());
+        const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
+        const int rows = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
+        m_Task->ResizeWindow(cols, rows);
         m_TypedAtPrompt.Launched();
         m_Task->Launch(m_InitalWD.c_str());
     }
 
-    [self.window makeFirstResponder:m_TermScrollView.view];
+    [self.window makeFirstResponder:(m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView.view)];
     [self updateTitle];
-    [m_TermScrollView tile];
-    [m_TermScrollView.view scrollToBottom];
+    if( m_GhosttyHost != nil ) {
+        [m_GhosttyHost scrollToBottom];
+    }
+    else {
+        [m_TermScrollView tile];
+        [m_TermScrollView.view scrollToBottom];
+    }
 }
 
 - (void)windowStateWillClose
@@ -321,8 +413,8 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 - (NSString *)buildTitle
 {
     // NB! may be called from a background thread
-    const auto sx = m_TermScrollView.screen.Width();
-    const auto sy = m_TermScrollView.screen.Height();
+    const auto sx = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
+    const auto sy = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
 
     std::string title;
 
