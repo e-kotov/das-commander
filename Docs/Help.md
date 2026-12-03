@@ -915,6 +915,9 @@ There are three ways to use the terminal emulator in Das Commander:
   This mode is ideal when you need to focus exclusively on command-line tasks.
   You can toggle this mode by pressing `Shift + Alt + Cmd + O` or selecting the `View > Show Terminal` menu item.
   To exit and return to the file panels, press `Shift + Alt + Cmd + O` again or select the `View > Hide Terminal` menu item.
+  In builds that include Ghostty, **Settings → Terminal → Use Ghostty backend for full-window terminal
+  (new windows)** lets you choose the backend. The GitHub Actions PR testing app defaults to Ghostty.
+  This setting applies to the full-window mode.
 - Overlapped Mode.  
   In overlapped mode, the terminal is positioned below the file panels, allowing both to remain visible simultaneously.
   When folder synchronization is active, navigating in the panel updates an idle shell and

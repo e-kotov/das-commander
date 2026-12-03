@@ -207,6 +207,8 @@ jobs:
       matrix:
         group: ${{ fromJSON(needs.preflight.outputs.unit_test_matrix) }}
     name: unit-tests (${{ matrix.group.name }})
+    env:
+      DAS_ENABLE_GHOSTTY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && '1' || '0' }}
     steps:
     - name: Select the Xcode version
       run: |
@@ -218,6 +220,9 @@ jobs:
       with:
         fetch-depth: 0 # the test bundle uses the same commit-count build number as releases
         persist-credentials: false
+    - name: Prepare the pinned Ghostty library
+      if: env.DAS_ENABLE_GHOSTTY == '1'
+      run: 3rd_Party/libghostty-vt/bootstrap.sh
     - name: Install the test dependencies
       run: command -v xcpretty >/dev/null 2>&1 || gem install xcpretty
     - name: Cache the Homebrew downloads
@@ -233,6 +238,7 @@ jobs:
       env:
         CONFIGS: ${{ matrix.group.configs }}
         RUN_TIDY: ${{ matrix.group.run_tidy }}
+        DAS_GHOSTTY_DEFAULT_BACKEND: ${{ env.DAS_ENABLE_GHOSTTY }}
         EXPORT_TEST_APP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}

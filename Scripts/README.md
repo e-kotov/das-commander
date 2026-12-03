@@ -34,6 +34,12 @@ Builds and runs the unit tests with the specified configuration from the reposit
 `Scripts/`. Set `RUN_LOCAL_INTEGRATION_TESTS=1` to include integration cases that don't need Docker.
 Use a supported `SHELL`, such as `/bin/zsh`, when running the terminal integration tests.
 
+To build and test with Ghostty, first run `3rd_Party/libghostty-vt/bootstrap.sh` from the repository root.
+It verifies the pinned archive before installing the library into the checkout. Then set
+`DAS_ENABLE_GHOSTTY=1` for the test command. Set `DAS_GHOSTTY_DEFAULT_BACKEND=1` to make the test app
+select Ghostty by default. The maintainer PR workflow uses both flags and uploads the app built by the
+Debug test job, with a SHA-256 checksum and a manifest for the tested commit.
+
 ## `run_clang_format.sh`
 Executes `clang-format` against all source files in the `Source` directory, re-formatting them in-place if necessary.  
 Rules from `Source/.clang-format` are used in the process.  
