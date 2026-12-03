@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <csignal>
+#include <cstddef>
 #include <cstring>
 #include <deque>
 #include <limits>
@@ -32,9 +33,9 @@ static constexpr std::string_view g_DroppedEnvironment[] = {"SSH_ASKPASS=",
                                                             "NC_SFTP_ASKPASS_SOCKET=",
                                                             "NC_SFTP_ASKPASS_TOKEN="};
 
-static constexpr size_t g_MaxStderr = 16 * 1024;
-static constexpr size_t g_MaxCommandOutput = 64 * 1024 * 1024;
-static constexpr size_t g_IOBlock = 64 * 1024;
+static constexpr size_t g_MaxStderr = size_t{16} * 1024;
+static constexpr size_t g_MaxCommandOutput = size_t{64} * 1024 * 1024;
+static constexpr size_t g_IOBlock = size_t{64} * 1024;
 
 static Error MakeError(long _code, std::string_view _details = {})
 {
@@ -65,7 +66,7 @@ static std::string TrimmedStderr(std::string_view _stderr)
 
 long OpenSSHSession::ErrorCodeForDiagnostics(std::string_view _stderr, long _default_code) noexcept
 {
-    const auto has = [&](std::string_view _what) { return _stderr.find(_what) != std::string_view::npos; };
+    const auto has = [&](std::string_view _what) { return _stderr.contains(_what); };
     if( has("Host key verification failed") || has("REMOTE HOST IDENTIFICATION HAS CHANGED") )
         return Errors::host_key_verification_failed;
     if( has("Permission denied") || has("Too many authentication failures") )
@@ -228,6 +229,7 @@ struct OpenSSHSession::Process {
         }
         env_storage.insert(env_storage.end(), _env.begin(), _env.end());
         std::vector<char *> envp;
+        envp.reserve(env_storage.size() + 1);
         for( auto &entry : env_storage )
             envp.push_back(entry.data());
         envp.push_back(nullptr);
@@ -447,9 +449,7 @@ bool OpenSSHSession::Alive() const
     // An idle session can die without anybody noticing, e.g. when the server drops the connection or the
     // Mac sleeps: ssh then exits and its end of the pipe closes.
     pollfd pfd{.fd = m_Process->out, .events = POLLIN, .revents = 0};
-    if( poll(&pfd, 1, 0) > 0 && (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) )
-        return false;
-    return true;
+    return poll(&pfd, 1, 0) <= 0 || (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) == 0;
 }
 
 bool OpenSSHSession::ServerHasReversedSymlinkParameters() const noexcept

@@ -2,12 +2,13 @@
 
 #include <Panel/PathBar.h>
 
+#include <cstdint>
 #include <functional>
 
 namespace nc::panel {
 
 // UI-level commands triggered from the path bar context menu.
-enum class NCPanelPathBarContextCommand : int {
+enum class NCPanelPathBarContextCommand : uint8_t {
     Open = 0,
     OpenInNewTab,
     CopyPath,

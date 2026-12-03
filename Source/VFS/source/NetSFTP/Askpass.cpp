@@ -224,7 +224,7 @@ std::string CurrentExecutablePath()
     std::string path(size, '\0');
     if( _NSGetExecutablePath(path.data(), &size) != 0 )
         return {};
-    path.resize(strlen(path.c_str()));
+    path.resize(strnlen(path.data(), path.size()));
     char resolved[PATH_MAX];
     if( realpath(path.c_str(), resolved) )
         return resolved;
@@ -360,8 +360,11 @@ private:
         std::string base;
         if( const size_t len = confstr(_CS_DARWIN_USER_TEMP_DIR, nullptr, 0); len > 0 ) {
             base.resize(len);
-            confstr(_CS_DARWIN_USER_TEMP_DIR, base.data(), len);
-            base.resize(strlen(base.c_str()));
+            const size_t written = confstr(_CS_DARWIN_USER_TEMP_DIR, base.data(), len);
+            if( written > 0 && written <= len )
+                base.resize(written - 1);
+            else
+                base.clear();
         }
         if( base.empty() )
             base = "/tmp/";
@@ -700,7 +703,7 @@ int AskpassHelperMain(int _argc, char *_argv[])
     signal(SIGPIPE, SIG_IGN);
     const char *socket_path = getenv(g_SocketEnv);
     const char *token = getenv(g_TokenEnv);
-    if( socket_path == nullptr || token == nullptr || strlen(token) != g_TokenLength )
+    if( socket_path == nullptr || token == nullptr || strnlen(token, g_TokenLength + 1) != g_TokenLength )
         return 1;
     const std::string_view prompt = _argc > 1 ? std::string_view(_argv[1]) : std::string_view{};
     if( prompt.size() > g_MaxMessage )
@@ -716,7 +719,7 @@ int AskpassHelperMain(int _argc, char *_argv[])
 
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    if( strlen(socket_path) >= sizeof(addr.sun_path) )
+    if( strnlen(socket_path, sizeof(addr.sun_path)) == sizeof(addr.sun_path) )
         return 1;
     strlcpy(addr.sun_path, socket_path, sizeof(addr.sun_path));
     const int fd = socket(AF_UNIX, SOCK_STREAM, 0);

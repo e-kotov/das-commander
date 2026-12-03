@@ -18,7 +18,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
 
 // Reports losing the first responder status, see NCPanelPathBarView.onFullPathTextResigned.
 @interface NCPathTextView : NSTextView
-@property(nonatomic, copy, nullable) void (^onResign)(void);
+@property(nonatomic, copy, nullable) void (^onResign)();
 @end
 
 @interface NCPanelPathBarView ()
@@ -196,7 +196,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
     const CGFloat clipW = NSWidth(m_PathScrollView.contentView.bounds);
     const CGFloat insetW = m_PathTextView.textContainerInset.width;
     const CGFloat insetH = m_PathTextView.textContainerInset.height;
-    const CGFloat innerW = MAX(1., clipW - 2. * insetW);
+    const CGFloat innerW = MAX(1., clipW - (2. * insetW));
 
     // Pass 1: probe natural text width with an unconstrained container.
     m_PathTextView.textContainer.containerSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
@@ -211,8 +211,8 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
     [m_PathTextView.layoutManager ensureLayoutForTextContainer:m_PathTextView.textContainer];
     const NSRect used = [m_PathTextView.layoutManager usedRectForTextContainer:m_PathTextView.textContainer];
 
-    const CGFloat contentW = MAX(clipW, containerW + 2. * insetW);
-    const CGFloat contentH = MAX(clipH, ceil(used.size.height) + insetH * 2.0);
+    const CGFloat contentW = MAX(clipW, containerW + (2. * insetW));
+    const CGFloat contentH = MAX(clipH, ceil(used.size.height) + (insetH * 2.0));
     m_PathTextView.frame = NSMakeRect(0.0, 0.0, contentW, contentH);
 }
 
@@ -250,9 +250,12 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
     if( c.type == NSColorTypeComponentBased ) {
         NSColor *const rgb = [c colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
         if( rgb != nil ) {
-            CGFloat r = 0., g = 0., b = 0., a = 0.;
+            CGFloat r = 0.;
+            CGFloat g = 0.;
+            CGFloat b = 0.;
+            CGFloat a = 0.;
             [rgb getRed:&r green:&g blue:&b alpha:&a];
-            if( 0.299 * r + 0.587 * g + 0.114 * b > 0.85 ) {
+            if( (0.299 * r) + (0.587 * g) + (0.114 * b) > 0.85 ) {
                 m_PathTextView.selectedTextAttributes = @{
                     NSBackgroundColorAttributeName: NSColor.textBackgroundColor,
                     NSForegroundColorAttributeName: NSColor.controlTextColor,

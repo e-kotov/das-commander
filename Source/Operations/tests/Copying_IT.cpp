@@ -11,6 +11,7 @@
 #include "../../VFS/source/Native/File.h"
 #include <Base/algo.h>
 #include <Base/WriteAtomically.h>
+#include <cstddef>
 #include <set>
 #include <span>
 #include <fstream>
@@ -49,7 +50,7 @@ static void RunOperationAndCheckSuccess(nc::ops::Operation &operation)
 
 TEST_CASE(PREFIX "a VFS read preference cannot exceed the copy buffer")
 {
-    constexpr size_t buffer_size = 2 * 1024 * 1024;
+    constexpr size_t buffer_size = size_t{2} * 1024 * 1024;
     struct File final : native::File {
         using native::File::File;
         std::expected<size_t, Error> PreferredIOSize() const override { return 2 * buffer_size; }
@@ -64,13 +65,14 @@ TEST_CASE(PREFIX "a VFS read preference cannot exceed the copy buffer")
         using NativeHost::NativeHost;
         bool IsNativeFS() const noexcept override { return false; }
         std::expected<std::shared_ptr<VFSFile>, Error> CreateFile(std::string_view _path,
-                                                                  const VFSCancelChecker &) override
+                                                                  const VFSCancelChecker & /*_cancel_checker*/) override
         {
             return std::make_shared<File>(_path, std::static_pointer_cast<NativeHost>(SharedPtr()));
         }
     };
 
-    const TempTestDir source, destination;
+    const TempTestDir source;
+    const TempTestDir destination;
     const auto host = std::make_shared<Host>(*TestEnv().native_fs_man, *TestEnv().fsevents_file_update);
     const auto data = MakeNoise(buffer_size + 1);
     REQUIRE(Save(source.directory / "file", data));
@@ -86,7 +88,8 @@ TEST_CASE(PREFIX "a VFS read preference cannot exceed the copy buffer")
 
 TEST_CASE(PREFIX "start preflight stops a copy if the destination appeared while it was waiting")
 {
-    const TempTestDir source, destination;
+    const TempTestDir source;
+    const TempTestDir destination;
     const auto source_file = source.directory / "file";
     const auto target_file = destination.directory / "file";
     REQUIRE(Save(source_file, MakeNoise(1234)));

@@ -201,7 +201,7 @@ static bool IsDark(NSColor *_color);
     [m_PathBarController setDisplayPath:path];
 }
 
-- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>(void)>)context_source
+- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>()>)context_source
                    navigationHandler:(std::function<void(const std::string &)>)navigation_handler
                    contextMenuAction:(nc::panel::NCPanelPathBarContextMenuAction)context_menu_action
 {
