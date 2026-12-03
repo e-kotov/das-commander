@@ -22,6 +22,7 @@ class NetworkConnectionsManager;
 - (instancetype)initWithPanel:(PanelController *)_panel
                      commands:(std::vector<nc::panel::command_palette::MenuCommand>)_commands
                  folderSearch:(NCPaletteFolderSearch *)_folder_search
+                currentFolder:(NSURL *)_current_folder
                    fileOpener:(nc::panel::FileOpener &)_file_opener
              shortcutsManager:(const nc::utility::ActionsShortcutsManager &)_shortcuts_manager
           requestApplications:(nc::panel::actions::OpenWithApplicationsRequest)_request_applications;

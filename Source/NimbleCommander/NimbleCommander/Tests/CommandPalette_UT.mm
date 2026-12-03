@@ -152,6 +152,7 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
               initWithPanel:static_cast<PanelController *>(static_cast<id>(panel))
                    commands:std::move(commands)
                folderSearch:[[NCCommandPaletteUTFolderSearch alloc] init]
+              currentFolder:[NSURL fileURLWithPath:@"/fixture" isDirectory:YES]
                  fileOpener:opener
            shortcutsManager:manager
         requestApplications:^OpenWithApplications(OpenWithApplicationsCompletion _completion) {
@@ -170,16 +171,18 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
     CHECK(has_result(@"/fixture", @"Copy folder fixture"));
     CHECK_FALSE(has_result(@"/fixture", @"Copy fixture"));
     CHECK(requests == 0);
-    CHECK(has_result(@"copy", @"Copy fixture"));
-    CHECK(has_result(@"copy", @"Copy folder fixture"));
-    CHECK_FALSE(has_result(@"viewer", @"Fixture Viewer"));
-    REQUIRE(complete != nil);
-    CHECK(requests == 1);
+    CHECK(has_result(@"", @"Open Current Folder in Finder"));
+    CHECK(requests == 0);
     const auto apps = std::make_shared<const std::vector<OpenWithApplication>>(
         std::vector<OpenWithApplication>{{.path = @"/System/Applications/Calculator.app", .name = @"Fixture Viewer"}});
 
     SECTION("The live palette can search applications after discovery")
     {
+        CHECK(has_result(@"copy", @"Copy fixture"));
+        CHECK(has_result(@"copy", @"Copy folder fixture"));
+        CHECK_FALSE(has_result(@"viewer", @"Fixture Viewer"));
+        REQUIRE(complete != nil);
+        CHECK(requests == 1);
         complete(apps);
         NCCommandPopoverItem *const first_app_row = result_item(@"viewer", @"Fixture Viewer");
         REQUIRE(first_app_row != nil);
@@ -187,8 +190,33 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         CHECK(has_result(@"copy", @"Copy fixture"));
     }
 
+    SECTION("Current folder actions have a separate target and reuse the app scan")
+    {
+        NCCommandPopoverItem *const finder = result_item(@"current folder", @"Open Current Folder in Finder");
+        REQUIRE(finder != nil);
+        CHECK([finder.toolTip isEqualToString:@"/fixture"]);
+        CHECK(has_result(@"current folder copy", @"Copy Current Folder Path"));
+        CHECK_FALSE(has_result(@"current folder copy", @"Copy fixture"));
+        CHECK_FALSE(has_result(@"current folder copy", @"Copy folder fixture"));
+        CHECK_FALSE(has_result(@"current folder viewer", @"Fixture Viewer"));
+        REQUIRE(complete != nil);
+        CHECK(requests == 1);
+
+        complete(apps);
+        NCCommandPopoverItem *const folder_app = result_item(@"  CURRENT FOLDER viewer", @"Fixture Viewer");
+        NCCommandPopoverItem *const selection_app = result_item(@"viewer", @"Fixture Viewer");
+        REQUIRE(folder_app != nil);
+        REQUIRE(selection_app != nil);
+        CHECK(folder_app.action != selection_app.action);
+        CHECK(result_item(@"current folder viewer", @"Fixture Viewer") == folder_app);
+        CHECK_FALSE(has_result(@"current folderish viewer", @"Fixture Viewer"));
+        CHECK(requests == 1);
+    }
+
     SECTION("Dismissal discards the outstanding reply")
     {
+        CHECK_FALSE(has_result(@"viewer", @"Fixture Viewer"));
+        REQUIRE(complete != nil);
         [palette commandPopoverDidClose:popover];
         complete(apps);
         CHECK_FALSE(has_result(@"viewer", @"Fixture Viewer"));
