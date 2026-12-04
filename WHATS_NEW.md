@@ -1,5 +1,17 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Section ends in the command palette.** `Shift + Cmd + Down` and `Shift + Cmd + Up` go to
+  the last or first result of the current section, and on to the next or previous section when
+  pressed again. Change them in **Settings → Hotkeys** under **Command Palette**.
+- **The open command palette keeps app shortcuts away from the files.** While it is open, keys
+  such as `Cmd + Backspace` (Move to Trash), `F8` or `F5` no longer act on the panel behind it.
+  Only the palette's own shortcuts and text editing keys work: `Cmd + Backspace` and
+  `Option + Backspace` delete search text, and `Cmd + A`, `Cmd + C`, `Cmd + V`, `Cmd + X` and
+  `Cmd + Z` edit the search, also on layouts such as Russian. Other shortcuts, including `Cmd + Q`
+  and `Cmd + W`, do nothing until you close the palette.
+
 ## Version 2.3.1
 
 - **Keyboard navigation in the command palette.** `Cmd + Down` and `Cmd + Up` jump to the

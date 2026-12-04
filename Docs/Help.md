@@ -488,7 +488,13 @@ path to jump directly to a folder.
   saved on this Mac and can influence results for up to 30 days.
 - `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
 - `Cmd + Down` and `Cmd + Up` jump to the first result of the next or previous section, for example
-  from **Open With** to **Favorites**.
+  from **Open With** to **Favorites**. `Shift + Cmd + Down` and `Shift + Cmd + Up` go to the last
+  or first result of the current section, and on to the next or previous section when pressed again.
+- While the palette is open, other app shortcuts don't reach the file panel behind it, so for example
+  `Cmd + Backspace` or `F8` can't move the selected files to the Trash. Text editing keys such as
+  `Cmd + Backspace`, `Option + Backspace`, `Cmd + A`, `Cmd + C`, `Cmd + V` and `Cmd + Z` edit the search,
+  and other `Cmd` shortcuts, including `Cmd + Q` and `Cmd + W`, as well as `Ctrl + Return`,
+  `Ctrl + Tab` and `Ctrl + Option` shortcuts, do nothing until you close the palette.
 - The row under the search field shows the palette's own shortcuts. Change them in
   **Settings → Hotkeys** under **Command Palette**. These shortcuts need `Cmd` or `Ctrl`, or a key
   that doesn't type text, such as an arrow or function key, so typing in the search keeps working.

@@ -36,6 +36,7 @@ static constexpr double g_ContentViewCornerRadius = 10.;
 - (void)selectRowAndScrollToIt:(NSInteger)_row;
 - (void)moveSelectionBy:(long)_direction;
 - (void)moveSelectionToSectionBy:(long)_direction;
+- (void)moveSelectionToSectionEndBy:(long)_direction;
 - (void)updateFilteringPreservingSelection:(bool)_preserve_selection;
 - (void)focusSearchField;
 @property(readonly, nonatomic) bool numericHotkeysEnabled;
@@ -851,6 +852,8 @@ static constexpr double g_ContentViewCornerRadius = 10.;
         [m_Parent close];
         return true;
     }
+    if( _sel == @selector(complete:) )
+        return true; // F5 or Option+Esc would offer word completions for the search
     // The search field has the focus after it was clicked into, these keys should still work on the list
     if( _sel == @selector(insertNewline:) ) {
         if( const long selected = m_TableView.selectedRow; selected != -1 )
@@ -884,29 +887,71 @@ static constexpr double g_ContentViewCornerRadius = 10.;
     }
 }
 
-- (void)moveSelectionToSectionBy:(long)_direction
+// The first and last selectable rows of every section, in order.
+- (std::vector<std::pair<long, long>>)selectableSections
 {
-    // The first selectable row of every section, in order.
-    std::vector<long> starts;
+    std::vector<std::pair<long, long>> sections;
     bool started = false;
     const long rows = std::min(m_TableView.numberOfRows, static_cast<long>(m_FilteredItems.size()));
     for( long row = 0; row < rows; ++row ) {
         if( m_FilteredItems[row].sectionHeader )
             started = false;
-        else if( !started && [self tableView:m_TableView shouldSelectRow:row] ) {
-            starts.push_back(row);
+        else if( [self tableView:m_TableView shouldSelectRow:row] ) {
+            if( started )
+                sections.back().second = row;
+            else
+                sections.emplace_back(row, row);
             started = true;
         }
     }
+    return sections;
+}
+
+// The index of the section with the row, or -1 for no row.
+static long SectionOfRow(const std::vector<std::pair<long, long>> &_sections, long _row)
+{
+    return std::ranges::upper_bound(_sections, _row, {}, &std::pair<long, long>::first) - _sections.begin() - 1;
+}
+
+- (void)selectSectionRow:(long)_row
+{
+    [self selectRowAndScrollToIt:_row];
+    if( _row > 0 && m_FilteredItems[_row - 1].sectionHeader )
+        [m_TableView scrollRowToVisible:_row - 1]; // keep the section title in view
+}
+
+- (void)moveSelectionToSectionBy:(long)_direction
+{
+    const auto sections = [self selectableSections];
     const long selected = m_TableView.selectedRow;
-    // The section of the selected row, or one before the first section if nothing is selected.
-    const long current = std::ranges::upper_bound(starts, selected) - starts.begin() - 1;
-    const long target = selected == -1 && _direction < 0 ? static_cast<long>(starts.size()) - 1 : current + _direction;
-    if( _direction == 0 || target < 0 || target >= static_cast<long>(starts.size()) )
+    const long current = SectionOfRow(sections, selected);
+    const long target =
+        selected == -1 && _direction < 0 ? static_cast<long>(sections.size()) - 1 : current + _direction;
+    if( _direction == 0 || target < 0 || target >= static_cast<long>(sections.size()) )
         return;
-    [self selectRowAndScrollToIt:starts[target]];
-    if( starts[target] > 0 && m_FilteredItems[starts[target] - 1].sectionHeader )
-        [m_TableView scrollRowToVisible:starts[target] - 1]; // keep the section title in view
+    [self selectSectionRow:sections[target].first];
+}
+
+- (void)moveSelectionToSectionEndBy:(long)_direction
+{
+    const auto sections = [self selectableSections];
+    const long count = static_cast<long>(sections.size());
+    const long selected = m_TableView.selectedRow;
+    const long current = SectionOfRow(sections, selected);
+    if( _direction < 0 ) {
+        if( selected == -1 && count != 0 )
+            [self selectSectionRow:sections.back().first];
+        else if( current >= 0 && selected > sections[current].first )
+            [self selectSectionRow:sections[current].first];
+        else if( current > 0 )
+            [self selectSectionRow:sections[current - 1].first];
+    }
+    else if( _direction > 0 ) {
+        if( current >= 0 && selected < sections[current].second )
+            [self selectSectionRow:sections[current].second];
+        else if( current + 1 < count )
+            [self selectSectionRow:sections[current + 1].second];
+    }
 }
 
 - (void)selectRowAndScrollToIt:(NSInteger)_row
@@ -1045,7 +1090,10 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     const unsigned short keycode = _event.keyCode;
     // Option + Up/Down jump to the first/last row, as in a plain NSTableView.
     const bool option = (_event.modifierFlags & NSEventModifierFlagOption) != 0;
-    if( keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter ||
+    // Return with Option, Control or Command is a different command, e.g. Reveal in Opposite Panel.
+    const bool other_command = (_event.modifierFlags & (NSEventModifierFlagOption | NSEventModifierFlagControl |
+                                                        NSEventModifierFlagCommand)) != 0;
+    if( ((keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter) && !other_command) ||
         (keycode == kVK_Space && !ctrl.spaceTypesIntoSearch) ) {
         const long selected = self.selectedRow;
         if( selected != -1 ) {
@@ -1403,6 +1451,17 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
 {
     if( m_Window )
         [m_Controller moveSelectionToSectionBy:_direction];
+}
+
+- (void)moveSelectionToSectionEndBy:(long)_direction
+{
+    if( m_Window )
+        [m_Controller moveSelectionToSectionEndBy:_direction];
+}
+
+- (NSWindow *)window
+{
+    return m_Window;
 }
 
 - (void)windowDidResignKey:(NSNotification *)_notification

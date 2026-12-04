@@ -663,6 +663,8 @@ static NSString *ComposeVerboseNonMenuActionTitle(const std::string &_action)
         {"viewer.refresh", NSLocalizedString(@"Viewer ▶ Refresh", "")},
         {"palette.previous_section", NSLocalizedString(@"Command Palette ▶ Previous Section", "")},
         {"palette.next_section", NSLocalizedString(@"Command Palette ▶ Next Section", "")},
+        {"palette.section_start", NSLocalizedString(@"Command Palette ▶ Start of Section", "")},
+        {"palette.section_end", NSLocalizedString(@"Command Palette ▶ End of Section", "")},
         {"palette.target_selection", NSLocalizedString(@"Command Palette ▶ Act on Selection", "")},
         {"palette.target_panel_folder", NSLocalizedString(@"Command Palette ▶ Act on Panel Folder", "")},
     };

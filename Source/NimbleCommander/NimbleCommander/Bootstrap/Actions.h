@@ -229,6 +229,8 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
 
     {"palette.previous_section",                        102'000},
     {"palette.next_section",                            102'001},
+    {"palette.section_start",                           102'004},
+    {"palette.section_end",                             102'005},
     {"palette.target_selection",                        102'002},
     {"palette.target_panel_folder",                     102'003}
 };
@@ -447,6 +449,8 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
 
     {"palette.previous_section",                            "⌘\uF700" }, // cmd+up
     {"palette.next_section",                                "⌘\uF701" }, // cmd+down
+    {"palette.section_start",                               "⇧⌘\uF700"}, // shift+cmd+up
+    {"palette.section_end",                                 "⇧⌘\uF701"}, // shift+cmd+down
     {"palette.target_selection",                            "⌘\uF702" }, // cmd+left
     {"palette.target_panel_folder",                         "⌘\uF703" }, // cmd+right
 };
