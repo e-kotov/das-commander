@@ -131,6 +131,9 @@ enum class SourceType : uint8_t {
 // should beep instead.
 static bool ParticipatesInConflicts(const std::string &_action_name)
 {
+    // The command palette handles its own hotkeys while it's open, before the menu.
+    if( _action_name.starts_with("palette.") )
+        return false;
     // Only actions starting with "viewer." should not participate in conflicts resolution.
     return _action_name.find_first_of("viewer.") != 0;
 }
@@ -645,6 +648,10 @@ static NSString *ComposeVerboseNonMenuActionTitle(const std::string &_action)
         {"viewer.show_settings", NSLocalizedString(@"Viewer ▶ Show Settings", "")},
         {"viewer.show_goto", NSLocalizedString(@"Viewer ▶ Show GoTo", "")},
         {"viewer.refresh", NSLocalizedString(@"Viewer ▶ Refresh", "")},
+        {"palette.previous_section", NSLocalizedString(@"Command Palette ▶ Previous Section", "")},
+        {"palette.next_section", NSLocalizedString(@"Command Palette ▶ Next Section", "")},
+        {"palette.target_selection", NSLocalizedString(@"Command Palette ▶ Act on Selection", "")},
+        {"palette.target_panel_folder", NSLocalizedString(@"Command Palette ▶ Act on Panel Folder", "")},
     };
 
     if( const auto it = titles.find(_action); it != titles.end() )

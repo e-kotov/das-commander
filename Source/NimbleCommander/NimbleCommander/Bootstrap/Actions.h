@@ -225,7 +225,12 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"viewer.toggle_preview",                           101'002},
 //  {"viewer.show_settings",                            101'003}, // no longer used
     {"viewer.show_goto",                                101'004},
-    {"viewer.refresh",                                  101'005}
+    {"viewer.refresh",                                  101'005},
+
+    {"palette.previous_section",                        102'000},
+    {"palette.next_section",                            102'001},
+    {"palette.target_selection",                        102'002},
+    {"palette.target_panel_folder",                     102'003}
 };
 
 static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] = {
@@ -439,6 +444,11 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
 //  {"viewer.show_settings",                                "⌘0"      }, // cmd+0, no longer used
     {"viewer.show_goto",                                    "⌘l"      }, // cmd+l
     {"viewer.refresh",                                      "⌘r"      }, // cmd+r
+
+    {"palette.previous_section",                            "⌘\uF700" }, // cmd+up
+    {"palette.next_section",                                "⌘\uF701" }, // cmd+down
+    {"palette.target_selection",                            "⌘\uF702" }, // cmd+left
+    {"palette.target_panel_folder",                         "⌘\uF703" }, // cmd+right
 };
 // clang-format on
 

@@ -489,6 +489,8 @@ path to jump directly to a folder.
 - `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
 - `Cmd + Down` and `Cmd + Up` jump to the first result of the next or previous section, for example
   from **Open With** to **Favorites**.
+- The row under the search field shows the palette's own shortcuts. Change them in
+  **Settings → Hotkeys** under **Command Palette**.
 - The palette shows menu paths and shortcuts. Unavailable commands appear in gray.
 - **Reveal in Finder** selects local items in Finder, including the parent folder when you act on
   `..`. It also appears in the right-click menu. In remote folders and archives, `..` remains
@@ -1138,6 +1140,11 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Focus Left Panel               | Shift + Cmd + Left        |
 | &nbsp; &nbsp; Focus Right Panel              | Shift + Cmd + Right       |
 | &nbsp; &nbsp; Show Context Menu              | Ctrl + Return             |
+| &nbsp; _**Command Palette**_                 |                           |
+| &nbsp; &nbsp; Previous Section               | Cmd + Up                  |
+| &nbsp; &nbsp; Next Section                   | Cmd + Down                |
+| &nbsp; &nbsp; Act on Selection               | Cmd + Left                |
+| &nbsp; &nbsp; Act on Panel Folder            | Cmd + Right               |
 | &nbsp; _**Viewer**_                          |                           |
 | &nbsp; &nbsp; Toggle Text                    | Cmd + 1                   |
 | &nbsp; &nbsp; Toggle Hex                     | Cmd + 2                   |

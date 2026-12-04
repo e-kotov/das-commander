@@ -250,6 +250,29 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         CHECK(has_result(@"copy", @"Copy Path"));
     }
 
+    SECTION("The section and target shortcuts follow their bindings in Settings")
+    {
+        const auto arrow = [](unichar _key, unsigned short _key_code, NSEventModifierFlags _modifiers) {
+            return PaletteKey([NSString stringWithCharacters:&_key length:1],
+                              _key_code,
+                              _modifiers | NSEventModifierFlagNumericPad | NSEventModifierFlagFunction);
+        };
+        constexpr auto cmd = NSEventModifierFlagCommand;
+        constexpr auto opt_cmd = NSEventModifierFlagOption | NSEventModifierFlagCommand;
+        CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, cmd)]);
+        REQUIRE(manager.SetShortcutOverride("palette.next_section", nc::utility::ActionShortcut{"⌥⌘\uF701"}));
+        CHECK_FALSE([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, cmd)]);
+        CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, opt_cmd)]);
+
+        REQUIRE(manager.SetShortcutOverride("palette.target_panel_folder", nc::utility::ActionShortcut{"⌥⌘\uF703"}));
+        CHECK_FALSE([palette commandPopover:popover performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, cmd)]);
+        CHECK_FALSE(has_result(@"copy", @"Copy Path"));
+        REQUIRE([palette commandPopover:popover performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, opt_cmd)]);
+        CHECK(has_result(@"copy", @"Copy Path"));
+        REQUIRE([palette commandPopover:popover performKeyEquivalent:arrow(NSLeftArrowFunctionKey, 123, cmd)]);
+        CHECK(has_result(@"copy", @"Copy folder fixture"));
+    }
+
     SECTION("A visible palette keeps the search and refreshes the results when the target changes")
     {
         NSString *const basename = [@"" stringByPaddingToLength:240 withString:@"W" startingAtIndex:0];
@@ -296,6 +319,15 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         REQUIRE(field != nil);
         REQUIRE(picker != nil);
         REQUIRE(table != nil);
+        // The row under the search field shows the palette's current shortcuts.
+        NSMutableArray<NSString *> *const hints = [NSMutableArray array];
+        for( NSView *view in window.contentView.subviews )
+            if( [view isKindOfClass:NSStackView.class] )
+                for( NSView *child in static_cast<NSStackView *>(view).arrangedSubviews )
+                    if( [child isKindOfClass:NSTextField.class] )
+                        [hints addObject:static_cast<NSTextField *>(child).stringValue];
+        CHECK([hints containsObject:@"⌘← ⌘→ ⌃⌘P"]);
+        CHECK([hints containsObject:@"⌘↑ ⌘↓ Sections"]);
         NSTextView *const editor = static_cast<NSTextView *>(field.currentEditor);
         REQUIRE(editor != nil);
         CHECK(window.firstResponder == editor);

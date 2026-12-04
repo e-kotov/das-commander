@@ -5,7 +5,8 @@
 - **Keyboard navigation in the command palette.** `Cmd + Down` and `Cmd + Up` jump to the
   next or previous section, such as **Open With**, **Favorites** or **Commands**.
   `Cmd + Left` and `Cmd + Right` switch between the selection (or parent folder) and the
-  panel folder.
+  panel folder. The palette shows these shortcuts under the search field, and you can change
+  them in **Settings → Hotkeys** under **Command Palette**.
 - While the command palette is open, `Cmd + Up` (Enclosing Folder) and `Cmd + Down`
   (Into Folder) no longer act on the panel behind it. Neither does `Cmd + Right`
   (Follow Symlink) while the palette shows the Selection/Panel Folder picker.
