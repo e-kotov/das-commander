@@ -254,6 +254,11 @@ bool IsTypedPaletteKey(const nc::utility::ActionShortcut &_shortcut) noexcept
 {
     const bool function_key = _shortcut.unicode >= NSUpArrowFunctionKey && _shortcut.unicode <= NSModeSwitchFunctionKey;
     const bool backspace = _shortcut.unicode == NSDeleteCharacter || _shortcut.unicode == NSBackspaceCharacter;
+    // Return, Enter and Tab with Control would run the selected result or move the focus.
+    const bool runs = _shortcut.unicode == NSCarriageReturnCharacter || _shortcut.unicode == NSEnterCharacter ||
+                      _shortcut.unicode == NSTabCharacter;
+    if( _shortcut.modifiers.is_control() && runs )
+        return false;
     return !_shortcut.modifiers.is_command() || function_key || backspace;
 }
 

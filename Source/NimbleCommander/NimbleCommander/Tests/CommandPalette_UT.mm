@@ -615,6 +615,11 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     CHECK(key(@"o", 31, NSEventModifierFlagCommand));
     CHECK([selected_title() isEqualToString:@"Open in Finder"]);
     CHECK([local.field.stringValue isEqualToString:@""]);
+    // Ctrl+Return (Show Context Menu) doesn't run the selected result either.
+    CHECK(key(@"\r", 36, NSEventModifierFlagControl));
+    CHECK(key(@"a", 0, NSEventModifierFlagControl));
+    CHECK(local.window.isVisible);
+    CHECK([selected_title() isEqualToString:@"Open in Finder"]);
     CHECK(key(@"\uF701", 125, arrow_flags));
     CHECK([selected_title() isEqualToString:@"Copy Path"]);
 
@@ -626,6 +631,9 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:NSDate.date];
     CHECK(key(@"\uF70B", 100, NSEventModifierFlagFunction));
     CHECK(key(@"o", 31, NSEventModifierFlagCommand));
+    CHECK(key(@"m", 46, NSEventModifierFlagControl));
+    CHECK(key(@"\r", 36, NSEventModifierFlagControl));
+    CHECK(local.window.isVisible);
     CHECK([editor.string isEqualToString:@"open"]);
     CHECK(key(@"a", 0, NSEventModifierFlagCommand));
     CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 4)));
@@ -640,9 +648,10 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
 TEST_CASE(PREFIX "An open palette keeps other shortcuts from the menus")
 {
     using nc::utility::ActionShortcut;
-    for( const char *typed : {"\uF70b", "⇧\uF70b", "⌘\x7f", "⌥\x7f", "⌘\uF728", "⇧⌘\uF702", "\uF701", "^a", "^⌥k"} )
+    for( const char *typed :
+         {"\uF70b", "⇧\uF70b", "⌘\x7f", "⌥\x7f", "⌘\uF728", "⇧⌘\uF702", "\uF701", "^a", "^m", "^\uF709", "^⌥k"} )
         CHECK(IsTypedPaletteKey(ActionShortcut{typed}));
-    for( const char *refused : {"⌘o", "⌘q", "⌘w", "^⌘a", "⇧⌘n", "⌥⌘\x1b", "⌘1"} )
+    for( const char *refused : {"⌘o", "⌘q", "⌘w", "^⌘a", "⇧⌘n", "⌥⌘\x1b", "⌘1", "^\r", "^\x03", "^\t", "⇧^\t"} )
         CHECK_FALSE(IsTypedPaletteKey(ActionShortcut{refused}));
 }
 

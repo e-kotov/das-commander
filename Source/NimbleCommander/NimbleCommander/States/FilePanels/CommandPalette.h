@@ -93,9 +93,9 @@ bool IsPaletteHotkey(std::string_view _action) noexcept;
 bool CanAssignShortcut(std::string_view _action, const nc::utility::ActionShortcut &_shortcut) noexcept;
 
 // Whether an open palette passes a key that isn't one of its shortcuts on to its search field or list: text editing
-// and navigation keys, e.g. Backspace, the arrows or F8, with any modifiers. Command with any other key, e.g. Cmd+O, is
-// refused. No key reaches the menus while the palette is open, so that e.g. Cmd+Backspace edits the search instead of
-// moving the selected files to the Trash.
+// and navigation keys, e.g. Backspace, the arrows or F8, with any modifiers. Command with any other key, e.g. Cmd+O,
+// and Control with Return, Enter or Tab are refused. No key reaches the menus while the palette is open, so that e.g.
+// Cmd+Backspace edits the search instead of moving the selected files to the Trash.
 bool IsTypedPaletteKey(const nc::utility::ActionShortcut &_shortcut) noexcept;
 
 // A command prepared for matching.
