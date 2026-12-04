@@ -130,6 +130,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     NSArray<NCCommandPopoverItem *> *m_PanelFolderActions;
     std::vector<Candidate> m_PanelFolderCandidates;
     const nc::utility::ActionsShortcutsManager *m_ShortcutsManager;
+    bool m_PassingKeyOn;
     bool m_ApplicationsRequested;
     bool m_CanOpenWithApplication;
     bool m_Closed;
@@ -325,6 +326,15 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
                                                            sections],
                                 NSLocalizedString(@"Jump to the previous or next section", "Palette section shortcuts"))
             inGravity:NSStackViewGravityTrailing];
+    NSString *const ends = ShortcutsHint(*m_ShortcutsManager, {"palette.section_start", "palette.section_end"});
+    if( ends.length != 0 )
+        [accessory addView:HintLabel([NSString stringWithFormat:NSLocalizedString(@"%@ Start/End",
+                                                                                  "Palette section end shortcuts, e.g. "
+                                                                                  "'⇧⌘↑ ⇧⌘↓ Start/End'"),
+                                                                ends],
+                                     NSLocalizedString(@"Jump to the start or end of the section",
+                                                       "Palette section end shortcuts"))
+                 inGravity:NSStackViewGravityTrailing];
 
     return accessory.views.count != 0 ? accessory : nil;
 }
@@ -384,8 +394,11 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     [m_Popover focusSearchField];
 }
 
-- (bool)commandPopover:(NCCommandPopover *) [[maybe_unused]] _popover performKeyEquivalent:(NSEvent *)_event
+- (bool)commandPopover:(NCCommandPopover *)_popover performKeyEquivalent:(NSEvent *)_event
 {
+    // A key that the list doesn't handle comes back here from the window, which stops it.
+    if( m_PassingKeyOn )
+        return true;
     using nc::utility::ActionShortcut;
     const ActionShortcut::EventData event_data{_event};
     const ActionShortcut shortcut{event_data};
@@ -425,12 +438,48 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
         [m_Popover moveSelectionToSectionBy:matches("palette.next_section") ? 1 : -1];
         return true;
     }
-    // Without a target picker these shortcuts are left to the search field and the menu.
+    if( matches("palette.section_start") || matches("palette.section_end") ) {
+        [m_Popover moveSelectionToSectionEndBy:matches("palette.section_end") ? 1 : -1];
+        return true;
+    }
+    // Without a target picker these shortcuts are left to the search field.
     if( m_PanelFolder != nil && (matches("palette.target_selection") || matches("palette.target_panel_folder")) ) {
         [self setTargetsPanelFolder:matches("palette.target_panel_folder")];
         return true;
     }
-    return false;
+
+    // Other keys never reach the menus behind the palette, which act on the panel's files. The standard editing
+    // commands work on the search field, text editing and navigation keys go to the search field or the list.
+    NSResponder *const responder = _popover.window.firstResponder;
+    const auto is = [&](const char *_key) {
+        return shortcut == ActionShortcut{_key} || menu_shortcut == ActionShortcut{_key};
+    };
+    SEL command = nullptr;
+    if( matches("menu.edit.copy") )
+        command = @selector(copy:);
+    else if( matches("menu.edit.paste") )
+        command = @selector(paste:);
+    else if( matches("menu.edit.select_all") )
+        command = @selector(selectAll:);
+    else if( is("⌘x") )
+        command = @selector(cut:);
+    else if( is("⌘z") )
+        command = NSSelectorFromString(@"undo:"); // NSWindow handles it, but doesn't declare it
+    else if( is("⇧⌘z") )
+        command = NSSelectorFromString(@"redo:");
+    if( command != nullptr ) {
+        // Only the palette's own responders, a nil target would reach the panel behind it.
+        if( ![responder tryToPerform:command with:nil] )
+            NSBeep();
+    }
+    else if( IsTypedPaletteKey(shortcut) && responder != nil ) {
+        m_PassingKeyOn = true;
+        [responder keyDown:_event];
+        m_PassingKeyOn = false;
+    }
+    else
+        NSBeep();
+    return true;
 }
 
 - (NSArray<NCCommandPopoverItem *> *)makePanelFolderActions

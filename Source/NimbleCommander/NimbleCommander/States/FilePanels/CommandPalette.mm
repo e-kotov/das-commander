@@ -250,6 +250,13 @@ bool CanAssignShortcut(std::string_view _action, const nc::utility::ActionShortc
            _shortcut.unicode != NSDeleteFunctionKey;
 }
 
+bool IsTypedPaletteKey(const nc::utility::ActionShortcut &_shortcut) noexcept
+{
+    const bool function_key = _shortcut.unicode >= NSUpArrowFunctionKey && _shortcut.unicode <= NSModeSwitchFunctionKey;
+    const bool backspace = _shortcut.unicode == NSDeleteCharacter || _shortcut.unicode == NSBackspaceCharacter;
+    return !_shortcut.modifiers.is_command() || function_key || backspace;
+}
+
 std::vector<std::string> RecentKeys(std::span<const MenuCommand> _commands)
 {
     std::unordered_map<NSInteger, size_t> tag_counts;

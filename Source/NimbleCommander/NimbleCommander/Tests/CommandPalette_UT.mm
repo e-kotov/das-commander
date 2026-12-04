@@ -149,7 +149,7 @@ TEST_CASE(PREFIX "The default keys inside an open palette don't collide")
             used.push_back(shortcut);
         }
     }
-    CHECK(palette_actions == 7);
+    CHECK(palette_actions == 9);
     CHECK_FALSE(IsPaletteHotkey("menu.go.enclosing_folder"));
     CHECK_FALSE(IsPaletteHotkey("panel.open_with_palette"));
 }
@@ -268,7 +268,8 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         REQUIRE(manager.SetShortcutOverride("menu.command.panel_folder_palette", nc::utility::ActionShortcut{"^⌘b"}));
         NSEvent *const old = PaletteKey(@"p", 35, NSEventModifierFlagControl | NSEventModifierFlagCommand);
         NSEvent *const rebound = PaletteKey(@"b", 11, NSEventModifierFlagControl | NSEventModifierFlagCommand);
-        CHECK_FALSE([palette commandPopover:popover performKeyEquivalent:old]);
+        // The palette keeps the old key from the menus, but it no longer switches the target.
+        CHECK([palette commandPopover:popover performKeyEquivalent:old]);
         CHECK_FALSE(has_result(@"copy", @"Copy Path"));
         REQUIRE([palette commandPopover:popover performKeyEquivalent:rebound]);
         CHECK(has_result(@"copy", @"Copy Path"));
@@ -285,11 +286,10 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         constexpr auto opt_cmd = NSEventModifierFlagOption | NSEventModifierFlagCommand;
         CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, cmd)]);
         REQUIRE(manager.SetShortcutOverride("palette.next_section", nc::utility::ActionShortcut{"⌥⌘\uF701"}));
-        CHECK_FALSE([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, cmd)]);
         CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, opt_cmd)]);
 
         REQUIRE(manager.SetShortcutOverride("palette.target_panel_folder", nc::utility::ActionShortcut{"⌥⌘\uF703"}));
-        CHECK_FALSE([palette commandPopover:popover performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, cmd)]);
+        CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, cmd)]);
         CHECK_FALSE(has_result(@"copy", @"Copy Path"));
         REQUIRE([palette commandPopover:popover performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, opt_cmd)]);
         CHECK(has_result(@"copy", @"Copy Path"));
@@ -412,12 +412,14 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         CHECK(picker.selectedSegment == 0);
         CHECK(shows(@"Copy fixture"));
         CHECK([field.currentEditor.string isEqualToString:@"copy"]);
-        // Shift+Cmd+Left still selects text, and without a panel folder Cmd+Left stays with the search field.
-        CHECK_FALSE([visible_palette commandPopover:popover
-                               performKeyEquivalent:arrow(NSLeftArrowFunctionKey,
-                                                          123,
-                                                          NSEventModifierFlagCommand | NSEventModifierFlagShift)]);
-        CHECK_FALSE([make_palette(false, nil) commandPopover:popover performKeyEquivalent:cmd_left]);
+        // Shift+Cmd+Left still selects the search text.
+        REQUIRE([window performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, 0)]);
+        REQUIRE(NSEqualRanges(field.currentEditor.selectedRange, NSMakeRange(4, 0)));
+        REQUIRE([window performKeyEquivalent:arrow(NSLeftArrowFunctionKey,
+                                                   123,
+                                                   NSEventModifierFlagCommand | NSEventModifierFlagShift)]);
+        CHECK(NSEqualRanges(field.currentEditor.selectedRange, NSMakeRange(0, 4)));
+        CHECK(picker.selectedSegment == 0);
 
         // Cmd+Down and Cmd+Up jump between the sections.
         REQUIRE([window performKeyEquivalent:cmd_right]);
@@ -546,7 +548,7 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     const Shown remote = show(remote_palette);
     REQUIRE(remote.window != nil);
     CHECK_FALSE(remote.picker);
-    CHECK([remote.hints isEqualToArray:@[@"⌥⌘↑ ⌥↓ Sections"]]);
+    CHECK([remote.hints isEqualToArray:@[@"⌥⌘↑ ⌥↓ Sections", @"⇧⌘↑ ⇧⌘↓ Start/End"]]);
     [remote_palette close];
 
     // An unbound action drops out of the hint.
@@ -582,6 +584,66 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     REQUIRE([local.window
         performKeyEquivalent:PaletteKey(@"\uF700", 126, NSEventModifierFlagOption | NSEventModifierFlagCommand)]);
     CHECK([selected_title() isEqualToString:@"Open in Finder"]);
+
+    // Shift+Cmd+Down and Shift+Cmd+Up go to the end and the start of the section, then on to the next or previous one.
+    const auto shift_cmd = [&](unichar _key, unsigned short _key_code) {
+        return [local.window performKeyEquivalent:PaletteKey([NSString stringWithCharacters:&_key length:1],
+                                                             _key_code,
+                                                             NSEventModifierFlagShift | NSEventModifierFlagCommand)];
+    };
+    REQUIRE(shift_cmd(NSDownArrowFunctionKey, 125));
+    CHECK([selected_title() isEqualToString:@"Copy Path"]);
+    REQUIRE(shift_cmd(NSDownArrowFunctionKey, 125));
+    CHECK([selected_title() isEqualToString:@"Fixture Viewer"]);
+    REQUIRE(shift_cmd(NSDownArrowFunctionKey, 125));
+    CHECK([selected_title() isEqualToString:@"Fixture Viewer"]);
+    REQUIRE(shift_cmd(NSUpArrowFunctionKey, 126));
+    CHECK([selected_title() isEqualToString:@"Open in Finder"]);
+    REQUIRE(shift_cmd(NSDownArrowFunctionKey, 125));
+    REQUIRE([selected_title() isEqualToString:@"Copy Path"]);
+    REQUIRE(shift_cmd(NSUpArrowFunctionKey, 126));
+    CHECK([selected_title() isEqualToString:@"Open in Finder"]);
+
+    // Other shortcuts never reach the menus: F8 (Move to Trash) and Cmd+O do nothing, whether the list or the search
+    // field has the focus, while the arrows, Select All and Cmd+Backspace still work there.
+    const auto key = [&](NSString *_key, unsigned short _key_code, NSEventModifierFlags _modifiers) {
+        return [local.window performKeyEquivalent:PaletteKey(_key, _key_code, _modifiers)];
+    };
+    constexpr auto arrow_flags = NSEventModifierFlagNumericPad | NSEventModifierFlagFunction;
+    REQUIRE([local.window makeFirstResponder:local.table]);
+    CHECK(key(@"\uF70B", 100, NSEventModifierFlagFunction));
+    CHECK(key(@"o", 31, NSEventModifierFlagCommand));
+    CHECK([selected_title() isEqualToString:@"Open in Finder"]);
+    CHECK([local.field.stringValue isEqualToString:@""]);
+    CHECK(key(@"\uF701", 125, arrow_flags));
+    CHECK([selected_title() isEqualToString:@"Copy Path"]);
+
+    REQUIRE([local.window makeFirstResponder:local.field]);
+    NSTextView *const editor = static_cast<NSTextView *>(local.field.currentEditor);
+    REQUIRE(editor != nil);
+    [editor insertText:@"open" replacementRange:editor.selectedRange];
+    // Ends the typing's undo group, as the end of a key event does.
+    [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:NSDate.date];
+    CHECK(key(@"\uF70B", 100, NSEventModifierFlagFunction));
+    CHECK(key(@"o", 31, NSEventModifierFlagCommand));
+    CHECK([editor.string isEqualToString:@"open"]);
+    CHECK(key(@"a", 0, NSEventModifierFlagCommand));
+    CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 4)));
+    CHECK(key(@"\uF703", 124, arrow_flags));
+    CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(4, 0)));
+    CHECK(key(@"\x7f", 51, NSEventModifierFlagCommand));
+    CHECK([editor.string isEqualToString:@""]);
+    CHECK(key(@"z", 6, NSEventModifierFlagCommand));
+    CHECK([editor.string isEqualToString:@"open"]);
+}
+
+TEST_CASE(PREFIX "An open palette keeps other shortcuts from the menus")
+{
+    using nc::utility::ActionShortcut;
+    for( const char *typed : {"\uF70b", "⇧\uF70b", "⌘\x7f", "⌥\x7f", "⌘\uF728", "⇧⌘\uF702", "\uF701", "^a", "^⌥k"} )
+        CHECK(IsTypedPaletteKey(ActionShortcut{typed}));
+    for( const char *refused : {"⌘o", "⌘q", "⌘w", "^⌘a", "⇧⌘n", "⌥⌘\x1b", "⌘1"} )
+        CHECK_FALSE(IsTypedPaletteKey(ActionShortcut{refused}));
 }
 
 TEST_CASE(PREFIX "Settings only gives the palette keys that don't type into its search")
