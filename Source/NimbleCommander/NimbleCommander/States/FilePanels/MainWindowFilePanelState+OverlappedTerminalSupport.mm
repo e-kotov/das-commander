@@ -15,6 +15,8 @@
 #include "PanelHistory.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
+#include <Term/Task.h>
+#include <filesystem>
 
 using namespace nc::panel;
 using namespace nc::term;
@@ -301,14 +303,25 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     if( PanelController *const pc = self.activePanelController;
         pc && pc.data.IsTreeComposed() && _path != pc.currentDirectoryPath )
         return false;
-    if( self.overlappedTerminalVisible && m_OverlappedTerminal->terminal.state == ShellTask::TaskState::Shell &&
-        m_OverlappedTerminal->terminal.isShellVirgin ) {
-        // assumes that _filename is eligible to execute in terminal (should be check by PanelController before)
-        [m_OverlappedTerminal->terminal feedShellWithInput:"./"s + _filename];
-        [m_OverlappedTerminal->terminal commitShell];
-        return true;
-    }
-    return false;
+    if( !self.overlappedTerminalVisible || m_OverlappedTerminal->terminal.state != ShellTask::TaskState::Shell ||
+        !m_OverlappedTerminal->terminal.isShellVirgin || m_OverlappedTerminal->terminal.isChDirInProgress )
+        return false;
+
+    if( _filename.empty() || _filename.contains('/') || !Task::IsSafeForShellFeed(_filename) )
+        return false;
+
+    const std::string term_cwd = m_OverlappedTerminal->terminal.cwd;
+    if( term_cwd.empty() || _path.empty() )
+        return false;
+
+    std::error_code ec;
+    if( !std::filesystem::equivalent(term_cwd, _path, ec) || ec )
+        return false;
+
+    // assumes that _filename is eligible to execute in terminal (checked by caller)
+    [m_OverlappedTerminal->terminal feedShellWithInput:"./"s + _filename];
+    [m_OverlappedTerminal->terminal commitShell];
+    return true;
 }
 
 - (bool)isAnythingRunningInOverlappedTerminal

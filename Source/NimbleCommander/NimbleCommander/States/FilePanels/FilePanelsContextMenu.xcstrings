@@ -108,6 +108,18 @@
     "Tags" : {
       "comment" : "Tags submenu title",
       "extractionState" : "manual"
+    },
+    "Execute in Terminal" : {
+      "comment" : "Menu item title for running an executable script or binary in the built-in terminal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Execute in Terminal"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
