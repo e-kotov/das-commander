@@ -635,6 +635,17 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     CHECK(key(@"\r", 36, NSEventModifierFlagControl));
     CHECK(local.window.isVisible);
     CHECK([editor.string isEqualToString:@"open"]);
+    // F5 (Copy in the menu) is also the text system's key for word completion, which the search doesn't offer.
+    const auto visible_windows = [] {
+        size_t count = 0;
+        for( NSWindow *window in NSApp.windows )
+            count += window.isVisible ? 1 : 0;
+        return count;
+    };
+    const auto windows_before_f5 = visible_windows();
+    CHECK(key(@"\uF708", 96, NSEventModifierFlagFunction));
+    CHECK(visible_windows() == windows_before_f5);
+    CHECK([editor.string isEqualToString:@"open"]);
     CHECK(key(@"a", 0, NSEventModifierFlagCommand));
     CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 4)));
     CHECK(key(@"\uF703", 124, arrow_flags));

@@ -852,6 +852,8 @@ static constexpr double g_ContentViewCornerRadius = 10.;
         [m_Parent close];
         return true;
     }
+    if( _sel == @selector(complete:) )
+        return true; // F5 or Option+Esc would offer word completions for the search
     // The search field has the focus after it was clicked into, these keys should still work on the list
     if( _sel == @selector(insertNewline:) ) {
         if( const long selected = m_TableView.selectedRow; selected != -1 )
