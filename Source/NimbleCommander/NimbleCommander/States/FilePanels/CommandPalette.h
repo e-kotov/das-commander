@@ -82,6 +82,10 @@ std::optional<int> FuzzyScore(std::u16string_view _query, std::u16string_view _t
 // "Hide Hidden Files", and the full menu path otherwise.
 std::vector<std::string> RecentKeys(std::span<const MenuCommand> _commands);
 
+// Whether the action's shortcut works inside an open palette: the palette's own actions ("palette.*") and the
+// shortcuts that close it or switch its target. These must differ from each other, but may repeat menu shortcuts.
+bool IsPaletteHotkey(std::string_view _action) noexcept;
+
 // A command prepared for matching.
 struct Candidate {
     // An empty key means the unfolded path.

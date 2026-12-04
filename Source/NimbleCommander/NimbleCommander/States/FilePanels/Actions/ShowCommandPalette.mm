@@ -262,9 +262,12 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     NSTextField *const hint = [NSTextField labelWithString:_text];
     hint.textColor = NSColor.secondaryLabelColor;
     hint.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    hint.lineBreakMode = NSLineBreakByTruncatingTail;
     hint.toolTip = _tool_tip;
+    [hint setAccessibilityLabel:[NSString stringWithFormat:@"%@: %@", _tool_tip, _text]];
     [hint setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
-    [hint setContentCompressionResistancePriority:NSLayoutPriorityRequired
+    // Long custom shortcuts are truncated after the target name, rather than overflowing the palette.
+    [hint setContentCompressionResistancePriority:NSLayoutPriorityDefaultHigh
                                    forOrientation:NSLayoutConstraintOrientationHorizontal];
     return hint;
 }
@@ -276,6 +279,8 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     accessory.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     accessory.alignment = NSLayoutAttributeCenterY;
     accessory.spacing = 8.;
+    [accessory setClippingResistancePriority:NSLayoutPriorityDefaultLow
+                              forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     if( m_PanelFolder != nil ) {
         const bool parent = m_Selection->size() == 1 && m_Selection->front().IsDotDot();

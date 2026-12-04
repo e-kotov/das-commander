@@ -5,6 +5,7 @@
 #include <Base/dispatch_cpp.h>
 #import <GTMHotKeyTextField/GTMHotKeyTextField.h>
 #include <Panel/ExternalTools.h>
+#include <NimbleCommander/States/FilePanels/CommandPalette.h>
 #include <Utility/FunctionKeysPass.h>
 #include <Utility/NSMenu+Hierarchical.h>
 #include <Utility/NSMenu+ActionsShortcutsManager.h>
@@ -142,6 +143,7 @@ static bool ParticipatesInConflicts(const std::string &_action_name)
 {
     m_AllNodes.clear();
     ankerl::unordered_dense::map<nc::utility::ActionShortcut, int> counts;
+    ankerl::unordered_dense::map<nc::utility::ActionShortcut, int> palette_counts; // within an open palette
     for( auto &v : m_Shortcuts ) {
         if( v.first == "menu.file.open_with_submenu" || v.first == "menu.file.always_open_with_submenu" ) {
             // Skip the menu items that are actually placeholders for submenus as shortcuts don't work for them.
@@ -164,6 +166,9 @@ static bool ParticipatesInConflicts(const std::string &_action_name)
             for( auto &sc : shortcut.current_shortcuts )
                 counts[sc]++;
         }
+        if( nc::panel::command_palette::IsPaletteHotkey(v.first) )
+            for( auto &sc : shortcut.current_shortcuts )
+                palette_counts[sc]++;
 
         m_AllNodes.emplace_back(std::move(shortcut));
     }
@@ -181,10 +186,13 @@ static bool ParticipatesInConflicts(const std::string &_action_name)
     int conflicts_amount = 0;
     for( auto &v : m_AllNodes ) {
         if( auto node = std::any_cast<ActionShortcutNode>(&v) ) {
-            if( !node->participates_in_conflicts )
+            const bool palette_conflict =
+                nc::panel::command_palette::IsPaletteHotkey(node->tag.first) &&
+                std::ranges::any_of(node->current_shortcuts, [&](auto &_sc) { return palette_counts[_sc] > 1; });
+            if( !node->participates_in_conflicts && !palette_conflict )
                 continue;
-            node->is_conflicted =
-                std::ranges::any_of(node->current_shortcuts, [&](auto &_sc) { return counts[_sc] > 1; });
+            node->is_conflicted = palette_conflict || std::ranges::any_of(node->current_shortcuts,
+                                                                          [&](auto &_sc) { return counts[_sc] > 1; });
             if( node->is_conflicted )
                 conflicts_amount++;
         }
