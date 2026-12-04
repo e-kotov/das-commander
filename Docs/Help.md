@@ -490,8 +490,8 @@ path to jump directly to a folder.
 - `Cmd + Down` and `Cmd + Up` jump to the first result of the next or previous section, for example
   from **Open With** to **Favorites**.
 - The row under the search field shows the palette's own shortcuts. Change them in
-  **Settings → Hotkeys** under **Command Palette**. A key without `Cmd` or `Ctrl` works too,
-  but can then no longer be typed into the search.
+  **Settings → Hotkeys** under **Command Palette**. These shortcuts need `Cmd` or `Ctrl`, or a key
+  that doesn't type text, such as an arrow or function key, so typing in the search keeps working.
 - The palette shows menu paths and shortcuts. Unavailable commands appear in gray.
 - **Reveal in Finder** selects local items in Finder, including the parent folder when you act on
   `..`. It also appears in the right-click menu. In remote folders and archives, `..` remains

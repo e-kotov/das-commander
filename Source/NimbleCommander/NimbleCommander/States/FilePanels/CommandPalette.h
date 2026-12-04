@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Cocoa/Cocoa.h>
+#include <Utility/ActionShortcut.h>
 
 #include <cstddef>
 #include <optional>
@@ -85,6 +86,11 @@ std::vector<std::string> RecentKeys(std::span<const MenuCommand> _commands);
 // Whether the action's shortcut works inside an open palette: the palette's own actions ("palette.*") and the
 // shortcuts that close it or switch its target. These must differ from each other, but may repeat menu shortcuts.
 bool IsPaletteHotkey(std::string_view _action) noexcept;
+
+// Whether Settings may assign the shortcut to the action. The palette's own actions ("palette.*") work inside its
+// search field, so their keys must not type or edit text: they need Command or Control, or a key such as an arrow or
+// a function key. Other actions take any shortcut, and no shortcut is always allowed.
+bool CanAssignShortcut(std::string_view _action, const nc::utility::ActionShortcut &_shortcut) noexcept;
 
 // A command prepared for matching.
 struct Candidate {

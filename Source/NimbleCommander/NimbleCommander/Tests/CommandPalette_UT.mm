@@ -455,7 +455,7 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
     }
 }
 
-TEST_CASE(PREFIX "A visible palette shows the current bindings and takes keys without modifiers")
+TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
 {
     [NSApplication sharedApplication];
     nc::config::ConfigImpl config{"{}", std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
@@ -496,7 +496,7 @@ TEST_CASE(PREFIX "A visible palette shows the current bindings and takes keys wi
         std::vector<OpenWithApplication>{{.path = @"/System/Applications/Calculator.app", .name = @"Fixture Viewer"}});
 
     REQUIRE(manager.SetShortcutOverride("palette.previous_section", nc::utility::ActionShortcut{"⌥⌘\uF700"}));
-    REQUIRE(manager.SetShortcutOverride("palette.next_section", nc::utility::ActionShortcut{"j"}));
+    REQUIRE(manager.SetShortcutOverride("palette.next_section", nc::utility::ActionShortcut{"⌥\uF701"}));
     REQUIRE(manager.SetShortcutOverride("palette.target_selection", nc::utility::ActionShortcut{}));
     NSScreen *const screen = NSScreen.mainScreen;
     REQUIRE(screen != nil);
@@ -546,7 +546,7 @@ TEST_CASE(PREFIX "A visible palette shows the current bindings and takes keys wi
     const Shown remote = show(remote_palette);
     REQUIRE(remote.window != nil);
     CHECK_FALSE(remote.picker);
-    CHECK([remote.hints isEqualToArray:@[@"⌥⌘↑ J Sections"]]);
+    CHECK([remote.hints isEqualToArray:@[@"⌥⌘↑ ⌥↓ Sections"]]);
     [remote_palette close];
 
     // An unbound action drops out of the hint.
@@ -558,7 +558,7 @@ TEST_CASE(PREFIX "A visible palette shows the current bindings and takes keys wi
     REQUIRE(local.table != nil);
     CHECK(local.picker);
     CHECK([local.hints containsObject:@"⌘→ ⌃⌘P"]);
-    CHECK([local.hints containsObject:@"⌥⌘↑ J Sections"]);
+    CHECK([local.hints containsObject:@"⌥⌘↑ ⌥↓ Sections"]);
 
     // Two sections: the panel folder's actions and the apps.
     REQUIRE([local.window performKeyEquivalent:PaletteKey(@"\uF703", 124, NSEventModifierFlagCommand)]);
@@ -575,20 +575,33 @@ TEST_CASE(PREFIX "A visible palette shows the current bindings and takes keys wi
                                                           : nil;
     };
     REQUIRE([selected_title() isEqualToString:@"Open in Finder"]);
-    NSTextView *const editor = static_cast<NSTextView *>(local.field.currentEditor);
-    REQUIRE(editor != nil);
-    [local.window sendEvent:PaletteKey(@"j", 38, 0)];
+    // Option+Down is an arrow key, so it reaches the palette like the default Command+Down.
+    REQUIRE([local.window performKeyEquivalent:PaletteKey(@"\uF701", 125, NSEventModifierFlagOption)]);
     CHECK([selected_title() isEqualToString:@"Fixture Viewer"]);
-    CHECK([editor.string isEqualToString:@""]);
+    CHECK([local.field.stringValue isEqualToString:@""]);
+    REQUIRE([local.window
+        performKeyEquivalent:PaletteKey(@"\uF700", 126, NSEventModifierFlagOption | NSEventModifierFlagCommand)]);
+    CHECK([selected_title() isEqualToString:@"Open in Finder"]);
+}
 
-    // While an input method composes text, the key goes to the input method.
-    [local.window
-        performKeyEquivalent:PaletteKey(@"\uF700", 126, NSEventModifierFlagOption | NSEventModifierFlagCommand)];
-    REQUIRE([selected_title() isEqualToString:@"Open in Finder"]);
-    [editor setMarkedText:@"に" selectedRange:NSMakeRange(1, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
-    REQUIRE(editor.hasMarkedText);
-    [local.window sendEvent:PaletteKey(@"j", 38, 0)];
-    CHECK_FALSE([selected_title() isEqualToString:@"Fixture Viewer"]);
+TEST_CASE(PREFIX "Settings only gives the palette keys that don't type into its search")
+{
+    using nc::utility::ActionShortcut;
+    for( const char *action : {"palette.previous_section",
+                               "palette.next_section",
+                               "palette.target_selection",
+                               "palette.target_panel_folder"} ) {
+        INFO(action);
+        for( const char *allowed :
+             {"⌘\uF701", "^n", "^⌥⌘j", "\uF701", "⌥\uF700", "⇧\uF702", "\uF704", "\uF72C", "\uF729"} )
+            CHECK(CanAssignShortcut(action, ActionShortcut{allowed}));
+        CHECK(CanAssignShortcut(action, ActionShortcut{}));
+        for( const char *refused : {"j", "⇧j", "⌥j", "1", " ", "\t", "\r", "\x1b", "\x7f", "\uF728"} )
+            CHECK_FALSE(CanAssignShortcut(action, ActionShortcut{refused}));
+    }
+    // Other actions keep accepting single keys, e.g. Space for the panel preview.
+    CHECK(CanAssignShortcut("panel.show_preview", ActionShortcut{" "}));
+    CHECK(CanAssignShortcut("panel.go_root", ActionShortcut{"/"}));
 }
 
 // A target which reports its menu items as enabled or disabled

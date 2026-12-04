@@ -1228,17 +1228,6 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     return [m_Popover performKeyEquivalent:_event] || [super performKeyEquivalent:_event];
 }
 
-- (void)sendEvent:(NSEvent *)_event
-{
-    // Key equivalents only cover Command and Control combinations and function keys. Offer the other keys to the
-    // delegate as well, unless an input method is composing text.
-    const auto editor = static_cast<NSTextView *>(self.firstResponder);
-    const bool composing = [editor isKindOfClass:NSTextView.class] && editor.hasMarkedText;
-    if( _event.type == NSEventTypeKeyDown && !composing && [m_Popover performKeyEquivalent:_event] )
-        return;
-    [super sendEvent:_event];
-}
-
 - (void)keyDown:(NSEvent *)_event
 {
     if( _event.keyCode == kVK_Escape )

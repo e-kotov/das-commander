@@ -52,8 +52,7 @@ enum class NCCommandPopoverAlignment : uint8_t {
 // Called after the popover is closed due to any reason.
 - (void)commandPopoverDidClose:(NCCommandPopover *_Nonnull)_popover;
 
-// Give the delegate first refusal on the popover window's key equivalents, and on its other key presses while no
-// input method is composing text.
+// Give the delegate first refusal on the popover window's key equivalents.
 - (bool)commandPopover:(NCCommandPopover *_Nonnull)_popover performKeyEquivalent:(NSEvent *_Nonnull)_event;
 
 // If implemented, the returned items are shown instead of the regular ones filtered by title. The delegate also

@@ -450,6 +450,11 @@ static NSImageView *SpawnCautionSign()
     const std::optional<std::string_view> action = m_ActionsShortcutsManager->ActionFromTag(tag);
     if( !action )
         return;
+    if( !nc::panel::command_palette::CanAssignShortcut(*action, updated_shortcut) ) {
+        NSBeep();
+        [self rebuildAll]; // shows the previous shortcut again
+        return;
+    }
 
     const std::optional<ActionsShortcutsManager::Shortcuts> current_shortcuts =
         m_ActionsShortcutsManager->ShortcutsFromTag(tag);
