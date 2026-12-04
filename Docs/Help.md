@@ -247,8 +247,8 @@ Clearing a quick search or closing Quick Look takes precedence over opening the 
 
 Press `Ctrl + Cmd + P` to open the palette on the local folder displayed in the active
 panel. Type an app name, **Open in Finder**, or **Copy Path**. In an open palette,
-press the same shortcut or use **Panel Folder** and **Selection** to switch targets
-while keeping your search. If the cursor is on `..`, **Parent Folder** is the other
+press the same shortcut, `Cmd + Left` or `Cmd + Right`, or use **Selection** and
+**Panel Folder** to switch targets while keeping your search. If the cursor is on `..`, **Parent Folder** is the other
 target. The picker shows the name of the item or folder it will act on.
 
 ## Panel Management
@@ -487,6 +487,8 @@ path to jump directly to a folder.
   you type `re` with a local item focused, you can press `Return` to reveal it. Search choices are
   saved on this Mac and can influence results for up to 30 days.
 - `Up` and `Down` move through results, `Return` runs the selected result, and `Esc` closes the palette.
+- `Cmd + Down` and `Cmd + Up` jump to the first result of the next or previous section, for example
+  from **Open With** to **Favorites**.
 - The palette shows menu paths and shortcuts. Unavailable commands appear in gray.
 - **Reveal in Finder** selects local items in Finder, including the parent folder when you act on
   `..`. It also appears in the right-click menu. In remote folders and archives, `..` remains

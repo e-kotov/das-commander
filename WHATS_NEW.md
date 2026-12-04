@@ -1,5 +1,15 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Keyboard navigation in the command palette.** `Cmd + Down` and `Cmd + Up` jump to the
+  next or previous section, such as **Open With**, **Favorites** or **Commands**.
+  `Cmd + Left` and `Cmd + Right` switch between the selection (or parent folder) and the
+  panel folder.
+- While the command palette is open, `Cmd + Up` (Enclosing Folder) and `Cmd + Down`
+  (Into Folder) no longer act on the panel behind it. Neither does `Cmd + Right`
+  (Follow Symlink) while the palette shows the Selection/Panel Folder picker.
+
 ## Version 2.3.0
 
 - **One command palette.** Open it with `Cmd + P`, `Esc`, or `Ctrl + Cmd + G` to search

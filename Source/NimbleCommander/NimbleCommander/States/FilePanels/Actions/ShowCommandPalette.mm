@@ -275,7 +275,8 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     hint.textColor = NSColor.secondaryLabelColor;
     hint.font = m_TargetLabel.font;
     if( shortcut.length != 0 )
-        hint.toolTip = NSLocalizedString(@"Switch between the selection and panel folder", "Palette target shortcut");
+        hint.toolTip = NSLocalizedString(@"Switch between the selection and panel folder, or press ⌘← and ⌘→",
+                                         "Palette target shortcut");
     [hint setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
     [hint setContentCompressionResistancePriority:NSLayoutPriorityRequired
                                    forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -320,13 +321,47 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
 
 - (void)switchTarget
 {
+    [self setTargetsPanelFolder:!m_TargetsPanelFolder];
+}
+
+- (void)setTargetsPanelFolder:(bool)_panel_folder
+{
     if( m_PanelFolder == nil ) {
         NSBeep();
         return;
     }
-    m_TargetsPanelFolder = !m_TargetsPanelFolder;
+    if( m_TargetsPanelFolder == _panel_folder )
+        return;
+    m_TargetsPanelFolder = _panel_folder;
     [self updateTargetAccessory];
     [m_Popover reloadSearchResults];
+}
+
+// Cmd+Up/Down jump between the sections. Cmd+Left/Right pick the target on that side of the picker; without a picker
+// they are not handled here and go on as before.
+- (bool)performArrowKey:(NSEvent *)_event
+{
+    constexpr NSEventModifierFlags modifiers =
+        NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl;
+    NSString *const key = _event.charactersIgnoringModifiers;
+    if( (_event.modifierFlags & modifiers) != NSEventModifierFlagCommand || key.length != 1 )
+        return false;
+    switch( [key characterAtIndex:0] ) {
+        case NSUpArrowFunctionKey:
+            [m_Popover moveSelectionToSectionBy:-1];
+            return true;
+        case NSDownArrowFunctionKey:
+            [m_Popover moveSelectionToSectionBy:1];
+            return true;
+        case NSLeftArrowFunctionKey:
+        case NSRightArrowFunctionKey:
+            if( m_PanelFolder == nil )
+                return false;
+            [self setTargetsPanelFolder:[key characterAtIndex:0] == NSRightArrowFunctionKey];
+            return true;
+        default:
+            return false;
+    }
 }
 
 - (void)onTargetChanged:(NSSegmentedControl *)_sender
@@ -373,7 +408,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
             [self close];
         return true;
     }
-    return false;
+    return [self performArrowKey:_event];
 }
 
 - (NSArray<NCCommandPopoverItem *> *)makePanelFolderActions

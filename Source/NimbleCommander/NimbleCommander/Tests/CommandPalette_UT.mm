@@ -338,6 +338,54 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         REQUIRE([window performKeyEquivalent:PaletteKey(@"\x7f", 51, NSEventModifierFlagCommand)]);
         CHECK(picker.selectedSegment == 0);
         CHECK(shows(@"Copy fixture"));
+
+        // Cmd+Left and Cmd+Right pick the target on that side of the picker and keep the search.
+        const auto arrow = [](unichar _key, unsigned short _key_code, NSEventModifierFlags _modifiers) {
+            return PaletteKey([NSString stringWithCharacters:&_key length:1],
+                              _key_code,
+                              _modifiers | NSEventModifierFlagNumericPad | NSEventModifierFlagFunction);
+        };
+        NSEvent *const cmd_left = arrow(NSLeftArrowFunctionKey, 123, NSEventModifierFlagCommand);
+        NSEvent *const cmd_right = arrow(NSRightArrowFunctionKey, 124, NSEventModifierFlagCommand);
+        REQUIRE([window performKeyEquivalent:cmd_right]);
+        CHECK(picker.selectedSegment == 1);
+        CHECK(shows(@"Copy Path"));
+        REQUIRE([window performKeyEquivalent:cmd_right]);
+        CHECK(picker.selectedSegment == 1);
+        REQUIRE([window performKeyEquivalent:cmd_left]);
+        CHECK(picker.selectedSegment == 0);
+        CHECK(shows(@"Copy fixture"));
+        CHECK([field.currentEditor.string isEqualToString:@"copy"]);
+        // Shift+Cmd+Left still selects text, and without a panel folder Cmd+Left stays with the search field.
+        CHECK_FALSE([visible_palette commandPopover:popover
+                               performKeyEquivalent:arrow(NSLeftArrowFunctionKey,
+                                                          123,
+                                                          NSEventModifierFlagCommand | NSEventModifierFlagShift)]);
+        CHECK_FALSE([make_palette(false, nil) commandPopover:popover performKeyEquivalent:cmd_left]);
+
+        // Cmd+Down and Cmd+Up jump between the sections.
+        REQUIRE([window performKeyEquivalent:cmd_right]);
+        REQUIRE(complete != nil);
+        complete(apps);
+        NSTextView *const folder_editor = static_cast<NSTextView *>(field.currentEditor);
+        REQUIRE(folder_editor != nil);
+        [folder_editor selectAll:nil];
+        [folder_editor deleteBackward:nil];
+        REQUIRE(shows(@"Fixture Viewer"));
+        const auto selected_title = [&]() -> NSString * {
+            const NSInteger row = table.selectedRow;
+            if( row < 0 )
+                return nil;
+            NSView *const view = [table viewAtColumn:[table columnWithIdentifier:@"L"] row:row makeIfNecessary:YES];
+            return [view isKindOfClass:NSTableCellView.class]
+                       ? static_cast<NSTableCellView *>(view).textField.stringValue
+                       : nil;
+        };
+        CHECK([selected_title() isEqualToString:@"Open in Finder"]);
+        REQUIRE([window performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, NSEventModifierFlagCommand)]);
+        CHECK([selected_title() isEqualToString:@"Fixture Viewer"]);
+        REQUIRE([window performKeyEquivalent:arrow(NSUpArrowFunctionKey, 126, NSEventModifierFlagCommand)]);
+        CHECK([selected_title() isEqualToString:@"Open in Finder"]);
     }
 
     SECTION("Dismissal discards the outstanding reply")
