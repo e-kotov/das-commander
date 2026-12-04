@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.3.1. See
+This guide covers Das Commander 2.3.2. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 

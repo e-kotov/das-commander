@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.3.2
 
 - **Section ends in the command palette.** `Shift + Cmd + Down` and `Shift + Cmd + Up` go to
   the last or first result of the current section, and on to the next or previous section when

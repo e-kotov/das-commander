@@ -25,6 +25,14 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.3.2
+
+See [What's New](WHATS_NEW.md#version-232) for the full list of changes.
+
+- **[Safer command palette](Docs/Help.md#command-palette)**: while the palette is open, app
+  shortcuts such as `Cmd + Backspace` or `F8` no longer act on the files behind it.
+  `Shift + Cmd + Down` and `Shift + Cmd + Up` jump to the end or start of a section.
+
 ## New in 2.3.1
 
 See [What's New](WHATS_NEW.md#version-231) for the full list of changes.
