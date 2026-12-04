@@ -8,6 +8,7 @@
 #include "../PanelController+DataAccess.h"
 #include "../PanelControllerActionsDispatcher.h"
 #include "../PanelView.h"
+#include <Base/algo.h>
 #include <Utility/ActionsShortcutsManager.h>
 #include <Utility/NSMenu+Hierarchical.h>
 #include <Utility/ObjCpp.h>
@@ -418,10 +419,19 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
             menu_shortcut = ActionShortcut{unshifted_data};
         }
     }
+    // With Command, layouts such as Russian or Dvorak - QWERTY ⌘ type other letters, e.g. Cmd+C as Cmd+С.
+    ActionShortcut command_shortcut = menu_shortcut;
+    if( _event.modifierFlags & NSEventModifierFlagCommand )
+        if( NSString *const characters = [_event charactersByApplyingModifiers:NSEventModifierFlagCommand];
+            characters.length == 1 ) {
+            auto command_data = event_data;
+            command_data.char_without_modifiers = [characters characterAtIndex:0];
+            command_shortcut = ActionShortcut{command_data};
+        }
     const auto matches = [&](std::string_view _action) {
         const auto shortcuts = m_ShortcutsManager->ShortcutsFromAction(_action);
         return shortcuts && std::ranges::any_of(*shortcuts, [&](ActionShortcut _candidate) {
-                   return _candidate == shortcut || _candidate == menu_shortcut;
+                   return _candidate == shortcut || _candidate == menu_shortcut || _candidate == command_shortcut;
                });
     };
     if( matches(g_PanelFolderAction) ) {
@@ -452,7 +462,8 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     // commands work on the search field, text editing and navigation keys go to the search field or the list.
     NSResponder *const responder = _popover.window.firstResponder;
     const auto is = [&](const char *_key) {
-        return shortcut == ActionShortcut{_key} || menu_shortcut == ActionShortcut{_key};
+        return shortcut == ActionShortcut{_key} || menu_shortcut == ActionShortcut{_key} ||
+               command_shortcut == ActionShortcut{_key};
     };
     SEL command = nullptr;
     if( matches("menu.edit.copy") )
@@ -474,8 +485,8 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     }
     else if( IsTypedPaletteKey(shortcut) && responder != nil ) {
         m_PassingKeyOn = true;
+        const auto passed = at_scope_end([&] { m_PassingKeyOn = false; });
         [responder keyDown:_event];
-        m_PassingKeyOn = false;
     }
     else
         NSBeep();

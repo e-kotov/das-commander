@@ -6,7 +6,7 @@
   "Source/CUI/CUI.xcodeproj/project.pbxproj": 2,
   "Source/CUI/include/CUI/CommandPopover.h": 59,
   "Source/CUI/resources/mul.lproj/ProcessSheetController.xcstrings": 6,
-  "Source/CUI/source/CommandPopover.mm": 453,
+  "Source/CUI/source/CommandPopover.mm": 456,
   "Source/NimbleCommander/NimbleCommander.xcodeproj/project.pbxproj": 236,
   "Source/NimbleCommander/NimbleCommander.xcodeproj/xcshareddata/xcschemes/All.xcscheme": 6,
   "Source/NimbleCommander/NimbleCommander.xcodeproj/xcshareddata/xcschemes/NimbleCommander-MAS.xcscheme": 8,

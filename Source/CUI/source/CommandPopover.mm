@@ -1090,7 +1090,10 @@ static constexpr NSTrackingAreaOptions g_TrackingOptions =
     const unsigned short keycode = _event.keyCode;
     // Option + Up/Down jump to the first/last row, as in a plain NSTableView.
     const bool option = (_event.modifierFlags & NSEventModifierFlagOption) != 0;
-    if( keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter ||
+    // Return with Option, Control or Command is a different command, e.g. Reveal in Opposite Panel.
+    const bool other_command = (_event.modifierFlags & (NSEventModifierFlagOption | NSEventModifierFlagControl |
+                                                        NSEventModifierFlagCommand)) != 0;
+    if( ((keycode == kVK_Return || keycode == kVK_ANSI_KeypadEnter) && !other_command) ||
         (keycode == kVK_Space && !ctrl.spaceTypesIntoSearch) ) {
         const long selected = self.selectedRow;
         if( selected != -1 ) {

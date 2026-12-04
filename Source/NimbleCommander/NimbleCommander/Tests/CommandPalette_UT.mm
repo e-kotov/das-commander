@@ -284,10 +284,6 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
         };
         constexpr auto cmd = NSEventModifierFlagCommand;
         constexpr auto opt_cmd = NSEventModifierFlagOption | NSEventModifierFlagCommand;
-        CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, cmd)]);
-        REQUIRE(manager.SetShortcutOverride("palette.next_section", nc::utility::ActionShortcut{"⌥⌘\uF701"}));
-        CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSDownArrowFunctionKey, 125, opt_cmd)]);
-
         REQUIRE(manager.SetShortcutOverride("palette.target_panel_folder", nc::utility::ActionShortcut{"⌥⌘\uF703"}));
         CHECK([palette commandPopover:popover performKeyEquivalent:arrow(NSRightArrowFunctionKey, 124, cmd)]);
         CHECK_FALSE(has_result(@"copy", @"Copy Path"));
@@ -633,7 +629,14 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     CHECK(key(@"o", 31, NSEventModifierFlagCommand));
     CHECK(key(@"m", 46, NSEventModifierFlagControl));
     CHECK(key(@"\r", 36, NSEventModifierFlagControl));
+    CHECK(key(@"o", 31, NSEventModifierFlagControl | NSEventModifierFlagOption));
+    // Shift+Ctrl+Tab (Show Previous Tab) keeps the focus in the search.
+    CHECK(key(@"\x19", 48, NSEventModifierFlagControl | NSEventModifierFlagShift));
+    CHECK(local.window.firstResponder == editor);
     CHECK(local.window.isVisible);
+    CHECK([editor.string isEqualToString:@"open"]);
+    // Option+Esc asks for word completion as well.
+    [editor doCommandBySelector:@selector(complete:)];
     CHECK([editor.string isEqualToString:@"open"]);
     // F5 (Copy in the menu) is also the text system's key for word completion, which the search doesn't offer.
     const auto visible_windows = [] {
@@ -650,19 +653,26 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 4)));
     CHECK(key(@"\uF703", 124, arrow_flags));
     CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(4, 0)));
+    // On a Russian layout Cmd+A types Cmd+Ф, and still selects all.
+    CHECK(key(@"ф", 0, NSEventModifierFlagCommand));
+    CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 4)));
+    CHECK(key(@"\uF703", 124, arrow_flags));
     CHECK(key(@"\x7f", 51, NSEventModifierFlagCommand));
     CHECK([editor.string isEqualToString:@""]);
     CHECK(key(@"z", 6, NSEventModifierFlagCommand));
     CHECK([editor.string isEqualToString:@"open"]);
+    CHECK(key(@"Z", 6, NSEventModifierFlagCommand | NSEventModifierFlagShift));
+    CHECK([editor.string isEqualToString:@""]);
 }
 
 TEST_CASE(PREFIX "An open palette keeps other shortcuts from the menus")
 {
     using nc::utility::ActionShortcut;
     for( const char *typed :
-         {"\uF70b", "⇧\uF70b", "⌘\x7f", "⌥\x7f", "⌘\uF728", "⇧⌘\uF702", "\uF701", "^a", "^m", "^\uF709", "^⌥k"} )
+         {"\uF70b", "⇧\uF70b", "⌘\x7f", "⌥\x7f", "⌘\uF728", "⇧⌘\uF702", "\uF701", "^a", "^m", "^\uF709", "^⌥\uF702"} )
         CHECK(IsTypedPaletteKey(ActionShortcut{typed}));
-    for( const char *refused : {"⌘o", "⌘q", "⌘w", "^⌘a", "⇧⌘n", "⌥⌘\x1b", "⌘1", "^\r", "^\x03", "^\t", "⇧^\t"} )
+    for( const char *refused :
+         {"⌘o", "⌘q", "⌘w", "^⌘a", "⇧⌘n", "⌥⌘\x1b", "⌘1", "^\r", "^\x03", "^\t", "⇧^\t", "⇧^\x19", "^⌥o", "^⌥k"} )
         CHECK_FALSE(IsTypedPaletteKey(ActionShortcut{refused}));
 }
 
@@ -671,6 +681,8 @@ TEST_CASE(PREFIX "Settings only gives the palette keys that don't type into its 
     using nc::utility::ActionShortcut;
     for( const char *action : {"palette.previous_section",
                                "palette.next_section",
+                               "palette.section_start",
+                               "palette.section_end",
                                "palette.target_selection",
                                "palette.target_panel_folder"} ) {
         INFO(action);
