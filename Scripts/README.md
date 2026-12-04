@@ -21,8 +21,15 @@ Builds Das Commander with the `NimbleCommander-Unsigned` scheme / `Release` conf
 `xcodebuild`, `xcpretty` and `create-dmg` must be available in the environment in order for this script to run.  
 
 ## `build_unsigned_and_run.sh`
-Builds Das Commander with the `NimbleCommander-Unsigned` scheme / `Debug` configuration and runs it afterwards.  
+Builds Das Commander with the `NimbleCommander-Unsigned` scheme / `Debug` configuration and runs it afterwards
+through `launch_app.sh`.  
 `xcodebuild` must be available in the environment in order for this script to run.
+
+## `launch_app.sh <path/to/App.app> [open arguments]`
+Starts an app the way the Dock or Finder would, without the calling shell's environment variables.
+A bare `open` passes them on to the app and to everything the app opens; for example,
+`ELECTRON_RUN_AS_NODE=1` makes VS Code or Positron exit as soon as Das Commander opens them.
+Quit a running copy first: `open` only activates an app that is already running.
 
 ## `run_all_integration_tests.sh`
 Builds and executes all integration tests with the Debug/ASAN configuration.  

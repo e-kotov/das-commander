@@ -15,6 +15,13 @@ A previous approval does not extend to later actions.
 Reading code and logs, editing sources, building, and running the unit and integration tests. Do not
 install a test build over an app that is in use.
 
+Start the app with `Scripts/launch_app.sh <path/to/App.app>`, never with a bare `open`. A bare `open`
+passes your shell's variables to Das Commander and on to everything it opens: with
+`ELECTRON_RUN_AS_NODE=1`, for example, "Open With" VS Code or Positron starts the editor and it exits
+at once. The script starts the app the way the Dock does; quit a running copy first, since `open` only
+activates it and it keeps the environment it started with. Running the binary directly (as the
+`Scripts/perf` benchmarks do) leaks the same way, so keep such instances to throwaway measurement runs.
+
 ## Source layout
 
 Source directories, targets and schemes keep their upstream `NimbleCommander` names, so changes from
