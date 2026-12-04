@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.3.1
 
 - **Keyboard navigation in the command palette.** `Cmd + Down` and `Cmd + Up` jump to the
   next or previous section, such as **Open With**, **Favorites** or **Commands**.
