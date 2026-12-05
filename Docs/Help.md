@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.3.2. See
+This guide covers Das Commander 2.4.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -78,6 +78,9 @@ Admin Mode lets Das Commander perform privileged filesystem operations (reading 
 
 ## Language & Importing Settings
 
+- **Find a setting.** Open Settings with `Cmd + ,` and type in the search field above the sidebar.
+  Choose a result with `Return` or a click to open its pane and outline the option; `Esc` clears
+  the search.
 - **Themes.** Choose or edit themes in **Settings → Themes**, including Nord, Dracula, Solarized,
   and Catppuccin. The same pane controls automatic switching with macOS Light and Dark appearance.
 - **Language packs.** English is bundled. **Settings → Language** can import or export JSON
