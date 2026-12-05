@@ -3,6 +3,7 @@
 #include <Utility/ObjCpp.h>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 @interface NCSettingsSearchEntry ()
@@ -557,6 +558,29 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
         }
     }
     return result;
+}
+
++ (NSString *)breadcrumbForEntry:(NCSettingsSearchEntry *)_entry fittingWidth:(CGFloat)_width font:(NSFont *)_font
+{
+    if( _entry.breadcrumb.length == 0 )
+        return @"";
+    NSDictionary *const attributes = @{NSFontAttributeName: _font};
+    const auto fits = [&](NSString *_text) { return std::ceil([_text sizeWithAttributes:attributes].width) <= _width; };
+    if( fits(_entry.breadcrumb) )
+        return _entry.breadcrumb;
+    NSString *const separator = @" › ";
+    NSArray<NSString *> *const path = _entry.path;
+    if( path.count == 0 )
+        return _entry.breadcrumb;
+    // "Pane › … › inner sections", dropping the outer sections one by one; the innermost one stays.
+    for( NSUInteger dropped = 1; dropped < path.count; ++dropped ) {
+        NSArray<NSString *> *const kept = [path subarrayWithRange:NSMakeRange(dropped, path.count - dropped)];
+        NSString *const candidate =
+            [@[_entry.paneTitle, @"…", [kept componentsJoinedByString:separator]] componentsJoinedByString:separator];
+        if( fits(candidate) )
+            return candidate;
+    }
+    return [@[@"…", path.lastObject] componentsJoinedByString:separator];
 }
 
 + (NSArray<NCSettingsSearchEntry *> *)entriesForPaneView:(NSView *)_pane_view

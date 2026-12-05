@@ -18,6 +18,8 @@ private enum Metrics {
     static let paneRowHeight: CGFloat = 30
     static let resultRowHeight: CGFloat = 40
     static let tileSize: CGFloat = 22
+    /// Where a sidebar row's text starts: after the 4 pt margin, the tile and an 8 pt gap.
+    static let cellTextInset: CGFloat = 4 + tileSize + 8
     static let frameAutosaveName = "SettingsWindow"
 }
 
@@ -30,6 +32,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     private let panes: [Pane]
     private let sidebar = SettingsSidebarViewController()
     private let detail = SettingsDetailViewController()
+    private lazy var detailItem = NSSplitViewItem(viewController: detail)
     private let navigationControl = NSSegmentedControl()
     private var history: [String] = []
     private var historyPosition = -1
@@ -59,8 +62,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         sidebarItem.canCollapse = false
         sidebarItem.minimumThickness = Metrics.sidebarWidth
         sidebarItem.maximumThickness = Metrics.sidebarWidth
-        let detailItem = NSSplitViewItem(viewController: detail)
-        detailItem.minimumThickness = Metrics.detailMinimumWidth
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(detailItem)
         window.contentViewController = split
@@ -71,8 +72,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         toolbar.allowsUserCustomization = false
         window.toolbar = toolbar
 
-        window.contentMinSize = NSSize(width: Metrics.sidebarWidth + Metrics.detailMinimumWidth,
-                                       height: Metrics.minimumHeight)
+        updateMinimumWidth()
         window.setContentSize(idealContentSize)
         if !window.setFrameUsingName(Metrics.frameAutosaveName) {
             window.center()
@@ -108,13 +108,27 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
                       height: size.height + toolbarHeight + Metrics.paneTopPadding + Metrics.paneBottomPadding)
     }
 
-    /// Keeps the window, including a restored frame, inside the screen's visible area; a pane that
-    /// no longer fits scrolls.
+    /// As wide as the widest pane, so that panes scroll only vertically, unless the screen is too
+    /// narrow for that.
+    private var detailMinimumWidth: CGFloat {
+        let screenWidth = (window?.screen ?? NSScreen.main)?.visibleFrame.width ?? .greatestFiniteMagnitude
+        return max(Metrics.detailMinimumWidth, min(paneSize.width, screenWidth - Metrics.sidebarWidth))
+    }
+
+    private func updateMinimumWidth() {
+        let width = detailMinimumWidth
+        detailItem.minimumThickness = width
+        window?.contentMinSize = NSSize(width: Metrics.sidebarWidth + width, height: Metrics.minimumHeight)
+    }
+
+    /// Keeps the window, including a restored frame, inside the screen's visible area and no
+    /// narrower than its minimum; a pane that no longer fits scrolls.
     private func fitToScreen() {
         guard let window, let screen = window.screen ?? NSScreen.main else { return }
         let visible = screen.visibleFrame
         var frame = window.frame
-        frame.size.width = min(frame.width, visible.width)
+        let minimumWidth = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).width
+        frame.size.width = min(max(frame.width, minimumWidth), visible.width)
         frame.size.height = min(frame.height, visible.height)
         frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
         frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
@@ -252,6 +266,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     // MARK: - NSWindowDelegate
 
     func windowDidChangeScreen(_ notification: Notification) {
+        updateMinimumWidth()
         fitToScreen()
     }
 }
@@ -565,7 +580,7 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
             as? SettingsSidebarCell) ?? SettingsSidebarCell()
         switch rows[row] {
         case let .pane(pane):
-            cell.configure(icon: SettingsTile.image(for: pane), title: pane.toolbarItemLabel, subtitle: nil)
+            cell.configure(icon: SettingsTile.image(for: pane), title: pane.toolbarItemLabel)
         case let .result(entry):
             let pane = owner?.pane(withIdentifier: entry.paneIdentifier)
             let icon = pane.map { SettingsTile.image(for: $0) } ?? NSImage()
@@ -573,11 +588,11 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
             case .filter:
                 let title = String(format: localized("Search %@ for “%@”", "Settings search, forward the query to a pane's filter"),
                                    entry.paneTitle, query)
-                cell.configure(icon: icon, title: title, subtitle: nil)
+                cell.configure(icon: icon, title: title)
             case .pane:
-                cell.configure(icon: icon, title: entry.title, subtitle: nil)
+                cell.configure(icon: icon, title: entry.title)
             default:
-                cell.configure(icon: icon, title: entry.title, subtitle: entry.breadcrumb)
+                cell.configure(icon: icon, title: entry.title, breadcrumbOf: entry)
             }
         }
         return cell
@@ -608,6 +623,7 @@ private final class SettingsSidebarCell: NSTableCellView {
     private let title = NSTextField(labelWithString: "")
     private let subtitle = NSTextField(labelWithString: "")
     private let stack = NSStackView()
+    private var breadcrumbEntry: NCSettingsSearchEntry?
 
     init() {
         super.init(frame: .zero)
@@ -617,7 +633,7 @@ private final class SettingsSidebarCell: NSTableCellView {
         icon.translatesAutoresizingMaskIntoConstraints = false
         title.lineBreakMode = .byTruncatingTail
         title.font = .systemFont(ofSize: NSFont.systemFontSize)
-        subtitle.lineBreakMode = .byTruncatingMiddle
+        subtitle.lineBreakMode = .byTruncatingTail
         subtitle.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         subtitle.textColor = .secondaryLabelColor
         for label in [title, subtitle] {
@@ -639,7 +655,7 @@ private final class SettingsSidebarCell: NSTableCellView {
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Metrics.tileSize),
             icon.heightAnchor.constraint(equalToConstant: Metrics.tileSize),
-            stack.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.cellTextInset),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -649,12 +665,35 @@ private final class SettingsSidebarCell: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(icon image: NSImage, title text: String, subtitle detail: String?) {
+    /// Shows the entry's breadcrumb as the subtitle, shortened by whole sections to fit the cell.
+    func configure(icon image: NSImage, title text: String, breadcrumbOf entry: NCSettingsSearchEntry? = nil) {
         icon.image = image
         title.stringValue = text
-        subtitle.stringValue = detail ?? ""
-        subtitle.isHidden = (detail ?? "").isEmpty
-        toolTip = detail.map { "\(text)\n\($0)" }
+        let breadcrumb = entry?.breadcrumb ?? ""
+        breadcrumbEntry = breadcrumb.isEmpty ? nil : entry
+        subtitle.isHidden = breadcrumb.isEmpty
+        toolTip = breadcrumb.isEmpty ? nil : "\(text)\n\(breadcrumb)"
+        updateSubtitle()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateSubtitle()
+    }
+
+    private func updateSubtitle() {
+        guard let entry = breadcrumbEntry else {
+            subtitle.stringValue = ""
+            return
+        }
+        // The text's room: the cell minus the icon, the gaps around it and the label's own padding.
+        let width = bounds.width - Metrics.cellTextInset - 4 - 4
+        let text = width > 0
+            ? NCSettingsSearch.breadcrumb(for: entry, fittingWidth: width, font: subtitle.font ?? .systemFont(ofSize: 0))
+            : entry.breadcrumb
+        if subtitle.stringValue != text {
+            subtitle.stringValue = text
+        }
     }
 }
 

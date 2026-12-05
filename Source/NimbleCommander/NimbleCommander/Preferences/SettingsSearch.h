@@ -79,6 +79,14 @@ typedef NS_ENUM(uint8_t, NCSettingsSearchEntryKind) { // NOLINT(modernize-use-us
 /// Puts the query into a filter entry's field and notifies the field's delegate, as typing would.
 + (void)applyQuery:(NSString *)query toFilterEntry:(NCSettingsSearchEntry *)entry NS_SWIFT_NAME(apply(query:to:));
 
+/// The entry's breadcrumb, shortened to fit the width in the font by replacing whole sections
+/// with "…": first the inner sections after the pane, then the pane, so that the innermost
+/// section always stays readable ("Themes › … › List mode", then "… › List mode"). Returns the
+/// shortest form when nothing fits; the label truncates that.
++ (NSString *)breadcrumbForEntry:(NCSettingsSearchEntry *)entry
+                    fittingWidth:(CGFloat)width
+                            font:(NSFont *)font NS_SWIFT_NAME(breadcrumb(for:fittingWidth:font:));
+
 /// Lower-cased, accent-free words separated by single spaces. Exposed for the tests.
 + (NSString *)normalizedString:(NSString *)string;
 

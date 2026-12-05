@@ -3,6 +3,7 @@
 #include <NimbleCommander/Preferences/SettingsSearch.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -442,4 +443,44 @@ TEST_CASE(PREFIX "normalizes text into plain words")
 {
     CHECK([[NCSettingsSearch normalizedString:@"  Ärger…  (É) "] isEqualToString:@"arger e"]);
     CHECK([[NCSettingsSearch normalizedString:@"Show hidden files:"] isEqualToString:@"show hidden files"]);
+}
+
+TEST_CASE(PREFIX "shortens a breadcrumb by whole sections, keeping the innermost one")
+{
+    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)];
+    NSScrollView *const scroll = [[NSScrollView alloc] initWithFrame:root.bounds];
+    NSOutlineView *const outline = [[NSOutlineView alloc] initWithFrame:root.bounds];
+    NSTableColumn *const column = [[NSTableColumn alloc] initWithIdentifier:@"title"];
+    [outline addTableColumn:column];
+    outline.outlineTableColumn = column;
+    NCSettingsSearchTestOutline *const source = [NCSettingsSearchTestOutline new];
+    source.roots = @[Node(@"File Panels", @[Node(@"List mode", @[Node(@"Secondary text opacity")])])];
+    outline.dataSource = source;
+    scroll.documentView = outline;
+    [root addSubview:scroll];
+    [outline reloadData];
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
+                                                                                identifier:@"ThemesPane"
+                                                                                     title:@"Themes"];
+    NCSettingsSearchEntry *const entry = Find(entries, @"Secondary text opacity");
+    REQUIRE(entry != nil);
+    REQUIRE([entry.breadcrumb isEqualToString:@"Themes › File Panels › List mode"]);
+
+    NSFont *const font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    const auto width = [&](NSString *_text) {
+        return std::ceil([_text sizeWithAttributes:@{NSFontAttributeName: font}].width);
+    };
+    const auto fitted = [&](CGFloat _width) {
+        return std::string([NCSettingsSearch breadcrumbForEntry:entry fittingWidth:_width font:font].UTF8String);
+    };
+    CHECK(fitted(width(entry.breadcrumb)) == "Themes › File Panels › List mode");
+    CHECK(fitted(width(entry.breadcrumb) - 1) == "Themes › … › List mode");
+    CHECK(fitted(width(@"Themes › … › List mode") - 1) == "… › List mode");
+    CHECK(fitted(10) == "… › List mode"); // the label truncates the rest
+    CHECK(fitted(1000) == "Themes › File Panels › List mode");
+
+    // A section of the pane itself, with no inner sections to drop.
+    NCSettingsSearchEntry *const section = Find(entries, @"File Panels");
+    REQUIRE([section.breadcrumb isEqualToString:@"Themes"]);
+    CHECK(std::string([NCSettingsSearch breadcrumbForEntry:section fittingWidth:10 font:font].UTF8String) == "Themes");
 }
