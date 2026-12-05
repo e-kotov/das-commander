@@ -33,6 +33,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     private let sidebar = SettingsSidebarViewController()
     private let detail = SettingsDetailViewController()
     private lazy var detailItem = NSSplitViewItem(viewController: detail)
+    private var needsFitToScreen = false
     private let navigationControl = NSSegmentedControl()
     private var history: [String] = []
     private var historyPosition = -1
@@ -284,9 +285,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         screenOrScrollersDidChange()
     }
 
+    /// A closed window keeps its saved frame until it is shown again.
     @objc private func screenOrScrollersDidChange() {
         updateMinimumWidth()
-        fitToScreen()
+        if window?.isVisible == true {
+            fitToScreen()
+        } else {
+            needsFitToScreen = true
+        }
+    }
+
+    override func showWindow(_ sender: Any?) {
+        if needsFitToScreen {
+            needsFitToScreen = false
+            fitToScreen()
+        }
+        super.showWindow(sender)
     }
 }
 
