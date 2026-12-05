@@ -31,7 +31,46 @@
 }
 @end
 
+@interface NCSettingsSearchTestNode : NSObject
+@property(nonatomic) NSString *title;
+@property(nonatomic) NSArray<NCSettingsSearchTestNode *> *children;
+@end
+
+@implementation NCSettingsSearchTestNode
+@synthesize title;
+@synthesize children;
+@end
+
+// An outline list like the Themes properties: groups of titled items, served by a data source.
+@interface NCSettingsSearchTestOutline : NSObject <NSOutlineViewDataSource>
+@property(nonatomic) NSArray<NCSettingsSearchTestNode *> *roots;
+@end
+
+@implementation NCSettingsSearchTestOutline
+@synthesize roots;
+- (NSInteger)outlineView:(NSOutlineView *) [[maybe_unused]] _view numberOfChildrenOfItem:(id)_item
+{
+    return _item ? static_cast<NCSettingsSearchTestNode *>(_item).children.count : self.roots.count;
+}
+- (id)outlineView:(NSOutlineView *) [[maybe_unused]] _view child:(NSInteger)_index ofItem:(id)_item
+{
+    return _item ? static_cast<NCSettingsSearchTestNode *>(_item).children[_index] : self.roots[_index];
+}
+- (BOOL)outlineView:(NSOutlineView *) [[maybe_unused]] _view isItemExpandable:(id)_item
+{
+    return static_cast<NCSettingsSearchTestNode *>(_item).children.count != 0;
+}
+@end
+
 namespace {
+
+NCSettingsSearchTestNode *Node(NSString *_title, NSArray<NCSettingsSearchTestNode *> *_children = @[])
+{
+    NCSettingsSearchTestNode *const node = [NCSettingsSearchTestNode new];
+    node.title = _title;
+    node.children = _children;
+    return node;
+}
 
 struct TestPane {
     NCSettingsSearchTestPane *owner = [NCSettingsSearchTestPane new];
@@ -103,7 +142,7 @@ struct TestPane {
         header.selectedSegment = 0;
         [root addSubview:header];
 
-        // A tab view driven by something else (like Panels → Layout's details): not indexed.
+        // A tab view driven by something else (like Panels → Layout's details): only the shown item.
         NSTabView *const details = [[NSTabView alloc] initWithFrame:NSMakeRect(0, 0, 300, 90)];
         details.tabViewType = NSNoTabsNoBorder;
         for( NSString *label in @[@"Brief", @"List"] ) {
@@ -115,6 +154,7 @@ struct TestPane {
             [item.view addSubview:text];
             [details addTabViewItem:item];
         }
+        [details selectTabViewItemAtIndex:1];
         [root addSubview:details];
 
         NSBox *const box = [[NSBox alloc] initWithFrame:NSMakeRect(310, 0, 280, 90)];
@@ -192,6 +232,7 @@ TEST_CASE(PREFIX "indexes labels, buttons and switchable sections, and nothing e
     CHECK(!Has(titles, "Bound value text"));
     CHECK(!Has(titles, "Secret option"));
     CHECK(!Has(titles, "Brief column width"));
+    CHECK(Has(titles, "List column width"));
     CHECK(!Has(titles, "Brief"));
     CHECK(!Has(titles, "Column header text"));
 
@@ -199,6 +240,7 @@ TEST_CASE(PREFIX "indexes labels, buttons and switchable sections, and nothing e
     CHECK([Find(entries, @"Tracking mode").breadcrumb isEqualToString:@"Panels › Advanced"]);
     CHECK([Find(entries, @"Show hidden files").breadcrumb isEqualToString:@"Panels"]);
     CHECK(Find(entries, @"Show tag colours").tabItems.count == 1);
+    CHECK(Find(entries, @"List column width").tabItems.count == 0); // revealing never switches it
 }
 
 TEST_CASE(PREFIX "ranks matches and needs a word from the item itself")
@@ -232,6 +274,7 @@ TEST_CASE(PREFIX "ranks matches and needs a word from the item itself")
     CHECK(search(@"behaviour colours") == std::vector<std::string>{"<filter>"});
 
     CHECK(search(@"zzzz") == std::vector<std::string>{"<filter>"});
+    CHECK(search(@"⌘[") == std::vector<std::string>{"<filter>"});
 }
 
 TEST_CASE(PREFIX "reveals an item on another tab through the pane's segmented control")
@@ -287,6 +330,41 @@ TEST_CASE(PREFIX "forwards a query to the pane's filter field as if typed")
     [NCSettingsSearch applyQuery:@"copy" toFilterEntry:results.firstObject];
     CHECK([pane.filter.stringValue isEqualToString:@"copy"]);
     CHECK(pane.owner.filterChanges == 1);
+}
+
+TEST_CASE(PREFIX "indexes and reveals the rows of a titled outline list")
+{
+    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)];
+    NSScrollView *const scroll = [[NSScrollView alloc] initWithFrame:root.bounds];
+    NSOutlineView *const outline = [[NSOutlineView alloc] initWithFrame:root.bounds];
+    NSTableColumn *const column = [[NSTableColumn alloc] initWithIdentifier:@"title"];
+    [outline addTableColumn:column];
+    outline.outlineTableColumn = column;
+    NCSettingsSearchTestOutline *const source = [NCSettingsSearchTestOutline new];
+    NCSettingsSearchTestNode *const font = Node(@"Regular font");
+    source.roots = @[Node(@"Panels", @[Node(@"Text color"), font]), Node(@"Terminal", @[Node(@"Cursor color")])];
+    outline.dataSource = source;
+    scroll.documentView = outline;
+    [root addSubview:scroll];
+    [outline reloadData];
+
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
+                                                                                identifier:@"ThemesPane"
+                                                                                     title:@"Themes"];
+    NCSettingsSearchEntry *const entry = Find(entries, @"Regular font");
+    REQUIRE(entry != nil);
+    CHECK(entry.kind == NCSettingsSearchEntryKindSetting);
+    CHECK([entry.breadcrumb isEqualToString:@"Themes › Panels"]);
+    CHECK(Find(entries, @"Panels").kind == NCSettingsSearchEntryKindSection);
+    CHECK(Find(entries, @"Cursor color") != nil);
+    CHECK(Titles([NCSettingsSearch resultsForQuery:@"font"
+                                         inEntries:entries]) == std::vector<std::string>{"Regular font"});
+
+    // Collapsed at first: revealing expands the group and selects the row.
+    REQUIRE([outline rowForItem:font] < 0);
+    CHECK([NCSettingsSearch revealEntry:entry inPaneView:root]);
+    CHECK([outline rowForItem:font] >= 0);
+    CHECK(outline.selectedRow == [outline rowForItem:font]);
 }
 
 TEST_CASE(PREFIX "normalizes text into plain words")

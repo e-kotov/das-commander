@@ -11,6 +11,8 @@ private typealias Pane = NSViewController & PreferencesViewControllerProtocol
 
 private enum Metrics {
     static let sidebarWidth: CGFloat = 220
+    static let detailMinimumWidth: CGFloat = 420
+    static let minimumHeight: CGFloat = 320
     static let paneTopPadding: CGFloat = 4
     static let paneBottomPadding: CGFloat = 12
     static let paneRowHeight: CGFloat = 30
@@ -58,7 +60,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         sidebarItem.minimumThickness = Metrics.sidebarWidth
         sidebarItem.maximumThickness = Metrics.sidebarWidth
         let detailItem = NSSplitViewItem(viewController: detail)
-        detailItem.minimumThickness = paneSize.width
+        detailItem.minimumThickness = Metrics.detailMinimumWidth
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(detailItem)
         window.contentViewController = split
@@ -69,13 +71,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         toolbar.allowsUserCustomization = false
         window.toolbar = toolbar
 
-        let minimum = minimumContentSize
-        window.contentMinSize = minimum
-        window.setContentSize(minimum)
+        window.contentMinSize = NSSize(width: Metrics.sidebarWidth + Metrics.detailMinimumWidth,
+                                       height: Metrics.minimumHeight)
+        window.setContentSize(idealContentSize)
         if !window.setFrameUsingName(Metrics.frameAutosaveName) {
             window.center()
         }
-        enforceMinimumSize()
+        fitToScreen()
         window.setFrameAutosaveName(Metrics.frameAutosaveName)
 
         if let first = panes.first {
@@ -89,7 +91,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     // MARK: - Sizes
 
-    /// The largest pane: the window never needs to resize when switching panes.
+    /// The largest pane.
     private var paneSize: NSSize {
         panes.reduce(NSSize.zero) { size, pane in
             let frame = pane.view.frame.size
@@ -97,7 +99,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
     }
 
-    private var minimumContentSize: NSSize {
+    /// Big enough for every pane, so switching panes never scrolls or resizes on a normal screen.
+    private var idealContentSize: NSSize {
         guard let window else { return .zero }
         let toolbarHeight = max(0, window.frame.height - window.contentLayoutRect.height)
         let size = paneSize
@@ -105,16 +108,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
                       height: size.height + toolbarHeight + Metrics.paneTopPadding + Metrics.paneBottomPadding)
     }
 
-    private func enforceMinimumSize() {
-        guard let window else { return }
-        let minimum = minimumContentSize
-        window.contentMinSize = minimum
-        let content = window.contentRect(forFrameRect: window.frame)
-        if content.width < minimum.width || content.height < minimum.height {
-            let frame = window.frameRect(forContentRect: NSRect(x: content.minX,
-                                                                y: content.maxY - max(content.height, minimum.height),
-                                                                width: max(content.width, minimum.width),
-                                                                height: max(content.height, minimum.height)))
+    /// Keeps the window, including a restored frame, inside the screen's visible area; a pane that
+    /// no longer fits scrolls.
+    private func fitToScreen() {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        var frame = window.frame
+        frame.size.width = min(frame.width, visible.width)
+        frame.size.height = min(frame.height, visible.height)
+        frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+        frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+        if frame != window.frame {
             window.setFrame(frame, display: false)
         }
     }
@@ -242,15 +246,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     // MARK: - NSWindowDelegate
 
     func windowDidChangeScreen(_ notification: Notification) {
-        enforceMinimumSize()
+        fitToScreen()
     }
 }
 
-/// Handles the window's own shortcuts: ⌘F for search, ⌘[ and ⌘] for back and forward.
+/// Handles the window's own shortcuts: ⌘F for search, ⌘[ and ⌘] for back and forward, ⌘W to close. The views
+/// come first, so the Hotkeys pane's shortcut recorder can take these keys while it records.
 private final class SettingsWindow: NSWindow {
     weak var settingsController: SettingsWindowController?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) {
+            return true
+        }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == .command, let characters = event.charactersIgnoringModifiers {
             switch characters {
@@ -263,44 +271,69 @@ private final class SettingsWindow: NSWindow {
             case "]":
                 settingsController?.goForward()
                 return true
+            case "w":
+                // Like every settings window, whatever the app's File › Close does.
+                performClose(nil)
+                return true
             default:
                 break
             }
         }
-        return super.performKeyEquivalent(with: event)
+        return false
     }
 }
 
 // MARK: - Detail
 
+/// Shows the pane at its own size, centred horizontally under the toolbar, and scrolls it when the
+/// window is smaller than the pane.
 private final class SettingsDetailViewController: NSViewController {
     private(set) var pane: Pane?
+    private let scrollView = NSScrollView()
+    private let document = SettingsDetailDocumentView()
 
     override func loadView() {
-        view = SettingsDetailView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.automaticallyAdjustsContentInsets = true
+        scrollView.documentView = document
+        view = scrollView
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        layoutPane()
     }
 
     func show(_ newPane: Pane) {
+        _ = view
         pane?.view.removeFromSuperview()
         pane = newPane
         newPane.view.autoresizingMask = []
-        view.addSubview(newPane.view)
-        view.needsLayout = true
-        view.layoutSubtreeIfNeeded()
+        document.addSubview(newPane.view)
+        layoutPane()
+        document.scroll(.zero)
+    }
+
+    private func layoutPane() {
+        guard let paneView = pane?.view else { return }
+        let size = paneView.frame.size
+        let insets = scrollView.contentInsets
+        let visible = NSSize(width: scrollView.contentView.bounds.width - insets.left - insets.right,
+                             height: scrollView.contentView.bounds.height - insets.top - insets.bottom)
+        let width = max(visible.width, size.width)
+        let height = max(visible.height, size.height + Metrics.paneTopPadding + Metrics.paneBottomPadding)
+        if document.frame.size != NSSize(width: width, height: height) {
+            document.setFrameSize(NSSize(width: width, height: height))
+        }
+        paneView.setFrameOrigin(NSPoint(x: ((width - size.width) / 2).rounded(), y: Metrics.paneTopPadding))
     }
 }
 
-/// Keeps the pane at its own size, centred horizontally just under the toolbar.
-private final class SettingsDetailView: NSView {
+private final class SettingsDetailDocumentView: NSView {
     override var isFlipped: Bool { true }
-
-    override func layout() {
-        super.layout()
-        guard let paneView = subviews.first else { return }
-        let size = paneView.frame.size
-        let x = max(0, (bounds.width - size.width) / 2)
-        paneView.setFrameOrigin(NSPoint(x: x.rounded(), y: safeAreaInsets.top + Metrics.paneTopPadding))
-    }
 }
 
 // MARK: - Sidebar
@@ -318,7 +351,7 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
     }
 
     private let searchField = NSSearchField()
-    private let tableView = NSTableView()
+    private let tableView = SettingsSidebarTableView()
     private let scrollView = NSScrollView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private var rows: [Row] = []
@@ -345,6 +378,12 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
         tableView.dataSource = self
         tableView.delegate = self
         tableView.focusRingType = .none
+        tableView.target = self
+        tableView.action = #selector(rowClicked(_:))
+        tableView.onReturn = { [weak self] in
+            guard let self else { return }
+            self.activate(row: self.tableView.selectedRow)
+        }
 
         scrollView.documentView = tableView
         scrollView.drawsBackground = false
@@ -476,12 +515,25 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
         }
     }
 
+    /// Up and Down from the search field: switch panes when browsing, but only highlight a search
+    /// result, which Return or a click then opens.
     private func moveSelection(by delta: Int) {
         guard !rows.isEmpty else { return }
         let current = tableView.selectedRow
         let next = current < 0 ? (delta > 0 ? 0 : rows.count - 1) : min(max(current + delta, 0), rows.count - 1)
-        tableView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
-        tableView.scrollRowToVisible(next)
+        if query.isEmpty {
+            tableView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
+            tableView.scrollRowToVisible(next)
+        } else {
+            setSelection(next)
+        }
+    }
+
+    @objc private func rowClicked(_ sender: Any?) {
+        // Browsing switches panes through the selection; a search result opens on every click,
+        // also when it is already highlighted.
+        guard !query.isEmpty, tableView.clickedRow >= 0 else { return }
+        activate(row: tableView.clickedRow)
     }
 
     // MARK: NSTableViewDataSource, NSTableViewDelegate
@@ -523,8 +575,21 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !updatingSelection else { return }
+        guard !updatingSelection, query.isEmpty else { return }
         activate(row: tableView.selectedRow)
+    }
+}
+
+/// Opens the highlighted search result on Return when the list has the focus.
+private final class SettingsSidebarTableView: NSTableView {
+    var onReturn: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 76 {
+            onReturn?()
+        } else {
+            super.keyDown(with: event)
+        }
     }
 }
 

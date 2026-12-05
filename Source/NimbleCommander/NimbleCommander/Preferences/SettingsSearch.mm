@@ -17,6 +17,9 @@
 @property(nonatomic, readonly) NSString *normalizedTitle;
 @property(nonatomic, readonly) NSString *normalizedKeywords;
 @property(nonatomic, readonly) NSString *normalizedContext;
+/// For an item of an outline list: the item and its ancestors, outermost first.
+@property(nonatomic) id outlineItem;
+@property(nonatomic) NSArray *outlineAncestors;
 @end
 
 @implementation NCSettingsSearchEntry
@@ -32,6 +35,8 @@
 @synthesize normalizedTitle = _normalizedTitle;
 @synthesize normalizedKeywords = _normalizedKeywords;
 @synthesize normalizedContext = _normalizedContext;
+@synthesize outlineItem = _outlineItem;
+@synthesize outlineAncestors = _outlineAncestors;
 
 - (instancetype)initWithKind:(NCSettingsSearchEntryKind)kind
                        title:(NSString *)title
@@ -109,6 +114,7 @@ namespace {
 
 constexpr NSUInteger g_MinimumTitleLetters = 3;
 constexpr NSUInteger g_MaximumResults = 60;
+constexpr NSInteger g_MaximumOutlineItems = 2000;
 
 NSString *CleanTitle(NSString *_text)
 {
@@ -202,6 +208,14 @@ bool IsFilterField(NSTextField *_field)
     return [placeholder isEqualToString:@"filter"] || [placeholder isEqualToString:@"search"];
 }
 
+NSString *TitleOfOutlineItem(id _item)
+{
+    if( ![_item respondsToSelector:@selector(title)] )
+        return nil;
+    const id title = [_item valueForKey:@"title"];
+    return [title isKindOfClass:NSString.class] ? CleanTitle(title) : nil;
+}
+
 struct Indexer {
     NSString *pane_identifier;
     NSString *pane_title;
@@ -210,34 +224,91 @@ struct Indexer {
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     bool has_filter = false;
 
-    void Add(NCSettingsSearchEntryKind _kind,
-             NSString *_title,
-             NSArray<NSString *> *_path,
-             NSString *_keywords,
-             NSView *_target,
-             NSArray<NSTabViewItem *> *_tabs)
+    NCSettingsSearchEntry *Add(NCSettingsSearchEntryKind _kind,
+                               NSString *_title,
+                               NSArray<NSString *> *_path,
+                               NSString *_keywords,
+                               NSView *_target,
+                               NSArray<NSTabViewItem *> *_tabs)
     {
         NSString *const key = [NSString stringWithFormat:@"%ld\n%@\n%@",
                                                          static_cast<long>(_kind == NCSettingsSearchEntryKindFilter),
                                                          [_path componentsJoinedByString:@"\n"],
                                                          [NCSettingsSearch normalizedString:_title]];
         if( [seen containsObject:key] )
-            return;
+            return nil;
         [seen addObject:key];
-        [entries addObject:[[NCSettingsSearchEntry alloc] initWithKind:_kind
-                                                                 title:_title
-                                                        paneIdentifier:pane_identifier
-                                                             paneTitle:pane_title
-                                                                  path:_path
-                                                              keywords:_keywords ?: @""
-                                                                target:_target
-                                                              tabItems:_tabs]];
+        NCSettingsSearchEntry *const entry = [[NCSettingsSearchEntry alloc] initWithKind:_kind
+                                                                                   title:_title
+                                                                          paneIdentifier:pane_identifier
+                                                                               paneTitle:pane_title
+                                                                                    path:_path
+                                                                                keywords:_keywords ?: @""
+                                                                                  target:_target
+                                                                                tabItems:_tabs];
+        [entries addObject:entry];
+        return entry;
+    }
+
+    // An outline list whose items have titles, like the Themes properties, is indexed through its
+    // data source: its rows are the settings.
+    void WalkOutline(NSOutlineView *_outline, NSArray<NSString *> *_path, NSArray<NSTabViewItem *> *_tabs)
+    {
+        const id<NSOutlineViewDataSource> source = _outline.dataSource;
+        if( ![source respondsToSelector:@selector(outlineView:numberOfChildrenOfItem:)] ||
+            ![source respondsToSelector:@selector(outlineView:child:ofItem:)] )
+            return;
+        NSInteger budget = g_MaximumOutlineItems;
+        WalkOutlineItem(_outline, source, nil, @[], _path, _tabs, budget);
+    }
+
+    void WalkOutlineItem(NSOutlineView *_outline,
+                         id<NSOutlineViewDataSource> _source,
+                         id _item,
+                         NSArray *_ancestors,
+                         NSArray<NSString *> *_path,
+                         NSArray<NSTabViewItem *> *_tabs,
+                         NSInteger &_budget)
+    {
+        const NSInteger count = [_source outlineView:_outline numberOfChildrenOfItem:_item];
+        for( NSInteger i = 0; i < count && _budget > 0; ++i, --_budget ) {
+            const id child = [_source outlineView:_outline child:i ofItem:_item];
+            NSString *const title = TitleOfOutlineItem(child);
+            if( title == nil )
+                continue;
+            const bool is_group = [_source respondsToSelector:@selector(outlineView:isItemExpandable:)] &&
+                                  [_source outlineView:_outline isItemExpandable:child];
+            if( IsWorthIndexing(title) ) {
+                NCSettingsSearchEntry *const entry =
+                    Add(is_group ? NCSettingsSearchEntryKindSection : NCSettingsSearchEntryKindSetting,
+                        title,
+                        _path,
+                        @"",
+                        _outline,
+                        _tabs);
+                entry.outlineItem = child;
+                entry.outlineAncestors = _ancestors;
+            }
+            if( is_group )
+                WalkOutlineItem(_outline,
+                                _source,
+                                child,
+                                [_ancestors arrayByAddingObject:child],
+                                IsWorthIndexing(title) ? [_path arrayByAddingObject:title] : _path,
+                                _tabs,
+                                _budget);
+        }
     }
 
     void Walk(NSView *_view, NSArray<NSString *> *_path, NSArray<NSTabViewItem *> *_tabs)
     {
         if( _view.isHidden )
             return;
+
+        if( auto outline = objc_cast<NSOutlineView>(_view) ) {
+            WalkOutline(outline, _path, _tabs);
+            return;
+        }
 
         // Rows of tables and the text of text views are data, not settings.
         if( [_view isKindOfClass:NSTableView.class] || [_view isKindOfClass:NSTableHeaderView.class] ||
@@ -301,9 +372,13 @@ struct Indexer {
             return;
         }
         // A tab view driven by something else, like the Layout details that follow the selected
-        // layout, cannot be switched from here without changing what the pane shows.
-        if( IsTabless(_tab_view) && SegmentedControlFor(_tab_view, segmented_controls) == nil )
+        // layout, cannot be switched from here without changing what the pane shows: only what it
+        // shows now is indexed, and revealing does not touch it.
+        if( IsTabless(_tab_view) && SegmentedControlFor(_tab_view, segmented_controls) == nil ) {
+            if( NSView *const shown = _tab_view.selectedTabViewItem.view )
+                Walk(shown, _path, _tabs);
             return;
+        }
         for( NSTabViewItem *item in items ) {
             NSString *const label = CleanTitle(item.label);
             NSArray<NSTabViewItem *> *const tabs = [_tabs arrayByAddingObject:item];
@@ -442,10 +517,12 @@ NSView *ControlRightOfLabel(NSTextField *_label)
 + (NSArray<NCSettingsSearchEntry *> *)resultsForQuery:(NSString *)_query
                                             inEntries:(NSArray<NCSettingsSearchEntry *> *)_entries
 {
-    NSString *const query = [self normalizedString:_query];
-    if( query.length == 0 )
+    NSString *const trimmed = [_query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if( trimmed.length == 0 )
         return @[];
-    NSArray<NSString *> *const words = [query componentsSeparatedByString:@" "];
+    NSString *const query = [self normalizedString:_query];
+    // Symbols alone, like "⌘[", match no setting but can still be looked up in a filter.
+    NSArray<NSString *> *const words = query.length ? [query componentsSeparatedByString:@" "] : @[];
 
     struct Match {
         int score;
@@ -460,6 +537,8 @@ NSView *ControlRightOfLabel(NSTextField *_label)
             [filters addObject:entry];
             continue;
         }
+        if( words.count == 0 )
+            continue;
         if( const int score = Score(entry, query, words); score > 0 )
             matches.push_back({.score = score, .order = order, .entry = entry});
         ++order;
@@ -504,6 +583,16 @@ NSView *ControlRightOfLabel(NSTextField *_label)
     NSView *const target = _entry.target;
     if( target == nil || ![target isDescendantOf:_pane_view] )
         return _entry.kind == NCSettingsSearchEntryKindPane;
+    if( auto outline = objc_cast<NSOutlineView>(target); outline && _entry.outlineItem ) {
+        for( id ancestor in _entry.outlineAncestors )
+            [outline expandItem:ancestor];
+        const NSInteger row = [outline rowForItem:_entry.outlineItem];
+        if( row < 0 )
+            return NO;
+        [outline selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:false];
+        [outline scrollRowToVisible:row];
+        return YES;
+    }
     [target scrollRectToVisible:target.bounds];
     return YES;
 }
@@ -514,10 +603,22 @@ NSView *ControlRightOfLabel(NSTextField *_label)
     if( target == nil || ![target isDescendantOf:_pane_view] || target.isHiddenOrHasHiddenAncestor )
         return NSZeroRect;
     // A tab's whole page is not worth outlining: switching to it is the answer.
-    if( _entry.kind == NCSettingsSearchEntryKindSection && ![target isKindOfClass:NSBox.class] )
+    if( _entry.kind == NCSettingsSearchEntryKindSection && ![target isKindOfClass:NSBox.class] &&
+        _entry.outlineItem == nil )
         return NSZeroRect;
     if( _entry.kind == NCSettingsSearchEntryKindPane )
         return NSZeroRect;
+
+    if( auto outline = objc_cast<NSOutlineView>(target); outline && _entry.outlineItem ) {
+        const NSInteger row = [outline rowForItem:_entry.outlineItem];
+        if( row < 0 )
+            return NSZeroRect;
+        NSRect row_rect = NSIntersectionRect([outline rectOfRow:row], outline.visibleRect);
+        if( NSIsEmptyRect(row_rect) )
+            return NSZeroRect;
+        row_rect = [_pane_view convertRect:row_rect fromView:outline];
+        return NSIntersectionRect(NSInsetRect(row_rect, -2., -1.), _pane_view.bounds);
+    }
 
     NSRect rect = [_pane_view convertRect:target.bounds fromView:target];
     if( auto label = objc_cast<NSTextField>(target) ) {

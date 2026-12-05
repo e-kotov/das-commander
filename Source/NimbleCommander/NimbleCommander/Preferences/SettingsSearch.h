@@ -41,10 +41,13 @@ typedef NS_ENUM(uint8_t, NCSettingsSearchEntryKind) { // NOLINT(modernize-use-us
 @interface NCSettingsSearch : NSObject
 
 /// Indexes a pane: the pane itself, its sections and every static label, checkbox, radio button and
-/// push button, including those on tab view items that are not selected. Editable fields, values
-/// bound to settings, table contents, pop-up menus and hidden views are left out. Sections of a
-/// tab view are indexed only when the user can switch to them: by its own tabs, by a segmented
-/// control with the same labels, or because it has a single item.
+/// push button, including those on tab view items that are not selected. The rows of an outline
+/// list whose items have a `title` (the Themes properties) are indexed through its data source.
+/// Editable fields, values bound to settings, other table contents, pop-up menus and hidden views
+/// are left out. Sections of a
+/// tab view are indexed when the user can switch to them: by its own tabs, by a segmented control
+/// with the same labels, or because it has a single item. A tab view driven by other state (the
+/// Panels layout details) contributes only the item it shows.
 + (NSArray<NCSettingsSearchEntry *> *)entriesForPaneView:(NSView *)paneView
                                               identifier:(NSString *)identifier
                                                    title:(NSString *)title
@@ -53,7 +56,7 @@ typedef NS_ENUM(uint8_t, NCSettingsSearchEntryKind) { // NOLINT(modernize-use-us
 /// The entries matching every word of the query, best first. A word matches the start of a word
 /// in the entry's title or tooltip, or anywhere in it once three characters are typed; the pane
 /// and section names can narrow a query but cannot match on their own. Filter entries come last
-/// and match any non-empty query.
+/// and match any query that is not blank, including symbols such as "⌘[" that match no setting.
 + (NSArray<NCSettingsSearchEntry *> *)resultsForQuery:(NSString *)query
                                             inEntries:(NSArray<NCSettingsSearchEntry *> *)entries
     NS_SWIFT_NAME(results(forQuery:in:));
