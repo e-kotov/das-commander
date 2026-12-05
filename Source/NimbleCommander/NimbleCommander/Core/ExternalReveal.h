@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <memory>
 
@@ -9,6 +10,10 @@
 namespace nc::panel {
 struct DirectoryChangeRequest;
 }
+
+#ifdef __OBJC__
+@class NCMainWindowController;
+#endif
 
 namespace nc::core {
 
@@ -34,6 +39,14 @@ inline ExternalRevealTarget ExternalRevealTargetFromConfigValue(int _value) noex
     }
 }
 
+// The file panels window an external request would go to.
+enum class ExternalRevealWindow : std::uint8_t {
+    None,          // no window shows file panels
+    Existing,      // the frontmost window showing file panels
+    OpenedAtLaunch // the window the app opened for itself at launch, moments ago, e.g. when Finder started the
+                   // app for this request
+};
+
 struct ExternalRevealPlan {
     // Use the frontmost file panels window; otherwise open a new window.
     bool use_frontmost_window = false;
@@ -43,15 +56,29 @@ struct ExternalRevealPlan {
     bool operator==(const ExternalRevealPlan &) const noexcept = default;
 };
 
-// A new window already shows the request in its first tab, so it never gets an extra tab.
-inline ExternalRevealPlan PlanExternalReveal(ExternalRevealTarget _target, bool _has_file_panels_window) noexcept
+// A window opened for the request already shows it in its first tab, so it never gets an extra tab. The window
+// the app opened at launch stands in for the new window, so a request that started the app opens one window.
+inline ExternalRevealPlan PlanExternalReveal(ExternalRevealTarget _target, ExternalRevealWindow _window) noexcept
 {
-    if( !_has_file_panels_window || _target == ExternalRevealTarget::NewWindow )
+    if( _window == ExternalRevealWindow::None )
         return {.use_frontmost_window = false, .open_new_tab = false};
+    if( _target == ExternalRevealTarget::NewWindow ) {
+        if( _window == ExternalRevealWindow::OpenedAtLaunch ) // it may show the saved tabs: keep them
+            return {.use_frontmost_window = true, .open_new_tab = true};
+        return {.use_frontmost_window = false, .open_new_tab = false};
+    }
     return {.use_frontmost_window = true, .open_new_tab = _target == ExternalRevealTarget::NewTab};
 }
 
+// How long after launch the app's own window still counts as opened for a pending request.
+inline constexpr std::chrono::seconds g_ExternalRevealLaunchGrace{10};
+
 // Shows the request in the window and pane chosen by the setting. Main thread only.
 void RevealExternally(const std::shared_ptr<panel::DirectoryChangeRequest> &_request);
+
+#ifdef __OBJC__
+// Records the window the app opened for itself because there was none to restore. Main thread only.
+void NoteWindowOpenedAtLaunch(NCMainWindowController *_window);
+#endif
 
 } // namespace nc::core

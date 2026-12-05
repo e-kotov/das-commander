@@ -398,9 +398,12 @@ static NCAppDelegate *g_Me = nil;
 {
     m_FinishedLaunching.toggle();
 
-    if( self.mainWindowControllers.empty() )
+    if( self.mainWindowControllers.empty() ) {
         [self applicationOpenUntitledFile:NSApp]; // if there's no restored windows - we'll create a
                                                   // freshly new one
+        if( !self.mainWindowControllers.empty() )
+            nc::core::NoteWindowOpenedAtLaunch(self.mainWindowControllers.front());
+    }
 
     NSApp.servicesProvider = self;
     [NSApp registerServicesMenuSendTypes:@[NSPasteboardTypeFileURL]

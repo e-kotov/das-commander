@@ -15,7 +15,7 @@
   "Source/NimbleCommander/NimbleCommander/Bootstrap/Actions.h": 42,
   "Source/NimbleCommander/NimbleCommander/Bootstrap/AppDelegate+MainWindowCreation.mm": 4,
   "Source/NimbleCommander/NimbleCommander/Bootstrap/AppDelegate.h": 6,
-  "Source/NimbleCommander/NimbleCommander/Bootstrap/AppDelegate.mm": 31,
+  "Source/NimbleCommander/NimbleCommander/Bootstrap/AppDelegate.mm": 36,
   "Source/NimbleCommander/NimbleCommander/Bootstrap/Base.lproj/MainMenu.xib": 70,
   "Source/NimbleCommander/NimbleCommander/Bootstrap/Interactions.mm": 2,
   "Source/NimbleCommander/NimbleCommander/Bootstrap/VFSInit.mm": 7,

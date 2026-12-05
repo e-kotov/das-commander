@@ -5,9 +5,11 @@
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/States/MainWindowController.h>
 #include <NimbleCommander/States/FilePanels/MainWindowFilePanelState.h>
+#include <NimbleCommander/States/FilePanels/MainWindowFilePanelState+OverlappedTerminalSupport.h>
 #include <NimbleCommander/States/FilePanels/MainWindowFilePanelState+TabsSupport.h>
 #include <NimbleCommander/States/FilePanels/PanelController.h>
 #include <NimbleCommander/States/FilePanels/Views/FilePanelMainSplitView.h>
+#include <NimbleCommander/States/FilePanels/Views/FilePanelOverlappedTerminal.h>
 #include <NimbleCommander/States/FilePanels/Views/FilePanelsTabbedHolder.h>
 #include <Utility/ObjCpp.h>
 
@@ -41,16 +43,30 @@
 
 - (void)showExternalRequest:(const std::shared_ptr<nc::panel::DirectoryChangeRequest> &)_request inNewTab:(bool)_new_tab
 {
+    // The panels may be hidden behind the full-height terminal (View > Hide Panels).
+    if( self.isPanelsSplitViewHidden )
+        [self showPanelsSplitView];
+
     PanelController *panel = [self lastActivePanelForExternalRequest];
     if( panel == nil )
         return;
 
     if( _new_tab ) {
-        NSTabView *const tab_view =
-            [self isLeftController:panel] ? self.leftTabbedHolder.tabView : self.rightTabbedHolder.tabView;
+        const bool left = [self isLeftController:panel];
+        NSTabView *const tab_view = left ? self.leftTabbedHolder.tabView : self.rightTabbedHolder.tabView;
+        // Selecting a tab closes the views shown in place of the panels. Keep a terminal shown in place of the
+        // other pane: the user may have just been typing in it.
+        FilePanelOverlappedTerminal *const terminal =
+            nc::objc_cast<FilePanelOverlappedTerminal>(left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay);
         // The new tab starts as a copy of the current one, like Command-T, so it is never left empty if the
         // requested folder fails to load.
         panel = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:true];
+        if( terminal != nil && (left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay) == nil ) {
+            if( left )
+                m_SplitView.rightOverlay = terminal;
+            else
+                m_SplitView.leftOverlay = terminal;
+        }
         if( panel == nil )
             return;
     }
@@ -63,6 +79,39 @@
 @end
 
 namespace nc::core {
+
+namespace {
+
+struct WindowOpenedAtLaunch {
+    __weak NCMainWindowController *window = nil;
+    std::chrono::steady_clock::time_point when;
+};
+
+WindowOpenedAtLaunch &OpenedAtLaunch()
+{
+    [[clang::no_destroy]] static WindowOpenedAtLaunch instance;
+    return instance;
+}
+
+} // namespace
+
+void NoteWindowOpenedAtLaunch(NCMainWindowController *_window)
+{
+    OpenedAtLaunch() = {.window = _window, .when = std::chrono::steady_clock::now()};
+}
+
+// Only the first request after launch, within the grace period, can claim the window the app opened itself.
+static ExternalRevealWindow ClassifyFrontmostWindow(NCMainWindowController *_frontmost)
+{
+    if( _frontmost == nil )
+        return ExternalRevealWindow::None;
+    auto &launch = OpenedAtLaunch();
+    NCMainWindowController *const launch_window = launch.window;
+    const bool fresh =
+        launch_window == _frontmost && std::chrono::steady_clock::now() - launch.when < g_ExternalRevealLaunchGrace;
+    launch = {};
+    return fresh ? ExternalRevealWindow::OpenedAtLaunch : ExternalRevealWindow::Existing;
+}
 
 static NCMainWindowController *FrontmostFilePanelsWindow()
 {
@@ -80,7 +129,7 @@ void RevealExternally(const std::shared_ptr<panel::DirectoryChangeRequest> &_req
 
     const auto target = ExternalRevealTargetFromConfigValue(GlobalConfig().GetInt(g_ConfigExternalRevealTarget));
     NCMainWindowController *const frontmost = FrontmostFilePanelsWindow();
-    const auto plan = PlanExternalReveal(target, frontmost != nil);
+    const auto plan = PlanExternalReveal(target, ClassifyFrontmostWindow(frontmost));
 
     // A new window loads its default folders synchronously, so the request below is not overtaken by them.
     NCMainWindowController *const window =
