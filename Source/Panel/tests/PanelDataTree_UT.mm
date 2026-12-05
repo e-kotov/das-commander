@@ -21,6 +21,10 @@ using namespace nc::panel;
 using namespace nc::panel::data;
 
 struct Entry {
+    Entry(std::string _name, bool _is_directory = false, uint64_t _size = 0)
+        : name(std::move(_name)), is_directory(_is_directory), size(_size)
+    {
+    }
     std::string name;
     bool is_directory = false;
     uint64_t size = 0;

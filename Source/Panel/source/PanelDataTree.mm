@@ -40,15 +40,15 @@ std::vector<std::string> TreeExpandedWithout(std::span<const std::string> _expan
     return result;
 }
 
-std::string_view TreeParentDirectory(std::string_view _path) noexcept
+std::string_view TreeParentDirectory(std::string_view _directory) noexcept
 {
     // "/a/b/" -> "/a/"
-    if( _path.size() < 2 )
+    if( _directory.size() < 2 )
         return {};
-    const auto slash = _path.rfind('/', _path.size() - 2);
+    const auto slash = _directory.rfind('/', _directory.size() - 2);
     if( slash == std::string_view::npos )
         return {};
-    return _path.substr(0, slash + 1);
+    return _directory.substr(0, slash + 1);
 }
 
 std::vector<std::string> TreeExpandedReachable(std::span<const std::string> _expanded, std::string_view _root)
@@ -133,7 +133,7 @@ std::vector<unsigned> ArrangeAsTree(const VFSListing &_listing, std::string_view
     ankerl::unordered_dense::set<std::string_view> visited;
 
     if( const auto root = children.find(_root); root != children.end() ) {
-        stack.push_back(Frame{&root->second, 0});
+        stack.push_back(Frame{.entries = &root->second, .next = 0});
         visited.insert(root->first);
     }
 
@@ -152,7 +152,7 @@ std::vector<unsigned> ArrangeAsTree(const VFSListing &_listing, std::string_view
         if( nested == children.end() || visited.contains(nested->first) )
             continue;
         visited.insert(nested->first);
-        stack.push_back(Frame{&nested->second, 0}); // invalidates 'frame'
+        stack.push_back(Frame{.entries = &nested->second, .next = 0}); // invalidates 'frame'
     }
 
     std::vector<unsigned> left_out;
@@ -240,17 +240,14 @@ void Model::InstallTree(TreeState &&_tree)
     const bool enabled = m_Tree.enabled; // the user's choice is not a part of a listing
     m_Tree = std::move(_tree);
     m_Tree.enabled = enabled;
-    if( m_Type != PanelType::Directory || !m_Listing || !m_Listing->HasCommonHost() ) {
-        // a temporary panel shows no directory
-        m_Tree.root.clear();
-        m_Tree.expanded.clear();
-    }
-    else if( m_Listing->HasCommonDirectory() ) {
+    const bool directory = m_Type == PanelType::Directory && m_Listing && m_Listing->HasCommonHost();
+    if( directory && m_Listing->HasCommonDirectory() ) {
         // a plain listing of a directory, whatever was expanded before
         m_Tree.root = m_Listing->Directory();
         m_Tree.expanded.clear();
     }
-    else if( !IsTreeComposed() ) {
+    else if( !directory || !IsTreeComposed() ) {
+        // a temporary panel shows no directory, and a composed listing needs its expanded folders
         m_Tree.root.clear();
         m_Tree.expanded.clear();
     }
