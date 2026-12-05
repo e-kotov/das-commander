@@ -208,6 +208,25 @@ bool IsFilterField(NSTextField *_field)
     return [placeholder isEqualToString:@"filter"] || [placeholder isEqualToString:@"search"];
 }
 
+NSView *ControlRightOfLabel(NSTextField *_label);
+
+// What a label's control says about it without showing it: its tooltip, and a pop-up's choices.
+NSString *KeywordsForLabel(NSTextField *_label)
+{
+    NSMutableArray<NSString *> *const words = [NSMutableArray array];
+    if( _label.toolTip.length )
+        [words addObject:_label.toolTip];
+    if( NSView *const control = ControlRightOfLabel(_label) ) {
+        if( control.toolTip.length )
+            [words addObject:control.toolTip];
+        if( auto popup = objc_cast<NSPopUpButton>(control) )
+            for( NSMenuItem *item in popup.itemArray )
+                if( !item.isSeparatorItem && item.title.length )
+                    [words addObject:item.title];
+    }
+    return [words componentsJoinedByString:@" "];
+}
+
 NSString *TitleOfOutlineItem(id _item)
 {
     if( ![_item respondsToSelector:@selector(title)] )
@@ -345,7 +364,7 @@ struct Indexer {
                      !IsBound(field, NSDisplayPatternValueBinding) ) {
                 NSString *const title = CleanTitle(field.stringValue);
                 if( IsWorthIndexing(title) )
-                    Add(NCSettingsSearchEntryKindSetting, title, _path, field.toolTip, field, _tabs);
+                    Add(NCSettingsSearchEntryKindSetting, title, _path, KeywordsForLabel(field), field, _tabs);
             }
             return;
         }

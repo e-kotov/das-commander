@@ -93,6 +93,7 @@ struct TestPane {
 
         hiddenFilesPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(146, 375, 160, 25)];
         [hiddenFilesPopup addItemWithTitle:@"Always and everywhere"];
+        hiddenFilesPopup.toolTip = @"Applies to dot files as well";
         [root addSubview:hiddenFilesPopup];
 
         NSButton *const smooth = [NSButton checkboxWithTitle:@"Enable smooth scrolling" target:nil action:nil];
@@ -273,6 +274,10 @@ TEST_CASE(PREFIX "ranks matches and needs a word from the item itself")
     CHECK(search(@"tags show").front() == "Show tag colours");
     CHECK(search(@"advanced mode").front() == "Tracking mode");
     CHECK(search(@"behaviour colours") == std::vector<std::string>{"<filter>"});
+
+    // Through the pop-up beside a label: its choices and its tooltip.
+    CHECK(search(@"everywhere").front() == "Show hidden files");
+    CHECK(search(@"dot files").front() == "Show hidden files");
 
     CHECK(search(@"zzzz") == std::vector<std::string>{"<filter>"});
     CHECK(search(@"⌘[") == std::vector<std::string>{"<filter>"});
