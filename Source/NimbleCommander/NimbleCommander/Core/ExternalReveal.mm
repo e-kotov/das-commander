@@ -41,7 +41,8 @@
     return panel;
 }
 
-- (void)showExternalRequest:(const std::shared_ptr<nc::panel::DirectoryChangeRequest> &)_request inNewTab:(bool)_new_tab
+// Shows the panels and opens or activates the tab for an external request; returns the panel to navigate.
+- (PanelController *)panelForExternalRequestInNewTab:(bool)_new_tab
 {
     // The panels may be hidden behind the full-height terminal (View > Hide Panels).
     if( self.isPanelsSplitViewHidden )
@@ -49,34 +50,40 @@
 
     PanelController *panel = [self lastActivePanelForExternalRequest];
     if( panel == nil )
-        return;
+        return nil;
 
-    if( _new_tab ) {
-        const bool left = [self isLeftController:panel];
-        NSTabView *const tab_view = left ? self.leftTabbedHolder.tabView : self.rightTabbedHolder.tabView;
-        // Selecting a tab closes the views shown in place of the panels. Keep a terminal shown in place of the
-        // other pane: the user may have just been typing in it.
-        FilePanelOverlappedTerminal *const terminal =
-            nc::objc_cast<FilePanelOverlappedTerminal>(left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay);
-        // The new tab starts as a copy of the current one, like Command-T, so it is never left empty if the
-        // requested folder fails to load. Terminals follow the requested folder once it loads, not this copy.
-        m_SkipTerminalFolderSync = true;
-        panel = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:true];
-        m_SkipTerminalFolderSync = false;
-        if( terminal != nil && (left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay) == nil ) {
-            if( left )
-                m_SplitView.rightOverlay = terminal;
-            else
-                m_SplitView.leftOverlay = terminal;
-        }
-        if( panel == nil )
-            return;
-    }
-    else {
-        m_SkipTerminalFolderSync = true; // as above: follow the requested folder, not the current one
+    if( !_new_tab ) {
         [self ActivatePanelByController:panel];
-        m_SkipTerminalFolderSync = false;
+        return panel;
     }
+
+    const bool left = [self isLeftController:panel];
+    NSTabView *const tab_view = left ? self.leftTabbedHolder.tabView : self.rightTabbedHolder.tabView;
+    // Selecting a tab closes the views shown in place of the panels. Keep a terminal shown in place of the
+    // other pane: the user may have just been typing in it.
+    FilePanelOverlappedTerminal *const terminal =
+        nc::objc_cast<FilePanelOverlappedTerminal>(left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay);
+    // The new tab starts as a copy of the current one, like Command-T, so it is never left empty if the
+    // requested folder fails to load.
+    panel = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:true];
+    if( terminal != nil && (left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay) == nil ) {
+        if( left )
+            m_SplitView.rightOverlay = terminal;
+        else
+            m_SplitView.leftOverlay = terminal;
+    }
+    return panel;
+}
+
+- (void)showExternalRequest:(const std::shared_ptr<nc::panel::DirectoryChangeRequest> &)_request inNewTab:(bool)_new_tab
+{
+    // Showing the panels and switching tabs focus a panel that still shows its current folder. Terminals don't
+    // follow it there: a pending `cd` could keep them from following the requested folder once it loads.
+    m_SkipTerminalFolderSync = true;
+    PanelController *const panel = [self panelForExternalRequestInNewTab:_new_tab];
+    m_SkipTerminalFolderSync = false;
+    if( panel == nil )
+        return;
     (void)[panel GoToDirWithContext:_request];
 }
 
