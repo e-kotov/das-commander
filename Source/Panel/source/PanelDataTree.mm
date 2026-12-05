@@ -170,6 +170,25 @@ std::vector<unsigned> ArrangeAsTree(const VFSListing &_listing, std::string_view
     return left_out;
 }
 
+// VFSListing::Compose() with the indices doesn't carry the Finder tags over, so they are added here.
+static vfs::ListingInput ComposeKeepingTags(const std::vector<VFSListingPtr> &_listings,
+                                            const std::vector<std::vector<unsigned>> &_indices)
+{
+    auto input = VFSListing::Compose(_listings, _indices);
+    size_t position = 0;
+    for( size_t l = 0; l != _listings.size(); ++l ) {
+        const auto &listing = *_listings[l];
+        for( const unsigned index : _indices[l] ) {
+            if( listing.HasTags(index) ) {
+                const auto tags = listing.Tags(index);
+                input.tags.emplace(position, std::vector<utility::Tags::Tag>(tags.begin(), tags.end()));
+            }
+            ++position;
+        }
+    }
+    return input;
+}
+
 VFSListingPtr ComposeTreeListing(const VFSListingPtr &_root_listing, std::span<const VFSListingPtr> _children)
 {
     if( !_root_listing )
@@ -199,7 +218,7 @@ VFSListingPtr ComposeTreeListing(const VFSListingPtr &_root_listing, std::span<c
         add(child, false);
     }
 
-    auto input = VFSListing::Compose(listings, indices);
+    auto input = ComposeKeepingTags(listings, indices);
     return VFSListing::Build(std::move(input));
 }
 
@@ -232,6 +251,7 @@ void Model::ReLoadTree(const VFSListingPtr &_listing, std::vector<std::string> _
         throw std::logic_error("Model::ReLoadTree: the panel doesn't show an expandable directory");
     auto snapshot = SnapshotForReload();
     snapshot.tree.expanded = std::move(_expanded);
+    snapshot.allow_mixed_uniformity = true; // expanding the first folder or collapsing the last one
     InstallLoad(PrepareReload(_listing, std::move(snapshot)));
 }
 
@@ -250,6 +270,38 @@ void Model::InstallTree(TreeState &&_tree)
         // a temporary panel shows no directory, and a composed listing needs its expanded folders
         m_Tree.root.clear();
         m_Tree.expanded.clear();
+    }
+}
+
+void Model::KeepTreeAncestorsOfFilteredEntries()
+{
+    // A text filter (the quick search) keeps the matching entries of the expanded folders together
+    // with the folders they are in, even when the names of these folders don't match. The other
+    // filtering, e.g. of hidden files, still hides a folder with all its contents.
+    if( !IsTreeComposed() || !m_HardFiltering.text.IsFiltering() )
+        return;
+
+    ankerl::unordered_dense::set<std::string> needed;
+    for( const unsigned index : m_EntriesByCustomSort )
+        for( std::string_view directory = m_Listing->Directory(index); directory.size() > m_Tree.root.size();
+             directory = TreeParentDirectory(directory) )
+            if( !needed.emplace(directory).second )
+                break; // its parents are already there
+    if( needed.empty() )
+        return;
+
+    HardFilter without_text = m_HardFiltering;
+    without_text.text = TextualFilter::NoFilter();
+    QuickSearchHighlight unused;
+    for( unsigned i = 0, e = m_Listing->Count(); i != e; ++i ) {
+        if( m_VolatileData[i].is_shown() || !m_Listing->IsDir(i) || m_Listing->IsDotDot(i) )
+            continue;
+        if( !needed.contains(TreeChildrenDirectory(*m_Listing, i)) )
+            continue;
+        if( !without_text.IsValidItem(m_Listing->Item(i), unused) )
+            continue;
+        m_VolatileData[i].toggle_shown(true);
+        m_EntriesByCustomSort.push_back(i);
     }
 }
 
@@ -436,6 +488,8 @@ std::expected<TreeBuildResult, Error> BuildTreeListing(VFSHost &_host,
             continue;
         }
         auto listing = _host.FetchDirectoryListing(directory, _fetch_flags, _cancel_checker);
+        if( cancelled() )
+            return std::unexpected(Error{Error::POSIX, ECANCELED});
         if( !listing )
             continue; // e.g. no permission - the folder just stays collapsed
         if( automatic )
@@ -479,7 +533,7 @@ VFSListingPtr TreeListingWithout(const VFSListingPtr &_listing,
         if( directory == _root || std::ranges::binary_search(_remaining_expanded, directory, std::less<>{}) )
             kept.push_back(i);
     }
-    auto input = VFSListing::Compose({_listing}, {std::move(kept)});
+    auto input = ComposeKeepingTags({_listing}, {std::move(kept)});
     if( _remaining_expanded.empty() ) {
         // back to a plain listing of the root
         input.directories.reset(base::variable_container<>::type::common);

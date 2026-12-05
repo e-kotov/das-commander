@@ -134,6 +134,7 @@ struct TreeBuildResult {
     bool truncated = false;            // ExpandAll stopped at a limit
 };
 
+// Both '_expanded' and '_expand_all' have to be sorted.
 // Fetches '_root' and every folder of '_expanded' that is still reachable from it (its parent is
 // expanded and still lists it as a directory), plus, for each folder in '_expand_all', every
 // directory inside it that isn't a symbolic link, within '_limits'. Folders that can't be listed

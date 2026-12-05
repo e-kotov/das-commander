@@ -261,11 +261,14 @@ TEST_CASE(PREFIX "with the mode off a composed reload is rejected")
 
 TEST_CASE(PREFIX "a plain reload still rejects mixing uniform and non-uniform listings")
 {
-    Model data;
-    const auto root = MakeListing("/r/", {{"..", true}, {"a", true}});
-    const auto a = MakeListing("/r/a/", {{"..", true}, {"x", false}});
-    data.Load(root, Model::PanelType::Directory);
-    CHECK_THROWS(data.ReLoad(ComposeTreeListing(root, std::vector<VFSListingPtr>{a})));
+    for( const bool enabled : {false, true} ) {
+        Model data;
+        data.SetTreeEnabled(enabled);
+        const auto root = MakeListing("/r/", {{"..", true}, {"a", true}});
+        const auto a = MakeListing("/r/a/", {{"..", true}, {"x", false}});
+        data.Load(root, Model::PanelType::Directory);
+        CHECK_THROWS(data.ReLoad(ComposeTreeListing(root, std::vector<VFSListingPtr>{a})));
+    }
 }
 
 TEST_CASE(PREFIX "the cursor stays on the same entry when names repeat in several folders")
@@ -530,6 +533,67 @@ TEST_CASE(PREFIX "quick folder comparison looks at the panel's own entries only"
     CHECK(comparison.differences == 1);
     CHECK(std::ranges::count(comparison.left, true) == 0);
     CHECK(comparison.right[right.SortedIndexForName("same.txt")]);
+}
+
+TEST_CASE(PREFIX "a quick search filter keeps the folders of the matches inside them")
+{
+    Fixture f;
+    f.ExpandAll();
+    auto filter = f.data.HardFiltering();
+    filter.text.type = TextualFilter::Anywhere;
+    filter.text.text = @"deep";
+    f.data.SetHardFiltering(filter);
+    // "b" and "c" don't match, but they hold the match
+    CHECK(f.Shown() == std::vector<std::string>{"/r/..", "/r/b", "/r/b/c", "/r/b/c/deep.txt"});
+    CHECK(f.data.HighlightForSortPosition(TreeSortPositionForPath(f.data, "/r/b/", "c")).empty());
+    CHECK(!f.data.HighlightForSortPosition(TreeSortPositionForPath(f.data, "/r/b/c/", "deep.txt")).empty());
+
+    // a hidden folder still hides its matches
+    Fixture h;
+    const auto root = MakeListing("/r/", {{"..", true}, {".h", true}});
+    const auto hidden = MakeListing("/r/.h/", {{"..", true}, {"deep", false}});
+    h.data.Load(root, Model::PanelType::Directory);
+    h.data.ReLoadTree(ComposeTreeListing(root, std::vector<VFSListingPtr>{hidden}), {"/r/.h/"});
+    auto hidden_filter = h.data.HardFiltering();
+    hidden_filter.show_hidden = false;
+    hidden_filter.text.type = TextualFilter::Anywhere;
+    hidden_filter.text.text = @"deep";
+    h.data.SetHardFiltering(hidden_filter);
+    CHECK(h.Shown() == std::vector<std::string>{"/r/.."});
+}
+
+TEST_CASE(PREFIX "Finder tags survive expanding and collapsing")
+{
+    const std::string label = "Red";
+    const auto tagged = [&](const std::string &_directory, const std::vector<Entry> &_entries) {
+        vfs::ListingInput l;
+        l.directories.reset(variable_container<>::type::common);
+        l.directories[0] = _directory;
+        l.hosts.reset(variable_container<>::type::common);
+        l.hosts[0] = VFSHost::DummyHost();
+        for( size_t i = 0; i != _entries.size(); ++i ) {
+            l.filenames.emplace_back(_entries[i].name);
+            l.unix_modes.emplace_back(_entries[i].is_directory ? (S_IRUSR | S_IFDIR) : (S_IRUSR | S_IFREG));
+            l.unix_types.emplace_back(_entries[i].is_directory ? DT_DIR : DT_REG);
+            if( !_entries[i].is_directory )
+                l.tags.emplace(i,
+                               std::vector<utility::Tags::Tag>{utility::Tags::Tag(&label, utility::Tags::Color::Red)});
+        }
+        return VFSListing::Build(std::move(l));
+    };
+    const auto root = tagged("/r/", {{"..", true}, {"a", true}, {"top", false}});
+    const auto a = tagged("/r/a/", {{"..", true}, {"inner", false}});
+    const auto composed = ComposeTreeListing(root, std::vector<VFSListingPtr>{a});
+    unsigned with_tags = 0;
+    for( unsigned i = 0; i != composed->Count(); ++i )
+        with_tags += composed->HasTags(i) ? 1 : 0;
+    CHECK(with_tags == 2);
+    const auto collapsed = TreeListingWithout(composed, "/r/", std::vector<std::string>{});
+    REQUIRE(collapsed->Count() == 3);
+    with_tags = 0;
+    for( unsigned i = 0; i != collapsed->Count(); ++i )
+        with_tags += collapsed->HasTags(i) ? 1 : 0;
+    CHECK(with_tags == 1);
 }
 
 } // namespace PanelDataTreeTests

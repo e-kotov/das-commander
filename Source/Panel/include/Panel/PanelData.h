@@ -105,7 +105,8 @@ public:
         HardFilter hard_filtering;
         TextualFilter soft_filtering;
         PanelType type = PanelType::Directory;
-        TreeState tree; // Das Commander: expandable folders
+        TreeState tree;                      // Das Commander: expandable folders
+        bool allow_mixed_uniformity = false; // Das Commander: set by ReLoadTree() only
     };
 
     /**
@@ -429,8 +430,9 @@ private:
     void UpdateStatictics();
     void BuildSoftFilteringIndeces();
     void FinalizeSettingCalculatedSizes();
-    // Das Commander: expandable folders, implemented in PanelDataTree.cpp.
+    // Das Commander: expandable folders, implemented in PanelDataTree.mm.
     void InstallTree(TreeState &&_tree);
+    void KeepTreeAncestorsOfFilteredEntries();
     bool ArrangeSortedAsTree();
 
     // m_Listing container will change every time directory change/reloads,

@@ -9,6 +9,7 @@
 #include "Helpers.h"
 #include <Operations/Copying.h>
 #include <Operations/CopyingDialog.h>
+#include <Utility/PathManip.h>
 #include <NimbleCommander/States/MainWindowController.h>
 #include <Base/dispatch_cpp.h>
 #include <Config/Config.h>
@@ -314,6 +315,8 @@ void MoveAs::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
           dispatch_to_main_queue([=] {
               nc::panel::DelayedFocusing req;
               req.filename = std::filesystem::path(actual_path).filename().native();
+              // Das Commander: the folder matters when the entry is inside an expanded one
+              req.directory = EnsureTrailingSlash(std::filesystem::path(actual_path).parent_path().native());
               [static_cast<PanelController *>(cur) scheduleDelayedFocusing:req];
           });
       });

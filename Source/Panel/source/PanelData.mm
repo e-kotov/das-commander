@@ -492,7 +492,7 @@ Model::PreparedLoad Model::PrepareReload(const VFSListingPtr &_listing, ReloadSn
             }
         }
     }
-    else if( (!_listing->IsUniform() && !scratch.m_Listing->IsUniform()) || scratch.m_Tree.enabled ) {
+    else if( (!_listing->IsUniform() && !scratch.m_Listing->IsUniform()) || _snapshot.allow_mixed_uniformity ) {
         // Das Commander: expanding the first folder or collapsing the last one switches between a
         // uniform and a composed listing, the long keys match the entries of both kinds.
         auto src_keys = ProduceLongKeysForListing(*scratch.m_Listing);
@@ -1162,6 +1162,7 @@ void Model::DoSortWithHardFiltering()
                 m_EntriesByCustomSort.push_back(i);
             }
         }
+        KeepTreeAncestorsOfFilteredEntries(); // Das Commander: a match inside an expanded folder
     }
     else {
         m_EntriesByCustomSort.resize(m_Listing->Count());

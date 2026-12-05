@@ -66,6 +66,11 @@ struct KeyTags {
     return self;
 }
 
+- (void)dealloc
+{
+    ++*m_Generation; // stops a build that is still running
+}
+
 - (bool)enabled
 {
     PanelController *const panel = m_Panel;
@@ -128,7 +133,9 @@ struct KeyTags {
     // doesn't match the plain Left and Right above.
     if( !self.isActive || ![self treeKeyForEvent:_event] )
         return view::BiddingPriority::Skip;
-    return view::BiddingPriority::High;
+    // Low: an active quick search keeps its own use of the arrows, and an action bound to the same
+    // keys in Settings wins; the plain column movement only runs when nobody bids at all.
+    return view::BiddingPriority::Low;
 }
 
 - (void)handleKeyDown:(NSEvent *)_event forPanelView:(PanelView *) [[maybe_unused]] _panel_view
@@ -220,8 +227,7 @@ struct KeyTags {
            host:(const VFSHostPtr &)_host
 {
     PanelController *const panel = m_Panel;
-    if( !panel || panel.isLoadingListing || panel.data.Tree().root != _root || panel.vfs != _host ||
-        panel.data.Type() != data::Model::PanelType::Directory || !panel.data.Tree().enabled ) {
+    if( !panel || !self.isActive || panel.isLoadingListing || panel.data.Tree().root != _root || panel.vfs != _host ) {
         m_Requested.clear();
         return; // the panel has moved on
     }
@@ -297,9 +303,8 @@ struct KeyTags {
 
 - (void)presentationChanged
 {
-    PanelController *const panel = m_Panel;
-    if( panel && panel.data.IsTreeComposed() && !self.isListPresentation )
-        [self collapseEverything];
+    if( !self.isListPresentation )
+        [self collapseEverything]; // also drops a build that is still running
 }
 
 // MARK: - Watching
