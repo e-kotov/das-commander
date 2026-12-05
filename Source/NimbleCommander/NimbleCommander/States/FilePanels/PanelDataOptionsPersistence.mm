@@ -9,6 +9,7 @@ namespace nc::panel::data {
 static const auto g_RestorationSepDirsKey = "separateDirectories";
 static const auto g_RestorationExtlessDirsKey = "extensionlessDirectories";
 static const auto g_RestorationShowHiddenKey = "showHidden";
+static const auto g_RestorationExpandableFoldersKey = "expandableFolders"; // Das Commander
 static const auto g_RestorationCaseSensKey = "caseSensitive";  // backward compatibility
 static const auto g_RestorationNumericSortKey = "numericSort"; // backward compatibility
 static const auto g_RestorationSortModeKey = "sortMode";
@@ -65,6 +66,7 @@ Value OptionsExporter::Export() const
     add_bool(g_RestorationShowHiddenKey, m_Data.HardFiltering().show_hidden);
     add_int(g_RestorationSortModeKey, static_cast<int>(sort_mode.sort));
     add_string(g_RestorationCollationKey, to_string(sort_mode.collation));
+    add_bool(g_RestorationExpandableFoldersKey, m_Data.Tree().enabled);
     return json;
 }
 
@@ -106,6 +108,9 @@ void OptionsImporter::Import(const Value &_options)
     if( auto v = GetOptionalBoolFromObject(_options, g_RestorationShowHiddenKey) )
         hard_filtering.show_hidden = *v;
     m_Data.SetHardFiltering(hard_filtering);
+
+    if( auto v = GetOptionalBoolFromObject(_options, g_RestorationExpandableFoldersKey) )
+        m_Data.SetTreeEnabled(*v);
 }
 
 } // namespace nc::panel::data

@@ -78,6 +78,33 @@ std::string TreeChildrenDirectory(const VFSListing &_listing, unsigned _index)
     return path;
 }
 
+void TreeDropCoveredEntries(std::vector<VFSListingItem> &_items)
+{
+    ankerl::unordered_dense::set<std::string> folders;
+    for( const auto &item : _items )
+        if( item && item.IsDir() && !item.IsDotDot() )
+            folders.insert(TreeChildrenDirectory(*item.Listing(), item.Index()));
+    if( folders.empty() )
+        return;
+    std::erase_if(_items, [&](const VFSListingItem &_item) {
+        if( !_item )
+            return false;
+        for( std::string_view directory = _item.Directory(); !directory.empty();
+             directory = TreeParentDirectory(directory) )
+            if( folders.contains(std::string{directory}) )
+                return true;
+        return false;
+    });
+}
+
+std::string TreeTopLevelName(std::string_view _root, std::string_view _directory, std::string_view _filename)
+{
+    if( _directory.size() <= _root.size() || !_directory.starts_with(_root) )
+        return std::string{_filename};
+    const auto rest = _directory.substr(_root.size());
+    return std::string{rest.substr(0, rest.find('/'))};
+}
+
 unsigned TreeDepth(std::string_view _root, std::string_view _directory) noexcept
 {
     if( _directory.size() <= _root.size() || !_directory.starts_with(_root) )
@@ -186,6 +213,8 @@ const TreeState &Model::Tree() const noexcept
 
 void Model::SetTreeEnabled(bool _enabled)
 {
+    if( !_enabled && IsTreeComposed() ) // turning the mode off collapses everything
+        ReLoadTree(TreeListingWithout(m_Listing, m_Tree.root, std::vector<std::string>{}), {});
     m_Tree.enabled = _enabled;
 }
 

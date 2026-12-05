@@ -77,6 +77,12 @@ std::vector<bool> SelectionBuilder::InvertSelection() const
 }
 
 // Maps the filenames of the entries shown in a panel to their sorted positions.
+// Das Commander: with expanded folders only the panel's own entries take part in a comparison
+static bool IsOwnEntry(const Model &_data, unsigned _raw_index)
+{
+    return !_data.IsTreeComposed() || _data.Listing().Directory(_raw_index) == _data.Tree().root;
+}
+
 static std::unordered_map<std::string_view, int> SortedPositionsByFilename(const Model &_data)
 {
     std::unordered_map<std::string_view, int> positions;
@@ -84,7 +90,8 @@ static std::unordered_map<std::string_view, int> SortedPositionsByFilename(const
     const auto count = _data.SortedEntriesCount();
     positions.reserve(count);
     for( int i = 0; i < count; ++i )
-        positions.emplace(listing.Filename(_data.RawIndexForSortIndex(i)), i);
+        if( const auto raw = _data.RawIndexForSortIndex(i); IsOwnEntry(_data, raw) )
+            positions.emplace(listing.Filename(raw), i);
     return positions;
 }
 
@@ -101,7 +108,7 @@ FoldersComparison CompareFolders(const Model &_left, const Model &_right)
 
     for( int left_pos = 0, count = _left.SortedEntriesCount(); left_pos < count; ++left_pos ) {
         const auto left_raw = _left.RawIndexForSortIndex(left_pos);
-        if( left_listing.IsDotDot(left_raw) )
+        if( left_listing.IsDotDot(left_raw) || !IsOwnEntry(_left, left_raw) )
             continue;
 
         const auto match = right_positions.find(left_listing.Filename(left_raw));
@@ -146,7 +153,8 @@ FoldersComparison CompareFolders(const Model &_left, const Model &_right)
     }
 
     for( int right_pos = 0, count = _right.SortedEntriesCount(); right_pos < count; ++right_pos )
-        if( !right_matched[right_pos] && !right_listing.IsDotDot(_right.RawIndexForSortIndex(right_pos)) )
+        if( const auto right_raw = _right.RawIndexForSortIndex(right_pos);
+            !right_matched[right_pos] && !right_listing.IsDotDot(right_raw) && IsOwnEntry(_right, right_raw) )
             result.right[right_pos] = true;
 
     const auto selected = std::ranges::count(result.left, true) + std::ranges::count(result.right, true);

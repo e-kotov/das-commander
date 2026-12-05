@@ -80,6 +80,8 @@
         if( auto e = d.EntryAtSortPosition(self.view.curpos) )
             if( !e.IsDotDot() )
                 items.emplace_back(std::move(e));
+    if( d.IsTreeComposed() ) // Das Commander: a selected folder covers its selected contents
+        nc::panel::data::TreeDropCoveredEntries(items);
     return items;
 }
 
@@ -95,6 +97,8 @@
     if( items.empty() )
         if( auto e = d.EntryAtSortPosition(self.view.curpos) )
             items.emplace_back(std::move(e));
+    if( d.IsTreeComposed() ) // Das Commander: a selected folder covers its selected contents
+        nc::panel::data::TreeDropCoveredEntries(items);
     return items;
 }
 

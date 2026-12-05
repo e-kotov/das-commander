@@ -82,6 +82,15 @@ std::vector<unsigned> ArrangeAsTree(const VFSListing &_listing, std::string_view
 // shown.
 [[nodiscard]] int TreeSortPositionNearPath(const Model &_data, std::string_view _directory, std::string_view _filename);
 
+// The name of the root's own entry that is or contains the entry '_filename' of '_directory', e.g.
+// "a" for "/r/", "/r/a/b/" and "x". Returns '_filename' for the root's own entries.
+[[nodiscard]] std::string TreeTopLevelName(std::string_view _root, std::string_view _directory, std::string_view _filename);
+
+// Leaves out the entries that are inside a folder that is itself in '_items', keeping the order.
+// An operation on a selected folder covers its contents already; acting on both would e.g. copy
+// a nested file twice or fail to delete it after its folder is gone.
+void TreeDropCoveredEntries(std::vector<VFSListingItem> &_items);
+
 // "/a/b/" -> "/a/", "/" -> "".
 [[nodiscard]] std::string_view TreeParentDirectory(std::string_view _directory) noexcept;
 

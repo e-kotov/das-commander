@@ -940,6 +940,8 @@ std::vector<VFSListingItem> Model::SelectedEntriesUnsorted() const
     for( int i = 0, e = static_cast<int>(m_VolatileData.size()); i != e; ++i )
         if( m_VolatileData[i].is_selected() )
             list.emplace_back(m_Listing->Item(i));
+    if( IsTreeComposed() )
+        TreeDropCoveredEntries(list);
     return list;
 }
 
@@ -954,6 +956,8 @@ std::vector<VFSListingItem> Model::SelectedEntriesSorted() const
         if( m_VolatileData[raw_index].is_selected() )
             list.emplace_back(m_Listing->Item(raw_index));
     }
+    if( IsTreeComposed() )
+        TreeDropCoveredEntries(list);
     return list;
 }
 

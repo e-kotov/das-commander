@@ -10,6 +10,7 @@
 #include "PanelView.h"
 #include <Panel/PanelViewKeystrokeSink.h>
 #include "PanelController.h"
+#include <Panel/PanelData.h>
 #include "PanelAux.h"
 #include "PanelHistory.h"
 #include <NimbleCommander/Bootstrap/Config.h>
@@ -289,9 +290,13 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     }
 }
 
-- (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename
-                                           at:(const std::string &) [[maybe_unused]] _path
+- (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename at:(const std::string &)_path
 {
+    // Das Commander: "./name" below runs in the panel's directory, which an entry of an expanded
+    // folder isn't in - that one goes to a terminal started in its own folder instead
+    if( PanelController *const pc = self.activePanelController;
+        pc && pc.data.IsTreeComposed() && _path != pc.currentDirectoryPath )
+        return false;
     if( self.overlappedTerminalVisible && m_OverlappedTerminal->terminal.state == ShellTask::TaskState::Shell &&
         m_OverlappedTerminal->terminal.isShellVirgin ) {
         // assumes that _filename is eligible to execute in terminal (should be check by PanelController before)

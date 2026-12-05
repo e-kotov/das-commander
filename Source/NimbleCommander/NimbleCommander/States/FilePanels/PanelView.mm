@@ -896,7 +896,7 @@ struct StateStorage {
 - (void)savePathState
 {
     dispatch_assert_main_queue();
-    if( !m_Data || !m_Data->Listing().IsUniform() )
+    if( !m_Data || (!m_Data->Listing().IsUniform() && !m_Data->IsTreeComposed()) )
         return;
 
     auto &listing = m_Data->Listing();
@@ -905,9 +905,11 @@ struct StateStorage {
     if( !item )
         return;
 
-    const auto hash = listing.Host()->FullHashForPath(listing.Directory());
+    const auto directory = m_Data->DirectoryPathWithTrailingSlash();
+    const auto hash = listing.Host()->FullHashForPath(directory);
     auto &storage = m_States[hash];
-    storage.focused_item = item.Filename();
+    // Das Commander: an entry of an expanded folder is remembered by its top-level folder
+    storage.focused_item = data::TreeTopLevelName(directory, item.Directory(), item.Filename());
 }
 
 - (void)loadPathState
@@ -1286,7 +1288,8 @@ struct StateStorage {
 {
     if( !m_Data )
         return std::nullopt;
-    const bool uniform_dir = m_Data->Type() == data::Model::PanelType::Directory && m_Data->Listing().IsUniform();
+    const bool uniform_dir = m_Data->Type() == data::Model::PanelType::Directory &&
+                             (m_Data->Listing().IsUniform() || m_Data->IsTreeComposed());
     if( !uniform_dir )
         return std::nullopt;
     PanelPathContext ctx;

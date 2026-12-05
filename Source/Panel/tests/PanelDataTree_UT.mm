@@ -6,6 +6,7 @@
 #include "PanelDataTree.h"
 #include "PanelDataItemVolatileData.h"
 #include "CursorBackup.h"
+#include "PanelDataSelection.h"
 #include "Tests.h"
 #include <filesystem>
 #include <fstream>
@@ -237,6 +238,19 @@ TEST_CASE(PREFIX "a new directory or a temporary listing ends the composed state
     CHECK(f.data.DirectoryPathWithTrailingSlash().empty());
 }
 
+TEST_CASE(PREFIX "turning the mode off collapses everything")
+{
+    Fixture f;
+    f.ExpandAll();
+    f.data.CustomFlagsSelectSorted(TreeSortPositionForPath(f.data, "/r/", "z.txt"), true);
+    f.data.SetTreeEnabled(false);
+    CHECK(!f.data.IsTreeComposed());
+    CHECK(f.data.Listing().IsUniform());
+    CHECK(f.data.DirectoryPathWithTrailingSlash() == "/r/");
+    CHECK(f.Shown() == std::vector<std::string>{"/r/..", "/r/a", "/r/b", "/r/z.txt"});
+    CHECK(f.data.Stats().selected_entries_amount == 1);
+}
+
 TEST_CASE(PREFIX "with the mode off a composed reload is rejected")
 {
     Fixture f;
@@ -332,6 +346,9 @@ TEST_CASE(PREFIX "expanded set helpers")
     CHECK(TreeDepth("/r/", "/r/a/") == 1);
     CHECK(TreeDepth("/r/", "/r/a/b/") == 2);
     CHECK(TreeDepth("/", "/a/") == 1);
+    CHECK(TreeTopLevelName("/r/", "/r/", "x") == "x");
+    CHECK(TreeTopLevelName("/r/", "/r/a/b/", "x") == "a");
+    CHECK(TreeTopLevelName("/r/", "/q/", "x") == "x");
 }
 
 TEST_CASE(PREFIX "keys: Right expands, then steps into the folder")
@@ -476,6 +493,43 @@ TEST_CASE(PREFIX "BuildTreeListing expands everything inside a folder, within th
     REQUIRE(limited);
     CHECK(limited->truncated);
     CHECK(limited->expanded.size() == 2); // the requested folder plus one automatic one
+}
+
+TEST_CASE(PREFIX "operations get a selected folder without its selected contents")
+{
+    Fixture f;
+    f.ExpandAll();
+    for( int i = 0, e = f.data.SortedEntriesCount(); i != e; ++i )
+        if( !f.data.EntryAtSortPosition(i).IsDotDot() )
+            f.data.CustomFlagsSelectSorted(i, true);
+    REQUIRE(f.data.Stats().selected_entries_amount == 8);
+    std::vector<std::string> sorted;
+    for( const auto &item : f.data.SelectedEntriesSorted() )
+        sorted.emplace_back(item.Path());
+    CHECK(sorted == std::vector<std::string>{"/r/a", "/r/b", "/r/z.txt"});
+    CHECK(f.data.SelectedEntriesUnsorted().size() == 3);
+
+    // a nested file selected without its folder stays
+    f.data.CustomFlagsSelectSorted(TreeSortPositionForPath(f.data, "/r/", "b"), false);
+    f.data.CustomFlagsSelectSorted(TreeSortPositionForPath(f.data, "/r/b/", "c"), false);
+    sorted.clear();
+    for( const auto &item : f.data.SelectedEntriesSorted() )
+        sorted.emplace_back(item.Path());
+    CHECK(sorted == std::vector<std::string>{"/r/a", "/r/b/c/deep.txt", "/r/b/same.txt", "/r/z.txt"});
+}
+
+TEST_CASE(PREFIX "quick folder comparison looks at the panel's own entries only")
+{
+    Fixture left;
+    left.ExpandAll();
+    Model right;
+    right.Load(MakeListing("/q/", {{"..", true}, {"a", true}, {"b", true}, {"z.txt", false, 5}, {"same.txt", false, 1}}),
+               Model::PanelType::Directory);
+    const auto comparison = CompareFolders(left.data, right);
+    // only "same.txt" differs: it is in "/q/" but in the left panel just inside the expanded folders
+    CHECK(comparison.differences == 1);
+    CHECK(std::ranges::count(comparison.left, true) == 0);
+    CHECK(comparison.right[right.SortedIndexForName("same.txt")]);
 }
 
 } // namespace PanelDataTreeTests

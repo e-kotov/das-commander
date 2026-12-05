@@ -489,6 +489,12 @@ DQ
                                     <action selector="onToggleFlatView:" target="-1" id="FlV-fv-a01"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Expandable Folders" tag="13182" keyEquivalent="e" id="DCx-ef-001">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="onToggleExpandableFolders:" target="-1" id="DCx-ef-a01"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="t5L-ik-2nt"/>
                             <menuItem title="Panels Position" id="zNZ-x6-hcs">
                                 <modifierMask key="keyEquivalentModifierMask"/>

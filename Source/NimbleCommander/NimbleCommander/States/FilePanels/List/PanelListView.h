@@ -29,6 +29,7 @@ class Model;
 - (void)onDataChanged;
 - (void)onVolatileDataChanged;
 - (void)setData:(nc::panel::data::Model *)_data;
+- (const nc::panel::data::Model *)data; // Das Commander: may be nullptr
 
 - (const nc::panel::PanelListViewGeometry &)geometry;
 

@@ -2345,6 +2345,18 @@
         }
       }
     },
+    "DCx-ef-001.title" : {
+      "comment" : "Class = \"NSMenuItem\"; title = \"Expandable Folders\"; ObjectID = \"DCx-ef-001\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Expandable Folders"
+          }
+        }
+      }
+    },
     "FlV-fv-001.title" : {
       "comment" : "Class = \"NSMenuItem\"; title = \"Flat View\"; ObjectID = \"FlV-fv-001\";",
       "extractionState" : "extracted_with_value",

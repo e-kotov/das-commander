@@ -9,6 +9,9 @@
 #include "PanelListViewGeometry.h"
 #include "PanelListViewRowView.h"
 #include "PanelListViewTableView.h"
+#include "PanelListViewTree.h"
+#include "../PanelController.h"
+#include "../PanelTreeController.h"
 #include <Panel/PanelViewFieldEditor.h>
 #include <Panel/UI/TagsPresentation.h>
 
@@ -111,9 +114,21 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
     [self buildPresentation];
 }
 
+// Das Commander: the indentation and the disclosure triangle of expandable folders
+- (PanelListViewTreeRow)treeRow
+{
+    PanelListViewRowView *const row_view = nc::objc_cast<PanelListViewRowView>(self.superview);
+    if( !row_view || !row_view.listView )
+        return {};
+    const auto *const data = row_view.listView.data;
+    if( !data )
+        return {};
+    return PanelListViewTreeRowForItem(*data, row_view.item);
+}
+
 - (NSRect)calculateTextSegmentFromBounds:(NSRect)bounds andGeometry:(const PanelListViewGeometry &)g
 {
-    const int origin = g.FilenameOffsetInColumn();
+    const int origin = g.FilenameOffsetInColumn() + static_cast<int>(self.treeRow.Leading());
     const auto tags_geom = TrailingTagsInplaceDisplay::Place(m_Tags);
     const auto width = bounds.size.width - origin - nc::panel::PanelListViewGeometry::RightInset() - tags_geom.margin -
                        tags_geom.width;
@@ -143,7 +158,10 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
 
     [m_AttrString drawWithRect:text_rect options:0];
 
-    const auto icon_rect = NSMakeRect(nc::panel::PanelListViewGeometry::LeftInset(),
+    const auto tree_row = self.treeRow;
+    PanelListViewDrawDisclosure(tree_row, bounds, row_view.rowTextColor);
+
+    const auto icon_rect = NSMakeRect(nc::panel::PanelListViewGeometry::LeftInset() + tree_row.Leading(),
                                       ((bounds.size.height - geometry.IconSize()) / 2.) + 0.5,
                                       geometry.IconSize(),
                                       geometry.IconSize());
@@ -276,6 +294,16 @@ static bool HasNoModifiers(NSEvent *_event)
 - (void)mouseDown:(NSEvent *)event
 {
     const NSPoint local_point = [self convertPoint:event.locationInWindow fromView:nil];
+    if( const auto tree_row = self.treeRow;
+        tree_row.expandable && NSPointInRect(local_point, tree_row.DisclosureRect(self.bounds)) ) {
+        // a click on the disclosure triangle toggles the folder, Option-click does it recursively
+        if( PanelController *const panel = nc::objc_cast<PanelController>(self.listView.panelView.delegate) ) {
+            m_PermitFieldRenaming = false;
+            const bool all = (event.modifierFlags & NSEventModifierFlagOption) != 0;
+            [panel.tree toggleItemAtSortPosition:self.row.itemIndex all:all];
+            return;
+        }
+    }
     m_PermitFieldRenaming =
         self.row.selected && self.row.panelActive && HasNoModifiers(event) && [self filenameHitTest:local_point];
     [super mouseDown:event];

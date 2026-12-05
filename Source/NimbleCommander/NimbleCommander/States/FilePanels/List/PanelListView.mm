@@ -680,6 +680,11 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
     }];
 }
 
+- (const data::Model *)data
+{
+    return m_Data;
+}
+
 - (void)setData:(data::Model *)_data
 {
     m_Data = _data;

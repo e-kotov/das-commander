@@ -36,6 +36,10 @@ config::Value ControllerStateJSONEncoder::Encode(ControllerStateEncoding::Option
             if( host != nullptr )
                 path = m_Persistency.EncodeVFSPath(*host, m_Panel.flatViewRoot);
         }
+        else if( m_Panel.data.IsTreeComposed() ) {
+            // Das Commander: expanded folders aren't restored, the panel comes back as its directory
+            path = m_Persistency.EncodeVFSPath(*m_Panel.data.Host(), m_Panel.data.DirectoryPathWithTrailingSlash());
+        }
         else {
             path = m_Persistency.EncodeVFSPath(m_Panel.data.Listing());
         }
