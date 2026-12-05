@@ -78,5 +78,11 @@
   },
   "Network shares on a custom port": {
     "manual": "Mount a test share at host:port and confirm the connection reaches that port."
+  },
+  "Reveal from other apps": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"
+    ],
+    "manual": "With two panes and a few tabs, focus the right pane, then use Reveal in Das Commander on a file in Finder (Services menu): a new tab opens in the right pane with the file focused. Repeat with the left pane and with the terminal focused (below the panels and in the opposite panel). Use Open Folder in Das Commander on a folder, and drop a file on the Dock icon. Switch Settings > General > Reveal from other apps in to Current Tab and New Window and repeat. Close all windows and reveal again: one window opens without an extra tab."
   }
 }

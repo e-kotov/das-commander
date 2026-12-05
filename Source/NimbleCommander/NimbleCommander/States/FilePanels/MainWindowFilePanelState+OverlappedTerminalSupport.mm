@@ -183,6 +183,8 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 
 - (void)showPanelsSplitView
 {
+    // Whoever shows the panels ends a hide for a long task, so that its end doesn't show panels hidden later.
+    m_OverlappedTerminal->did_hide_panels_for_long_task = false;
     m_SplitView.hidden = false;
     [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];
