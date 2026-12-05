@@ -281,7 +281,8 @@ void Model::KeepTreeAncestorsOfFilteredEntries()
     if( !IsTreeComposed() || !m_HardFiltering.text.IsFiltering() )
         return;
 
-    ankerl::unordered_dense::set<std::string> needed;
+    // the views point into the listing's own strings
+    ankerl::unordered_dense::set<std::string_view> needed;
     for( const unsigned index : m_EntriesByCustomSort )
         for( std::string_view directory = m_Listing->Directory(index); directory.size() > m_Tree.root.size();
              directory = TreeParentDirectory(directory) )
@@ -290,6 +291,7 @@ void Model::KeepTreeAncestorsOfFilteredEntries()
     if( needed.empty() )
         return;
 
+    bool added = false;
     HardFilter without_text = m_HardFiltering;
     without_text.text = TextualFilter::NoFilter();
     QuickSearchHighlight unused;
@@ -302,7 +304,10 @@ void Model::KeepTreeAncestorsOfFilteredEntries()
             continue;
         m_VolatileData[i].toggle_shown(true);
         m_EntriesByCustomSort.push_back(i);
+        added = true;
     }
+    if( added ) // back to the raw order, which is what the sort starts from (and keeps without a sort mode)
+        std::ranges::sort(m_EntriesByCustomSort);
 }
 
 bool Model::ArrangeSortedAsTree()

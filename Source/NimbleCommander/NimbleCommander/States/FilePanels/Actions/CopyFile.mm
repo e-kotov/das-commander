@@ -171,10 +171,13 @@ void CopyAs::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
                   actual_path = std::move(*written);
           dispatch_to_main_queue([=] {
               if( PanelController *const panel = weak_panel ) {
+                  const auto directory = std::filesystem::path(actual_path).parent_path().native() + "/";
+                  // Das Commander: the copy can also be in a folder expanded in the panel
                   if( panel.isUniform &&
-                      panel.currentDirectoryPath == std::filesystem::path(actual_path).parent_path().native() + "/" ) {
+                      (panel.currentDirectoryPath == directory || panel.data.Tree().IsExpanded(directory)) ) {
                       nc::panel::DelayedFocusing req;
                       req.filename = std::filesystem::path(actual_path).filename().native();
+                      req.directory = directory;
                       [panel scheduleDelayedFocusing:req];
                   }
               }

@@ -296,6 +296,7 @@ static bool HasNoModifiers(NSEvent *_event)
 
 - (void)mouseDown:(NSEvent *)event
 {
+    m_DisclosureClick = false;
     const NSPoint local_point = [self convertPoint:event.locationInWindow fromView:nil];
     if( const auto tree_row = self.treeRow;
         tree_row.expandable && NSPointInRect(local_point, tree_row.DisclosureRect(self.bounds)) ) {
