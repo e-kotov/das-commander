@@ -394,14 +394,16 @@ static NCAppDelegate *g_Me = nil;
     }
 }
 
-- (void)applicationDidFinishLaunching:(NSNotification *) [[maybe_unused]] _notification
+- (void)applicationDidFinishLaunching:(NSNotification *)_notification
 {
     m_FinishedLaunching.toggle();
 
     if( self.mainWindowControllers.empty() ) {
         [self applicationOpenUntitledFile:NSApp]; // if there's no restored windows - we'll create a
                                                   // freshly new one
-        if( !self.mainWindowControllers.empty() )
+        // Launched to open a file or run a service: that request may use this window.
+        const id default_launch = _notification.userInfo[NSApplicationLaunchIsDefaultLaunchKey];
+        if( !self.mainWindowControllers.empty() && default_launch != nil && ![default_launch boolValue] )
             nc::core::NoteWindowOpenedAtLaunch(self.mainWindowControllers.front());
     }
 

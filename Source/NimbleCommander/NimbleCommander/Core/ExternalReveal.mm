@@ -59,8 +59,10 @@
         FilePanelOverlappedTerminal *const terminal =
             nc::objc_cast<FilePanelOverlappedTerminal>(left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay);
         // The new tab starts as a copy of the current one, like Command-T, so it is never left empty if the
-        // requested folder fails to load.
+        // requested folder fails to load. Terminals follow the requested folder once it loads, not this copy.
+        m_SkipTerminalFolderSync = true;
         panel = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:true];
+        m_SkipTerminalFolderSync = false;
         if( terminal != nil && (left ? m_SplitView.rightOverlay : m_SplitView.leftOverlay) == nil ) {
             if( left )
                 m_SplitView.rightOverlay = terminal;
@@ -71,7 +73,9 @@
             return;
     }
     else {
+        m_SkipTerminalFolderSync = true; // as above: follow the requested folder, not the current one
         [self ActivatePanelByController:panel];
+        m_SkipTerminalFolderSync = false;
     }
     (void)[panel GoToDirWithContext:_request];
 }
@@ -103,13 +107,13 @@ void NoteWindowOpenedAtLaunch(NCMainWindowController *_window)
 // Only the first request after launch, within the grace period, can claim the window the app opened itself.
 static ExternalRevealWindow ClassifyFrontmostWindow(NCMainWindowController *_frontmost)
 {
-    if( _frontmost == nil )
-        return ExternalRevealWindow::None;
     auto &launch = OpenedAtLaunch();
     NCMainWindowController *const launch_window = launch.window;
-    const bool fresh =
-        launch_window == _frontmost && std::chrono::steady_clock::now() - launch.when < g_ExternalRevealLaunchGrace;
+    const bool fresh = launch_window != nil && launch_window == _frontmost &&
+                       std::chrono::steady_clock::now() - launch.when < g_ExternalRevealLaunchGrace;
     launch = {};
+    if( _frontmost == nil )
+        return ExternalRevealWindow::None;
     return fresh ? ExternalRevealWindow::OpenedAtLaunch : ExternalRevealWindow::Existing;
 }
 

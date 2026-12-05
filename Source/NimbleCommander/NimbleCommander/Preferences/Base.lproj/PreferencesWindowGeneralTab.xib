@@ -148,7 +148,7 @@
                             </items>
                         </menu>
                     </popUpButtonCell>
-                    <string key="toolTip">Where folders and items open when they come from the Reveal in Das Commander and Open Folder in Das Commander services, the Dock icon or open -a. New Tab uses the last active pane of the frontmost window.</string>
+                    <string key="toolTip">Where folders and items open when they come from the Reveal in Das Commander and Open Folder in Das Commander services, the Dock icon or open -a. New Tab uses the last active pane of the front window with file panels.</string>
                     <constraints>
                         <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="130" id="RvP-wd-Ext"/>
                     </constraints>
