@@ -277,6 +277,28 @@
       "comment" : "Message text asking if user really wants to reset hotkeys to defaults",
       "extractionState" : "manual"
     },
+    "Back" : {
+      "comment" : "Settings window toolbar button",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "Back/Forward" : {
+      "comment" : "Settings window toolbar item label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back/Forward"
+          }
+        }
+      }
+    },
     "Background" : {
       "comment" : "Theme settings entry title",
       "localizations" : {
@@ -527,6 +549,17 @@
         }
       }
     },
+    "Forward" : {
+      "comment" : "Settings window toolbar button",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Forward"
+          }
+        }
+      }
+    },
     "Gallery mode" : {
       "comment" : "Theme settings group title",
       "localizations" : {
@@ -766,6 +799,17 @@
         }
       }
     },
+    "No Results for “%@”" : {
+      "comment" : "Settings search, no matches",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No Results for “%@”"
+          }
+        }
+      }
+    },
     "None" : {
       "comment" : "Language preferences tab status",
       "localizations" : {
@@ -942,6 +986,39 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Row vertical padding"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "comment" : "Settings window search field placeholder",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "Search %@ for “%@”" : {
+      "comment" : "Settings search, forward the query to a pane's filter",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Search %@ for “%@”"
+          }
+        }
+      }
+    },
+    "Search Settings" : {
+      "comment" : "Settings window search field label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Search Settings"
           }
         }
       }

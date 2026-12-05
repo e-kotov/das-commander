@@ -432,6 +432,9 @@
 		DA5C0B2E0000000000000008 /* GoToPalette_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0B2E0000000000000007 /* GoToPalette_UT.mm */; };
 		DA5C0B2E000000000000000A /* CommandPopoverInput_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */; };
 		DA5C0B2E000000000000000C /* GoToPaletteNavigation_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */; };
+		DA5E77500000000000000003 /* SettingsSearch.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000002 /* SettingsSearch.mm */; };
+		DA5E77500000000000000005 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000004 /* SettingsWindow.swift */; };
+		DA5E77500000000000000007 /* SettingsSearch_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000006 /* SettingsSearch_UT.mm */; };
 		DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000102 /* CompareFolders.mm */; };
 		DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000202 /* OpenWithPicker.mm */; };
 		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
@@ -1507,6 +1510,10 @@
 		DA5C0B2E0000000000000007 /* GoToPalette_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GoToPalette_UT.mm; path = NimbleCommander/Tests/GoToPalette_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CommandPopoverInput_UT.mm; path = NimbleCommander/Tests/CommandPopoverInput_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GoToPaletteNavigation_UT.mm; path = NimbleCommander/Tests/GoToPaletteNavigation_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77500000000000000001 /* SettingsSearch.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsSearch.h; path = NimbleCommander/Preferences/SettingsSearch.h; sourceTree = SOURCE_ROOT; };
+		DA5E77500000000000000002 /* SettingsSearch.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsSearch.mm; path = NimbleCommander/Preferences/SettingsSearch.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77500000000000000004 /* SettingsWindow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SettingsWindow.swift; path = NimbleCommander/Preferences/SettingsWindow.swift; sourceTree = SOURCE_ROOT; };
+		DA5E77500000000000000006 /* SettingsSearch_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsSearch_UT.mm; path = NimbleCommander/Tests/SettingsSearch_UT.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000101 /* CompareFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CompareFolders.h; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000102 /* CompareFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CompareFolders.mm; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000201 /* OpenWithPicker.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenWithPicker.h; path = NimbleCommander/States/FilePanels/Actions/OpenWithPicker.h; sourceTree = SOURCE_ROOT; };
@@ -1886,6 +1893,7 @@
 				DA5C0B2E0000000000000007 /* GoToPalette_UT.mm */,
 				DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */,
 				DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */,
+				DA5E77500000000000000006 /* SettingsSearch_UT.mm */,
 				DAC0F04B0000000000000C11 /* GhosttyShellViewHost_UT.mm */,
 				CF5DE0C02584157B00604DEE /* Tests.h */,
 				CF5DE0C12584157B00604DEE /* Tests.cpp */,
@@ -2486,6 +2494,9 @@
 				DAC0F04B0000000000000B02 /* TerminalBackend.mm */,
 				DAC0F04B0000000000000C01 /* GhosttyShellViewHost.h */,
 				DAC0F04B0000000000000C02 /* GhosttyShellViewHost.mm */,
+				DA5E77500000000000000001 /* SettingsSearch.h */,
+				DA5E77500000000000000002 /* SettingsSearch.mm */,
+				DA5E77500000000000000004 /* SettingsWindow.swift */,
 			);
 			name = "Das Commander Features";
 			sourceTree = "<group>";
@@ -3380,6 +3391,8 @@
 				DA5C0B1E0000000000000006 /* ShowCommandPalette.mm in Sources */,
 				DA5C0B2E0000000000000003 /* GoToPalette.mm in Sources */,
 				DA5C0B2E0000000000000006 /* ShowGoToPalette.mm in Sources */,
+				DA5E77500000000000000003 /* SettingsSearch.mm in Sources */,
+				DA5E77500000000000000005 /* SettingsWindow.swift in Sources */,
 				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
 				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
 				DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */,
@@ -3489,6 +3502,7 @@
 				DA5C0B2E0000000000000008 /* GoToPalette_UT.mm in Sources */,
 				DA5C0B2E000000000000000A /* CommandPopoverInput_UT.mm in Sources */,
 				DA5C0B2E000000000000000C /* GoToPaletteNavigation_UT.mm in Sources */,
+				DA5E77500000000000000007 /* SettingsSearch_UT.mm in Sources */,
 				DAC0F04B0000000000000C12 /* GhosttyShellViewHost_UT.mm in Sources */,
 				CF764CE72587661300D7ED17 /* DragSender_UT.mm in Sources */,
 				CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */,

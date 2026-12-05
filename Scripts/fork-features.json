@@ -84,5 +84,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"
     ],
     "manual": "With two panes and a few tabs, focus the right pane, then use Reveal in Das Commander on a file in Finder (Services menu): a new tab opens in the right pane with the file focused. Repeat with the left pane and with the terminal focused (below the panels and in the opposite panel). Use Open Folder in Das Commander on a folder, and drop a file on the Dock icon. Switch Settings > General > Reveal from other apps in to Current Tab and New Window and repeat. Close all windows and reveal again: one window opens without an extra tab."
+  },
+  "Settings window with search": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/SettingsSearch_UT.mm"
+    ],
+    "manual": "Open Settings with Cmd-, and check that the sidebar lists every pane with its icon and that every pane fits without scrolling at the default size. Search for a General checkbox, for the Reveal from other apps setting (\"reveal\", \"new tab\"), for an item on a Panels section that is not shown (e.g. a Tags option), for a Themes property (\"secondary text\") and for something in Compression: each result opens its pane and section, scrolls to it and outlines the item. Check that Down and Up from the search field only highlight results, that Return or a click opens one, that Esc clears the search and Cmd-F returns to it. Pick the last result for any query and confirm the Hotkeys filter shows the query. While recording a shortcut in Hotkeys, Cmd-F, Cmd-[ and Cmd-] are recorded. Check Back and Forward (also Cmd-[ and Cmd-]), Cmd-W, a no-match query, a small window (the window cannot get narrower than the widest pane, panes scroll only vertically), a long result path in the sidebar (\"secondary text\" shows \"Themes › … › List mode\" rather than a word cut in half), light and dark appearance, the selected sidebar row, and that the window keeps its size after reopening. With a Panels layout selected, search for one of its details (e.g. \"text lines\" for Gallery), choose another layout, go Back to a different pane and open the old result: the pane and the history stay as they were and the list refreshes near the same place."
   }
 }
