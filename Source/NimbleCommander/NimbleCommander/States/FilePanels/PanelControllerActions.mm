@@ -12,6 +12,7 @@
 #include "Actions/OpenWithExternalEditor.h"
 #include "Actions/ToggleSort.h"
 #include "Actions/ToggleFlatView.h"
+#include "Actions/ToggleExpandableFolders.h"
 #include "Actions/FindFiles.h"
 #include "Actions/ShowGoToPopup.h"
 #include "Actions/MakeNew.h"
@@ -89,6 +90,7 @@ PanelActionsMap BuildPanelActionsMap(nc::config::Config &_global_config,
     add(@selector(ToggleExtensionlessFolders:), new ToggleSortingExtensionlessFolders);
     add(@selector(ToggleViewHiddenFiles:), new ToggleSortingShowHidden);
     add(@selector(onToggleFlatView:), new ToggleFlatView);
+    add(@selector(onToggleExpandableFolders:), new ToggleExpandableFolders);
     add(@selector(onToggleViewLayout1:), new ToggleLayout{0});
     add(@selector(onToggleViewLayout2:), new ToggleLayout{1});
     add(@selector(onToggleViewLayout3:), new ToggleLayout{2});

@@ -203,6 +203,7 @@ void Model::InstallLoad(PreparedLoad &&_prepared)
     m_EntriesBySoftFiltering = std::move(_prepared.entries_by_soft_filtering);
     m_Highlights = std::move(_prepared.highlights);
     m_Stats = _prepared.statistics;
+    InstallTree(std::move(_prepared.tree));
 }
 
 bool Model::IsIncomplete() const noexcept
@@ -432,6 +433,7 @@ Model::ReloadSnapshot Model::SnapshotForReload() const
     snapshot.hard_filtering = m_HardFiltering;
     snapshot.soft_filtering = m_SoftFiltering;
     snapshot.type = m_Type;
+    snapshot.tree = m_Tree;
     return snapshot;
 }
 
@@ -451,6 +453,7 @@ Model::PreparedLoad Model::PrepareReload(const VFSListingPtr &_listing, ReloadSn
     scratch.m_HardFiltering = std::move(_snapshot.hard_filtering);
     scratch.m_SoftFiltering = std::move(_snapshot.soft_filtering);
     scratch.m_Type = _snapshot.type;
+    scratch.m_Tree = std::move(_snapshot.tree);
     if( !scratch.m_Listing )
         throw std::logic_error("PanelData::PrepareReload: no previous listing");
 
@@ -489,7 +492,9 @@ Model::PreparedLoad Model::PrepareReload(const VFSListingPtr &_listing, ReloadSn
             }
         }
     }
-    else if( !_listing->IsUniform() && !scratch.m_Listing->IsUniform() ) {
+    else if( (!_listing->IsUniform() && !scratch.m_Listing->IsUniform()) || _snapshot.allow_mixed_uniformity ) {
+        // Das Commander: expanding the first folder or collapsing the last one switches between a
+        // uniform and a composed listing, the long keys match the entries of both kinds.
         auto src_keys = ProduceLongKeysForListing(*scratch.m_Listing);
         auto src_keys_ind = ProduceSortedIndirectIndecesForLongKeys(src_keys);
         auto dst_keys = ProduceLongKeysForListing(*_listing);
@@ -554,6 +559,7 @@ Model::PreparedLoad Model::PrepareReload(const VFSListingPtr &_listing, ReloadSn
     prepared.entries_by_soft_filtering = std::move(scratch.m_EntriesBySoftFiltering);
     prepared.highlights = std::move(scratch.m_Highlights);
     prepared.statistics = scratch.m_Stats;
+    prepared.tree = std::move(scratch.m_Tree);
     return prepared;
 }
 
@@ -688,10 +694,10 @@ std::span<const unsigned> Model::RawIndicesForName(std::string_view _filename) c
 
 std::string Model::DirectoryPathWithoutTrailingSlash() const
 {
-    if( !m_Listing->HasCommonDirectory() )
+    if( !m_Listing->HasCommonDirectory() && !IsTreeComposed() )
         return "";
 
-    std::string path = m_Listing->Directory(0);
+    std::string path = m_Listing->HasCommonDirectory() ? m_Listing->Directory(0) : m_Tree.root;
     if( path.size() > 1 )
         path.pop_back();
 
@@ -701,7 +707,7 @@ std::string Model::DirectoryPathWithoutTrailingSlash() const
 std::string Model::DirectoryPathWithTrailingSlash() const
 {
     if( !m_Listing->HasCommonDirectory() )
-        return "";
+        return IsTreeComposed() ? m_Tree.root : "";
     return m_Listing->Directory();
 }
 
@@ -716,7 +722,7 @@ std::string Model::DirectoryPathShort() const
 
 std::string Model::VerboseDirectoryFullPath() const
 {
-    if( !m_Listing || !m_Listing->IsUniform() )
+    if( !m_Listing || (!m_Listing->IsUniform() && !IsTreeComposed()) )
         return "";
     std::array<VFSHost *, 32> hosts;
     int hosts_n = 0;
@@ -730,7 +736,7 @@ std::string Model::VerboseDirectoryFullPath() const
     std::string s;
     while( hosts_n > 0 )
         s += hosts[--hosts_n]->Configuration().VerboseJunction();
-    s += m_Listing->Directory();
+    s += DirectoryPathWithTrailingSlash();
     if( s.back() != '/' )
         s += '/';
     return s;
@@ -934,6 +940,8 @@ std::vector<VFSListingItem> Model::SelectedEntriesUnsorted() const
     for( int i = 0, e = static_cast<int>(m_VolatileData.size()); i != e; ++i )
         if( m_VolatileData[i].is_selected() )
             list.emplace_back(m_Listing->Item(i));
+    if( IsTreeComposed() )
+        TreeDropCoveredEntries(list);
     return list;
 }
 
@@ -948,6 +956,8 @@ std::vector<VFSListingItem> Model::SelectedEntriesSorted() const
         if( m_VolatileData[raw_index].is_selected() )
             list.emplace_back(m_Listing->Item(raw_index));
     }
+    if( IsTreeComposed() )
+        TreeDropCoveredEntries(list);
     return list;
 }
 
@@ -1152,14 +1162,17 @@ void Model::DoSortWithHardFiltering()
                 m_EntriesByCustomSort.push_back(i);
             }
         }
+        KeepTreeAncestorsOfFilteredEntries(); // Das Commander: a match inside an expanded folder
     }
     else {
         m_EntriesByCustomSort.resize(m_Listing->Count());
         std::ranges::iota(m_EntriesByCustomSort, 0);
     }
 
-    if( m_EntriesByCustomSort.empty() || m_CustomSortMode.sort == SortMode::SortNoSort )
+    if( m_EntriesByCustomSort.empty() || m_CustomSortMode.sort == SortMode::SortNoSort ) {
+        ArrangeSortedAsTree();
         return; // we're already done
+    }
 
     // do not touch dotdot directory. however, in some cases (root dir for example) there will be
     // no dotdot dir. also assumes that no filtering will exclude dotdot dir
@@ -1170,6 +1183,9 @@ void Model::DoSortWithHardFiltering()
         std::sort(first, last, IndirectListingComparator{*m_Listing, m_VolatileData, m_CustomSortMode});
     else
         pstld::sort(first, last, IndirectListingComparator{*m_Listing, m_VolatileData, m_CustomSortMode});
+
+    if( ArrangeSortedAsTree() )
+        return;
 
     m_ReverseToCustomSort.resize(size);
     std::ranges::fill(m_ReverseToCustomSort, std::numeric_limits<unsigned>::max());

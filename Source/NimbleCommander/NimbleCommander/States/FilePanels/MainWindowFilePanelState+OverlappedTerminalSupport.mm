@@ -10,6 +10,7 @@
 #include "PanelView.h"
 #include <Panel/PanelViewKeystrokeSink.h>
 #include "PanelController.h"
+#include <Panel/PanelData.h>
 #include "PanelAux.h"
 #include "PanelHistory.h"
 #include <NimbleCommander/Bootstrap/Config.h>
@@ -251,10 +252,14 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         pc = m_LastFocusedPanelController;
     if( pc && pc.vfs->IsNativeFS() )
         if( auto entry = pc.view.item ) {
+            // Das Commander: an entry of an expanded folder is given relative to the panel's folder
+            std::string name{entry.Filename()};
+            if( const auto &root = pc.currentDirectoryPath; pc.data.IsTreeComposed() && entry.Path().starts_with(root) )
+                name = entry.Path().substr(root.size());
             if( IsEligbleToTryToExecuteInConsole(entry) && m_OverlappedTerminal->terminal.isShellVirgin )
-                [m_OverlappedTerminal->terminal feedShellWithInput:"./"s + std::string{entry.Filename()}];
+                [m_OverlappedTerminal->terminal feedShellWithInput:"./"s + name];
             else
-                [m_OverlappedTerminal->terminal feedShellWithInput:std::string{entry.Filename()}];
+                [m_OverlappedTerminal->terminal feedShellWithInput:name];
         }
 }
 
@@ -289,9 +294,13 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     }
 }
 
-- (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename
-                                           at:(const std::string &) [[maybe_unused]] _path
+- (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename at:(const std::string &)_path
 {
+    // Das Commander: "./name" below runs in the panel's directory, which an entry of an expanded
+    // folder isn't in - that one goes to a terminal started in its own folder instead
+    if( PanelController *const pc = self.activePanelController;
+        pc && pc.data.IsTreeComposed() && _path != pc.currentDirectoryPath )
+        return false;
     if( self.overlappedTerminalVisible && m_OverlappedTerminal->terminal.state == ShellTask::TaskState::Shell &&
         m_OverlappedTerminal->terminal.isShellVirgin ) {
         // assumes that _filename is eligible to execute in terminal (should be check by PanelController before)

@@ -438,6 +438,9 @@
 		DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000102 /* CompareFolders.mm */; };
 		DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000202 /* OpenWithPicker.mm */; };
 		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
+		DAC0F04B0000000000000D03 /* PanelTreeController.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000D02 /* PanelTreeController.mm */; };
+		DAC0F04B0000000000000D06 /* ToggleExpandableFolders.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000D05 /* ToggleExpandableFolders.mm */; };
+		DAC0F04B0000000000000D09 /* PanelListViewTree.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000D08 /* PanelListViewTree.mm */; };
 		DAC0F04B0000000000000403 /* ArchiveFileEditing.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000402 /* ArchiveFileEditing.mm */; };
 		DAC0F04B0000000000000503 /* TerminalLaunch.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000502 /* TerminalLaunch.mm */; };
 		DAC0F04B0000000000000B03 /* TerminalBackend.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000B02 /* TerminalBackend.mm */; };
@@ -1505,6 +1508,12 @@
 		DA5D5B1421C220717C539A11 /* SFTPAskpassPrompt.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SFTPAskpassPrompt.mm; path = NimbleCommander/Core/SFTPAskpassPrompt.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000001 /* GoToPalette.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GoToPalette.h; path = NimbleCommander/States/FilePanels/GoToPalette.h; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000002 /* GoToPalette.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GoToPalette.mm; path = NimbleCommander/States/FilePanels/GoToPalette.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000D01 /* PanelTreeController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelTreeController.h; path = NimbleCommander/States/FilePanels/PanelTreeController.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000D02 /* PanelTreeController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelTreeController.mm; path = NimbleCommander/States/FilePanels/PanelTreeController.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000D04 /* ToggleExpandableFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ToggleExpandableFolders.h; path = NimbleCommander/States/FilePanels/Actions/ToggleExpandableFolders.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000D05 /* ToggleExpandableFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ToggleExpandableFolders.mm; path = NimbleCommander/States/FilePanels/Actions/ToggleExpandableFolders.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000D07 /* PanelListViewTree.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelListViewTree.h; path = NimbleCommander/States/FilePanels/List/PanelListViewTree.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000D08 /* PanelListViewTree.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelListViewTree.mm; path = NimbleCommander/States/FilePanels/List/PanelListViewTree.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000004 /* ShowGoToPalette.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ShowGoToPalette.h; path = NimbleCommander/States/FilePanels/Actions/ShowGoToPalette.h; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000005 /* ShowGoToPalette.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ShowGoToPalette.mm; path = NimbleCommander/States/FilePanels/Actions/ShowGoToPalette.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0B2E0000000000000007 /* GoToPalette_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = GoToPalette_UT.mm; path = NimbleCommander/Tests/GoToPalette_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -2497,6 +2506,12 @@
 				DA5E77500000000000000001 /* SettingsSearch.h */,
 				DA5E77500000000000000002 /* SettingsSearch.mm */,
 				DA5E77500000000000000004 /* SettingsWindow.swift */,
+				DAC0F04B0000000000000D01 /* PanelTreeController.h */,
+				DAC0F04B0000000000000D02 /* PanelTreeController.mm */,
+				DAC0F04B0000000000000D04 /* ToggleExpandableFolders.h */,
+				DAC0F04B0000000000000D05 /* ToggleExpandableFolders.mm */,
+				DAC0F04B0000000000000D07 /* PanelListViewTree.h */,
+				DAC0F04B0000000000000D08 /* PanelListViewTree.mm */,
 			);
 			name = "Das Commander Features";
 			sourceTree = "<group>";
@@ -3396,6 +3411,9 @@
 				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
 				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
 				DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */,
+				DAC0F04B0000000000000D03 /* PanelTreeController.mm in Sources */,
+				DAC0F04B0000000000000D06 /* ToggleExpandableFolders.mm in Sources */,
+				DAC0F04B0000000000000D09 /* PanelListViewTree.mm in Sources */,
 				DAC0F04B0000000000000403 /* ArchiveFileEditing.mm in Sources */,
 				DAC0F04B0000000000000503 /* TerminalLaunch.mm in Sources */,
 				DAC0F04B0000000000000B03 /* TerminalBackend.mm in Sources */,

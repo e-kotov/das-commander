@@ -251,18 +251,20 @@ static std::vector<vfs::VFSPath> OtherWindowsPaths(MainWindowFilePanelState *_cu
     return other_paths;
 }
 
+// Das Commander: takes the panel's directory rather than its listing, which isn't uniform while
+// folders are expanded.
 static std::vector<std::pair<core::VFSInstancePromise, std::string>>
-ProduceLocationsForParentDirectories(const VFSListing &_listing, core::VFSInstanceManager &_vfs_mgr)
+ProduceLocationsForParentDirectories(VFSHostPtr _host,
+                                     const std::string &_directory,
+                                     core::VFSInstanceManager &_vfs_mgr)
 {
-    if( !_listing.IsUniform() ) {
-        auto msg = "ProduceLocationsForParentDirectories: _listing should be uniform";
-        throw std::invalid_argument(msg);
-    }
+    if( !_host || _directory.empty() )
+        throw std::invalid_argument("ProduceLocationsForParentDirectories: the panel should show a directory");
 
     std::vector<std::pair<core::VFSInstancePromise, std::string>> result;
 
-    auto host = _listing.Host();
-    std::filesystem::path dir = EnsureNoTrailingSlash(_listing.Directory());
+    auto host = std::move(_host);
+    std::filesystem::path dir = EnsureNoTrailingSlash(_directory);
     while( host ) {
 
         bool brk = false;
@@ -448,7 +450,8 @@ GoToPopupsBase::BuildParentFoldersQuickList(PanelController *_panel) const
 
     CommandItemBuilder builder{m_NetMgr, mediator};
 
-    for( const auto &i : ProduceLocationsForParentDirectories(_panel.data.Listing(), _panel.vfsInstanceManager) )
+    for( const auto &i :
+         ProduceLocationsForParentDirectories(_panel.vfs, _panel.currentDirectoryPath, _panel.vfsInstanceManager) )
         [popover addItem:builder.ItemForPromiseAndPath(i.first, i.second)];
 
     return {popover, mediator};

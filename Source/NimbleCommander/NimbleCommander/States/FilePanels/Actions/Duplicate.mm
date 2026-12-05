@@ -65,12 +65,13 @@ static void CommonPerform(PanelController *_target, const std::vector<VFSListing
 
         if( &item == &_items.front() ) {
             __weak PanelController *weak_panel = _target;
-            auto finish_handler = [weak_panel, duplicate] {
-                dispatch_to_main_queue([weak_panel, duplicate] {
+            auto finish_handler = [weak_panel, duplicate, directory = item.Directory()] {
+                dispatch_to_main_queue([weak_panel, duplicate, directory] {
                     if( PanelController *const panel = weak_panel ) {
                         [panel hintAboutFilesystemChange];
                         nc::panel::DelayedFocusing req;
                         req.filename = duplicate;
+                        req.directory = directory; // Das Commander: e.g. inside an expanded folder
                         req.timeout = std::chrono::seconds{1};
                         [panel scheduleDelayedFocusing:req];
                     }

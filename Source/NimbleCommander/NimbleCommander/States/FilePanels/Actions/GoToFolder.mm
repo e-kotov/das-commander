@@ -154,7 +154,7 @@ bool GoToEnclosingFolder::Predicate(PanelController *_target) const
     [[clang::no_destroy]] static const auto root = "/"s;
 
     if( _target.isUniform ) {
-        if( _target.data.Listing().Directory() != root )
+        if( _target.data.DirectoryPathWithTrailingSlash() != root ) // Das Commander: also with expanded folders
             return true;
 
         return _target.vfs->Parent() != nullptr;
