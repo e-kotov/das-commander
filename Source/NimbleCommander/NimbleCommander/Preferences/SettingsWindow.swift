@@ -144,15 +144,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         updateNavigationControl()
     }
 
-    fileprivate func reveal(_ entry: NCSettingsSearchEntry) {
+    /// Returns false when the entry's control is gone, e.g. a Panels layout detail after another
+    /// layout was selected.
+    @discardableResult
+    fileprivate func reveal(_ entry: NCSettingsSearchEntry) -> Bool {
         select(paneIdentifier: entry.paneIdentifier)
-        guard let paneView = detail.pane?.view else { return }
-        if NCSettingsSearch.reveal(entry, in: paneView) {
-            // Outline once the pane has laid out the section it may just have switched to.
-            DispatchQueue.main.async {
-                NCSettingsSearch.flash(entry, in: paneView)
-            }
+        guard let paneView = detail.pane?.view, NCSettingsSearch.reveal(entry, in: paneView) else { return false }
+        // Outline once the pane has laid out the section it may just have switched to.
+        DispatchQueue.main.async {
+            NCSettingsSearch.flash(entry, in: paneView)
         }
+        return true
     }
 
     fileprivate func applyFilter(_ entry: NCSettingsSearchEntry, query: String) {
@@ -193,7 +195,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     // MARK: - Search
 
-    /// Re-read the panes at the start of every search: some show or hide controls as settings change.
+    /// Re-read the panes for every query: some show, hide or swap controls as settings change.
     fileprivate func rebuildSearchIndex() {
         searchIndex = panes.flatMap {
             NCSettingsSearch.entries(forPaneView: $0.view, identifier: $0.identifier, title: $0.toolbarItemLabel)
@@ -447,7 +449,7 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
 
     private func setQuery(_ newQuery: String) {
         let trimmed = newQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if query.isEmpty && !trimmed.isEmpty {
+        if !trimmed.isEmpty {
             owner?.rebuildSearchIndex()
         }
         query = trimmed
@@ -477,8 +479,9 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
         case let .result(entry):
             if entry.kind == .filter {
                 owner?.applyFilter(entry, query: query)
-            } else {
-                owner?.reveal(entry)
+            } else if owner?.reveal(entry) == false {
+                // The pane changed since the search: show what matches now.
+                setQuery(query)
             }
         }
     }
@@ -499,11 +502,10 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
             return true
         case #selector(NSResponder.insertNewline(_:)):
             if query.isEmpty { return false }
-            if tableView.selectedRow < 0 {
-                moveSelection(by: 1)
-            } else {
-                activate(row: tableView.selectedRow)
-            }
+            guard !rows.isEmpty else { return true }
+            let row = max(tableView.selectedRow, 0)
+            setSelection(row)
+            activate(row: row)
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             if searchField.stringValue.isEmpty { return false }

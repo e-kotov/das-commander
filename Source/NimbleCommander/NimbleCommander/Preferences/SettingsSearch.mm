@@ -271,7 +271,8 @@ struct Indexer {
                          NSInteger &_budget)
     {
         const NSInteger count = [_source outlineView:_outline numberOfChildrenOfItem:_item];
-        for( NSInteger i = 0; i < count && _budget > 0; ++i, --_budget ) {
+        for( NSInteger i = 0; i < count && _budget > 0; ++i ) {
+            --_budget; // before descending, so that depth is bounded too
             const id child = [_source outlineView:_outline child:i ofItem:_item];
             NSString *const title = TitleOfOutlineItem(child);
             if( title == nil )
@@ -474,6 +475,40 @@ NSView *ControlRightOfLabel(NSTextField *_label)
     return best;
 }
 
+// A section that is a whole tab page: switching to it is the answer, there is nothing to outline.
+bool IsTabPage(NCSettingsSearchEntry *_entry)
+{
+    return _entry.kind == NCSettingsSearchEntryKindSection && _entry.outlineItem == nil &&
+           ![_entry.target isKindOfClass:NSBox.class];
+}
+
+// Where the entry is, in the pane's coordinates: the target, widened to the control right of a
+// label; for an outline item, the visible part of its row.
+NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
+{
+    NSView *const target = _entry.target;
+    if( target == nil || ![target isDescendantOf:_pane_view] )
+        return NSZeroRect;
+
+    if( auto outline = objc_cast<NSOutlineView>(target); outline && _entry.outlineItem ) {
+        const NSInteger row = [outline rowForItem:_entry.outlineItem];
+        if( row < 0 )
+            return NSZeroRect;
+        const NSRect row_rect = NSIntersectionRect([outline rectOfRow:row], outline.visibleRect);
+        if( NSIsEmptyRect(row_rect) )
+            return NSZeroRect;
+        return NSIntersectionRect(NSInsetRect([_pane_view convertRect:row_rect fromView:outline], -2., -1.),
+                                  _pane_view.bounds);
+    }
+
+    NSRect rect = [_pane_view convertRect:target.bounds fromView:target];
+    if( auto label = objc_cast<NSTextField>(target) ) {
+        if( NSView *const control = ControlRightOfLabel(label) )
+            rect = NSUnionRect(rect, [_pane_view convertRect:control.bounds fromView:control]);
+    }
+    return NSIntersectionRect(NSInsetRect(rect, -5., -3.), _pane_view.bounds);
+}
+
 } // namespace
 
 @implementation NCSettingsSearch
@@ -591,9 +626,15 @@ NSView *ControlRightOfLabel(NSTextField *_label)
             return NO;
         [outline selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:false];
         [outline scrollRowToVisible:row];
-        return YES;
     }
-    [target scrollRectToVisible:target.bounds];
+    else {
+        [target scrollRectToVisible:target.bounds];
+    }
+    // The scrolls above move the closest scroll view only; the pane itself sits in a scroll view
+    // too, which matters when the window is smaller than the pane.
+    const NSRect rect = TargetRect(_entry, _pane_view);
+    if( !NSIsEmptyRect(rect) && !IsTabPage(_entry) )
+        [_pane_view scrollRectToVisible:NSInsetRect(rect, -8., -8.)];
     return YES;
 }
 
@@ -602,46 +643,31 @@ NSView *ControlRightOfLabel(NSTextField *_label)
     NSView *const target = _entry.target;
     if( target == nil || ![target isDescendantOf:_pane_view] || target.isHiddenOrHasHiddenAncestor )
         return NSZeroRect;
-    // A tab's whole page is not worth outlining: switching to it is the answer.
-    if( _entry.kind == NCSettingsSearchEntryKindSection && ![target isKindOfClass:NSBox.class] &&
-        _entry.outlineItem == nil )
+    if( _entry.kind == NCSettingsSearchEntryKindPane || IsTabPage(_entry) )
         return NSZeroRect;
-    if( _entry.kind == NCSettingsSearchEntryKindPane )
-        return NSZeroRect;
-
-    if( auto outline = objc_cast<NSOutlineView>(target); outline && _entry.outlineItem ) {
-        const NSInteger row = [outline rowForItem:_entry.outlineItem];
-        if( row < 0 )
-            return NSZeroRect;
-        NSRect row_rect = NSIntersectionRect([outline rectOfRow:row], outline.visibleRect);
-        if( NSIsEmptyRect(row_rect) )
-            return NSZeroRect;
-        row_rect = [_pane_view convertRect:row_rect fromView:outline];
-        return NSIntersectionRect(NSInsetRect(row_rect, -2., -1.), _pane_view.bounds);
-    }
-
-    NSRect rect = [_pane_view convertRect:target.bounds fromView:target];
-    if( auto label = objc_cast<NSTextField>(target) ) {
-        if( NSView *const control = ControlRightOfLabel(label) )
-            rect = NSUnionRect(rect, [_pane_view convertRect:control.bounds fromView:control]);
-    }
-    rect = NSInsetRect(rect, -5., -3.);
-    return NSIntersectionRect(rect, _pane_view.bounds);
+    return TargetRect(_entry, _pane_view);
 }
 
 + (void)flashEntry:(NCSettingsSearchEntry *)_entry inPaneView:(NSView *)_pane_view
 {
-    for( NSView *view in [_pane_view.subviews copy] )
-        if( [view isKindOfClass:NCSettingsSearchHighlightView.class] )
-            [view removeFromSuperview];
+    static __weak NCSettingsSearchHighlightView *g_Last;
+    [g_Last removeFromSuperview];
 
-    const NSRect rect = [self highlightRectForEntry:_entry inPaneView:_pane_view];
+    NSRect rect = [self highlightRectForEntry:_entry inPaneView:_pane_view];
     if( NSIsEmptyRect(rect) )
         return;
 
+    // An outline row is outlined inside the outline view, so that the mark scrolls with the row.
+    NSView *host = _pane_view;
+    if( auto outline = objc_cast<NSOutlineView>(_entry.target); outline && _entry.outlineItem ) {
+        host = outline;
+        rect = NSInsetRect([outline rectOfRow:[outline rowForItem:_entry.outlineItem]], 1., 0.);
+    }
+
     NCSettingsSearchHighlightView *const highlight = [[NCSettingsSearchHighlightView alloc] initWithFrame:rect];
     highlight.wantsLayer = true;
-    [_pane_view addSubview:highlight positioned:NSWindowAbove relativeTo:nil];
+    [host addSubview:highlight positioned:NSWindowAbove relativeTo:nil];
+    g_Last = highlight;
 
     __weak NCSettingsSearchHighlightView *const weak_highlight = highlight;
     dispatch_after(

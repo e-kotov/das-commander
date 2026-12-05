@@ -305,6 +305,19 @@ TEST_CASE(PREFIX "reveals an item on another tab through the pane's segmented co
     CHECK([pane.parts.selectedTabViewItem.label isEqualToString:@"Behaviour"]);
 }
 
+TEST_CASE(PREFIX "scrolls a pane larger than its window to the item and the control beside it")
+{
+    const TestPane pane;
+    NSScrollView *const scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 400, 150)];
+    scroll.documentView = pane.root;
+    [scroll.contentView scrollToPoint:NSZeroPoint];
+    REQUIRE(!NSContainsRect(scroll.documentVisibleRect, pane.hiddenFilesPopup.frame));
+
+    REQUIRE([NCSettingsSearch revealEntry:Find(pane.Entries(), @"Show hidden files") inPaneView:pane.root]);
+    CHECK(NSContainsRect(scroll.documentVisibleRect, pane.hiddenFilesLabel.frame));
+    CHECK(NSContainsRect(scroll.documentVisibleRect, pane.hiddenFilesPopup.frame));
+}
+
 TEST_CASE(PREFIX "outlines a label together with the control beside it")
 {
     const TestPane pane;
