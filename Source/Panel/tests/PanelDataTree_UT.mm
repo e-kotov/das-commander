@@ -78,10 +78,7 @@ struct Fixture {
         return result;
     }
 
-    void ExpandAll()
-    {
-        data.ReLoadTree(Compose({a, b, c}), {"/r/a/", "/r/b/", "/r/b/c/"});
-    }
+    void ExpandAll() { data.ReLoadTree(Compose({a, b, c}), {"/r/a/", "/r/b/", "/r/b/c/"}); }
 };
 
 TEST_CASE(PREFIX "a plain directory is not composed and keeps its root")
@@ -408,8 +405,7 @@ TEST_CASE(PREFIX "TreeListingWithout collapses without fetching")
     f.ExpandAll();
     const auto without_b = TreeListingWithout(f.data.ListingPtr(), "/r/", std::vector<std::string>{"/r/a/"});
     f.data.ReLoadTree(without_b, {"/r/a/"});
-    CHECK(f.Shown() ==
-          std::vector<std::string>{"/r/..", "/r/a", "/r/a/a2.txt", "/r/a/same.txt", "/r/b", "/r/z.txt"});
+    CHECK(f.Shown() == std::vector<std::string>{"/r/..", "/r/a", "/r/a/a2.txt", "/r/a/same.txt", "/r/b", "/r/z.txt"});
 
     const auto plain = TreeListingWithout(f.data.ListingPtr(), "/r/", std::vector<std::string>{});
     CHECK(plain->IsUniform());
@@ -486,8 +482,7 @@ TEST_CASE(PREFIX "BuildTreeListing expands everything inside a folder, within th
     data.SetTreeEnabled(true);
     data.Load(BuildTreeListing(host, r, {}, {}, 0, {})->listing, Model::PanelType::Directory);
     data.ReLoadTree(built->listing, built->expanded);
-    CHECK(TreeSortPositionForPath(data, r + "a/b/c/", "deep") ==
-          TreeSortPositionForPath(data, r + "a/b/", "c") + 1);
+    CHECK(TreeSortPositionForPath(data, r + "a/b/c/", "deep") == TreeSortPositionForPath(data, r + "a/b/", "c") + 1);
 
     const auto limited = BuildTreeListing(host, r, {}, all, 0, {}, TreeBuildLimits{.max_expanded = 1});
     REQUIRE(limited);
@@ -523,8 +518,9 @@ TEST_CASE(PREFIX "quick folder comparison looks at the panel's own entries only"
     Fixture left;
     left.ExpandAll();
     Model right;
-    right.Load(MakeListing("/q/", {{"..", true}, {"a", true}, {"b", true}, {"z.txt", false, 5}, {"same.txt", false, 1}}),
-               Model::PanelType::Directory);
+    right.Load(
+        MakeListing("/q/", {{"..", true}, {"a", true}, {"b", true}, {"z.txt", false, 5}, {"same.txt", false, 1}}),
+        Model::PanelType::Directory);
     const auto comparison = CompareFolders(left.data, right);
     // only "same.txt" differs: it is in "/q/" but in the left panel just inside the expanded folders
     CHECK(comparison.differences == 1);

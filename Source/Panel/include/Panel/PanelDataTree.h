@@ -84,7 +84,8 @@ std::vector<unsigned> ArrangeAsTree(const VFSListing &_listing, std::string_view
 
 // The name of the root's own entry that is or contains the entry '_filename' of '_directory', e.g.
 // "a" for "/r/", "/r/a/b/" and "x". Returns '_filename' for the root's own entries.
-[[nodiscard]] std::string TreeTopLevelName(std::string_view _root, std::string_view _directory, std::string_view _filename);
+[[nodiscard]] std::string
+TreeTopLevelName(std::string_view _root, std::string_view _directory, std::string_view _filename);
 
 // Leaves out the entries that are inside a folder that is itself in '_items', keeping the order.
 // An operation on a selected folder covers its contents already; acting on both would e.g. copy
@@ -123,8 +124,8 @@ struct TreeCommand {
 
 // Limits that keep a recursive expansion of a huge directory tree bounded.
 struct TreeBuildLimits {
-    size_t max_expanded = 1'000;   // folders expanded by ExpandAll
-    size_t max_entries = 100'000;  // entries in the composed listing before ExpandAll stops
+    size_t max_expanded = 1'000;  // folders expanded by ExpandAll
+    size_t max_entries = 100'000; // entries in the composed listing before ExpandAll stops
 };
 
 struct TreeBuildResult {

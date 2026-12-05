@@ -383,12 +383,12 @@ static bool ListsDirectory(const VFSListing &_listing, std::string_view _filenam
 }
 
 std::expected<TreeBuildResult, Error> BuildTreeListing(VFSHost &_host,
-                                                      std::string_view _root,
-                                                      std::span<const std::string> _expanded,
-                                                      std::span<const std::string> _expand_all,
-                                                      unsigned long _fetch_flags,
-                                                      const VFSCancelChecker &_cancel_checker,
-                                                      const TreeBuildLimits &_limits)
+                                                       std::string_view _root,
+                                                       std::span<const std::string> _expanded,
+                                                       std::span<const std::string> _expand_all,
+                                                       unsigned long _fetch_flags,
+                                                       const VFSCancelChecker &_cancel_checker,
+                                                       const TreeBuildLimits &_limits)
 {
     const auto cancelled = [&] { return _cancel_checker && _cancel_checker(); };
 
@@ -412,8 +412,7 @@ std::expected<TreeBuildResult, Error> BuildTreeListing(VFSHost &_host,
         todo = TreeExpandedWith(todo, directory);
 
     const auto inside_expand_all = [&](std::string_view _directory) {
-        return std::ranges::any_of(
-            _expand_all, [&](const std::string &_top) { return _directory.starts_with(_top); });
+        return std::ranges::any_of(_expand_all, [&](const std::string &_top) { return _directory.starts_with(_top); });
     };
 
     for( size_t i = 0; i < todo.size(); ++i ) {

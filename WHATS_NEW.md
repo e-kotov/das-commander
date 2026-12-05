@@ -1,5 +1,17 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Expandable folders in List view.** Turn on **View → Expandable Folders** (`Option + Cmd + E`)
+  to peek into folders in place, like Finder's list view. `Right` expands the folder under the
+  cursor, and pressing it again steps into it. `Left` collapses the folder, or steps back out to
+  the enclosing one. `Option + Right` expands a folder with all its subfolders, `Option + Left`
+  collapses the folder you are in, and a click on a triangle toggles its folder. While folders are
+  expanded, the panel still works as its own folder: copy and move targets, Paste, New Folder, the
+  header and the command line all use it, and a selected folder is copied, moved or deleted once
+  together with its contents. The setting is kept per panel and only applies to List layouts;
+  change the Option shortcuts in **Settings → Hotkeys** under **File Panels**.
+
 ## Version 2.4.0
 
 - **Reveal from Finder opens a new tab.** **Reveal in Das Commander** and **Open Folder in Das

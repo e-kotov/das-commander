@@ -163,7 +163,7 @@ struct KeyTags {
             return;
         case TreeCommand::Kind::Expand:
             m_Requested = data::TreeExpandedWith([self requested], _command.directory);
-            [self buildWithExpandAll:std::vector<std::string>{} force:false];
+            [self buildWithExpandAll:std::vector<std::string> {} force:false];
             return;
         case TreeCommand::Kind::ExpandAll:
             m_Requested = data::TreeExpandedWith([self requested], _command.directory);
@@ -258,7 +258,7 @@ struct KeyTags {
     if( pending != panel.data.Tree().expanded ) {
         // other folders were requested meanwhile - build them on top of the collapsed state
         m_Requested = pending;
-        [self buildWithExpandAll:std::vector<std::string>{} force:false];
+        [self buildWithExpandAll:std::vector<std::string> {} force:false];
     }
     else {
         m_Requested.clear();
@@ -271,7 +271,8 @@ struct KeyTags {
     ++*m_Generation;
     m_Requested.clear();
     if( panel && panel.data.IsTreeComposed() ) {
-        const auto listing = data::TreeListingWithout(panel.data.ListingPtr(), panel.data.Tree().root, std::vector<std::string>{});
+        const auto listing =
+            data::TreeListingWithout(panel.data.ListingPtr(), panel.data.Tree().root, std::vector<std::string>{});
         [panel installTreeListing:listing expanded:std::vector<std::string>{}];
     }
     m_Watchers.clear();
@@ -284,7 +285,7 @@ struct KeyTags {
         return;
     if( m_Requested.empty() )
         m_Requested = panel.data.Tree().expanded;
-    [self buildWithExpandAll:std::vector<std::string>{} force:_force];
+    [self buildWithExpandAll:std::vector<std::string> {} force:_force];
 }
 
 - (void)panelPathChanged
