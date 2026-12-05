@@ -83,6 +83,7 @@ struct TestPane {
     NSPopUpButton *hiddenFilesPopup;
     NSTextField *filter;
     NSTextField *bound;
+    NSTabView *details;
 
     TestPane()
     {
@@ -143,7 +144,7 @@ struct TestPane {
         [root addSubview:header];
 
         // A tab view driven by something else (like Panels → Layout's details): only the shown item.
-        NSTabView *const details = [[NSTabView alloc] initWithFrame:NSMakeRect(0, 0, 300, 90)];
+        details = [[NSTabView alloc] initWithFrame:NSMakeRect(0, 0, 300, 90)];
         details.tabViewType = NSNoTabsNoBorder;
         for( NSString *label in @[@"Brief", @"List"] ) {
             NSTabViewItem *const item = [[NSTabViewItem alloc] initWithIdentifier:label];
@@ -378,6 +379,58 @@ TEST_CASE(PREFIX "indexes and reveals the rows of a titled outline list")
     CHECK([NCSettingsSearch revealEntry:entry inPaneView:root]);
     CHECK([outline rowForItem:font] >= 0);
     CHECK(outline.selectedRow == [outline rowForItem:font]);
+}
+
+TEST_CASE(PREFIX "scrolls the pane to an outline row hidden by the pane's own scroll view")
+{
+    // A tall pane in a short window, with an outline list near its bottom, like Themes.
+    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 600)];
+    NSScrollView *const inner = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 400, 100)];
+    NSOutlineView *const outline = [[NSOutlineView alloc] initWithFrame:NSMakeRect(0, 0, 400, 100)];
+    NSTableColumn *const column = [[NSTableColumn alloc] initWithIdentifier:@"title"];
+    [outline addTableColumn:column];
+    outline.outlineTableColumn = column;
+    NCSettingsSearchTestOutline *const source = [NCSettingsSearchTestOutline new];
+    NSMutableArray<NCSettingsSearchTestNode *> *const colors = [NSMutableArray array];
+    for( int i = 0; i < 20; ++i )
+        [colors addObject:Node([NSString stringWithFormat:@"ANSI color %d", i])];
+    source.roots = @[Node(@"Terminal", colors)];
+    outline.dataSource = source;
+    inner.documentView = outline;
+    [root addSubview:inner];
+    [outline reloadData];
+    [outline expandItem:source.roots.firstObject];
+
+    NSScrollView *const outer = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200)];
+    outer.documentView = root;
+    [outer.contentView scrollToPoint:NSMakePoint(0, 400)]; // the top of the pane, away from the list
+    REQUIRE(!NSIntersectsRect(outer.documentVisibleRect, inner.frame));
+
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
+                                                                                identifier:@"ThemesPane"
+                                                                                     title:@"Themes"];
+    NCSettingsSearchEntry *const entry = Find(entries, @"ANSI color 19");
+    REQUIRE(entry != nil);
+    REQUIRE([NCSettingsSearch revealEntry:entry inPaneView:root]);
+    const NSInteger row = [outline rowForItem:colors.lastObject];
+    const NSRect row_in_pane = [root convertRect:[outline rectOfRow:row] fromView:outline];
+    CHECK(NSContainsRect(outer.documentVisibleRect, row_in_pane));
+    CHECK(!NSIsEmptyRect([NCSettingsSearch highlightRectForEntry:entry inPaneView:root]));
+}
+
+TEST_CASE(PREFIX "knows when a result's control has gone")
+{
+    const TestPane pane;
+    NSArray<NCSettingsSearchEntry *> *const entries = pane.Entries();
+    CHECK([NCSettingsSearch canRevealEntry:Find(entries, @"Panels") inPaneView:pane.root]);
+    CHECK([NCSettingsSearch canRevealEntry:Find(entries, @"Show tag colours") inPaneView:pane.root]); // other tab
+
+    // The shown layout detail goes away when the details switch, as when another layout is chosen.
+    NCSettingsSearchEntry *const detail = Find(entries, @"List column width");
+    REQUIRE([NCSettingsSearch canRevealEntry:detail inPaneView:pane.root]);
+    [pane.details selectTabViewItemAtIndex:0];
+    CHECK(![NCSettingsSearch canRevealEntry:detail inPaneView:pane.root]);
+    CHECK(![NCSettingsSearch revealEntry:detail inPaneView:pane.root]);
 }
 
 TEST_CASE(PREFIX "normalizes text into plain words")

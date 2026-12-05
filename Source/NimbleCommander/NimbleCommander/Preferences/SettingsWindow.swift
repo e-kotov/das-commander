@@ -148,6 +148,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// layout was selected.
     @discardableResult
     fileprivate func reveal(_ entry: NCSettingsSearchEntry) -> Bool {
+        // Check before switching, so a stale result leaves the shown pane and the history alone.
+        guard let target = pane(withIdentifier: entry.paneIdentifier),
+              NCSettingsSearch.canReveal(entry, in: target.view)
+        else { return false }
         select(paneIdentifier: entry.paneIdentifier)
         guard let paneView = detail.pane?.view, NCSettingsSearch.reveal(entry, in: paneView) else { return false }
         // Outline once the pane has laid out the section it may just have switched to.
@@ -480,8 +484,11 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
             if entry.kind == .filter {
                 owner?.applyFilter(entry, query: query)
             } else if owner?.reveal(entry) == false {
-                // The pane changed since the search: show what matches now.
+                // The pane changed since the search: show what matches now, near the same place.
                 setQuery(query)
+                if !rows.isEmpty {
+                    setSelection(min(row, rows.count - 1))
+                }
             }
         }
     }

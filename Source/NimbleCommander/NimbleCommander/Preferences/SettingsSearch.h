@@ -61,6 +61,10 @@ typedef NS_ENUM(uint8_t, NCSettingsSearchEntryKind) { // NOLINT(modernize-use-us
                                             inEntries:(NSArray<NCSettingsSearchEntry *> *)entries
     NS_SWIFT_NAME(results(forQuery:in:));
 
+/// Whether the entry's control is still in the pane, possibly on a tab that is not selected. False
+/// for a Panels layout detail once another layout is shown.
++ (BOOL)canRevealEntry:(NCSettingsSearchEntry *)entry inPaneView:(NSView *)paneView NS_SWIFT_NAME(canReveal(_:in:));
+
 /// Selects the tab view items leading to the entry (keeping a matching segmented control in step)
 /// and scrolls the target into view. Returns NO if the target is gone or not inside the pane.
 + (BOOL)revealEntry:(NCSettingsSearchEntry *)entry inPaneView:(NSView *)paneView NS_SWIFT_NAME(reveal(_:in:));

@@ -494,7 +494,11 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
         const NSInteger row = [outline rowForItem:_entry.outlineItem];
         if( row < 0 )
             return NSZeroRect;
-        const NSRect row_rect = NSIntersectionRect([outline rectOfRow:row], outline.visibleRect);
+        // The outline's own viewport, not visibleRect: that one is also clipped by the scroll view
+        // around the pane, and the point here is to find what that one must scroll to.
+        NSScrollView *const scroll = outline.enclosingScrollView;
+        const NSRect viewport = scroll ? scroll.documentVisibleRect : outline.bounds;
+        const NSRect row_rect = NSIntersectionRect([outline rectOfRow:row], viewport);
         if( NSIsEmptyRect(row_rect) )
             return NSZeroRect;
         return NSIntersectionRect(NSInsetRect([_pane_view convertRect:row_rect fromView:outline], -2., -1.),
@@ -591,6 +595,21 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
         [results addObject:match.entry];
     [results addObjectsFromArray:filters];
     return results;
+}
+
++ (BOOL)canRevealEntry:(NCSettingsSearchEntry *)_entry inPaneView:(NSView *)_pane_view
+{
+    if( _entry.kind == NCSettingsSearchEntryKindPane )
+        return YES;
+    NSView *const target = _entry.target;
+    if( target == nil )
+        return NO;
+    if( [target isDescendantOf:_pane_view] )
+        return YES;
+    // On a tab that is not selected yet, so outside the pane's views until revealed.
+    NSView *const page = _entry.tabItems.lastObject.view;
+    NSTabView *const tab_view = _entry.tabItems.firstObject.tabView;
+    return page != nil && tab_view != nil && [tab_view isDescendantOf:_pane_view] && [target isDescendantOf:page];
 }
 
 + (BOOL)revealEntry:(NCSettingsSearchEntry *)_entry inPaneView:(NSView *)_pane_view
