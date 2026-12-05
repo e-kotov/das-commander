@@ -53,6 +53,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         shouldCascadeWindows = false
         window.delegate = self
         window.settingsController = self
+        // A display's resolution or the scroller style can change while the window stays open.
+        for name in [NSApplication.didChangeScreenParametersNotification,
+                     NSScroller.preferredScrollerStyleDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(screenOrScrollersDidChange),
+                                                   name: name, object: nil)
+        }
 
         sidebar.owner = self
         sidebar.panes = panes
@@ -99,20 +105,29 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
     }
 
+    /// The room a vertical scroller takes from the detail when scrollers are always shown. Overlay
+    /// scrollers float over the content and take none.
+    private var scrollerGutter: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            : 0
+    }
+
     /// Big enough for every pane, so switching panes never scrolls or resizes on a normal screen.
     private var idealContentSize: NSSize {
         guard let window else { return .zero }
         let toolbarHeight = max(0, window.frame.height - window.contentLayoutRect.height)
         let size = paneSize
-        return NSSize(width: Metrics.sidebarWidth + size.width,
+        return NSSize(width: Metrics.sidebarWidth + size.width + scrollerGutter,
                       height: size.height + toolbarHeight + Metrics.paneTopPadding + Metrics.paneBottomPadding)
     }
 
-    /// As wide as the widest pane, so that panes scroll only vertically, unless the screen is too
-    /// narrow for that.
+    /// As wide as the widest pane and a vertical scroller, so that panes scroll only vertically,
+    /// but never wider than the screen leaves next to the sidebar.
     private var detailMinimumWidth: CGFloat {
         let screenWidth = (window?.screen ?? NSScreen.main)?.visibleFrame.width ?? .greatestFiniteMagnitude
-        return max(Metrics.detailMinimumWidth, min(paneSize.width, screenWidth - Metrics.sidebarWidth))
+        let wanted = max(Metrics.detailMinimumWidth, paneSize.width + scrollerGutter)
+        return max(0, min(wanted, screenWidth - Metrics.sidebarWidth))
     }
 
     private func updateMinimumWidth() {
@@ -266,6 +281,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     // MARK: - NSWindowDelegate
 
     func windowDidChangeScreen(_ notification: Notification) {
+        screenOrScrollersDidChange()
+    }
+
+    @objc private func screenOrScrollersDidChange() {
         updateMinimumWidth()
         fitToScreen()
     }
@@ -686,8 +705,9 @@ private final class SettingsSidebarCell: NSTableCellView {
             subtitle.stringValue = ""
             return
         }
-        // The text's room: the cell minus the icon, the gaps around it and the label's own padding.
-        let width = bounds.width - Metrics.cellTextInset - 4 - 4
+        // The text's room: the cell minus the icon and the gaps around it. Auto Layout places the
+        // label by its alignment rect, which already leaves out the label's own padding.
+        let width = bounds.width - Metrics.cellTextInset - 4
         let text = width > 0
             ? NCSettingsSearch.breadcrumb(for: entry, fittingWidth: width, font: subtitle.font ?? .systemFont(ofSize: 0))
             : entry.breadcrumb
