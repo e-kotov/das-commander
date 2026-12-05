@@ -1,0 +1,296 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#include "Tests.h"
+#include <NimbleCommander/Preferences/SettingsSearch.h>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#define PREFIX "SettingsSearch "
+
+// Plays the pane's part: switches its tab view when the segmented control is clicked, and counts
+// filter notifications like the Hotkeys pane does.
+@interface NCSettingsSearchTestPane : NSObject <NSTextFieldDelegate>
+@property(nonatomic) NSTabView *tabView;
+@property(nonatomic) int headerClicks;
+@property(nonatomic) int filterChanges;
+@end
+
+@implementation NCSettingsSearchTestPane
+@synthesize tabView;
+@synthesize headerClicks;
+@synthesize filterChanges;
+- (void)onHeaderClicked:(NSSegmentedControl *)_sender
+{
+    ++self.headerClicks;
+    [self.tabView selectTabViewItemAtIndex:_sender.selectedSegment];
+}
+- (void)controlTextDidChange:(NSNotification *) [[maybe_unused]] _notification
+{
+    ++self.filterChanges;
+}
+@end
+
+namespace {
+
+struct TestPane {
+    NCSettingsSearchTestPane *owner = [NCSettingsSearchTestPane new];
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 600, 420)];
+    NSMutableDictionary *model = [NSMutableDictionary dictionaryWithDictionary:@{@"value": @"Bound value text"}];
+    NSTabView *parts;
+    NSSegmentedControl *header;
+    NSButton *tagColours;
+    NSTextField *hiddenFilesLabel;
+    NSPopUpButton *hiddenFilesPopup;
+    NSTextField *filter;
+    NSTextField *bound;
+
+    TestPane()
+    {
+        hiddenFilesLabel = [NSTextField labelWithString:@"Show hidden files:"];
+        hiddenFilesLabel.frame = NSMakeRect(20, 380, 120, 17);
+        [root addSubview:hiddenFilesLabel];
+
+        hiddenFilesPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(146, 375, 160, 25)];
+        [hiddenFilesPopup addItemWithTitle:@"Always and everywhere"];
+        [root addSubview:hiddenFilesPopup];
+
+        NSButton *const smooth = [NSButton checkboxWithTitle:@"Enable smooth scrolling" target:nil action:nil];
+        smooth.frame = NSMakeRect(20, 350, 220, 18);
+        smooth.toolTip = @"Animate the panel when scrolling";
+        [root addSubview:smooth];
+
+        NSTextField *const editable = [NSTextField textFieldWithString:@"Editable value text"];
+        editable.frame = NSMakeRect(250, 350, 150, 22);
+        [root addSubview:editable];
+
+        bound = [NSTextField labelWithString:@""];
+        bound.frame = NSMakeRect(410, 350, 150, 17);
+        [bound bind:NSValueBinding toObject:model withKeyPath:@"value" options:nil];
+        [root addSubview:bound];
+
+        NSButton *const hidden = [NSButton checkboxWithTitle:@"Secret option" target:nil action:nil];
+        hidden.frame = NSMakeRect(20, 325, 200, 18);
+        hidden.hidden = true;
+        [root addSubview:hidden];
+
+        // A tab view switched by a segmented control with the same labels, like Panels.
+        parts = [[NSTabView alloc] initWithFrame:NSMakeRect(0, 100, 600, 200)];
+        parts.tabViewType = NSNoTabsNoBorder;
+        owner.tabView = parts;
+        NSTabViewItem *const behaviour = [[NSTabViewItem alloc] initWithIdentifier:@"behaviour"];
+        behaviour.label = @"Behaviour";
+        behaviour.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 600, 200)];
+        NSButton *const select_dirs = [NSButton checkboxWithTitle:@"Select folders too" target:nil action:nil];
+        select_dirs.frame = NSMakeRect(20, 150, 200, 18);
+        [behaviour.view addSubview:select_dirs];
+        NSTabViewItem *const tags = [[NSTabViewItem alloc] initWithIdentifier:@"tags"];
+        tags.label = @"Tags";
+        tags.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 600, 200)];
+        tagColours = [NSButton checkboxWithTitle:@"Show tag colours" target:nil action:nil];
+        tagColours.frame = NSMakeRect(20, 150, 200, 18);
+        [tags.view addSubview:tagColours];
+        [parts addTabViewItem:behaviour];
+        [parts addTabViewItem:tags];
+        [parts selectTabViewItem:behaviour];
+        [root addSubview:parts];
+
+        header = [NSSegmentedControl segmentedControlWithLabels:@[@"Behaviour", @"Tags"]
+                                                   trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                         target:owner
+                                                         action:@selector(onHeaderClicked:)];
+        header.frame = NSMakeRect(200, 310, 200, 24);
+        header.selectedSegment = 0;
+        [root addSubview:header];
+
+        // A tab view driven by something else (like Panels → Layout's details): not indexed.
+        NSTabView *const details = [[NSTabView alloc] initWithFrame:NSMakeRect(0, 0, 300, 90)];
+        details.tabViewType = NSNoTabsNoBorder;
+        for( NSString *label in @[@"Brief", @"List"] ) {
+            NSTabViewItem *const item = [[NSTabViewItem alloc] initWithIdentifier:label];
+            item.label = label;
+            item.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 90)];
+            NSTextField *const text = [NSTextField labelWithString:[label stringByAppendingString:@" column width"]];
+            text.frame = NSMakeRect(10, 50, 200, 17);
+            [item.view addSubview:text];
+            [details addTabViewItem:item];
+        }
+        [root addSubview:details];
+
+        NSBox *const box = [[NSBox alloc] initWithFrame:NSMakeRect(310, 0, 280, 90)];
+        box.title = @"Advanced";
+        NSTextField *const tracking = [NSTextField labelWithString:@"Tracking mode"];
+        tracking.frame = NSMakeRect(10, 30, 150, 17);
+        [box.contentView addSubview:tracking];
+        [root addSubview:box];
+
+        NSScrollView *const scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 300, 100, 40)];
+        NSTableView *const table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 100, 40)];
+        NSTableColumn *const column = [[NSTableColumn alloc] initWithIdentifier:@"c"];
+        column.title = @"Column header text";
+        [table addTableColumn:column];
+        scroll.documentView = table;
+        [root addSubview:scroll];
+
+        filter = [NSTextField textFieldWithString:@""];
+        filter.placeholderString = @"Filter";
+        filter.delegate = owner;
+        filter.frame = NSMakeRect(440, 390, 150, 22);
+        [root addSubview:filter];
+    }
+
+    ~TestPane() { [bound unbind:NSValueBinding]; }
+
+    [[nodiscard]] NSArray<NCSettingsSearchEntry *> *Entries() const
+    {
+        return [NCSettingsSearch entriesForPaneView:root identifier:@"PanelsPane" title:@"Panels"];
+    }
+};
+
+NCSettingsSearchEntry *Find(NSArray<NCSettingsSearchEntry *> *_entries, NSString *_title)
+{
+    for( NCSettingsSearchEntry *entry in _entries )
+        if( [entry.title isEqualToString:_title] )
+            return entry;
+    return nil;
+}
+
+std::vector<std::string> Titles(NSArray<NCSettingsSearchEntry *> *_entries)
+{
+    std::vector<std::string> titles;
+    for( NCSettingsSearchEntry *entry in _entries )
+        titles.emplace_back(entry.kind == NCSettingsSearchEntryKindFilter ? "<filter>" : entry.title.UTF8String);
+    return titles;
+}
+
+bool Has(const std::vector<std::string> &_titles, std::string_view _title)
+{
+    return std::ranges::find(_titles, _title) != _titles.end();
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "indexes labels, buttons and switchable sections, and nothing else")
+{
+    const TestPane pane;
+    NSArray<NCSettingsSearchEntry *> *const entries = pane.Entries();
+    const auto titles = Titles(entries);
+
+    CHECK(Has(titles, "Panels"));
+    CHECK(Has(titles, "Show hidden files")); // without the colon
+    CHECK(Has(titles, "Enable smooth scrolling"));
+    CHECK(Has(titles, "Behaviour"));
+    CHECK(Has(titles, "Tags"));
+    CHECK(Has(titles, "Select folders too"));
+    CHECK(Has(titles, "Show tag colours")); // on a tab that is not selected
+    CHECK(Has(titles, "Advanced"));
+    CHECK(Has(titles, "Tracking mode"));
+    CHECK(Has(titles, "<filter>"));
+
+    CHECK(!Has(titles, "Always and everywhere")); // a pop-up's current value
+    CHECK(!Has(titles, "Editable value text"));
+    CHECK(!Has(titles, "Bound value text"));
+    CHECK(!Has(titles, "Secret option"));
+    CHECK(!Has(titles, "Brief column width"));
+    CHECK(!Has(titles, "Brief"));
+    CHECK(!Has(titles, "Column header text"));
+
+    CHECK([Find(entries, @"Show tag colours").breadcrumb isEqualToString:@"Panels › Tags"]);
+    CHECK([Find(entries, @"Tracking mode").breadcrumb isEqualToString:@"Panels › Advanced"]);
+    CHECK([Find(entries, @"Show hidden files").breadcrumb isEqualToString:@"Panels"]);
+    CHECK(Find(entries, @"Show tag colours").tabItems.count == 1);
+}
+
+TEST_CASE(PREFIX "ranks matches and needs a word from the item itself")
+{
+    const TestPane pane;
+    NSArray<NCSettingsSearchEntry *> *const entries = pane.Entries();
+    const auto search = [&](NSString *_query) {
+        return Titles([NCSettingsSearch resultsForQuery:_query inEntries:entries]);
+    };
+
+    CHECK(search(@"").empty());
+    CHECK(search(@"  ").empty());
+
+    // A section named like the query beats an item that merely contains the word.
+    const auto tag = search(@"tag");
+    REQUIRE(tag.size() == 3);
+    CHECK(tag[0] == "Tags");
+    CHECK(tag[1] == "Show tag colours");
+    CHECK(tag[2] == "<filter>");
+
+    // Inside words once three letters are typed, through the tooltip, accents and case ignored.
+    CHECK(search(@"scroll").front() == "Enable smooth scrolling");
+    CHECK(search(@"ANIMATE").front() == "Enable smooth scrolling");
+    CHECK(search(@"colóurs").front() == "Show tag colours");
+    CHECK(search(@"ol").front() == "<filter>"); // two letters must start a word
+
+    // The pane or section name narrows a query but does not list everything inside it.
+    CHECK(search(@"panels") == std::vector<std::string>{"Panels", "<filter>"});
+    CHECK(search(@"tags show").front() == "Show tag colours");
+    CHECK(search(@"advanced mode").front() == "Tracking mode");
+    CHECK(search(@"behaviour colours") == std::vector<std::string>{"<filter>"});
+
+    CHECK(search(@"zzzz") == std::vector<std::string>{"<filter>"});
+}
+
+TEST_CASE(PREFIX "reveals an item on another tab through the pane's segmented control")
+{
+    const TestPane pane;
+    NCSettingsSearchEntry *const entry = Find(pane.Entries(), @"Show tag colours");
+    REQUIRE(entry != nil);
+    REQUIRE(![pane.tagColours isDescendantOf:pane.root]);
+    CHECK(NSIsEmptyRect([NCSettingsSearch highlightRectForEntry:entry inPaneView:pane.root]));
+
+    CHECK([NCSettingsSearch revealEntry:entry inPaneView:pane.root]);
+    CHECK(pane.header.selectedSegment == 1);
+    CHECK(pane.owner.headerClicks == 1);
+    CHECK([pane.parts.selectedTabViewItem.label isEqualToString:@"Tags"]);
+    CHECK([pane.tagColours isDescendantOf:pane.root]);
+
+    const NSRect rect = [NCSettingsSearch highlightRectForEntry:entry inPaneView:pane.root];
+    CHECK(!NSIsEmptyRect(rect));
+    CHECK(NSContainsRect(rect, [pane.root convertRect:pane.tagColours.bounds fromView:pane.tagColours]));
+
+    // Revealing again leaves the pane alone.
+    CHECK([NCSettingsSearch revealEntry:entry inPaneView:pane.root]);
+    CHECK(pane.owner.headerClicks == 1);
+
+    // And back to the first tab.
+    CHECK([NCSettingsSearch revealEntry:Find(pane.Entries(), @"Select folders too") inPaneView:pane.root]);
+    CHECK(pane.header.selectedSegment == 0);
+    CHECK([pane.parts.selectedTabViewItem.label isEqualToString:@"Behaviour"]);
+}
+
+TEST_CASE(PREFIX "outlines a label together with the control beside it")
+{
+    const TestPane pane;
+    NCSettingsSearchEntry *const entry = Find(pane.Entries(), @"Show hidden files");
+    REQUIRE([NCSettingsSearch revealEntry:entry inPaneView:pane.root]);
+    const NSRect rect = [NCSettingsSearch highlightRectForEntry:entry inPaneView:pane.root];
+    CHECK(NSContainsRect(rect, pane.hiddenFilesLabel.frame));
+    CHECK(NSContainsRect(rect, pane.hiddenFilesPopup.frame));
+
+    // A tab section only switches; there is nothing to outline.
+    NCSettingsSearchEntry *const section = Find(pane.Entries(), @"Tags");
+    REQUIRE([NCSettingsSearch revealEntry:section inPaneView:pane.root]);
+    CHECK(NSIsEmptyRect([NCSettingsSearch highlightRectForEntry:section inPaneView:pane.root]));
+}
+
+TEST_CASE(PREFIX "forwards a query to the pane's filter field as if typed")
+{
+    const TestPane pane;
+    NSArray<NCSettingsSearchEntry *> *const results = [NCSettingsSearch resultsForQuery:@"copy"
+                                                                              inEntries:pane.Entries()];
+    REQUIRE(results.count == 1);
+    REQUIRE(results.firstObject.kind == NCSettingsSearchEntryKindFilter);
+    [NCSettingsSearch applyQuery:@"copy" toFilterEntry:results.firstObject];
+    CHECK([pane.filter.stringValue isEqualToString:@"copy"]);
+    CHECK(pane.owner.filterChanges == 1);
+}
+
+TEST_CASE(PREFIX "normalizes text into plain words")
+{
+    CHECK([[NCSettingsSearch normalizedString:@"  Ärger…  (É) "] isEqualToString:@"arger e"]);
+    CHECK([[NCSettingsSearch normalizedString:@"Show hidden files:"] isEqualToString:@"show hidden files"]);
+}

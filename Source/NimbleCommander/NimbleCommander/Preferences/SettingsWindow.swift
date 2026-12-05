@@ -1,0 +1,650 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+
+import Cocoa
+
+// The Settings window: a sidebar of panes with a search field, in the style of macOS System Settings.
+// The panes are the existing preference view controllers, shown unchanged on the right. Search
+// indexes their views (`NCSettingsSearch`), so it finds every label, checkbox and section, and a
+// result opens its pane, switches to its section and outlines it.
+
+private typealias Pane = NSViewController & PreferencesViewControllerProtocol
+
+private enum Metrics {
+    static let sidebarWidth: CGFloat = 220
+    static let paneTopPadding: CGFloat = 4
+    static let paneBottomPadding: CGFloat = 12
+    static let paneRowHeight: CGFloat = 30
+    static let resultRowHeight: CGFloat = 40
+    static let tileSize: CGFloat = 22
+    static let frameAutosaveName = "SettingsWindow"
+}
+
+private func localized(_ key: String, _ comment: String) -> String {
+    NSLocalizedString(key, tableName: "Preferences", comment: comment)
+}
+
+@objc(NCSettingsWindowController)
+final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
+    private let panes: [Pane]
+    private let sidebar = SettingsSidebarViewController()
+    private let detail = SettingsDetailViewController()
+    private let navigationControl = NSSegmentedControl()
+    private var history: [String] = []
+    private var historyPosition = -1
+    private var searchIndex: [NCSettingsSearchEntry] = []
+    private static let navigationItemIdentifier = NSToolbarItem.Identifier("SettingsNavigation")
+
+    @objc init(controllers: [NSViewController & PreferencesViewControllerProtocol]) {
+        panes = controllers
+        let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 520),
+                                    styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                    backing: .buffered,
+                                    defer: true)
+        window.isReleasedWhenClosed = false
+        window.titlebarSeparatorStyle = .automatic
+        window.toolbarStyle = .unified
+        window.tabbingMode = .disallowed
+        super.init(window: window)
+        shouldCascadeWindows = false
+        window.delegate = self
+        window.settingsController = self
+
+        sidebar.owner = self
+        sidebar.panes = panes
+
+        let split = NSSplitViewController()
+        let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.canCollapse = false
+        sidebarItem.minimumThickness = Metrics.sidebarWidth
+        sidebarItem.maximumThickness = Metrics.sidebarWidth
+        let detailItem = NSSplitViewItem(viewController: detail)
+        detailItem.minimumThickness = paneSize.width
+        split.addSplitViewItem(sidebarItem)
+        split.addSplitViewItem(detailItem)
+        window.contentViewController = split
+
+        let toolbar = NSToolbar(identifier: "SettingsToolbar")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        window.toolbar = toolbar
+
+        let minimum = minimumContentSize
+        window.contentMinSize = minimum
+        window.setContentSize(minimum)
+        if !window.setFrameUsingName(Metrics.frameAutosaveName) {
+            window.center()
+        }
+        enforceMinimumSize()
+        window.setFrameAutosaveName(Metrics.frameAutosaveName)
+
+        if let first = panes.first {
+            select(paneIdentifier: first.identifier)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Sizes
+
+    /// The largest pane: the window never needs to resize when switching panes.
+    private var paneSize: NSSize {
+        panes.reduce(NSSize.zero) { size, pane in
+            let frame = pane.view.frame.size
+            return NSSize(width: max(size.width, frame.width), height: max(size.height, frame.height))
+        }
+    }
+
+    private var minimumContentSize: NSSize {
+        guard let window else { return .zero }
+        let toolbarHeight = max(0, window.frame.height - window.contentLayoutRect.height)
+        let size = paneSize
+        return NSSize(width: Metrics.sidebarWidth + size.width,
+                      height: size.height + toolbarHeight + Metrics.paneTopPadding + Metrics.paneBottomPadding)
+    }
+
+    private func enforceMinimumSize() {
+        guard let window else { return }
+        let minimum = minimumContentSize
+        window.contentMinSize = minimum
+        let content = window.contentRect(forFrameRect: window.frame)
+        if content.width < minimum.width || content.height < minimum.height {
+            let frame = window.frameRect(forContentRect: NSRect(x: content.minX,
+                                                                y: content.maxY - max(content.height, minimum.height),
+                                                                width: max(content.width, minimum.width),
+                                                                height: max(content.height, minimum.height)))
+            window.setFrame(frame, display: false)
+        }
+    }
+
+    // MARK: - Navigation
+
+    fileprivate var currentPane: Pane? { detail.pane }
+
+    fileprivate func select(paneIdentifier: String, recordHistory: Bool = true) {
+        guard let pane = panes.first(where: { $0.identifier == paneIdentifier }) else { return }
+        if detail.pane !== pane {
+            detail.show(pane)
+            window?.title = pane.toolbarItemLabel
+            if recordHistory {
+                if historyPosition + 1 < history.count {
+                    history.removeSubrange((historyPosition + 1)...)
+                }
+                history.append(paneIdentifier)
+                historyPosition = history.count - 1
+            }
+        }
+        sidebar.paneDidChange()
+        updateNavigationControl()
+    }
+
+    fileprivate func reveal(_ entry: NCSettingsSearchEntry) {
+        select(paneIdentifier: entry.paneIdentifier)
+        guard let paneView = detail.pane?.view else { return }
+        if NCSettingsSearch.reveal(entry, in: paneView) {
+            // Outline once the pane has laid out the section it may just have switched to.
+            DispatchQueue.main.async {
+                NCSettingsSearch.flash(entry, in: paneView)
+            }
+        }
+    }
+
+    fileprivate func applyFilter(_ entry: NCSettingsSearchEntry, query: String) {
+        select(paneIdentifier: entry.paneIdentifier)
+        guard let paneView = detail.pane?.view else { return }
+        NCSettingsSearch.reveal(entry, in: paneView)
+        NCSettingsSearch.apply(query: query, to: entry)
+    }
+
+    fileprivate func goBack() {
+        guard historyPosition > 0 else { return }
+        historyPosition -= 1
+        select(paneIdentifier: history[historyPosition], recordHistory: false)
+    }
+
+    fileprivate func goForward() {
+        guard historyPosition + 1 < history.count else { return }
+        historyPosition += 1
+        select(paneIdentifier: history[historyPosition], recordHistory: false)
+    }
+
+    fileprivate func focusSearch() {
+        sidebar.focusSearchField()
+    }
+
+    private func updateNavigationControl() {
+        navigationControl.setEnabled(historyPosition > 0, forSegment: 0)
+        navigationControl.setEnabled(historyPosition + 1 < history.count, forSegment: 1)
+    }
+
+    @objc private func navigate(_ sender: NSSegmentedControl) {
+        if sender.selectedSegment == 0 {
+            goBack()
+        } else {
+            goForward()
+        }
+    }
+
+    // MARK: - Search
+
+    /// Re-read the panes at the start of every search: some show or hide controls as settings change.
+    fileprivate func rebuildSearchIndex() {
+        searchIndex = panes.flatMap {
+            NCSettingsSearch.entries(forPaneView: $0.view, identifier: $0.identifier, title: $0.toolbarItemLabel)
+        }
+    }
+
+    fileprivate func results(for query: String) -> [NCSettingsSearchEntry] {
+        NCSettingsSearch.results(forQuery: query, in: searchIndex)
+    }
+
+    fileprivate func pane(withIdentifier identifier: String) -> Pane? {
+        panes.first(where: { $0.identifier == identifier })
+    }
+
+    // MARK: - NSToolbarDelegate
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.sidebarTrackingSeparator, Self.navigationItemIdentifier, .flexibleSpace]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar,
+                 itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard itemIdentifier == Self.navigationItemIdentifier else { return nil }
+        let back = localized("Back", "Settings window toolbar button")
+        let forward = localized("Forward", "Settings window toolbar button")
+        navigationControl.segmentCount = 2
+        navigationControl.trackingMode = .momentary
+        navigationControl.segmentStyle = .separated
+        navigationControl.setImage(NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: back),
+                                   forSegment: 0)
+        navigationControl.setImage(NSImage(systemSymbolName: "chevron.forward", accessibilityDescription: forward),
+                                   forSegment: 1)
+        navigationControl.setToolTip(back, forSegment: 0)
+        navigationControl.setToolTip(forward, forSegment: 1)
+        navigationControl.target = self
+        navigationControl.action = #selector(navigate(_:))
+        updateNavigationControl()
+        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+        item.view = navigationControl
+        item.label = localized("Back/Forward", "Settings window toolbar item label")
+        item.isNavigational = true
+        return item
+    }
+
+    // MARK: - NSWindowDelegate
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        enforceMinimumSize()
+    }
+}
+
+/// Handles the window's own shortcuts: ⌘F for search, ⌘[ and ⌘] for back and forward.
+private final class SettingsWindow: NSWindow {
+    weak var settingsController: SettingsWindowController?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, let characters = event.charactersIgnoringModifiers {
+            switch characters {
+            case "f":
+                settingsController?.focusSearch()
+                return true
+            case "[":
+                settingsController?.goBack()
+                return true
+            case "]":
+                settingsController?.goForward()
+                return true
+            default:
+                break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+// MARK: - Detail
+
+private final class SettingsDetailViewController: NSViewController {
+    private(set) var pane: Pane?
+
+    override func loadView() {
+        view = SettingsDetailView()
+    }
+
+    func show(_ newPane: Pane) {
+        pane?.view.removeFromSuperview()
+        pane = newPane
+        newPane.view.autoresizingMask = []
+        view.addSubview(newPane.view)
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+    }
+}
+
+/// Keeps the pane at its own size, centred horizontally just under the toolbar.
+private final class SettingsDetailView: NSView {
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        guard let paneView = subviews.first else { return }
+        let size = paneView.frame.size
+        let x = max(0, (bounds.width - size.width) / 2)
+        paneView.setFrameOrigin(NSPoint(x: x.rounded(), y: safeAreaInsets.top + Metrics.paneTopPadding))
+    }
+}
+
+// MARK: - Sidebar
+
+private final class SettingsSidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
+    NSSearchFieldDelegate {
+    private enum Row {
+        case pane(Pane)
+        case result(NCSettingsSearchEntry)
+    }
+
+    weak var owner: SettingsWindowController?
+    var panes: [Pane] = [] {
+        didSet { rows = panes.map { .pane($0) } }
+    }
+
+    private let searchField = NSSearchField()
+    private let tableView = NSTableView()
+    private let scrollView = NSScrollView()
+    private let emptyLabel = NSTextField(labelWithString: "")
+    private var rows: [Row] = []
+    private var query = ""
+    private var updatingSelection = false
+
+    override func loadView() {
+        let view = NSView()
+
+        searchField.placeholderString = localized("Search", "Settings window search field placeholder")
+        searchField.delegate = self
+        searchField.sendsSearchStringImmediately = true
+        searchField.sendsWholeSearchString = false
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        searchField.setAccessibilityLabel(localized("Search Settings", "Settings window search field label"))
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Main"))
+        tableView.addTableColumn(column)
+        tableView.headerView = nil
+        tableView.style = .sourceList
+        tableView.rowSizeStyle = .custom
+        tableView.backgroundColor = .clear
+        tableView.allowsEmptySelection = true
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.focusRingType = .none
+
+        scrollView.documentView = tableView
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+
+        emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.alignment = .center
+        emptyLabel.lineBreakMode = .byWordWrapping
+        emptyLabel.maximumNumberOfLines = 3
+        emptyLabel.isHidden = true
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        view.addSubview(searchField)
+        view.addSubview(scrollView)
+        view.addSubview(emptyLabel)
+        NSLayoutConstraint.activate([
+            searchField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            searchField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
+            scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            emptyLabel.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 28),
+            emptyLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            emptyLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+        ])
+        self.view = view
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        tableView.reloadData()
+        paneDidChange()
+    }
+
+    func focusSearchField() {
+        view.window?.makeFirstResponder(searchField)
+    }
+
+    /// Mark the shown pane in the list when not searching.
+    func paneDidChange() {
+        guard query.isEmpty, let current = owner?.currentPane,
+              let index = rows.firstIndex(where: { if case let .pane(pane) = $0 { return pane === current }; return false })
+        else { return }
+        setSelection(index)
+    }
+
+    private func setSelection(_ index: Int?) {
+        updatingSelection = true
+        if let index {
+            tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            tableView.scrollRowToVisible(index)
+        } else {
+            tableView.deselectAll(nil)
+        }
+        updatingSelection = false
+    }
+
+    private func setQuery(_ newQuery: String) {
+        let trimmed = newQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty && !trimmed.isEmpty {
+            owner?.rebuildSearchIndex()
+        }
+        query = trimmed
+        if query.isEmpty {
+            rows = panes.map { .pane($0) }
+            emptyLabel.isHidden = true
+            tableView.reloadData()
+            paneDidChange()
+            return
+        }
+        rows = (owner?.results(for: query) ?? []).map { .result($0) }
+        let hasMatches = rows.contains {
+            if case let .result(entry) = $0 { return entry.kind != .filter }
+            return false
+        }
+        emptyLabel.stringValue = String(format: localized("No Results for “%@”", "Settings search, no matches"), query)
+        emptyLabel.isHidden = hasMatches
+        tableView.reloadData()
+        setSelection(nil)
+    }
+
+    private func activate(row: Int) {
+        guard row >= 0, row < rows.count else { return }
+        switch rows[row] {
+        case let .pane(pane):
+            owner?.select(paneIdentifier: pane.identifier)
+        case let .result(entry):
+            if entry.kind == .filter {
+                owner?.applyFilter(entry, query: query)
+            } else {
+                owner?.reveal(entry)
+            }
+        }
+    }
+
+    // MARK: NSSearchFieldDelegate
+
+    func controlTextDidChange(_ obj: Notification) {
+        setQuery(searchField.stringValue)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(NSResponder.moveDown(_:)):
+            moveSelection(by: 1)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            moveSelection(by: -1)
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            if query.isEmpty { return false }
+            if tableView.selectedRow < 0 {
+                moveSelection(by: 1)
+            } else {
+                activate(row: tableView.selectedRow)
+            }
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            if searchField.stringValue.isEmpty { return false }
+            searchField.stringValue = ""
+            setQuery("")
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func moveSelection(by delta: Int) {
+        guard !rows.isEmpty else { return }
+        let current = tableView.selectedRow
+        let next = current < 0 ? (delta > 0 ? 0 : rows.count - 1) : min(max(current + delta, 0), rows.count - 1)
+        tableView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
+        tableView.scrollRowToVisible(next)
+    }
+
+    // MARK: NSTableViewDataSource, NSTableViewDelegate
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        rows.count
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        switch rows[row] {
+        case .pane:
+            return Metrics.paneRowHeight
+        case let .result(entry):
+            return entry.kind == .pane || entry.kind == .filter ? Metrics.paneRowHeight : Metrics.resultRowHeight
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell = (tableView.makeView(withIdentifier: SettingsSidebarCell.identifier, owner: self)
+            as? SettingsSidebarCell) ?? SettingsSidebarCell()
+        switch rows[row] {
+        case let .pane(pane):
+            cell.configure(icon: SettingsTile.image(for: pane), title: pane.toolbarItemLabel, subtitle: nil)
+        case let .result(entry):
+            let pane = owner?.pane(withIdentifier: entry.paneIdentifier)
+            let icon = pane.map { SettingsTile.image(for: $0) } ?? NSImage()
+            switch entry.kind {
+            case .filter:
+                let title = String(format: localized("Search %@ for “%@”", "Settings search, forward the query to a pane's filter"),
+                                   entry.paneTitle, query)
+                cell.configure(icon: icon, title: title, subtitle: nil)
+            case .pane:
+                cell.configure(icon: icon, title: entry.title, subtitle: nil)
+            default:
+                cell.configure(icon: icon, title: entry.title, subtitle: entry.breadcrumb)
+            }
+        }
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard !updatingSelection else { return }
+        activate(row: tableView.selectedRow)
+    }
+}
+
+private final class SettingsSidebarCell: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("SettingsSidebarCell")
+    private let icon = NSImageView()
+    private let title = NSTextField(labelWithString: "")
+    private let subtitle = NSTextField(labelWithString: "")
+    private let stack = NSStackView()
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        title.lineBreakMode = .byTruncatingTail
+        title.font = .systemFont(ofSize: NSFont.systemFontSize)
+        subtitle.lineBreakMode = .byTruncatingMiddle
+        subtitle.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        subtitle.textColor = .secondaryLabelColor
+        for label in [title, subtitle] {
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 1
+        stack.addArrangedSubview(title)
+        stack.addArrangedSubview(subtitle)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(icon)
+        addSubview(stack)
+        imageView = icon
+        textField = title
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: Metrics.tileSize),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.tileSize),
+            stack.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(icon image: NSImage, title text: String, subtitle detail: String?) {
+        icon.image = image
+        title.stringValue = text
+        subtitle.stringValue = detail ?? ""
+        subtitle.isHidden = (detail ?? "").isEmpty
+        toolTip = detail.map { "\(text)\n\($0)" }
+    }
+}
+
+// MARK: - Icons
+
+/// The coloured, rounded tiles System Settings uses for its panes.
+@MainActor
+private enum SettingsTile {
+    private static let styles: [String: (symbol: String, color: NSColor)] = [
+        "PreferencesWindowGeneralTab": ("gearshape.fill", .systemGray),
+        "PreferencesWindowThemesTab": ("paintbrush.fill", .systemPurple),
+        "PreferencesWindowPanelsTab": ("rectangle.split.2x1.fill", .systemBlue),
+        "PreferencesWindowViewerTab": ("doc.text.magnifyingglass", .systemOrange),
+        "PreferencesWindowExternalEditorsTab": ("square.and.pencil", .systemGreen),
+        "PreferencesWindowTerminalTab": ("apple.terminal.fill", NSColor(white: 0.25, alpha: 1)),
+        "PreferencesWindowCompressionTab": ("doc.zipper", .systemBrown),
+        "PreferencesWindowHotkeysTab": ("keyboard.fill", .systemIndigo),
+        "PreferencesWindowToolsTab": ("wrench.and.screwdriver.fill", .systemRed),
+        "PreferencesWindowLanguageTab": ("globe", .systemTeal),
+    ]
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(for pane: Pane) -> NSImage {
+        if let image = cache[pane.identifier] {
+            return image
+        }
+        let style = styles[pane.identifier]
+        let color = style?.color ?? .systemGray
+        let glyph: NSImage
+        if let style, let symbol = NSImage(systemSymbolName: style.symbol, accessibilityDescription: nil) {
+            glyph = symbol.withSymbolConfiguration(
+                NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+                    .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))) ?? symbol
+        } else {
+            glyph = whiteCopy(of: pane.toolbarItemImage)
+        }
+        let side = Metrics.tileSize
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 5.5, yRadius: 5.5)
+            let gradient = NSGradient(starting: color.blended(withFraction: 0.18, of: .white) ?? color,
+                                      ending: color)
+            gradient?.draw(in: tile, angle: -90)
+            var size = glyph.size
+            let limit = side - 8
+            if size.width > limit || size.height > limit {
+                let scale = min(limit / size.width, limit / size.height)
+                size = NSSize(width: size.width * scale, height: size.height * scale)
+            }
+            glyph.draw(in: NSRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
+                                  width: size.width, height: size.height))
+            return true
+        }
+        image.accessibilityDescription = pane.toolbarItemLabel
+        cache[pane.identifier] = image
+        return image
+    }
+
+    /// A pane's own toolbar image, drawn white so it shows on the tile.
+    private static func whiteCopy(of image: NSImage) -> NSImage {
+        NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            NSColor.white.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+    }
+}

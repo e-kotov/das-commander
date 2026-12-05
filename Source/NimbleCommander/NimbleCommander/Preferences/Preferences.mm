@@ -12,7 +12,7 @@
 #include "PreferencesWindowLanguageTab.h"
 #include "Preferences.h"
 
-static PreferencesWindowController *CreatePrefWindow()
+static NCSettingsWindowController *CreatePrefWindow()
 {
     const auto tools_storage = []() -> nc::panel::ExternalToolsStorage & { return NCAppDelegate.me.externalTools; };
     const auto app_del = NCAppDelegate.me;
@@ -29,7 +29,7 @@ static PreferencesWindowController *CreatePrefWindow()
         [[PreferencesWindowToolsTab alloc] initWithToolsStorage:tools_storage],
         [PreferencesWindowLanguageTab new]
     ];
-    return [[PreferencesWindowController alloc] initWithControllers:tabs title:@"Preferences"];
+    return [[NCSettingsWindowController alloc] initWithControllers:tabs];
 }
 
 void ShowPreferencesWindow()

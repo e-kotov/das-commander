@@ -1,5 +1,14 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **A new Settings window with search.** Settings now looks like macOS System Settings, with a
+  sidebar of panes and a search field above it. Search finds every option, label and section in
+  all panes, including sections that are not shown at the moment. Choosing a result opens the
+  pane and section and briefly outlines the option. Use `Up`, `Down` and `Return` from the
+  search field, `Esc` to clear it and `Cmd + F` to return to it. The last result passes the
+  search to the Hotkeys filter. `Cmd + [` and `Cmd + ]` go back and forward between panes.
+
 ## Version 2.3.2
 
 - **Section ends in the command palette.** `Shift + Cmd + Down` and `Shift + Cmd + Up` go to
