@@ -517,6 +517,10 @@ A new tab can be opened in several ways:
 - Clicking the `+` button next to the tab bar. A long click or right-click displays a list of recently closed locations.
 - Pressing `Shift + Cmd + R` restores the last closed tab and activates it.
 - `Opt + Cmd + Return` reveals the currently focused item in a new tab on the opposite pane.
+- **Reveal in Das Commander** and **Open Folder in Das Commander** in Finder's `Services` menu open a
+  new tab in the pane you used last in the frontmost window, and so do files dropped on the Dock icon
+  and `open -a "Das Commander" <path>`. Change this in **Settings → General → Reveal from other apps
+  in**: **Current Tab** reuses the tab, and **New Window** opens a window.
 
 To switch the active tab, use these hotkeys:
 

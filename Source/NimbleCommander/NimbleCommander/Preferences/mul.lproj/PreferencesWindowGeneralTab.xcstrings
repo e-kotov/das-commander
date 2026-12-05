@@ -61,6 +61,54 @@
         }
       }
     },
+    "RvL-cl-Ext.title" : {
+      "comment" : "Class = \"NSTextFieldCell\"; title = \"Reveal from other apps in:\"; ObjectID = \"RvL-cl-Ext\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reveal from other apps in:"
+          }
+        }
+      }
+    },
+    "RvP-i0-Ext.title" : {
+      "comment" : "Class = \"NSMenuItem\"; title = \"New Tab\"; ObjectID = \"RvP-i0-Ext\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New Tab"
+          }
+        }
+      }
+    },
+    "RvP-i1-Ext.title" : {
+      "comment" : "Class = \"NSMenuItem\"; title = \"Current Tab\"; ObjectID = \"RvP-i1-Ext\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Current Tab"
+          }
+        }
+      }
+    },
+    "RvP-i2-Ext.title" : {
+      "comment" : "Class = \"NSMenuItem\"; title = \"New Window\"; ObjectID = \"RvP-i2-Ext\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New Window"
+          }
+        }
+      }
+    },
     "q8n-Mc-Nho.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Granted filesystem access:\"; ObjectID = \"q8n-Mc-Nho\";",
       "extractionState" : "extracted_with_value",

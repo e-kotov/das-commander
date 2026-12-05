@@ -1,5 +1,13 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Reveal from Finder opens a new tab.** **Reveal in Das Commander** and **Open Folder in Das
+  Commander** in Finder's Services menu, files dropped on the Dock icon and `open -a` now open a
+  new tab in the pane you used last in the frontmost window, instead of replacing its current tab.
+  This also works while the terminal has keyboard focus, which used to do nothing. Choose
+  **Current Tab** or **New Window** in **Settings → General → Reveal from other apps in**.
+
 ## Version 2.3.2
 
 - **Section ends in the command palette.** `Shift + Cmd + Down` and `Shift + Cmd + Up` go to
