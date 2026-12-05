@@ -25,6 +25,15 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.4.0
+
+See [What's New](WHATS_NEW.md#version-240) for the full list of changes.
+
+- **[Settings with search](Docs/Help.md#language--importing-settings)**: a sidebar and a search
+  field like macOS System Settings. Type to find any option and jump to it.
+- **[Reveal from Finder in a new tab](Docs/Help.md#tabs)**: Finder's Services, files dropped on
+  the Dock icon and `open -a` open a new tab instead of replacing the current one.
+
 ## New in 2.3.2
 
 See [What's New](WHATS_NEW.md#version-232) for the full list of changes.

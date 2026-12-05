@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.4.0
 
 - **Reveal from Finder opens a new tab.** **Reveal in Das Commander** and **Open Folder in Das
   Commander** in Finder's Services menu, files dropped on the Dock icon and `open -a` now open a
