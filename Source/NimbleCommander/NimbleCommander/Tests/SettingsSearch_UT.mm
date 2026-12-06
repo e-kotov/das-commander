@@ -313,6 +313,9 @@ TEST_CASE(PREFIX "a query with the group and pane names finds a button on a page
     NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200)];
     NSButton *const button = [NSButton buttonWithTitle:@"Choose operations…" target:nil action:nil];
     [root addSubview:button];
+    NSButton *const hidden = [NSButton checkboxWithTitle:@"Show hidden files" target:nil action:nil];
+    hidden.frame = NSMakeRect(0, 40, 200, 18);
+    [root addSubview:hidden];
     NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
                                                                                 identifier:@"PanelsBehaviour"
                                                                                      title:@"Behaviour"
@@ -324,6 +327,10 @@ TEST_CASE(PREFIX "a query with the group and pane names finds a button on a page
     CHECK(search(@"file panels behaviour operations") == std::vector<std::string>{"Choose operations…"});
     CHECK(search(@"behaviour operations") == std::vector<std::string>{"Choose operations…"});
     CHECK(search(@"panels") == std::vector<std::string>{"Behaviour"});
+    // Like a word of a pane title, a word of the group's name that is also in an item's title finds
+    // the item, after the page: "file panels" finds "Show hidden files" as "panels files" did
+    // when the Panels pane held it.
+    CHECK(search(@"file panels") == std::vector<std::string>{"Behaviour", "Show hidden files"});
     CHECK([Find(entries, @"Choose operations…").breadcrumb isEqualToString:@"Behaviour"]);
 }
 
