@@ -2,6 +2,7 @@
 #include "Tests.h"
 
 #include <NimbleCommander/States/FilePanels/Views/PanelColumnsLayout.h>
+#include <initializer_list>
 
 using namespace nc::panel::columns;
 
@@ -129,9 +130,17 @@ TEST_CASE(PREFIX "folders are listed speculatively only where listing is local")
     // FTP, for one, lists through a single connection under a lock and can't be asked for its cache
     // only: even one speculative listing could hold up the panel's own navigation. One rule decides
     // for the enclosing folders after a jump and for the folder under the cursor.
-    CHECK(ListsSpeculatively(true, false));        // the native file system
-    CHECK(ListsSpeculatively(false, true));        // an archive
-    CHECK_FALSE(ListsSpeculatively(false, false)); // FTP, SFTP, WebDAV, ...
+    using enum HostKind;
+    const auto lists = [](std::initializer_list<HostKind> _host_and_parents) {
+        return ListsSpeculatively(std::span<const HostKind>(_host_and_parents.begin(), _host_and_parents.size()));
+    };
+    CHECK(lists({Native}));
+    CHECK(lists({Archive, Native}));          // a ZIP on the Mac's disk, also one open for editing
+    CHECK(lists({Archive, Archive, Native})); // a ZIP inside a ZIP
+    CHECK_FALSE(lists({Other}));              // FTP, SFTP, WebDAV, ...
+    CHECK_FALSE(lists({Archive, Other}));     // a ZIP opened from FTP
+    CHECK_FALSE(lists({Archive, Archive, Other}));
+    CHECK_FALSE(lists({}));
     CHECK(AncestorsToLoad(true) == MaxAncestorColumns);
     CHECK(AncestorsToLoad(false) == 0);
     CHECK(AncestorChain("/pub/releases/2026/", AncestorsToLoad(false)).empty());
@@ -233,11 +242,38 @@ TEST_CASE(PREFIX "a tab in the background starts no listing of the folder under 
 
 TEST_CASE(PREFIX "a loaded parent column scrolls into view only if the user hasn't scrolled the strip")
 {
-    CHECK(RevealsLoadedParent(true, 0., 0.));
-    CHECK(RevealsLoadedParent(true, 200., 200.));
-    // Scrolled sideways since the view placed the strip, e.g. while the tab was in the background
-    CHECK_FALSE(RevealsLoadedParent(true, 120., 200.));
-    CHECK_FALSE(RevealsLoadedParent(true, 200., 0.));
-    // Columns further out never scroll into view.
-    CHECK_FALSE(RevealsLoadedParent(false, 200., 200.));
+    StripPlacement placement;
+    CHECK_FALSE(placement.MovedByUser(0.));
+    placement.Placed(200.);
+    CHECK_FALSE(placement.MovedByUser(200.));
+
+    // A parent column arrives and is inserted in front: the strip moves by a column to keep the
+    // visible ones in place. Nobody scrolled, so the parent may scroll into view.
+    placement.Shifted(200., 150., 350.);
+    CHECK_FALSE(placement.MovedByUser(350.));
+
+    // The user scrolls sideways (e.g. while the tab was in the background), then another column
+    // arrives and shifts the strip: the strip is still where the user put it, not to be revealed.
+    CHECK(placement.MovedByUser(120.));
+    placement.Shifted(120., 150., 270.);
+    CHECK(placement.MovedByUser(270.));
+    placement.Shifted(270., 150., 420.);
+    CHECK(placement.MovedByUser(420.));
+
+    // A navigation places the strip again.
+    placement.Placed(420.);
+    CHECK_FALSE(placement.MovedByUser(420.));
+}
+
+TEST_CASE(PREFIX "going up one level is told apart from other moves")
+{
+    CHECK(WentUp("/pub/releases", "/pub"));
+    CHECK(WentUp("/pub/releases/", "/pub/"));
+    CHECK(WentUp("/pub", "/"));
+    CHECK(WentUp("/Users/me//Projects", "/Users/me"));
+    CHECK_FALSE(WentUp("/pub/releases", "/"));
+    CHECK_FALSE(WentUp("/pub/releases", "/pub/releases"));
+    CHECK_FALSE(WentUp("/pub", "/pub/releases"));
+    CHECK_FALSE(WentUp("/", "/"));
+    CHECK_FALSE(WentUp("/pubs/releases", "/pub"));
 }

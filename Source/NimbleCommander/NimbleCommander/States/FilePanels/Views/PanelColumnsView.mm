@@ -17,6 +17,9 @@
 #include <Panel/UI/PanelViewPresentationItemsColoringFilter.h>
 #include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
+#include <VFS/ArcLA.h>
+#include <VFS/ArcLARaw.h>
+#include <VFS/RarHelper.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -92,6 +95,26 @@ struct LoadedAncestor {
     std::vector<unsigned> sorted;
     std::string on_path; // the filename of the next folder towards the current one
 };
+
+columns::HostKind KindOf(const VFSHost &_host)
+{
+    if( _host.IsNativeFS() )
+        return columns::HostKind::Native;
+    const std::string_view tag = _host.Tag() ? _host.Tag() : "";
+    if( _host.IsImmutableFS() || tag == vfs::ArchiveHost::UniqueTag || tag == vfs::ArchiveRawHost::UniqueTag ||
+        tag == vfs::rar::RarHelperHostTag() )
+        return columns::HostKind::Archive;
+    return columns::HostKind::Other;
+}
+
+// See columns::ListsSpeculatively(): the host and the hosts it is opened on.
+bool ListsSpeculatively(const VFSHostPtr &_host)
+{
+    std::vector<columns::HostKind> kinds;
+    for( const VFSHost *host = _host.get(); host; host = host->Parent().get() )
+        kinds.push_back(KindOf(*host));
+    return columns::ListsSpeculatively(kinds);
+}
 
 columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 {
@@ -517,7 +540,8 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     std::shared_ptr<std::atomic_uint64_t> m_Generation;
     columns::AncestorBatches m_AncestorBatches;
     columns::ChildListingGate m_ChildGate;
-    CGFloat m_SettledOffset; // the strip's offset as the view last placed it, not the user
+    columns::StripPlacement m_Placement;
+    bool m_RevealParent; // a loaded parent column is to scroll into view, unless the user scrolled
     bool m_RevealActive;
     CGFloat m_PendingShift; // keeps the visible columns in place after columns are added in front
     CGFloat m_LastViewportWidth;
@@ -711,18 +735,20 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     }
     m_Active.frame = NSMakeRect(x, 0, width - 1, viewport.height);
     m_Child.frame = NSMakeRect(x + width, 0, width - 1, viewport.height);
+    // Decided now, as the user may have scrolled since the parent column arrived
+    const auto before = m_Scroll.contentView.bounds.origin.x;
+    const bool reveal_parent = std::exchange(m_RevealParent, false) && !m_Placement.MovedByUser(before);
     if( m_PendingShift != 0 ) {
-        const auto origin = m_Scroll.contentView.bounds.origin;
-        [m_Scroll.contentView setBoundsOrigin:NSMakePoint(std::max(0., origin.x + m_PendingShift), 0)];
+        [m_Scroll.contentView setBoundsOrigin:NSMakePoint(std::max(0., before + m_PendingShift), 0)];
         [m_Scroll reflectScrolledClipView:m_Scroll.contentView];
+        m_Placement.Shifted(before, m_PendingShift, m_Scroll.contentView.bounds.origin.x);
         m_PendingShift = 0;
-        m_SettledOffset = m_Scroll.contentView.bounds.origin.x;
     }
     if( viewport.width != m_LastViewportWidth ) {
         m_LastViewportWidth = viewport.width;
         m_RevealActive = true;
     }
-    if( m_RevealActive ) {
+    if( m_RevealActive || reveal_parent ) {
         m_RevealActive = false;
         const auto current = m_Scroll.contentView.bounds.origin.x;
         const auto offset = columns::RevealOffset(current, viewport.width, ancestors, width);
@@ -730,7 +756,7 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
             [m_Scroll.contentView setBoundsOrigin:NSMakePoint(offset, 0)];
             [m_Scroll reflectScrolledClipView:m_Scroll.contentView];
         }
-        m_SettledOffset = m_Scroll.contentView.bounds.origin.x;
+        m_Placement.Placed(m_Scroll.contentView.bounds.origin.x);
     }
 }
 
@@ -801,15 +827,16 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
         return std::nullopt;
     }
 
+    if( columns::WentUp(previous, current) ) {
+        // The folder left behind is shown in the next column straight away, also when the folder
+        // above has no column yet (after a jump on a network host, for one).
+        m_PreviousListing = m_LastListing;
+        m_PreviousSorted = std::move(m_LastSorted);
+    }
     NSUInteger index = 0;
     for( NCFolderColumn *column in m_Ancestors ) {
         if( Trimmed(column.directory) == current ) {
             const CGFloat scroll_y = column.scrollY;
-            if( Trimmed(PathManip::Parent(previous)) == current ) {
-                // Went up: the folder left behind is shown in the next column straight away.
-                m_PreviousListing = m_LastListing;
-                m_PreviousSorted = std::move(m_LastSorted);
-            }
             [self removeAncestorsFrom:index];
             if( m_Ancestors.count == 0 )
                 [self loadAncestorsOf:_listing]; // went up to the first column: load what encloses it
@@ -853,7 +880,7 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 - (void)loadAncestorsInFrontOf:(const VFSListingPtr &)_first count:(size_t)_count reveal:(bool)_reveal
 {
     const auto host = _first->Host();
-    const bool lists_locally = host && columns::ListsSpeculatively(host->IsNativeFS(), host->IsImmutableFS());
+    const bool lists_locally = host && ListsSpeculatively(host);
     const auto chain =
         columns::AncestorChain(Trimmed(_first->Directory()), std::min(_count, columns::AncestorsToLoad(lists_locally)));
     if( chain.empty() ) {
@@ -914,8 +941,8 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     // Keep the columns that were visible where they are on screen; only the nearest enclosing folder
     // scrolls into view, so later ones don't pull back a strip the user has scrolled meanwhile.
     m_PendingShift += columns::ColumnWidth(m_Scroll.contentView.frame.size.width);
-    if( columns::RevealsLoadedParent(_reveal, m_Scroll.contentView.bounds.origin.x, m_SettledOffset) )
-        m_RevealActive = true;
+    if( _reveal )
+        m_RevealParent = true;
     self.needsLayout = true;
     return true;
 }
@@ -985,7 +1012,7 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
         m_PreviousSorted.clear();
         return;
     }
-    if( !columns::ListsSpeculatively(host->IsNativeFS(), host->IsImmutableFS()) ) {
+    if( !ListsSpeculatively(host) ) {
         // A network host: no preview, the column fills once the user opens the folder.
         m_ChildGate.Drop();
         [self clearChild];

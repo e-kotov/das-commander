@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -109,30 +110,70 @@ private:
     Axis m_Axis = Axis::Undecided;
 };
 
+// What the view needs to know about a host to decide whether to list folders on it in advance.
+enum class HostKind : unsigned char {
+    Native,  // the Mac's own file system
+    Archive, // an archive, writable or not: it lists from an index in memory
+    Other    // FTP, SFTP, WebDAV and the like
+};
+
 // Whether the view lists folders on a host before the user opens them: the enclosing folders after a
-// jump and the folder under the cursor. Only the native file system, which lists folders side by
-// side, and archives, which list from an index in memory. Other hosts can serialise their listings:
-// FTP lists through one connection under a lock (see NetFTP/Host.cpp) and can't be asked for its
-// cache only, so a listing the user didn't ask for could hold up the panel's own navigation. There,
-// the columns build up as the user opens folders.
-[[nodiscard]] inline bool ListsSpeculatively(bool _native, bool _immutable) noexcept
+// jump and the folder under the cursor. _host_and_parents is the host, then the host it is opened
+// on and so on. Only the native file system, which lists folders side by side, and archives on it
+// (also archives in archives) qualify. Other hosts can serialise their listings: FTP lists through
+// one connection under a lock (see NetFTP/Host.cpp) and can't be asked for its cache only, so a
+// listing the user didn't ask for could hold up the panel's own navigation. An archive opened from
+// such a host counts as that host. There, the columns build up as the user opens folders.
+[[nodiscard]] inline bool ListsSpeculatively(std::span<const HostKind> _host_and_parents) noexcept
 {
-    return _native || _immutable;
+    if( _host_and_parents.empty() )
+        return false;
+    return std::ranges::all_of(_host_and_parents, [](HostKind _kind) { return _kind != HostKind::Other; });
 }
 
-// Whether the column of the nearest enclosing folder, once loaded, scrolls into view. Not when the
-// user has scrolled the strip sideways since the view last placed it (_settled_offset), also when
-// the folder arrives after the tab was in the background: the strip stays where the user put it.
-[[nodiscard]] inline bool RevealsLoadedParent(bool _nearest, double _offset, double _settled_offset) noexcept
+// Where the view last placed the strip of columns itself, to tell when the user has scrolled it
+// sideways since. A column loaded later scrolls into view only if the user hasn't, checked when the
+// view lays out the strip, so a scroll between the column arriving and its layout counts too.
+class StripPlacement
 {
-    return _nearest && std::abs(_offset - _settled_offset) < 0.5;
+public:
+    // The view placed the strip at _offset, e.g. to show the current column after a navigation.
+    void Placed(double _offset) noexcept { m_Offset = _offset; }
+
+    // Columns were inserted in front and the strip moved from _before by _shift to _after, so the
+    // visible columns stay where they are on screen. A strip the user had scrolled stays theirs.
+    void Shifted(double _before, double _shift, double _after) noexcept
+    {
+        m_Offset = MovedByUser(_before) ? m_Offset + _shift : _after;
+    }
+
+    [[nodiscard]] bool MovedByUser(double _offset) const noexcept { return std::abs(_offset - m_Offset) >= 0.5; }
+
+private:
+    double m_Offset = 0.;
+};
+
+// Whether the folder _current is the one enclosing _previous: the user went up one level. Either may
+// end with slashes, and repeated slashes between a folder and its parent don't count.
+[[nodiscard]] inline bool WentUp(std::string_view _previous, std::string_view _current) noexcept
+{
+    const auto trimmed = [](std::string_view _path) {
+        while( _path.size() > 1 && _path.back() == '/' )
+            _path.remove_suffix(1);
+        return _path;
+    };
+    const auto previous = trimmed(_previous);
+    if( previous.size() <= 1 )
+        return false;
+    const auto slash = previous.rfind('/');
+    return slash != std::string_view::npos && trimmed(previous.substr(0, slash + 1)) == trimmed(_current);
 }
 
 // At most this many columns of enclosing folders are shown in front of the current one.
 inline constexpr std::size_t MaxAncestorColumns = 12;
 
 // How many enclosing folders to load after arriving at a folder other than by stepping in or out,
-// on a host that ListsSpeculatively() or not.
+// on a host where the view ListsSpeculatively() or not.
 [[nodiscard]] inline std::size_t AncestorsToLoad(bool _lists_speculatively) noexcept
 {
     return _lists_speculatively ? MaxAncestorColumns : 0;
