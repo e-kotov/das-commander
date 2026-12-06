@@ -165,8 +165,11 @@ NSTimeInterval DebugPreviewDelay()
     if( !m_Item )
         return;
     m_ItemShownAt = CACurrentMediaTime();
-    // The Viewer has just opened this file on a background queue, so its attributes are at hand.
-    m_PreviewFile = NCViewerFileIdentity(m_Item);
+    // Only kinds that may be slow are kept, and only their attributes are read. The Viewer has just opened
+    // this file on a background queue, so they are at hand.
+    using nc::viewer::ultra::PreviewKind;
+    if( nc::viewer::ultra::PreviewKindFor(m_Item.fileSystemRepresentation ?: "", UINT64_MAX) != PreviewKind::Fast )
+        m_PreviewFile = NCViewerFileIdentity(m_Item);
     QLPreviewView *const kept = m_PreviewFile ? [NCViewerPreviewPool.shared takePreviewOf:*m_PreviewFile] : nil;
     m_Preview = kept ?: [[QLPreviewView alloc] initWithFrame:self.bounds style:QLPreviewViewStyleNormal];
     m_Preview.frame = self.bounds;

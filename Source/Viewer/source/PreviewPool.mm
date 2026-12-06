@@ -7,6 +7,7 @@
 #include <os/log.h>
 #include <sys/stat.h>
 #include <chrono>
+#include <string>
 #include <unordered_map>
 
 using namespace nc::viewer::ultra;
@@ -65,7 +66,11 @@ PreviewKind KindOf(const FileIdentity &_file)
     // Holds kept views. It is never shown: Quick Look loads and draws in it all the same.
     NSWindow *m_Window;
     KeptPreviews m_Kept;
-    std::unordered_map<uint64_t, QLPreviewView *> m_Views;
+    struct Kept {
+        QLPreviewView *view;
+        std::string path;
+    };
+    std::unordered_map<uint64_t, Kept> m_Views;
     uint64_t m_NextId;
     uint64_t m_Ticket;
     std::optional<Clock::time_point> m_LastBookLoad;
@@ -165,7 +170,7 @@ PreviewKind KindOf(const FileIdentity &_file)
     const auto it = m_Views.find(*taken.match);
     if( it == m_Views.end() )
         return nil;
-    QLPreviewView *const view = it->second;
+    QLPreviewView *const view = it->second.view;
     m_Views.erase(it);
     [view removeFromSuperview];
     os_log_debug(TimingLog(), "t=%.3f kept preview used %{public}s", CACurrentMediaTime() * 1000., _file.path.c_str());
@@ -183,7 +188,7 @@ PreviewKind KindOf(const FileIdentity &_file)
         return;
     }
     const uint64_t id = ++m_NextId;
-    m_Views[id] = _view;
+    m_Views[id] = {.view = _view, .path = _file.path};
     [_view removeFromSuperview];
     _view.frame = self.window.contentView.bounds;
     [self.window.contentView addSubview:_view];
@@ -272,7 +277,7 @@ PreviewKind KindOf(const FileIdentity &_file)
     os_log_debug(TimingLog(), "t=%.3f preload %{public}s", CACurrentMediaTime() * 1000., _file.path.c_str());
     // Hand it over as kept: a Viewer that opens the file now takes it, loaded or still loading.
     const uint64_t id = ++m_NextId;
-    m_Views[id] = view;
+    m_Views[id] = {.view = view, .path = _file.path};
     [self drop:m_Kept.Keep(_file, id, Clock::now(), self.capacity) reason:"capacity"];
     [self scheduleExpiry];
 }
@@ -322,14 +327,14 @@ PreviewKind KindOf(const FileIdentity &_file)
         const auto it = m_Views.find(id);
         if( it == m_Views.end() )
             continue;
-        QLPreviewView *const view = it->second;
+        const Kept kept = std::move(it->second);
         m_Views.erase(it);
         os_log_debug(TimingLog(),
                      "t=%.3f kept preview dropped (%{public}s) %{public}s",
                      CACurrentMediaTime() * 1000.,
                      _reason,
-                     [view.previewItem.previewItemURL lastPathComponent].UTF8String);
-        [self close:view];
+                     kept.path.c_str());
+        [self close:kept.view];
     }
 }
 
