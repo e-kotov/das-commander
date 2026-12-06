@@ -13,6 +13,7 @@
 @protocol PanelViewDelegate;
 @protocol NCPanelViewKeystrokeSink;
 @class NCPanelControllerActionsDispatcher;
+@class PanelController;
 @class PanelView;
 @class NCPanelViewHeader;
 @class NCPanelViewFooter;
@@ -44,6 +45,7 @@ struct PresentationFactory {
 
 @interface PanelView : NSView <NSDraggingDestination>
 @property(nonatomic) id<PanelViewDelegate> delegate;
+@property(nonatomic, readonly) PanelController *controller;
 
 /**
  * Means that window is key and view is the first responder. KVO-compatible.

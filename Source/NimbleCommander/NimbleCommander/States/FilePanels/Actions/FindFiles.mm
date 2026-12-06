@@ -3,6 +3,7 @@
 #include <NimbleCommander/States/FilePanels/FindFilesSheetController.h>
 #include "../PanelController.h"
 #include "FindFiles.h"
+#include "../../InternalViewer/ViewerPresentation.h"
 #include "../PanelView.h"
 #include <Base/dispatch_cpp.h>
 #include <Viewer/ViewerSheet.h>
@@ -13,8 +14,6 @@
 // TEMP - need to refactor this bullcrap!
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
-
-static const auto g_ConfigModalInternalViewer = "viewer.modalMode";
 
 namespace nc::panel::actions {
 
@@ -98,7 +97,7 @@ void FindFiles::Perform(PanelController *_target, id /*_sender*/) const
 
 void FindFiles::OnView(const FindFilesSheetViewRequest &_request) const
 {
-    if( GlobalConfig().GetBool(g_ConfigModalInternalViewer) ) { // as a sheet
+    if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a sheet
         const auto sheet = [[NCViewerSheet alloc] initWithFilepath:_request.path
                                                                 at:_request.vfs
                                                      viewerFactory:m_MakeViewer

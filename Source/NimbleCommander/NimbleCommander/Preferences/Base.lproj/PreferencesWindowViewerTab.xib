@@ -205,15 +205,12 @@
                                                 <items>
                                                     <menuItem title="Same window" tag="1" id="5Gm-Pq-yfz"/>
                                                     <menuItem title="Separate window" id="Mav-lu-obi"/>
+                                                    <menuItem title="Opposite panel" tag="2" id="dca-vw-opp"/>
                                                 </items>
                                             </menu>
                                         </popUpButtonCell>
                                         <connections>
-                                            <binding destination="-3" name="selectedTag" keyPath="self.delegate.config.viewer.modalMode" id="6Ke-DO-coH">
-                                                <dictionary key="options">
-                                                    <string key="NSValueTransformerName">PreferencesBoolToNumberValueTransformer</string>
-                                                </dictionary>
-                                            </binding>
+                                            <binding destination="-2" name="selectedTag" keyPath="viewerPresentation" id="6Ke-DO-coH"/>
                                         </connections>
                                     </popUpButton>
                                     <button translatesAutoresizingMaskIntoConstraints="NO" id="vXq-0Y-dWV">

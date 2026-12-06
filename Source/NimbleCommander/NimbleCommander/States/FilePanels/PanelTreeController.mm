@@ -71,12 +71,6 @@ struct KeyTags {
     ++*m_Generation; // stops a build that is still running
 }
 
-- (bool)enabled
-{
-    PanelController *const panel = m_Panel;
-    return panel && panel.data.Tree().enabled;
-}
-
 - (bool)isListPresentation
 {
     PanelController *const panel = m_Panel;
@@ -101,7 +95,6 @@ struct KeyTags {
     if( !_enabled )
         [self collapseEverything];
     [panel changeDataOptions:[=](data::Model &_data) { _data.SetTreeEnabled(_enabled); }];
-    [panel markRestorableStateAsInvalid];
 }
 
 // MARK: - Keys

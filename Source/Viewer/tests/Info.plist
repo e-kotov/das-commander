@@ -4,7 +4,9 @@
 <dict>
 	<key>XPCServices</key>
 	<dict>
-		<key>com.magnumbytes.NimbleCommander.Highlighter</key>
+		<key>pro.ekotov.dascommander.Highlighter.Debug</key>
+		<string>Contents/XPCServices/Highlighter.xpc</string>
+		<key>pro.ekotov.dascommander.Highlighter</key>
 		<string>Contents/XPCServices/Highlighter.xpc</string>
 	</dict>
 	<key>CFBundleExecutable</key>

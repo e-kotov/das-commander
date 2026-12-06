@@ -9,8 +9,17 @@
   collapses the folder you are in, and a click on a triangle toggles its folder. While folders are
   expanded, the panel still works as its own folder: copy and move targets, Paste, New Folder, the
   header and the command line all use it, and a selected folder is copied, moved or deleted once
-  together with its contents. The setting is kept per panel and only applies to List layouts;
-  change the Option shortcuts in **Settings → Hotkeys** under **File Panels**.
+  together with its contents. **Settings → Panels → Presentation** and the View menu share one
+  application-wide setting. It applies to List layouts. Change the Option shortcuts in
+  **Settings → Hotkeys** under **File Panels**.
+- **Internal Viewer in the opposite panel.** Choose **Opposite panel** in **Settings → Viewer**.
+  The Viewer follows the focused file while you browse. Invoke **Internal Viewer** again or click
+  the close button to restore the file panel.
+- **Columns view.** Choose **View → View Mode → Columns** to browse the current folder and its
+  children side by side. Select a folder to show its contents in the next column, use Right and
+  Left to enter and leave folders, or click a neighboring column to navigate there.
+- **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
+  and container.
 
 ## Version 2.4.0
 

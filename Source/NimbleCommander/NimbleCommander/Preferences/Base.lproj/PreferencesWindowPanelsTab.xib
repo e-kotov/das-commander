@@ -1254,8 +1254,20 @@
                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                         </textFieldCell>
                                     </textField>
+                                    <button translatesAutoresizingMaskIntoConstraints="NO" id="dca-ef-set">
+                                        <rect key="frame" x="326" y="119" width="251" height="18"/>
+                                        <buttonCell key="cell" type="check" title="Expandable folders in List layouts" bezelStyle="regularSquare" imagePosition="left" inset="2" id="dca-ef-cel">
+                                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                            <font key="font" metaFont="system"/>
+                                        </buttonCell>
+                                        <connections>
+                                            <binding destination="-3" name="value" keyPath="self.delegate.config.filePanel.presentation.expandableFolders" id="dca-ef-bnd"/>
+                                        </connections>
+                                    </button>
                                 </subviews>
                                 <constraints>
+                                    <constraint firstItem="dca-ef-set" firstAttribute="top" secondItem="VgC-zo-Un0" secondAttribute="bottom" constant="16" id="dca-ef-top"/>
+                                    <constraint firstItem="dca-ef-set" firstAttribute="leading" secondItem="VgC-zo-Un0" secondAttribute="leading" id="dca-ef-led"/>
                                     <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="dB8-J7-xZw" secondAttribute="trailing" constant="20" symbolic="YES" id="0lE-oO-kxl"/>
                                     <constraint firstItem="dJX-fB-ocG" firstAttribute="leading" secondItem="akq-5t-0gg" secondAttribute="trailing" constant="8" symbolic="YES" id="1FR-2o-inJ"/>
                                     <constraint firstItem="lg9-3W-PJz" firstAttribute="leading" secondItem="PAI-kH-D5y" secondAttribute="trailing" constant="8" symbolic="YES" id="3Vk-8N-M8s"/>

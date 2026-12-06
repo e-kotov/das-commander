@@ -21,6 +21,7 @@
 #include "MainWindowFilePanelsStateToolbarDelegate.h"
 #include "Favorites.h"
 #include "Views/QuickLookOverlay.h"
+#include "Views/FileViewerOverlay.h"
 #include "Views/FilePanelMainSplitView.h"
 #include "Views/BriefSystemOverview.h"
 #include "Views/FilePanelOverlappedTerminal.h"
@@ -855,6 +856,50 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
             if( p.isUniform )
                 r.emplace_back(p.currentDirectoryPath, p.vfs);
     return r;
+}
+
+- (NCFileViewerOverlay *)fileViewerForPanel:(PanelController *)_panel
+{
+    const auto overlay = nc::objc_cast<NCFileViewerOverlay>([self isLeftController:_panel] ? m_SplitView.rightOverlay
+                                                                                           : m_SplitView.leftOverlay);
+    return overlay.sourcePanel == _panel ? overlay : nil;
+}
+
+- (bool)hasFileViewerForPanel:(PanelController *)_panel
+{
+    return [self fileViewerForPanel:_panel] != nil;
+}
+
+- (bool)toggleFileViewerForPanel:(PanelController *)_panel
+{
+    const bool left = _panel == self.leftPanelController;
+    if( !_panel || (!left && _panel != self.rightPanelController) )
+        return false;
+
+    NCFileViewerOverlay *overlay = [self fileViewerForPanel:_panel];
+    if( overlay ) {
+        if( left )
+            m_SplitView.rightOverlay = nil;
+        else
+            m_SplitView.leftOverlay = nil;
+        return true;
+    }
+
+    if( m_SplitView.anyCollapsed || self.terminalInOppositePanel )
+        return false;
+    overlay = [[NCFileViewerOverlay alloc] initWithPanel:_panel];
+    if( left )
+        m_SplitView.rightOverlay = overlay;
+    else
+        m_SplitView.leftOverlay = overlay;
+    [overlay previewItem:_panel.view.item];
+    return true;
+}
+
+- (void)updateFileViewerForPanel:(PanelController *)_panel
+{
+    if( NCFileViewerOverlay *const overlay = [self fileViewerForPanel:_panel] )
+        [overlay previewItem:_panel.view.item];
 }
 
 - (id<NCPanelPreview>)quickLookForPanel:(PanelController *)_panel make:(bool)_make_if_absent

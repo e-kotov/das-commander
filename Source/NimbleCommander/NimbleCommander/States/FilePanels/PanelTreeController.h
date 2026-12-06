@@ -7,6 +7,10 @@
 
 @class PanelController;
 
+namespace nc::panel {
+inline constexpr auto ExpandableFoldersConfigKey = "filePanel.presentation.expandableFolders";
+}
+
 // Expandable folders of a List presentation: the keys, the disclosure triangles, the background
 // listing of the expanded folders and the watching of their changes. The model side lives in
 // Panel/PanelDataTree.h.
@@ -14,8 +18,7 @@
 
 - (instancetype)initWithPanel:(PanelController *)_panel;
 
-// Whether the panel's folders can be expanded, i.e. the View menu toggle.
-@property(nonatomic, readonly) bool enabled;
+// Applies the global setting to this panel's model.
 - (void)setEnabled:(bool)_enabled;
 
 // True when the folders can be expanded right now: enabled, a List presentation, a directory.

@@ -1,28 +1,20 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "ToggleExpandableFolders.h"
-#include "../PanelController.h"
 #include "../PanelTreeController.h"
-#include "../PanelView.h"
-#include "../PanelViewLayoutSupport.h"
-#include <variant>
+#include <NimbleCommander/Bootstrap/Config.h>
 
 namespace nc::panel::actions {
 
-bool ToggleExpandableFolders::Predicate(PanelController *_target) const
+bool ToggleExpandableFolders::ValidateMenuItem([[maybe_unused]] PanelController *_target, NSMenuItem *_item) const
 {
-    // the folders expand only in a List presentation, the Brief and Gallery ones have no room for it
-    return std::holds_alternative<PanelListViewColumnsLayout>(_target.view.presentationLayout);
+    _item.state = GlobalConfig().GetBool(ExpandableFoldersConfigKey) ? NSControlStateValueOn : NSControlStateValueOff;
+    return true;
 }
 
-bool ToggleExpandableFolders::ValidateMenuItem(PanelController *_target, NSMenuItem *_item) const
+void ToggleExpandableFolders::Perform([[maybe_unused]] PanelController *_target, [[maybe_unused]] id _sender) const
 {
-    _item.state = _target.tree.enabled ? NSControlStateValueOn : NSControlStateValueOff;
-    return Predicate(_target);
-}
-
-void ToggleExpandableFolders::Perform(PanelController *_target, id /*_sender*/) const
-{
-    [_target.tree setEnabled:!_target.tree.enabled];
+    auto &config = GlobalConfig();
+    config.Set(ExpandableFoldersConfigKey, !config.GetBool(ExpandableFoldersConfigKey));
 }
 
 } // namespace nc::panel::actions

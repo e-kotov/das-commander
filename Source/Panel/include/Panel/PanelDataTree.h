@@ -23,7 +23,7 @@ namespace nc::panel::data {
 class Model;
 
 struct TreeState {
-    // The user's choice for this panel: whether the folders can be expanded.
+    // The global Expandable Folders setting mirrored in this model.
     bool enabled = false;
 
     // The directory the panel shows, with a trailing slash. Empty when the panel shows no

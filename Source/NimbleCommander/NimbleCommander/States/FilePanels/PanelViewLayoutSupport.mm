@@ -223,6 +223,11 @@ int PanelViewLayoutsStorage::LayoutsCount() const
 
 std::shared_ptr<const PanelViewLayout> PanelViewLayoutsStorage::GetLayout(int _index) const
 {
+    if( _index == FolderColumnsLayoutIndex ) {
+        [[clang::no_destroy]] static const auto columns = std::make_shared<const PanelViewLayout>(
+            PanelViewLayout{.name = "Columns", .layout = PanelViewFolderColumnsLayout{}});
+        return columns;
+    }
     const std::lock_guard<spinlock> lock(m_LayoutsLock);
     return (_index >= 0 && _index < static_cast<int>(m_Layouts.size())) ? m_Layouts[_index] : nullptr;
 }
@@ -370,6 +375,8 @@ using namespace nc::panel;
         return;
     int index = 0;
     for( NSMenuItem *item in _menu.itemArray ) {
+        if( item.isSeparatorItem )
+            continue;
         // A missing layout gets the fallback name too, its item is disabled (see ToggleLayout::Predicate())
         const auto l = m_Storage->GetLayout(index);
         item.title =

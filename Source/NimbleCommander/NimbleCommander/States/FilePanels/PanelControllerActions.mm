@@ -13,6 +13,7 @@
 #include "Actions/ToggleSort.h"
 #include "Actions/ToggleFlatView.h"
 #include "Actions/ToggleExpandableFolders.h"
+#include "PanelViewLayoutSupport.h"
 #include "Actions/FindFiles.h"
 #include "Actions/ShowGoToPopup.h"
 #include "Actions/MakeNew.h"
@@ -101,6 +102,7 @@ PanelActionsMap BuildPanelActionsMap(nc::config::Config &_global_config,
     add(@selector(onToggleViewLayout8:), new ToggleLayout{7});
     add(@selector(onToggleViewLayout9:), new ToggleLayout{8});
     add(@selector(onToggleViewLayout10:), new ToggleLayout{9});
+    add(@selector(onToggleFolderColumns:), new ToggleLayout{FolderColumnsLayoutIndex});
     add(@selector(OnRefreshPanel:), new RefreshPanel);
     add(@selector(OnGoToUpperDirectory:), new GoToEnclosingFolder);
     add(@selector(OnGoIntoDirectory:), new GoIntoFolder{true});

@@ -4,6 +4,7 @@
 #include <Viewer/History.h>
 #include "Utility/Encodings.h"
 #include "../Bootstrap/Config.h"
+#include "../States/InternalViewer/ViewerPresentation.h"
 #include <Utility/ObjCpp.h>
 
 static const auto g_ConfigDefaultEncoding = "viewer.defaultEncoding";
@@ -60,6 +61,19 @@ static const auto g_ConfigDefaultEncoding = "viewer.defaultEncoding";
 {
     assert(0);
     return nil;
+}
+
+- (NSInteger)viewerPresentation
+{
+    return static_cast<NSInteger>(nc::viewer::ConfiguredViewerPresentation(GlobalConfig()));
+}
+
+- (void)setViewerPresentation:(NSInteger)_presentation
+{
+    auto &config = GlobalConfig();
+    config.Set(nc::viewer::PresentationConfigKey, static_cast<int>(_presentation));
+    if( _presentation != static_cast<NSInteger>(nc::viewer::Presentation::OppositePanel) )
+        config.Set("viewer.modalMode", _presentation == static_cast<NSInteger>(nc::viewer::Presentation::SameWindow));
 }
 
 - (void)loadView

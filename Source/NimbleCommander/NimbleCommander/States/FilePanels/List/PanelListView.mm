@@ -278,13 +278,25 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
     [m_TagsColumn removeObserver:self forKeyPath:@"width"];
 }
 
+- (void)observeOwningPanelView
+{
+    NSView *ancestor = self.superview;
+    while( ancestor && ![ancestor isKindOfClass:PanelView.class] )
+        ancestor = ancestor.superview;
+    PanelView *const panel = static_cast<PanelView *>(ancestor);
+    if( m_PanelView == panel )
+        return;
+    [m_PanelView removeObserver:self forKeyPath:@"active"];
+    m_PanelView = panel;
+    [panel addObserver:self forKeyPath:@"active" options:0 context:nullptr];
+    if( panel )
+        [self observeValueForKeyPath:@"active" ofObject:panel change:nil context:nil];
+}
+
 - (void)viewDidMoveToSuperview
 {
-    if( auto pv = nc::objc_cast<PanelView>(self.superview) ) {
-        m_PanelView = pv;
-        [pv addObserver:self forKeyPath:@"active" options:0 context:nullptr];
-        [self observeValueForKeyPath:@"active" ofObject:pv change:nil context:nil];
-    }
+    [super viewDidMoveToSuperview];
+    [self observeOwningPanelView];
 }
 
 - (void)observeValueForKeyPath:(NSString *)_key_path
@@ -394,6 +406,7 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
 - (void)viewDidMoveToWindow
 {
     [super viewDidMoveToWindow];
+    [self observeOwningPanelView];
     [self setupIconsPxSize]; // we call this here due to a possible DPI change
 }
 

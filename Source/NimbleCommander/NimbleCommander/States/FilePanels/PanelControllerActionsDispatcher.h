@@ -115,6 +115,7 @@ using PanelActionsMap = ankerl::unordered_dense::map<SEL, std::unique_ptr<const 
 - (IBAction)onToggleViewLayout8:(id)sender;
 - (IBAction)onToggleViewLayout9:(id)sender;
 - (IBAction)onToggleViewLayout10:(id)sender;
+- (IBAction)onToggleFolderColumns:(id)sender;
 - (IBAction)OnOpenWithExternalEditor:(id)sender;
 - (IBAction)OnFileAttributes:(id)sender;
 - (IBAction)OnDetailedVolumeInformation:(id)sender;

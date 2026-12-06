@@ -2,6 +2,9 @@
 #include "ViewFile.h"
 #include "../PanelController.h"
 #include "../PanelView.h"
+#include "../MainWindowFilePanelState.h"
+#include "../../InternalViewer/ViewerPresentation.h"
+#include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/States/MainWindowController.h>
 
 namespace nc::panel::actions {
@@ -9,25 +12,20 @@ namespace nc::panel::actions {
 bool ViewFile::Predicate(PanelController *_target) const
 {
     const auto item = _target.view.item;
-    if( !item )
-        return false;
-
-    if( item.IsDir() )
-        return false;
-
-    return true;
+    return (item && !item.IsDir()) || [_target.state hasFileViewerForPanel:_target];
 }
 
 void ViewFile::Perform(PanelController *_target, id /*_sender*/) const
 {
+    if( [_target.state hasFileViewerForPanel:_target] ||
+        viewer::ConfiguredViewerPresentation(GlobalConfig()) == viewer::Presentation::OppositePanel ) {
+        if( [_target.state toggleFileViewerForPanel:_target] )
+            return;
+    }
+
     const auto item = _target.view.item;
-    if( !item )
-        return;
-
-    if( item.IsDir() )
-        return;
-
-    [_target.mainWindowController requestViewerFor:item.Path() at:item.Host()];
+    if( item && !item.IsDir() )
+        [_target.mainWindowController requestViewerFor:item.Path() at:item.Host()];
 }
 
 } // namespace nc::panel::actions

@@ -242,6 +242,11 @@
              * true - as a floating window
              */
             "showQuickLookAsFloatingPanel": false,
+
+            /**
+             * Allow folders to expand in place in all panels with a List layout.
+             */
+            "expandableFolders": false,
             
             /**
              * A whitelist of UTIs used to determine whether an QuickLook icon is required for a
@@ -485,6 +490,9 @@
          * Should viewer be presented in modal mode or as a separate window.
          */
         "modalMode": true,
+
+        /** Viewer placement: -1 uses the legacy modalMode, 0 separate window, 1 same window, 2 opposite panel. */
+        "presentation": -1,
         
         /**
          * Size of a window thru which viewer should show contents of a file, integer enumeration:

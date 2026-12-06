@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Michael Kazakov. Subject to GNU General Public License version 3.
+#include <Base/CFString.h>
 #include <Base/algo.h>
 #include <Viewer/Highlighting/Client.h>
 #include <Viewer/Log.h>
@@ -8,11 +9,32 @@
 
 namespace nc::viewer::hl {
 
+static const char *HighlighterServiceName()
+{
+    // Debug and signed builds use separate sandbox containers. Read the bundled service's ID so
+    // both use the same client and a locally packaged test app can keep its own identity.
+    [[clang::no_destroy]] static const std::string name = []() -> std::string {
+        const CFBundleRef main_bundle = CFBundleGetMainBundle();
+        if( !main_bundle )
+            return {};
+        const auto base_url = base::CFPtr<CFURLRef>::adopt(CFBundleCopyBundleURL(main_bundle));
+        if( !base_url )
+            return {};
+        const auto url = base::CFPtr<CFURLRef>::adopt(CFURLCreateWithFileSystemPathRelativeToBase(
+            nullptr, CFSTR("Contents/XPCServices/Highlighter.xpc"), kCFURLPOSIXPathStyle, true, base_url.get()));
+        const auto service = base::CFPtr<CFBundleRef>::adopt(url ? CFBundleCreate(nullptr, url.get()) : nullptr);
+        const CFStringRef identifier = service ? CFBundleGetIdentifier(service.get()) : nullptr;
+        return identifier ? base::CFStringGetUTF8StdString(identifier) : std::string{};
+    }();
+    return name.empty() ? nullptr : name.c_str();
+}
+
 std::expected<std::vector<Style>, std::string> Client::Highlight(std::string_view _text, std::string_view _settings)
 {
     Log::Trace("Client::Highlight called");
 
-    xpc_connection_t connection = xpc_connection_create(m_ServiceName, nullptr);
+    const char *const service = HighlighterServiceName();
+    xpc_connection_t connection = service ? xpc_connection_create(service, nullptr) : nullptr;
     if( connection == nullptr ) {
         Log::Error("Failed to create an XPC connection");
         return std::unexpected<std::string>("Failed to create an XPC connection");
@@ -96,10 +118,12 @@ void Client::HighlightAsync(std::string_view _text,
         _queue = dispatch_get_main_queue();
     }
 
-    xpc_connection_t connection = xpc_connection_create(m_ServiceName, _queue);
+    const char *const service = HighlighterServiceName();
+    xpc_connection_t connection = service ? xpc_connection_create(service, _queue) : nullptr;
     if( connection == nullptr ) {
         Log::Error("Failed to create an XPC connection");
         _done(std::unexpected<std::string>("Failed to create an XPC connection"));
+        return;
     }
 
     const auto handler = ^(xpc_object_t _reply) {

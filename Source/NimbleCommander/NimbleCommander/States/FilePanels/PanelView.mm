@@ -7,6 +7,7 @@
 #include <Utility/StringExtras.h>
 #include <Base/UnorderedUtil.h>
 #include "PanelViewLayoutSupport.h"
+#include "Views/PanelColumnsView.h"
 #include <Panel/PanelData.h>
 #include <Panel/Log.h>
 #include "PanelController.h"
@@ -44,8 +45,6 @@ struct StateStorage {
 } // namespace nc::panel
 
 @interface PanelView ()
-
-@property(nonatomic, readonly) PanelController *controller;
 
 @end
 
@@ -612,10 +611,16 @@ struct StateStorage {
         [self HandlePrevFile];
     else if( event_action_tag_wo_shift == tags.down )
         [self HandleNextFile];
-    else if( event_action_tag_wo_shift == tags.left )
-        [self HandlePrevColumn];
-    else if( event_action_tag_wo_shift == tags.right )
-        [self HandleNextColumn];
+    else if( event_action_tag_wo_shift == tags.left || event_action_tag_wo_shift == tags.right ) {
+        const bool right = event_action_tag_wo_shift == tags.right;
+        const auto columns = nc::objc_cast<NCPanelColumnsView>(m_ItemsView);
+        if( (event.modifierFlags & NSEventModifierFlagShift) || ![columns moveToAdjacentFolder:right] ) {
+            if( right )
+                [self HandleNextColumn];
+            else
+                [self HandlePrevColumn];
+        }
+    }
     else if( event_action_tag_wo_shift == tags.first )
         [self HandleFirstFile];
     else if( event_action_tag_wo_shift == tags.last )
@@ -843,6 +848,30 @@ struct StateStorage {
     view.galleryLayout = _layout;
 }
 
+- (void)setupFolderColumnsPresentation
+{
+    if( [m_ItemsView isKindOfClass:NCPanelColumnsView.class] )
+        return;
+    NCPanelListView *const list = [self spawnListView];
+    PanelListViewColumnsLayout list_layout;
+    list_layout.columns = {{.kind = PanelListViewColumns::Filename}};
+    list.columnsLayout = list_layout;
+    const auto columns = [[NCPanelColumnsView alloc] initWithPanel:self activeColumn:list];
+    columns.translatesAutoresizingMaskIntoConstraints = false;
+    [self replaceSubview:m_ItemsView with:columns];
+    m_ItemsView = columns;
+    [NSLayoutConstraint activateConstraints:@[
+        [columns.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [columns.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [columns.topAnchor constraintEqualToAnchor:m_HeaderView.bottomAnchor],
+        [columns.bottomAnchor constraintEqualToAnchor:m_FooterView.topAnchor]
+    ]];
+    if( m_Data ) {
+        m_ItemsView.data = m_Data;
+        [m_ItemsView setCursorPosition:m_CursorPos];
+    }
+}
+
 - (nc::panel::PanelViewLayout::LayoutVariant)presentationLayout
 {
     if( auto v = nc::objc_cast<NCPanelBriefView>(m_ItemsView) )
@@ -851,6 +880,8 @@ struct StateStorage {
         return [v columnsLayout];
     if( auto v = nc::objc_cast<NCPanelGalleryView>(m_ItemsView) )
         return [v galleryLayout];
+    if( [m_ItemsView isKindOfClass:NCPanelColumnsView.class] )
+        return PanelViewFolderColumnsLayout{};
     return PanelViewDisabledLayout{};
 }
 
@@ -864,6 +895,9 @@ struct StateStorage {
     }
     else if( const PanelGalleryViewLayout *gallery_layout = _layout.gallery() ) {
         [self setupGalleryPresentationWithLayout:*gallery_layout];
+    }
+    else if( _layout.type() == PanelViewLayout::Type::FolderColumns ) {
+        [self setupFolderColumnsPresentation];
     }
 }
 

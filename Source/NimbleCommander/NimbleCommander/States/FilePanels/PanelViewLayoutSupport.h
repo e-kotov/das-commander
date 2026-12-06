@@ -19,18 +19,26 @@ struct PanelViewDisabledLayout {
     constexpr bool operator==(const PanelViewDisabledLayout &) const noexcept = default;
 };
 
+struct PanelViewFolderColumnsLayout {
+    constexpr bool operator==(const PanelViewFolderColumnsLayout &) const noexcept = default;
+};
+
+inline constexpr int FolderColumnsLayoutIndex = 10;
+
 struct PanelViewLayout {
     enum class Type : unsigned char {
         Disabled = 0,
         Brief = 1,
         List = 2,
-        Gallery = 3
+        Gallery = 3,
+        FolderColumns = 4
     };
 
     using LayoutVariant = std::variant<PanelViewDisabledLayout,
                                        PanelBriefViewColumnsLayout,
                                        PanelListViewColumnsLayout,
-                                       PanelGalleryViewLayout>;
+                                       PanelGalleryViewLayout,
+                                       PanelViewFolderColumnsLayout>;
 
     // Returns true if this layout is disabled (PanelViewDisabledLayout).
     [[nodiscard]] bool is_disabled() const noexcept;

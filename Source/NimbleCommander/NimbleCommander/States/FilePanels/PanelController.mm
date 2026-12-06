@@ -643,6 +643,9 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
 
         m_Tree = [[NCPanelTreeController alloc] initWithPanel:self];
         [m_View addKeystrokeSink:m_Tree];
+        m_ConfigObservers.emplace_back(GlobalConfig().Observe(
+            ExpandableFoldersConfigKey, objc_callback_to_main_queue(self, @selector(expandableFoldersConfigChanged))));
+        [self expandableFoldersConfigChanged];
     }
 
     return self;
@@ -654,6 +657,11 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     // to other strong pointers. in that case view will contain a dangling pointer, which can lead
     // to a crash.
     m_View.data = nullptr;
+}
+
+- (void)expandableFoldersConfigChanged
+{
+    [m_Tree setEnabled:GlobalConfig().GetBool(ExpandableFoldersConfigKey)];
 }
 
 - (void)configVFSFetchFlagsChanged
@@ -1483,6 +1491,7 @@ namespace {
 - (void)onCursorChanged
 {
     [self updateAttachedQuickLook];
+    [self.state updateFileViewerForPanel:self];
 }
 
 - (void)updateAttachedQuickLook

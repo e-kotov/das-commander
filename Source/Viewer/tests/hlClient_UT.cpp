@@ -1,6 +1,7 @@
 // Copyright (C) 2024-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include "Highlighting/Client.h"
+#include <Base/CFString.h>
 #include <Base/mach_time.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <ankerl/unordered_dense.h>
@@ -34,6 +35,22 @@ WaitWithRunloop(std::chrono::nanoseconds _timeout, std::chrono::nanoseconds _sli
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, std::chrono::duration<double>(_slice).count(), false);
     } while( deadline > nc::base::machtime() );
     return false;
+}
+
+TEST_CASE(PREFIX "Bundled Highlighter has a Das Commander sandbox identity")
+{
+    using nc::base::CFPtr;
+    const auto bundle_url = CFPtr<CFURLRef>::adopt(CFBundleCopyBundleURL(CFBundleGetMainBundle()));
+    REQUIRE(bundle_url);
+    const auto service_url = CFPtr<CFURLRef>::adopt(CFURLCreateWithFileSystemPathRelativeToBase(
+        nullptr, CFSTR("Contents/XPCServices/Highlighter.xpc"), kCFURLPOSIXPathStyle, true, bundle_url.get()));
+    REQUIRE(service_url);
+    const auto info = CFPtr<CFDictionaryRef>::adopt(CFBundleCopyInfoDictionaryForURL(service_url.get()));
+    REQUIRE(info);
+    const auto identifier = static_cast<CFStringRef>(CFDictionaryGetValue(info.get(), kCFBundleIdentifierKey));
+    REQUIRE(identifier != nullptr);
+    const auto name = nc::base::CFStringGetUTF8StdString(identifier);
+    CHECK((name == "pro.ekotov.dascommander.Highlighter" || name == "pro.ekotov.dascommander.Highlighter.Debug"));
 }
 
 TEST_CASE(PREFIX "Connectivity test")
