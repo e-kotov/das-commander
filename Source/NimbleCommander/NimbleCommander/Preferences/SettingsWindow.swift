@@ -582,12 +582,10 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
             return
         }
         rows = (owner?.results(for: query) ?? []).map { .result($0) }
-        let hasMatches = rows.contains {
-            if case let .result(entry) = $0 { return entry.kind != .filter }
-            return false
-        }
+        // The label takes the place of the first row: with only a "Search Hotkeys for …" row it was
+        // drawn over that row.
         emptyLabel.stringValue = String(format: localized("No Results for “%@”", "Settings search, no matches"), query)
-        emptyLabel.isHidden = hasMatches
+        emptyLabel.isHidden = !rows.isEmpty
         tableView.reloadData()
         setSelection(nil)
     }
