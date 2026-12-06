@@ -458,6 +458,12 @@
                                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                                 </view>
                                             </tabViewItem>
+                                            <tabViewItem label="Columns" identifier="Columns" id="dca-lc-itm">
+                                                <view key="view" id="dca-lc-viw">
+                                                    <rect key="frame" x="0.0" y="0.0" width="375" height="287"/>
+                                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                                </view>
+                                            </tabViewItem>
                                             <tabViewItem label="Brief" identifier="Brief" id="Mjg-Er-F9r">
                                                 <view key="view" id="8bL-DB-GKD">
                                                     <rect key="frame" x="0.0" y="0.0" width="375" height="287"/>
@@ -993,25 +999,23 @@
                                             </tabViewItem>
                                         </tabViewItems>
                                     </tabView>
-                                    <popUpButton verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="gL4-bK-Y3o">
-                                        <rect key="frame" x="446" y="296" width="101" height="24"/>
-                                        <popUpButtonCell key="cell" type="push" title="Brief" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" tag="1" imageScaling="proportionallyDown" inset="2" selectedItem="Bs6-RN-w2G" id="p2t-XZ-gZV">
-                                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                                            <font key="font" metaFont="message"/>
-                                            <menu key="menu" id="Tcg-lA-tEp">
-                                                <items>
-                                                    <menuItem title="Brief" state="on" tag="1" id="Bs6-RN-w2G"/>
-                                                    <menuItem title="List" tag="2" id="zhB-wr-mOE"/>
-                                                    <menuItem title="Gallery" tag="3" id="4VN-F4-oO8"/>
-                                                    <menuItem title="Disabled" id="eFu-sc-5EO"/>
-                                                </items>
-                                            </menu>
-                                        </popUpButtonCell>
+                                    <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="gL4-bK-Y3o">
+                                        <rect key="frame" x="446" y="296" width="300" height="24"/>
+                                        <segmentedCell key="cell" borderStyle="border" alignment="left" style="rounded" trackingMode="selectOne" id="dca-lt-cel">
+                                            <font key="font" metaFont="system"/>
+                                            <segments>
+                                                <segment label="Short" selected="YES" tag="1"/>
+                                                <segment label="List" tag="2"/>
+                                                <segment label="Gallery" tag="3"/>
+                                                <segment label="Columns" tag="4"/>
+                                                <segment label="Off"/>
+                                            </segments>
+                                        </segmentedCell>
                                         <connections>
                                             <action selector="onLayoutTypeChanged:" target="-2" id="YzM-lA-1HX"/>
                                             <binding destination="-2" name="enabled" keyPath="self.anyLayoutSelected" id="JM5-KX-BK5"/>
                                         </connections>
-                                    </popUpButton>
+                                    </segmentedControl>
                                 </subviews>
                                 <constraints>
                                     <constraint firstItem="v76-7c-4nM" firstAttribute="top" secondItem="PZ6-4f-Tz3" secondAttribute="bottom" id="5XS-gR-39O"/>

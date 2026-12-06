@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Settings in groups.** The Settings sidebar now groups its pages under General, File Panels,
+  Viewer, Integrations and Keyboard. The Panels tabs became pages of their own (Behaviour,
+  Layouts, Presentation, Quick Search, Tags), and the Layouts page lists the ten View Mode slots
+  with their shortcuts and types, with the selected slot's settings below. Search finds the
+  settings on every page as before.
+
 - **Faster Viewer in the opposite panel.** When you stop on a file, the Viewer opens it straight
   away instead of after a fixed 100 ms pause; it still waits while you hold an arrow key and for
   files on remote connections or in archives. The previous file's content is cleared as soon as you
@@ -36,7 +42,7 @@
   collapses the folder you are in, and a click on a triangle toggles its folder. While folders are
   expanded, the panel still works as its own folder: copy and move targets, Paste, New Folder, the
   header and the command line all use it, and a selected folder is copied, moved or deleted once
-  together with its contents. **Settings → Panels → Presentation** and the View menu share one
+  together with its contents. **Settings → File Panels → Presentation** and the View menu share one
   application-wide setting. It applies to List layouts. Change the Option shortcuts in
   **Settings → Hotkeys** under **File Panels**.
 - **Internal Viewer in the opposite panel.** Choose **Opposite panel** in **Settings → Viewer**.

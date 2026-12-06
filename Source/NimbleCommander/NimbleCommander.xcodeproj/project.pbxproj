@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DA5E77600000000000000008 /* SettingsPanelsPages.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000007 /* SettingsPanelsPages.mm */; };
 		DA5E77600000000000000005 /* ColumnsLayoutSlot_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */; };
 		DA5E77600000000000000003 /* ColumnsLayoutSlot.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000002 /* ColumnsLayoutSlot.mm */; };
 		CFA110000000000000000001 /* UpstreamSettingsImport.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA110000000000000000004 /* UpstreamSettingsImport.mm */; };
@@ -940,6 +941,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DA5E77600000000000000007 /* SettingsPanelsPages.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsPanelsPages.mm; path = NimbleCommander/Preferences/SettingsPanelsPages.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77600000000000000006 /* SettingsPanelsPages.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsPanelsPages.h; path = NimbleCommander/Preferences/SettingsPanelsPages.h; sourceTree = SOURCE_ROOT; };
 		DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ColumnsLayoutSlot_UT.mm; path = NimbleCommander/Tests/ColumnsLayoutSlot_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77600000000000000002 /* ColumnsLayoutSlot.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ColumnsLayoutSlot.mm; path = NimbleCommander/States/FilePanels/ColumnsLayoutSlot.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77600000000000000001 /* ColumnsLayoutSlot.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ColumnsLayoutSlot.h; path = NimbleCommander/States/FilePanels/ColumnsLayoutSlot.h; sourceTree = SOURCE_ROOT; };
@@ -2537,6 +2540,8 @@
 				DA5E77500000000000000001 /* SettingsSearch.h */,
 				DA5E77500000000000000002 /* SettingsSearch.mm */,
 				DA5E77500000000000000004 /* SettingsWindow.swift */,
+				DA5E77600000000000000006 /* SettingsPanelsPages.h */,
+				DA5E77600000000000000007 /* SettingsPanelsPages.mm */,
 				DAC0F04B0000000000000D01 /* PanelTreeController.h */,
 				DAC0F04B0000000000000D02 /* PanelTreeController.mm */,
 				DAC0F04B0000000000000D04 /* ToggleExpandableFolders.h */,
@@ -3299,6 +3304,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DA5E77600000000000000008 /* SettingsPanelsPages.mm in Sources */,
 				DA5E77600000000000000003 /* ColumnsLayoutSlot.mm in Sources */,
 				DA591AF76F24E9F0FAE7CBE8 /* SFTPAskpassPrompt.mm in Sources */,
 				CF0A47F82BDD9E8000833160 /* AppDelegate+ViewerCreation.mm in Sources */,

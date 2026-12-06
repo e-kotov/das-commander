@@ -587,11 +587,19 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
                                               identifier:(NSString *)_identifier
                                                    title:(NSString *)_title
 {
+    return [self entriesForPaneView:_pane_view identifier:_identifier title:_title group:nil];
+}
+
++ (NSArray<NCSettingsSearchEntry *> *)entriesForPaneView:(NSView *)_pane_view
+                                              identifier:(NSString *)_identifier
+                                                   title:(NSString *)_title
+                                                   group:(nullable NSString *)_group
+{
     Indexer indexer;
     indexer.pane_identifier = _identifier;
     indexer.pane_title = _title;
     indexer.segmented_controls = FindSegmentedControls(_pane_view);
-    indexer.Add(NCSettingsSearchEntryKindPane, _title, @[], @"", nil, @[]);
+    indexer.Add(NCSettingsSearchEntryKindPane, _title, @[], _group ?: @"", nil, @[]);
     indexer.Walk(_pane_view, @[], @[]);
     return [indexer.entries copy];
 }

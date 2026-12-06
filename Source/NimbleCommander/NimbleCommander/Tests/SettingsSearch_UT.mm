@@ -284,6 +284,26 @@ TEST_CASE(PREFIX "ranks matches and needs a word from the item itself")
     CHECK(search(@"⌘[") == std::vector<std::string>{"<filter>"});
 }
 
+TEST_CASE(PREFIX "finds a pane by its sidebar group, but not the group's items")
+{
+    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200)];
+    NSButton *const check = [NSButton checkboxWithTitle:@"Show column headers" target:nil action:nil];
+    [root addSubview:check];
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
+                                                                                identifier:@"PanelsLayouts"
+                                                                                     title:@"Layouts"
+                                                                                     group:@"File Panels"];
+    const auto search = [&](NSString *_query) {
+        return Titles([NCSettingsSearch resultsForQuery:_query inEntries:entries]);
+    };
+    CHECK(search(@"panels") == std::vector<std::string>{"Layouts"});
+    CHECK(search(@"file panels") == std::vector<std::string>{"Layouts"});
+    CHECK(search(@"layouts") == std::vector<std::string>{"Layouts"});
+    CHECK(search(@"headers").front() == "Show column headers");
+    CHECK([Find(entries, @"Show column headers").breadcrumb isEqualToString:@"Layouts"]);
+    CHECK(search(@"panels headers").empty()); // the group alone does not match the items in it
+}
+
 TEST_CASE(PREFIX "reveals an item on another tab through the pane's segmented control")
 {
     const TestPane pane;

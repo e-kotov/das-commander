@@ -2,6 +2,7 @@
 #include "PreferencesWindowPanelsTab.h"
 #include "ConfigBinder.h"
 #include "PreferencesWindowPanelsTabOperationsConcurrencySheet.h"
+#include "SettingsPanelsPages.h"
 #include <Base/dispatch_cpp.h>
 #include <Config/Config.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
@@ -107,7 +108,7 @@ static const auto g_TagsDDType = @"com.magnumbytes.nc.pref.PreferencesWindowPane
 @property(nonatomic) IBOutlet NSTableView *layoutsTable;
 @property(nonatomic) bool anyLayoutSelected;
 @property(nonatomic) IBOutlet NSTextField *layoutTitle;
-@property(nonatomic) IBOutlet NSPopUpButton *layoutType;
+@property(nonatomic) IBOutlet NSSegmentedControl *layoutType;
 @property(nonatomic) IBOutlet NSTabView *layoutDetailsTabView;
 
 // Brief
@@ -302,24 +303,8 @@ static NSMenu *BuildTagColorMenu()
 
 - (NSView *)tableView:(NSTableView *)_table viewForTableColumn:(NSTableColumn *)_column row:(NSInteger)_row
 {
-    if( _table == self.layoutsTable ) {
-        if( [_column.identifier isEqualToString:@"name"] ) {
-            if( auto l = m_LayoutsStorage->GetLayout(static_cast<int>(_row)) ) {
-                NSTextField *tf = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 0, 0)];
-                tf.stringValue =
-                    l->name.empty()
-                        ? [NSString stringWithFormat:NSLocalizedStringFromTable(@"Layout #%ld",
-                                                                                @"Preferences",
-                                                                                "Fallback name for an unnamed layout"),
-                                                     _row]
-                        : [NSString stringWithUTF8StdString:l->name];
-                tf.bordered = false;
-                tf.editable = false;
-                tf.drawsBackground = false;
-                return tf;
-            }
-        }
-    }
+    if( _table == self.layoutsTable )
+        return NCLayoutSlotCellView(_column, _row, m_LayoutsStorage->GetLayout(static_cast<int>(_row)).get());
     if( _table == self.layoutsListColumnsTable ) {
         if( auto layout = self.selectedLayout ) {
             if( layout->list() ) {
@@ -508,8 +493,9 @@ static NSMenu *BuildTagColorMenu()
     if( auto l = self.selectedLayout ) {
         auto new_layout = *l;
         new_layout.name = self.layoutTitle.stringValue.UTF8String;
+        const auto type = [self chosenLayoutType];
 
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::Brief) ) {
+        if( type == PanelViewLayout::Type::Brief ) {
             PanelBriefViewColumnsLayout l1;
             l1.mode = PanelBriefViewColumnsLayout::Mode::DynamicWidth;
             l1.dynamic_width_min = 140;
@@ -517,18 +503,20 @@ static NSMenu *BuildTagColorMenu()
             l1.dynamic_width_equal = false;
             new_layout.layout = l1;
         }
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::List) ) {
+        if( type == PanelViewLayout::Type::List ) {
             PanelListViewColumnsLayout l1;
             PanelListViewColumnsLayout::Column col;
             col.kind = PanelListViewColumns::Filename;
             l1.columns.emplace_back(col);
             new_layout.layout = l1;
         }
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::Gallery) ) {
+        if( type == PanelViewLayout::Type::Gallery ) {
             PanelGalleryViewLayout l1;
             new_layout.layout = l1;
         }
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::Disabled) )
+        if( type == PanelViewLayout::Type::FolderColumns )
+            new_layout.layout = PanelViewFolderColumnsLayout{};
+        if( type == PanelViewLayout::Type::Disabled )
             new_layout.layout = PanelViewDisabledLayout{};
 
         if( new_layout != *l ) {
@@ -548,6 +536,8 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
             return @"List";
         case PanelViewLayout::Type::Gallery:
             return @"Gallery";
+        case PanelViewLayout::Type::FolderColumns:
+            return @"Columns";
         default:
             return @"Disabled";
     }
@@ -559,7 +549,7 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
     assert(l);
     self.layoutTitle.stringValue = [NSString stringWithUTF8StdString:l->name];
     const auto t = l->type();
-    [self.layoutType selectItemWithTag:static_cast<int>(t)];
+    [self.layoutType selectSegmentWithTag:static_cast<int>(t)];
     [self.layoutDetailsTabView selectTabViewItemWithIdentifier:LayoutTypeToTabIdentifier(t)];
 
     if( auto brief = l->brief() ) {
@@ -608,10 +598,18 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
     }
 }
 
+- (std::optional<PanelViewLayout::Type>)chosenLayoutType
+{
+    const NSInteger segment = self.layoutType.selectedSegment;
+    if( segment < 0 )
+        return std::nullopt;
+    return static_cast<PanelViewLayout::Type>([self.layoutType tagForSegment:segment]);
+}
+
 - (void)clearLayoutFields
 {
     self.layoutTitle.stringValue = @"";
-    [self.layoutType selectItemWithTag:static_cast<int>(PanelViewLayout::Type::Disabled)];
+    [self.layoutType selectSegmentWithTag:static_cast<int>(PanelViewLayout::Type::Disabled)];
     [self.layoutDetailsTabView
         selectTabViewItemWithIdentifier:LayoutTypeToTabIdentifier(PanelViewLayout::Type::Disabled)];
 }
@@ -683,14 +681,17 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
     if( auto l = self.selectedLayout ) {
         auto new_layout = *l;
         new_layout.name = self.layoutTitle.stringValue.UTF8String;
+        const auto type = [self chosenLayoutType];
 
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::Brief) )
+        if( type == PanelViewLayout::Type::Brief )
             new_layout.layout = [self gatherBriefLayoutInfo];
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::List) )
+        if( type == PanelViewLayout::Type::List )
             new_layout.layout = [self gatherListLayoutInfo];
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::Gallery) )
+        if( type == PanelViewLayout::Type::Gallery )
             new_layout.layout = [self gatherGalleryLayoutInfo];
-        if( self.layoutType.selectedTag == static_cast<int>(PanelViewLayout::Type::Disabled) )
+        if( type == PanelViewLayout::Type::FolderColumns )
+            new_layout.layout = PanelViewFolderColumnsLayout{};
+        if( type == PanelViewLayout::Type::Disabled )
             new_layout.layout = PanelViewDisabledLayout{};
 
         if( new_layout != *l ) {
@@ -761,6 +762,18 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
     return layout;
 }
 
+// Das Commander: the Settings window shows the five sections as pages of their own.
+- (NSArray<NSViewController<PreferencesViewControllerProtocol> *> *)settingsPages
+{
+    [self view];
+    return NCMakePanelsSettingsPages(self,
+                                     {.sections = self.tabParts,
+                                      .layouts = self.layoutsTable,
+                                      .layoutTitle = self.layoutTitle,
+                                      .layoutType = self.layoutType,
+                                      .layoutDetails = self.layoutDetailsTabView});
+}
+
 - (IBAction)onHeaderClicked:(id)sender
 {
     NSInteger index = [sender selectedSegment];
@@ -774,7 +787,7 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
     auto sheet =
         [[PreferencesWindowPanelsTabOperationsConcurrencySheet alloc] initWithConcurrencyExclusionList:orig_list];
     __weak PreferencesWindowPanelsTabOperationsConcurrencySheet *weak_sheet = sheet;
-    [sheet beginSheetForWindow:self.view.window
+    [sheet beginSheetForWindow:static_cast<NSView *>(sender).window
              completionHandler:^([[maybe_unused]] NSModalResponse rc) {
                NCAppDelegate.me.globalConfig.Set(path, weak_sheet.exclusionList);
              }];

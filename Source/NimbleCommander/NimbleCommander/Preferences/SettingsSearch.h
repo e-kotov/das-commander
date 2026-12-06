@@ -53,6 +53,14 @@ typedef NS_ENUM(uint8_t, NCSettingsSearchEntryKind) { // NOLINT(modernize-use-us
                                                    title:(NSString *)title
     NS_SWIFT_NAME(entries(forPaneView:identifier:title:));
 
+/// The same, for a pane in a sidebar group: a query for the group's name ("panels" for File Panels)
+/// also finds the pane.
++ (NSArray<NCSettingsSearchEntry *> *)entriesForPaneView:(NSView *)paneView
+                                              identifier:(NSString *)identifier
+                                                   title:(NSString *)title
+                                                   group:(nullable NSString *)group
+    NS_SWIFT_NAME(entries(forPaneView:identifier:title:group:));
+
 /// The entries matching every word of the query, best first. A word matches the start of a word
 /// in the entry's title or tooltip, or anywhere in it once three characters are typed; the pane
 /// and section names can narrow a query but cannot match on their own. Filter entries come last

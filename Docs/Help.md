@@ -394,13 +394,13 @@ It's highly customizable and can behave differently based on your settings, but 
 To remove the filtering, press the `Esc` key to clear the search query.
 
 Quick Search underscores the items with matching filenames and offers two ways to handle non-matching items: either continue showing them or hide them from the listing.
-This behavior can be changed in `Preferences > Panels > Quick Search > When searching`: `Show all items` or `Show only matching items`.
+This behavior can be changed in `Settings > File Panels > Quick Search > When searching`: `Show all items` or `Show only matching items`.
 The following screenshot shows how Quick Search filters out all items except the two that match the input query `'color'`:
 
 ![Quick search](Help-panel-quicksearch.png)
 
 An optional key modifier can be specified so that only keypresses with the chosen modifier will be registered as input for Quick Search.
-There are 5 options for the modifier in `Preferences > Panels > Quick Search > Key modifier`:
+There are 5 options for the modifier in `Settings > File Panels > Quick Search > Key modifier`:
 
 - `Opt`
 - `Ctrl + Opt`
@@ -409,7 +409,7 @@ There are 5 options for the modifier in `Preferences > Panels > Quick Search > K
 - `Disabled` (turns off Quick Search altogether)
 
 The input query can be interpreted in different ways.
-Choose a match mode in `Settings > Panels > Quick Search > Where to search`.
+Choose a match mode in `Settings > File Panels > Quick Search > Where to search`.
 
 - `Fuzzy`: letters from the input query must appear anywhere in the filename, in the same order.
 - `Anywhere` (default): the input query must appear as a whole anywhere in the filename.
@@ -441,15 +441,17 @@ This screenshot shows Gallery mode with the other panel collapsed:
 
 ![Gallery mode](Help-panel-gallery.png)
 
-By default, Das Commander has 5 preconfigured modes, which you can switch using the `View > View Mode` menu or via the hotkeys listed below:
+By default, Das Commander has 6 preconfigured modes, which you can switch using the `View > View Mode` menu or via the hotkeys listed below:
 
 - `Ctrl + 1` - `Short`: a Brief mode that shows 3 equal-sized columns per panel.
 - `Ctrl + 2` - `Medium`: a Brief mode that uses dynamically sized columns depending on the widths of filenames.
 - `Ctrl + 3` - `Full`: a List mode that shows filename, size, date created, date modified, and date added.
 - `Ctrl + 4` - `Wide`: a List mode that shows two columns: filename and size.
 - `Ctrl + 5` - `Gallery`: a Gallery mode that shows icons and uses two lines to display filenames.
+- `Ctrl + 6` - `Columns`: shows the current folder next to the folders that lead to it, one column per folder.
 
-You can fine-tune, rearrange, and add up to 10 custom panel layouts in `Preferences > Panels > Layout`.
+You can fine-tune, rearrange, and add up to 10 custom panel layouts in `Settings > File Panels > Layouts`. Each of
+the ten slots can use any layout type: Short, List, Gallery or Columns, or be turned off.
 
 ## Flat View
 
@@ -947,7 +949,7 @@ There are three ways to use the terminal emulator in Das Commander:
   When folder synchronization is active, navigating in the panel updates an idle shell and
   changing folders in the shell updates the panel.
   This configuration is particularly useful for users familiar with orthodox dual-pane file managers, where a command-line interface is always accessible.
-  If desired, you can configure Das Commander to redirect keyboard input directly to the overlapped terminal even when it isn’t focused by enabling the option under `Settings > Panels > Behavior > Redirect keyboard input to the overlapped terminal`.
+  If desired, you can configure Das Commander to redirect keyboard input directly to the overlapped terminal even when it isn’t focused by enabling the option under `Settings > File Panels > Behaviour > Redirect keyboard input to the overlapped terminal`.
   To reveal the terminal in overlapped mode, press `Ctrl + Alt + Up` to move the file panels upward.
   You can hide it again by pressing `Ctrl + Alt + Down`.
   For a clearer view of the terminal, you can fully hide the file panels by pressing `Ctrl + Alt + O`, and press the same shortcut again to bring the panels back into view.
