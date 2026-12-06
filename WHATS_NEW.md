@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Faster Viewer in the opposite panel.** When you stop on a file, the Viewer opens it straight
+  away instead of after a fixed 100 ms pause; it still waits while you hold an arrow key and for
+  files on remote connections or in archives. The previous file's content is cleared as soon as you
+  move, and "Loading…" only appears for files that take longer. While a preview is loading, the
+  file's thumbnail is shown when macOS can make one. **Settings → Viewer Modes → Prepare Word, Excel
+  and PowerPoint previews in the background** (on by default) starts Quick Look's Office previewer
+  with a small file of its own once the cursor has rested on an Office file, so the first Office
+  preview of a session appears sooner. Also fixed a hang when the Viewer opened a file while the
+  app was checking watched files for changes.
+
 - **Viewer modes by file type.** A new **Settings → Viewer Modes** page sets how the Viewer
   opens files. Text and source code open as Text, PDFs, images, documents and media use Quick
   Look, and other files use automatic text or binary detection. Add extension rules such as

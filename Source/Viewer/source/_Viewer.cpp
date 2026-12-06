@@ -5,6 +5,7 @@
 #include "HexModeProcessing.cpp"
 #include "History.cpp"
 #include "Log.cpp"
+#include "PreviewTiming.cpp"
 #include "TextModeFrame.cpp"
 #include "TextModeIndexedTextLine.cpp"
 #include "TextModeWorkingSet.cpp"

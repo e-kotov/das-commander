@@ -505,6 +505,8 @@
         "rememberTypeModes": true,
         /** Open every file in one mode, overriding the defaults above: -1 off, 0 Text, 1 Hex, 2 Preview. */
         "forceMode": -1,
+        /** Prepare Quick Look's Office previewer while the cursor rests on a Word, Excel or PowerPoint file. */
+        "prepareOfficePreviews": true,
         "rememberedTypeModes": {},
         
         /**

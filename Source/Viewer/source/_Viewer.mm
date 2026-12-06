@@ -2,6 +2,8 @@
 #include "Internal.mm"
 #include "InternalViewerWindowController.mm"
 #include "PreviewModeView.mm"
+#include "PreviewWarmer.mm"
+#include "QuickLookHost.mm"
 #include "TextModeFrame.mm"
 #include "TextModeView.mm"
 #include "Theme.mm"

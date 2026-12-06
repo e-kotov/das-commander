@@ -111,5 +111,12 @@
       "Source/Viewer/tests/FileTypeMode_UT.cpp"
     ],
     "manual": "Open Settings > Viewer Modes. Change each file type's mode and check the Viewer follows. Open a source file, a PDF and an image through Internal Viewer. Switch one PDF to Hex and check that a .pdf rule appears in the table (also while Settings stays open), that another PDF opens in Hex and images still open in Preview. Add a csv rule, change it, remove it. Turn off the Viewer switch checkbox and check that switching adds no rule. Set Open files as to Hex and check that a source file, a PDF and an unknown binary all open in Hex and that switching adds no rule; set it back to Set by file type and check each file opens as before. Use Defaults and check the rules are gone. With the Viewer open in the opposite panel and focus in the file panel, use View > Viewer Opens Files As (Ctrl-Option-Cmd-T/H/P/F): the open file switches at once, the menu shows a check on the current choice, and By File Type restores the file's own mode. Check the four commands in Settings > Hotkeys. Repeat with the Viewer in the opposite panel."
+  },
+  "Fast Viewer previews": {
+    "tests": [
+      "Source/Viewer/tests/PreviewTiming_UT.cpp",
+      "Source/Utility/tests/FSEventsFileUpdateDeadlock_UT.cpp"
+    ],
+    "manual": "In Settings > Viewer select Opposite panel and open the Viewer on a folder with PDFs, images, Word, Markdown and text files. Step with the arrow keys, about one step a second, then quickly, then hold the key: each step shows the new file and never the previous file's content under its title, a held key does not flicker through files, and the last file appears after release. Remote files (SFTP, archives) still open after a short pause. Switch the Viewer between Text, Hex and Preview on a PDF, close it with the close button and reopen it several times, then use the standalone Viewer window and close it: no crash. With defaults write <bundle id> ViewerPreviewDebugDelayMs -int 1500, check that the current file's thumbnail shows until the preview replaces it, with no double image for a transparent PNG. In Settings > Viewer Modes, check that Prepare Word, Excel and PowerPoint previews in the background is on by default and persists when turned off. With it on, rest the cursor on a Word file for half a second after launch, then open the Viewer: the preview appears without the first-use delay; the log stream for subsystem pro.ekotov.dascommander, category PreviewTiming, shows one warm office event and none when the app starts with the cursor on a Word file."
   }
 }

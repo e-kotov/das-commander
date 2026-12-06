@@ -3,6 +3,7 @@
 #include "../Bootstrap/Config.h"
 #include <Config/Config.h>
 #include <Viewer/FileTypeMode.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/Localizable.h>
 #include <Utility/StringExtras.h>
 #include <utility>
@@ -108,6 +109,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     NSPopUpButton *m_ForcePopUp;
     NSTextField *m_ForceNote;
     NSButton *m_Remember;
+    NSButton *m_PrepareOffice;
     NSTableView *m_Table;
     NSTextField *m_NewExtension;
     NSPopUpButton *m_NewExtensionMode;
@@ -152,6 +154,16 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
                                                                "Viewer Modes setting")
                                       target:self
                                       action:@selector(rememberChanged:)];
+    m_PrepareOffice =
+        [NSButton checkboxWithTitle:NSLocalizedString(@"Prepare Word, Excel and PowerPoint previews in the background",
+                                                      "Viewer Modes setting")
+                             target:self
+                             action:@selector(prepareOfficeChanged:)];
+    m_PrepareOffice.toolTip =
+        NSLocalizedString(@"When the cursor rests on an Office file set to Preview, Quick Look is started with a "
+                          @"small file of Das Commander's own, so the first Office preview appears sooner. Your "
+                          @"files are not read.",
+                          "Viewer Modes setting tooltip");
 
     m_Table = [[NSTableView alloc] initWithFrame:NSZeroRect];
     m_Table.style = NSTableViewStyleFullWidth;
@@ -203,6 +215,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
              m_ForcePopUp,
              m_ForceNote,
              m_Remember,
+             m_PrepareOffice,
              scroll,
              m_NewExtension,
              opens_as,
@@ -225,7 +238,9 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
         [m_ForceNote.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-20],
         [m_Remember.topAnchor constraintEqualToAnchor:m_ForceNote.bottomAnchor constant:10],
         [m_Remember.leadingAnchor constraintEqualToAnchor:force_label.leadingAnchor],
-        [scroll.topAnchor constraintEqualToAnchor:m_Remember.bottomAnchor constant:14],
+        [m_PrepareOffice.topAnchor constraintEqualToAnchor:m_Remember.bottomAnchor constant:6],
+        [m_PrepareOffice.leadingAnchor constraintEqualToAnchor:force_label.leadingAnchor],
+        [scroll.topAnchor constraintEqualToAnchor:m_PrepareOffice.bottomAnchor constant:14],
         [scroll.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
         [scroll.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-20],
         [m_NewExtension.topAnchor constraintEqualToAnchor:scroll.bottomAnchor constant:10],
@@ -259,6 +274,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     m_Observations.push_back(config.Observe("viewer.rememberedTypeModes", reload));
     m_Observations.push_back(config.Observe(nc::viewer::ForcedViewerModeKey, reload));
     m_Observations.push_back(config.Observe(nc::viewer::RememberFileTypeModesKey, reload));
+    m_Observations.push_back(config.Observe(nc::viewer::PrepareOfficePreviewsKey, reload));
     for( const auto &preset : nc::viewer::FileTypePresets )
         m_Observations.push_back(config.Observe(preset.key, reload));
     [self reload];
@@ -272,6 +288,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     [m_ForcePopUp selectItemWithTag:forced ? std::to_underlying(*forced) : AutomaticFileTypeMode];
     m_ForceNote.hidden = !forced;
     m_Remember.state = config.GetBool(RememberFileTypeModesKey) ? NSControlStateValueOn : NSControlStateValueOff;
+    m_PrepareOffice.state = config.GetBool(PrepareOfficePreviewsKey) ? NSControlStateValueOn : NSControlStateValueOff;
 
     m_Rows.clear();
     m_Rows.emplace_back(Heading{NSLocalizedString(@"File Types", "Viewer Modes table section")});
@@ -403,6 +420,11 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
 - (void)rememberChanged:(NSButton *)_sender
 {
     GlobalConfig().Set(nc::viewer::RememberFileTypeModesKey, _sender.state == NSControlStateValueOn);
+}
+
+- (void)prepareOfficeChanged:(NSButton *)_sender
+{
+    GlobalConfig().Set(nc::viewer::PrepareOfficePreviewsKey, _sender.state == NSControlStateValueOn);
 }
 
 - (void)addExtension:(id) [[maybe_unused]] _sender
