@@ -2,10 +2,16 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Geometry and scrolling rules of the Columns view (PanelColumnsView.mm), kept free of AppKit so they
@@ -107,12 +113,13 @@ private:
 inline constexpr std::size_t MaxAncestorColumns = 12;
 
 // How many enclosing folders to load after arriving at a folder other than by stepping in or out.
-// A native file system lists folders cheaply and side by side. Other hosts can serialise their
-// listings (FTP holds one connection, see NetFTP/Host.cpp), so each speculative listing would hold
-// up the panel's own navigation: there only the parent is loaded, the column most likely in view.
-[[nodiscard]] inline std::size_t AncestorsToLoad(bool _native_host) noexcept
+// The native file system lists folders side by side, and archives list from an index in memory.
+// Other hosts can serialise their listings: FTP lists through one connection under a lock (see
+// NetFTP/Host.cpp) and has no way to ask its cache only, so even one speculative listing could hold
+// up the panel's own navigation. Those get no columns in front until the user steps out.
+[[nodiscard]] inline std::size_t AncestorsToLoad(bool _lists_locally) noexcept
 {
-    return _native_host ? MaxAncestorColumns : 1;
+    return _lists_locally ? MaxAncestorColumns : 0;
 }
 
 // One enclosing folder to load for the columns in front of the current one.
@@ -123,23 +130,86 @@ struct AncestorStep {
 };
 
 // The enclosing folders of an absolute _directory, nearest first, at most _limit of them. Each is
-// shown as soon as it is loaded, in front of the column of the folder it encloses.
+// shown as soon as it is loaded, in front of the column of the folder it encloses. Repeated slashes
+// ("/Users/me//Projects") are dropped between a folder and its parent, like the view's own trimming
+// of the paths it compares.
 [[nodiscard]] inline std::vector<AncestorStep> AncestorChain(std::string_view _directory, std::size_t _limit)
 {
+    const auto trimmed = [](std::string_view _path) {
+        while( _path.size() > 1 && _path.back() == '/' )
+            _path.remove_suffix(1);
+        return _path;
+    };
     std::vector<AncestorStep> chain;
-    std::string_view path = _directory;
-    while( path.size() > 1 && path.back() == '/' )
-        path.remove_suffix(1);
+    std::string_view path = trimmed(_directory);
     while( chain.size() < _limit && path.size() > 1 && path.front() == '/' ) {
         const auto slash = path.rfind('/');
-        const auto parent = path.substr(0, slash + 1);
-        chain.push_back({.folder = std::string(parent),
+        const auto parent = trimmed(path.substr(0, slash + 1));
+        chain.push_back({.folder = parent == "/" ? std::string(parent) : std::string(parent) + "/",
                          .below = std::string(path),
                          .on_path = std::string(path.substr(slash + 1))});
-        path = parent.size() > 1 ? parent.substr(0, parent.size() - 1) : parent;
+        path = parent;
     }
     return chain;
 }
+
+// The background loading of the enclosing folders' columns, one batch at a time: starting a batch
+// cancels the previous one. A view that isn't in a window, like a tab in the background, loads
+// nothing: its batch is suspended, and Resume() tells, once it is shown again, whether to load the
+// columns still missing.
+class AncestorBatches
+{
+public:
+    // Starts a batch and returns its number, or nothing while the view is hidden.
+    [[nodiscard]] std::optional<std::uint64_t> Start(bool _shown) noexcept
+    {
+        const auto batch = ++*m_Generation;
+        m_Running = _shown;
+        m_Suspended = !_shown;
+        return _shown ? std::optional{batch} : std::nullopt;
+    }
+
+    // Tells a batch running on another thread whether it was cancelled meanwhile.
+    [[nodiscard]] std::function<bool()> CancelChecker(std::uint64_t _batch) const
+    {
+        return [generation = m_Generation, _batch] { return generation->load() != _batch; };
+    }
+
+    [[nodiscard]] bool IsCurrent(std::uint64_t _batch) const noexcept { return m_Generation->load() == _batch; }
+
+    // The batch loaded everything it was asked for, or stopped on an error.
+    void Finish(std::uint64_t _batch) noexcept
+    {
+        if( IsCurrent(_batch) )
+            m_Running = false;
+    }
+
+    // The columns have moved on: nothing to load, now or later.
+    void Cancel() noexcept
+    {
+        ++*m_Generation;
+        m_Running = false;
+        m_Suspended = false;
+    }
+
+    // The view left its window: stops a running batch, to be resumed when it is shown again.
+    void Suspend() noexcept
+    {
+        if( !m_Running )
+            return;
+        ++*m_Generation;
+        m_Running = false;
+        m_Suspended = true;
+    }
+
+    // The view is shown again: returns whether a batch was cut short or never started.
+    [[nodiscard]] bool Resume() noexcept { return std::exchange(m_Suspended, false); }
+
+private:
+    std::shared_ptr<std::atomic_uint64_t> m_Generation = std::make_shared<std::atomic_uint64_t>(0);
+    bool m_Running = false;
+    bool m_Suspended = false;
+};
 
 // The column after the current one keeps the rows of the previous folder under the cursor for a
 // moment while the next one loads, instead of blinking empty. A click on one of those rows would open

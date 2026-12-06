@@ -124,12 +124,77 @@ TEST_CASE(PREFIX "enclosing folders are loaded nearest first, each placed in fro
     CHECK(limited.back().on_path == "d8");
 }
 
-TEST_CASE(PREFIX "only the native file system gets more than the parent folder loaded speculatively")
+TEST_CASE(PREFIX "enclosing folders are loaded speculatively only where listing is local")
 {
-    // FTP, for one, lists through a single connection: a run of listings would hold up the panel.
+    // FTP, for one, lists through a single connection under a lock and can't be asked for its cache
+    // only: even one speculative listing could hold up the panel's own navigation.
     CHECK(AncestorsToLoad(true) == MaxAncestorColumns);
-    CHECK(AncestorsToLoad(false) == 1);
-    const auto remote = AncestorChain("/pub/releases/2026/", AncestorsToLoad(false));
-    REQUIRE(remote.size() == 1);
-    CHECK(remote[0].folder == "/pub/releases/");
+    CHECK(AncestorsToLoad(false) == 0);
+    CHECK(AncestorChain("/pub/releases/2026/", AncestorsToLoad(false)).empty());
+}
+
+TEST_CASE(PREFIX "repeated slashes don't cut the enclosing folders short")
+{
+    // A saved path like "/Users/me//Projects/": every step must compare equal to the trimmed
+    // directory of the column it goes in front of, or that column and all after it are dropped.
+    const auto chain = AncestorChain("/Users/me//Projects/", MaxAncestorColumns);
+    REQUIRE(chain.size() == 3);
+    CHECK(chain[0].folder == "/Users/me/");
+    CHECK(chain[0].below == "/Users/me//Projects");
+    CHECK(chain[0].on_path == "Projects");
+    CHECK(chain[1].folder == "/Users/");
+    CHECK(chain[1].below == "/Users/me");
+    CHECK(chain[1].on_path == "me");
+    CHECK(chain[2].folder == "/");
+    CHECK(chain[2].below == "/Users");
+
+    const auto rooted = AncestorChain("//Volumes///", MaxAncestorColumns);
+    REQUIRE(rooted.size() == 1);
+    CHECK(rooted[0].folder == "/");
+    CHECK(rooted[0].below == "//Volumes");
+    CHECK(rooted[0].on_path == "Volumes");
+}
+
+TEST_CASE(PREFIX "a tab in the background stops loading enclosing folders and resumes when shown")
+{
+    AncestorBatches batches;
+    const auto first = batches.Start(true);
+    REQUIRE(first);
+    const auto first_cancelled = batches.CancelChecker(*first);
+    CHECK_FALSE(first_cancelled());
+
+    // The tab goes to the background while the batch runs: it stops, and resumes when shown.
+    batches.Suspend();
+    CHECK(first_cancelled());
+    CHECK_FALSE(batches.IsCurrent(*first));
+    CHECK(batches.Resume());
+    CHECK_FALSE(batches.Resume()); // once
+
+    // A batch that finished leaves nothing to resume.
+    const auto second = batches.Start(true);
+    REQUIRE(second);
+    batches.Finish(*second);
+    batches.Suspend();
+    CHECK_FALSE(batches.CancelChecker(*second)());
+    CHECK_FALSE(batches.Resume());
+
+    // A batch asked for while the tab is in the background starts only once it is shown.
+    CHECK_FALSE(batches.Start(false));
+    CHECK(batches.Resume());
+
+    // Starting a batch cancels the previous one, whose late completion changes nothing.
+    const auto third = batches.Start(true);
+    const auto fourth = batches.Start(true);
+    REQUIRE(third);
+    REQUIRE(fourth);
+    CHECK(batches.CancelChecker(*third)());
+    batches.Finish(*third);
+    batches.Suspend();
+    CHECK(batches.CancelChecker(*fourth)());
+    CHECK(batches.Resume());
+
+    // Columns that moved on need nothing, also after the tab was in the background.
+    CHECK_FALSE(batches.Start(false));
+    batches.Cancel();
+    CHECK_FALSE(batches.Resume());
 }

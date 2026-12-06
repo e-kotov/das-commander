@@ -61,8 +61,9 @@
   Short, List and Gallery: any of the ten View Mode slots can use it in **Settings → File Panels →
   Layouts**. If you changed your layouts before, slot 6 becomes Columns once, as long as it is still
   the unused "Custom Layout VI". After Go To or a bookmark, the columns of the enclosing folders
-  appear one by one, the nearest first. On FTP and other network connections and inside archives,
-  only the parent folder's column is loaded at a time, so the panel's own navigation isn't held up.
+  appear one by one, the nearest first. On FTP and other network connections they aren't loaded in
+  advance, so the panel's own navigation isn't held up; folders you step into still keep their
+  columns.
 - **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
   and container.
 
