@@ -509,6 +509,9 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     VFSHostPtr m_RequestedHost;
     std::string m_RequestedPath;
     uint64_t m_ShownChildRequest;
+    // The folder whose rows the column after the current one shows, as requested from its host.
+    VFSHostPtr m_ShownChildHost;
+    std::string m_ShownChildPath;
     dispatch_queue_t m_Queue;          // the folder under the cursor
     dispatch_queue_t m_AncestorsQueue; // enclosing folders, which must never hold up the one above
     std::shared_ptr<std::atomic_uint64_t> m_Generation;
@@ -794,6 +797,8 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
                 m_PreviousSorted = std::move(m_LastSorted);
             }
             [self removeAncestorsFrom:index];
+            if( m_Ancestors.count == 0 )
+                [self loadAncestorsOf:_listing]; // went up to the first column: load what encloses it
             return scroll_y;
         }
         ++index;
@@ -918,11 +923,13 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     const auto generation = m_Generation;
     const auto request = ++*generation;
     if( !host ) {
-        [m_Child clear];
+        [self clearChild];
         return;
     }
     if( m_PreviousListing && m_PreviousListing->Host() == host && Trimmed(m_PreviousListing->Directory()) == path ) {
         m_ShownChildRequest = request;
+        m_ShownChildHost = host;
+        m_ShownChildPath = path;
         [m_Child showListing:std::move(m_PreviousListing)
                       sorted:std::move(m_PreviousSorted)
                       onPath:{}
@@ -936,7 +943,7 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     dispatch_to_main_queue_after(g_StaleChildTimeout, [weak_self, generation, request] {
         NCPanelColumnsView *const view = weak_self;
         if( view && generation->load() == request && view->m_ShownChildRequest != request )
-            [view->m_Child clear];
+            [view clearChild];
     });
 
     const auto sort = m_Data->SortMode();
@@ -955,25 +962,40 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
       dispatch_to_main_queue([weak_self,
                               cancelled,
                               request,
+                              host,
+                              path,
                               listing = std::move(prepared.listing),
                               sorted = std::move(prepared.entries_by_custom_sort)]() mutable {
           NCPanelColumnsView *const view = weak_self;
           if( view && !cancelled() )
-              [view showChildListing:std::move(listing) sorted:std::move(sorted) request:request];
+              [view showChildListing:std::move(listing) sorted:std::move(sorted) request:request host:host path:path];
       });
     });
 }
 
-- (void)showChildListing:(VFSListingPtr)_listing sorted:(std::vector<unsigned>)_sorted request:(uint64_t)_request
+- (void)showChildListing:(VFSListingPtr)_listing
+                  sorted:(std::vector<unsigned>)_sorted
+                 request:(uint64_t)_request
+                    host:(const VFSHostPtr &)_host
+                    path:(const std::string &)_path
 {
     m_ShownChildRequest = _request;
+    m_ShownChildHost = _host;
+    m_ShownChildPath = _path;
     [m_Child showListing:std::move(_listing) sorted:std::move(_sorted) onPath:{} scrollY:std::nullopt];
+}
+
+- (void)clearChild
+{
+    m_ShownChildHost.reset();
+    m_ShownChildPath.clear();
+    [m_Child clear];
 }
 
 - (void)folderColumn:(NCFolderColumn *)_column clickedRow:(NSInteger)_row
 {
-    if( _column == m_Child && !(m_Child.listing && m_Child.listing->Host() == m_RequestedHost &&
-                                columns::ShowsRequestedFolder(m_Child.directory, m_RequestedPath)) )
+    if( _column == m_Child &&
+        !(m_ShownChildHost == m_RequestedHost && columns::ShowsRequestedFolder(m_ShownChildPath, m_RequestedPath)) )
         return; // rows of the previous folder, kept while the one under the cursor loads
     const auto item = [_column itemAtRow:_row];
     PanelView *const panel = m_Panel;
