@@ -104,7 +104,10 @@
     "manual": "After opening a previous build or a different Nimble Commander fork, use File > Internal Viewer on a source file and check that syntax highlighting works without a macOS app-data prompt. In Settings > Viewer select Opposite panel, open the Viewer from the left and right panels, move quickly between files and folders, and check that the latest supported file is shown. Close the preview with the close button and with the Viewer shortcut. Switch back to Same window or Separate window and check those modes too."
   },
   "Columns view": {
-    "manual": "Choose View > View Mode > Columns. Select a folder and check that its children appear on the right. Press Right to enter and Left to return. Click a file in a child column and a sibling in an ancestor column, and check navigation, the cursor and the panel path. Check empty folders, rapid cursor movement, and ordinary file operations in the current column. Turn on Expandable Folders, switch to Full and back, and restore Columns after a relaunch."
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PanelColumnsLayout_UT.mm"
+    ],
+    "manual": "Choose View > View Mode > Columns. Select a folder and check that its children appear on the right. Press Right to enter and Left to return. Click a file in a child column and a sibling in an ancestor column, and check navigation, the cursor and the panel path. Check empty folders, rapid cursor movement, and ordinary file operations in the current column. Every column shows icons, the same row height and font, no header, and a chevron after folders; the folders on the path stay highlighted grey and the cursor uses the accent colour while the panel is active. Moving the cursor never resizes or scrolls the columns; entering a folder scrolls its column into view with the parent visible, and Go To another folder shows its enclosing folders. Swipe sideways on a trackpad and Shift-scroll a mouse over any column: the columns scroll sideways while vertical scrolling stays in the column under the pointer. Turn on Expandable Folders: Columns shows no triangles. Switch to Full and back, and restore Columns after a relaunch."
   },
   "Viewer defaults by file type": {
     "tests": [

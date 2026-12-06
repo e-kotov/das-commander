@@ -44,7 +44,10 @@
   the close button to restore the file panel.
 - **Columns view.** Choose **View → View Mode → Columns** to browse the current folder and its
   children side by side. Select a folder to show its contents in the next column, use Right and
-  Left to enter and leave folders, or click a neighboring column to navigate there.
+  Left to enter and leave folders, or click a neighboring column to navigate there. Like Finder's
+  column view, every column shows icons and a chevron after each folder, the enclosing folders stay
+  highlighted, and the columns no longer jump or resize as you move. Swipe sideways on the trackpad
+  (or Shift-scroll) to see earlier columns.
 - **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
   and container.
 

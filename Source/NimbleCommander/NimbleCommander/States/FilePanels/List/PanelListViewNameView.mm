@@ -125,16 +125,17 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
     const auto *const data = row_view.listView.data;
     if( !data )
         return {};
-    return PanelListViewTreeRowForItem(*data, row_view.item);
+    return PanelListViewTreeRowForItem(*data, row_view.item, row_view.listView.folderColumnsStyle);
 }
 
 - (NSRect)calculateTextSegmentFromBounds:(NSRect)bounds andGeometry:(const PanelListViewGeometry &)g
 {
-    const int origin = g.FilenameOffsetInColumn() + static_cast<int>(self.treeRow.Leading());
+    const auto tree_row = self.treeRow;
+    const int origin = g.FilenameOffsetInColumn() + static_cast<int>(tree_row.Leading());
     const auto tags_geom = TrailingTagsInplaceDisplay::Place(m_Tags);
     const auto width = std::max(0.,
                                 bounds.size.width - origin - nc::panel::PanelListViewGeometry::RightInset() -
-                                    tags_geom.margin - tags_geom.width);
+                                    tags_geom.margin - tags_geom.width - tree_row.Trailing());
 
     return NSMakeRect(origin, 0, width, bounds.size.height);
 }
