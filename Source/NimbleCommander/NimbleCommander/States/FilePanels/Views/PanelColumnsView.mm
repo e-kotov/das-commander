@@ -672,6 +672,17 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 {
     [super layout];
     const auto viewport = m_Scroll.contentView.frame.size;
+    if( !m_LastListing ) {
+        // Search results, a flat view or an archive listing that isn't a folder: no columns, the
+        // results take the whole panel like the List presentation.
+        m_Document.frame = NSMakeRect(0, 0, viewport.width, viewport.height);
+        m_Document.columnsCount = 0;
+        m_Document.needsDisplay = true;
+        m_Active.frame = m_Document.bounds;
+        m_Child.hidden = true;
+        return;
+    }
+    m_Child.hidden = false;
     const auto width = columns::ColumnWidth(viewport.width);
     const auto ancestors = static_cast<size_t>(m_Ancestors.count);
     m_Document.frame = NSMakeRect(0, 0, columns::DocumentWidth(viewport.width, ancestors, width), viewport.height);
@@ -886,10 +897,10 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     }
     if( take_over_scroll )
         [m_Active restoreViewportScrollPosition:NSMakePoint(0, *take_over_scroll + [self dotDotHeight])];
+    self.needsLayout = true; // also when the panel switches to or from search results
     if( !same_directory ) {
         // A refresh of the same folder keeps the strip still; a new folder is scrolled into view.
         m_RevealActive = true;
-        self.needsLayout = true;
     }
 }
 
