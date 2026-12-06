@@ -102,6 +102,7 @@ struct BackgroundFileOpener {
     const nc::utility::ActionsShortcutsManager *m_Shortcuts;
     // While a forced mode is chosen, history keeps the mode the file would otherwise open in.
     std::optional<nc::viewer::ViewMode> m_UnforcedMode;
+    nc::config::Token m_ForcedModeObservation;
 
     // UI
     NCViewerView *m_View;
@@ -172,6 +173,7 @@ struct BackgroundFileOpener {
     m_GlobalFilePath.clear();
     m_FileObservationToken.reset();
     m_UnforcedMode.reset();
+    m_ForcedModeObservation = nc::config::Token{};
 }
 
 - (void)setFile:(std::string)path at:(VFSHostPtr)vfs
@@ -258,6 +260,26 @@ struct BackgroundFileOpener {
     }
 
     m_View.hotkeyDelegate = self;
+
+    // Switching the forced mode from the View menu applies to the file already shown.
+    __weak NCViewerViewController *const weak_self = self;
+    m_ForcedModeObservation = m_Config->Observe(
+        ForcedViewerModeKey, [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self forcedModeChanged]; }); });
+}
+
+- (void)forcedModeChanged
+{
+    if( !self.isOpened )
+        return;
+    if( const auto forced = nc::viewer::ForcedViewerMode(*m_Config) ) {
+        if( !m_UnforcedMode )
+            m_UnforcedMode = m_View.mode;
+        m_View.mode = *forced;
+    }
+    else if( m_UnforcedMode ) {
+        m_View.mode = *m_UnforcedMode;
+        m_UnforcedMode.reset();
+    }
 }
 
 - (void)saveFileState

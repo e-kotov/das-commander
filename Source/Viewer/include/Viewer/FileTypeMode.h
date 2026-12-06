@@ -4,7 +4,9 @@
 #include "Modes.h"
 #include <array>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace nc::config {
 class Config;
@@ -41,7 +43,7 @@ inline constexpr auto ForcedViewerModeKey = "viewer.forceMode";
 [[nodiscard]] std::optional<ViewMode> ForcedViewerMode(const config::Config &_config);
 
 // The mode chosen by the file type alone, ignoring a forced mode.
-// A remembered extension wins over the preset. In Automatic, use the saved mode for the
+// An extension rule wins over the preset. In Automatic, use the saved mode for the
 // individual file if available, or let the viewer distinguish text from binary bytes.
 [[nodiscard]] std::optional<ViewMode>
 FileTypeOnlyMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode);
@@ -50,8 +52,25 @@ FileTypeOnlyMode(const config::Config &_config, std::string_view _path, std::opt
 [[nodiscard]] std::optional<ViewMode>
 InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode);
 
-// Does nothing while a forced mode is chosen, so turning it off restores the earlier choices.
+// Adds or updates the extension rule for the file's extension when the Viewer's mode is changed by
+// hand, if remembering is on. Does nothing while a forced mode is chosen, so turning it off restores
+// the earlier choices.
 void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewMode _mode);
+
+// Extension rules: a mode for every file with an extension, set in Settings or remembered from the
+// Viewer. The key is a lowercase extension without the dot, or "@name" for extensionless text files
+// known by name, such as "@makefile".
+struct ExtensionMode {
+    std::string key;
+    ViewMode mode;
+};
+[[nodiscard]] std::vector<ExtensionMode> ExtensionModes(const config::Config &_config);
+// "PDF", ".pdf" and "*.pdf" become "pdf". Returns an empty string for text that is not an extension.
+[[nodiscard]] std::string NormalizedExtension(std::string_view _input);
+// Sets the rule for a key, or removes it when _mode is empty.
+void SetExtensionMode(config::Config &_config, std::string_view _key, std::optional<ViewMode> _mode);
 void ClearRememberedFileTypeModes(config::Config &_config);
+// Restores the file type presets, removes the forced mode and every extension rule.
+void ResetViewerModeSettings(config::Config &_config);
 
 } // namespace nc::viewer

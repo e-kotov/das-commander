@@ -501,6 +501,7 @@
             "documentAndMedia": 2,
             "other": -1
         },
+        /** Add an extension rule when the mode is switched in the Viewer. */
         "rememberTypeModes": true,
         /** Open every file in one mode, overriding the defaults above: -1 off, 0 Text, 1 Hex, 2 Preview. */
         "forceMode": -1,

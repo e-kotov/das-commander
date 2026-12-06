@@ -3,6 +3,7 @@
 #include "PreferencesWindowGeneralTab.h"
 #include "PreferencesWindowPanelsTab.h"
 #include "PreferencesWindowViewerTab.h"
+#include "PreferencesWindowViewerModesTab.h"
 #include "PreferencesWindowExternalEditorsTab.h"
 #include "PreferencesWindowTerminalTab.h"
 #include "PreferencesWindowCompressionTab.h"
@@ -21,6 +22,7 @@ static NCSettingsWindowController *CreatePrefWindow()
         [PreferencesWindowThemesTab new],
         [PreferencesWindowPanelsTab new],
         [[PreferencesWindowViewerTab alloc] initWithHistory:app_del.internalViewerHistory],
+        [PreferencesWindowViewerModesTab new],
         [[PreferencesWindowExternalEditorsTab alloc] initWithEditorsStorage:app_del.externalEditorsStorage],
         [PreferencesWindowTerminalTab new],
         [PreferencesWindowCompressionTab new],

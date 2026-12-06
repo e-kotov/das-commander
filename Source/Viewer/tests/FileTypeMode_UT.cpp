@@ -51,9 +51,12 @@ TEST_CASE("Viewer remembers only manual choices for each extension")
     CHECK(InitialFileTypeMode(reopened, "/else/second.pdf", ViewMode::Text) == ViewMode::Hex);
     CHECK(InitialFileTypeMode(reopened, "/else/image.png", {}) == ViewMode::Preview);
     CHECK(InitialFileTypeMode(reopened, "/else/.unknown", {}) == std::nullopt);
+    // With remembering off, a switch in the Viewer adds no rule, but existing rules still apply.
     reopened.Set(RememberFileTypeModesKey, false);
     RememberFileTypeMode(reopened, "/else/third.pdf", ViewMode::Text);
-    CHECK(InitialFileTypeMode(reopened, "/else/third.pdf", {}) == ViewMode::Preview);
+    RememberFileTypeMode(reopened, "/else/photo.png", ViewMode::Text);
+    CHECK(InitialFileTypeMode(reopened, "/else/third.pdf", {}) == ViewMode::Hex);
+    CHECK(InitialFileTypeMode(reopened, "/else/photo.png", {}) == ViewMode::Preview);
     reopened.Set(RememberFileTypeModesKey, true);
     CHECK(InitialFileTypeMode(reopened, "/else/third.pdf", {}) == ViewMode::Hex);
     ClearRememberedFileTypeModes(reopened);
@@ -87,5 +90,43 @@ TEST_CASE("Viewer can open every file in one mode and restore type choices after
     CHECK(InitialFileTypeMode(config, "/in/second.pdf", {}) == ViewMode::Text);
     CHECK(InitialFileTypeMode(config, "/in/photo.png", {}) == ViewMode::Preview);
     CHECK(InitialFileTypeMode(config, "/in/code.cpp", {}) == ViewMode::Text);
+}
+TEST_CASE("Viewer extension rules can be listed, added, changed and removed")
+{
+    ConfigImpl config(g_Defaults, std::make_shared<NonPersistentOverwritesStorage>("{}"));
+    CHECK(NormalizedExtension("PDF") == "pdf");
+    CHECK(NormalizedExtension(" *.CSV ") == "csv");
+    CHECK(NormalizedExtension(".tar.gz").empty());
+    CHECK(NormalizedExtension("").empty());
+    CHECK(NormalizedExtension("*.").empty());
+    CHECK(NormalizedExtension("a/b").empty());
+
+    SetExtensionMode(config, "csv", ViewMode::Hex);
+    RememberFileTypeMode(config, "/in/Makefile", ViewMode::Hex);
+    RememberFileTypeMode(config, "/in/report.pdf", ViewMode::Text);
+    const auto rules = ExtensionModes(config);
+    REQUIRE(rules.size() == 3);
+    CHECK(rules[0].key == "@makefile");
+    CHECK(rules[0].mode == ViewMode::Hex);
+    CHECK(rules[1].key == "csv");
+    CHECK(rules[2].key == "pdf");
+    CHECK(InitialFileTypeMode(config, "/in/table.CSV", {}) == ViewMode::Hex);
+    CHECK(InitialFileTypeMode(config, "/in/makefile", {}) == ViewMode::Hex);
+
+    SetExtensionMode(config, "csv", ViewMode::Preview);
+    CHECK(InitialFileTypeMode(config, "/in/table.csv", {}) == ViewMode::Preview);
+    SetExtensionMode(config, "csv", std::nullopt);
+    SetExtensionMode(config, "never-added", std::nullopt);
+    CHECK(ExtensionModes(config).size() == 2);
+    CHECK(InitialFileTypeMode(config, "/in/table.csv", {}) == ViewMode::Text);
+
+    config.Set(ForcedViewerModeKey, static_cast<int>(ViewMode::Hex));
+    config.Set(FileTypePresets[1].key, static_cast<int>(ViewMode::Text));
+    config.Set(RememberFileTypeModesKey, false);
+    ResetViewerModeSettings(config);
+    CHECK(ForcedViewerMode(config) == std::nullopt);
+    CHECK(config.GetBool(RememberFileTypeModesKey));
+    CHECK(ExtensionModes(config).empty());
+    CHECK(InitialFileTypeMode(config, "/in/report.pdf", {}) == ViewMode::Preview);
 }
 } // namespace ViewerFileTypeModeTests

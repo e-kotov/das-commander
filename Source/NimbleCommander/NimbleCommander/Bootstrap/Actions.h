@@ -89,6 +89,10 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"menu.view.show_tabs",                             13'179},
     {"menu.view.flat_view",                             13'181},
     {"menu.view.expandable_folders",                    13'182},
+    {"menu.view.viewer_mode_by_type",                   13'183},
+    {"menu.view.viewer_mode_text",                      13'184},
+    {"menu.view.viewer_mode_hex",                       13'185},
+    {"menu.view.viewer_mode_preview",                   13'186},
     {"menu.view.show_toolbar",                          13'180},
     {"menu.view.show_terminal",                         13'190},
     {"menu.view.show_terminal_in_opposite_panel",       13'195},
@@ -326,6 +330,10 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.view.show_tabs",                                 "⇧⌘t"     }, // shift+cmd+t
     {"menu.view.flat_view",                                 "⌥⌘b"     }, // alt+cmd+b
     {"menu.view.expandable_folders",                        "⌥⌘e"     }, // alt+cmd+e
+    {"menu.view.viewer_mode_by_type",                       "^⌥⌘f"    }, // ctrl+alt+cmd+f
+    {"menu.view.viewer_mode_text",                          "^⌥⌘t"    }, // ctrl+alt+cmd+t
+    {"menu.view.viewer_mode_hex",                           "^⌥⌘h"    }, // ctrl+alt+cmd+h
+    {"menu.view.viewer_mode_preview",                       "^⌥⌘p"    }, // ctrl+alt+cmd+p
     {"menu.view.show_toolbar",                              "⌥⌘t"     }, // alt+cmd+t
     {"menu.view.show_terminal",                             "⇧⌥⌘o"    }, // shift+alt+cmd+o
     {"menu.view.show_terminal_in_opposite_panel",           "⌥⌘o"     }, // alt+cmd+o

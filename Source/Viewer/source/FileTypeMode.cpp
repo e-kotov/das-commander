@@ -120,15 +120,12 @@ std::optional<ViewMode> ForcedViewerMode(const config::Config &_config)
 std::optional<ViewMode>
 FileTypeOnlyMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode)
 {
-    if( _config.GetBool(RememberFileTypeModesKey) ) {
-        const auto key = RememberedTypeKey(_path);
-        if( !key.empty() ) {
-            const auto remembered = _config.Get(g_RememberedTypeModesKey);
-            if( remembered.IsObject() ) {
-                if( const auto raw = config::GetOptionalIntFromObject(remembered, key.c_str()) ) {
-                    if( const auto mode = DecodeMode(*raw) )
-                        return mode;
-                }
+    if( const auto key = RememberedTypeKey(_path); !key.empty() ) {
+        const auto rules = _config.Get(g_RememberedTypeModesKey);
+        if( rules.IsObject() ) {
+            if( const auto raw = config::GetOptionalIntFromObject(rules, key.c_str()) ) {
+                if( const auto mode = DecodeMode(*raw) )
+                    return mode;
             }
         }
     }
@@ -149,25 +146,73 @@ void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewM
 {
     if( !_config.GetBool(RememberFileTypeModesKey) || ForcedViewerMode(_config) )
         return;
-    const auto key = RememberedTypeKey(_path);
-    if( key.empty() )
-        return;
+    if( const auto key = RememberedTypeKey(_path); !key.empty() )
+        SetExtensionMode(_config, key, _mode);
+}
 
-    auto remembered = _config.Get(g_RememberedTypeModesKey);
-    if( !remembered.IsObject() )
-        remembered.SetObject();
-    if( const auto it = remembered.FindMember(key.c_str()); it != remembered.MemberEnd() )
-        it->value.SetInt(std::to_underlying(_mode));
+std::vector<ExtensionMode> ExtensionModes(const config::Config &_config)
+{
+    std::vector<ExtensionMode> result;
+    const auto rules = _config.Get(g_RememberedTypeModesKey);
+    if( !rules.IsObject() )
+        return result;
+    for( const auto &rule : rules.GetObject() ) {
+        if( !rule.name.IsString() || !rule.value.IsInt() )
+            continue;
+        if( const auto mode = DecodeMode(rule.value.GetInt()) )
+            result.push_back({.key = rule.name.GetString(), .mode = *mode});
+    }
+    std::ranges::sort(result, {}, &ExtensionMode::key);
+    return result;
+}
+
+std::string NormalizedExtension(std::string_view _input)
+{
+    while( !_input.empty() && (_input.front() == ' ' || _input.front() == '*' || _input.front() == '.') )
+        _input.remove_prefix(1);
+    while( !_input.empty() && _input.back() == ' ' )
+        _input.remove_suffix(1);
+    const bool valid = !_input.empty() && std::ranges::none_of(_input, [](char _ch) {
+        return _ch == '/' || _ch == '.' || _ch == '*' || _ch == '@' || _ch == ' ' || _ch == ':';
+    });
+    return valid ? ASCIILowercase(_input) : std::string{};
+}
+
+void SetExtensionMode(config::Config &_config, std::string_view _key, std::optional<ViewMode> _mode)
+{
+    if( _key.empty() )
+        return;
+    const std::string key{_key};
+    auto rules = _config.Get(g_RememberedTypeModesKey);
+    if( !rules.IsObject() )
+        rules.SetObject();
+    const auto it = rules.FindMember(key.c_str());
+    if( !_mode ) {
+        if( it == rules.MemberEnd() )
+            return;
+        rules.RemoveMember(it);
+    }
+    else if( it != rules.MemberEnd() )
+        it->value.SetInt(std::to_underlying(*_mode));
     else
-        remembered.AddMember(config::MakeStandaloneString(key),
-                             config::Value{static_cast<int>(std::to_underlying(_mode))},
-                             config::g_CrtAllocator);
-    _config.Set(g_RememberedTypeModesKey, remembered);
+        rules.AddMember(config::MakeStandaloneString(key),
+                        config::Value{static_cast<int>(std::to_underlying(*_mode))},
+                        config::g_CrtAllocator);
+    _config.Set(g_RememberedTypeModesKey, rules);
 }
 
 void ClearRememberedFileTypeModes(config::Config &_config)
 {
     _config.Set(g_RememberedTypeModesKey, config::Value{rapidjson::kObjectType});
+}
+
+void ResetViewerModeSettings(config::Config &_config)
+{
+    _config.Set(ForcedViewerModeKey, AutomaticFileTypeMode);
+    for( const auto &preset : FileTypePresets )
+        _config.Set(preset.key, preset.default_mode);
+    _config.Set(RememberFileTypeModesKey, true);
+    ClearRememberedFileTypeModes(_config);
 }
 
 } // namespace nc::viewer

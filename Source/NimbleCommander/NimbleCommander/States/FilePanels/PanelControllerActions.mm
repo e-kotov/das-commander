@@ -13,6 +13,7 @@
 #include "Actions/ToggleSort.h"
 #include "Actions/ToggleFlatView.h"
 #include "Actions/ToggleExpandableFolders.h"
+#include "Actions/SetViewerForcedMode.h"
 #include "PanelViewLayoutSupport.h"
 #include "Actions/FindFiles.h"
 #include "Actions/ShowGoToPopup.h"
@@ -92,6 +93,10 @@ PanelActionsMap BuildPanelActionsMap(nc::config::Config &_global_config,
     add(@selector(ToggleViewHiddenFiles:), new ToggleSortingShowHidden);
     add(@selector(onToggleFlatView:), new ToggleFlatView);
     add(@selector(onToggleExpandableFolders:), new ToggleExpandableFolders);
+    add(@selector(onSetViewerModeByType:), new SetViewerForcedMode{-1});
+    add(@selector(onSetViewerModeText:), new SetViewerForcedMode{0});
+    add(@selector(onSetViewerModeHex:), new SetViewerForcedMode{1});
+    add(@selector(onSetViewerModePreview:), new SetViewerForcedMode{2});
     add(@selector(onToggleViewLayout1:), new ToggleLayout{0});
     add(@selector(onToggleViewLayout2:), new ToggleLayout{1});
     add(@selector(onToggleViewLayout3:), new ToggleLayout{2});

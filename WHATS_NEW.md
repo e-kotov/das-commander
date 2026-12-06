@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- **Viewer mode by file type.** Open **Settings → Viewer → File Type Defaults** to pick the
-  initial mode. Text and source code open as Text, PDFs, images, documents and media use Quick
-  Look, and other files use automatic text or binary detection. The Viewer can remember manual
-  Text, Hex, or Preview choices for each extension. **Open all files as** overrides all of this
-  and opens every file as Text, Hex, or Preview until you set it back to **By file type**.
+- **Viewer modes by file type.** A new **Settings → Viewer Modes** page sets how the Viewer
+  opens files. Text and source code open as Text, PDFs, images, documents and media use Quick
+  Look, and other files use automatic text or binary detection. Add extension rules such as
+  `.csv` → Hex, or let the Viewer add one when you switch modes. **Open files as** overrides all
+  of this and opens every file as Text, Hex, or Preview until you set it back to **Set by file
+  type**. The same switch is in **View → Viewer Opens Files As** (`Ctrl + Option + Cmd + T`, `H`,
+  `P`, or `F` for by file type) and applies to the file already open in the Viewer.
 
 - **Expandable folders in List view.** Turn on **View → Expandable Folders** (`Option + Cmd + E`)
   to peek into folders in place, like Finder's list view. `Right` expands the folder under the

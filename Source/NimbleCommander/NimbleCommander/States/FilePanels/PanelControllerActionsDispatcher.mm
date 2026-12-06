@@ -511,6 +511,22 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
 {
     PERFORM;
 }
+- (IBAction)onSetViewerModeByType:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModeText:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModeHex:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModePreview:(id)sender
+{
+    PERFORM;
+}
 - (IBAction)ToggleSeparateFoldersFromFiles:(id)sender
 {
     PERFORM;

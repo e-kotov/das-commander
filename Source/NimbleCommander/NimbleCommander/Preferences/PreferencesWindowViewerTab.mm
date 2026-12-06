@@ -1,6 +1,5 @@
 // Copyright (C) 2013-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowViewerTab.h"
-#include "ViewerFileTypeSettings.h"
 #include <Utility/FontExtras.h>
 #include <Viewer/History.h>
 #include "Utility/Encodings.h"
@@ -125,11 +124,6 @@ static const auto g_ConfigDefaultEncoding = "viewer.defaultEncoding";
 - (void)changeAttributes:(id) [[maybe_unused]] _sender
 {
 } // wtf, is this necessary?
-
-- (IBAction)showFileTypeDefaults:(id) [[maybe_unused]] _sender
-{
-    ShowViewerFileTypeSettings(self.view.window, GlobalConfig());
-}
 
 - (IBAction)DefaultEncodingChanged:(id) [[maybe_unused]] _sender
 {

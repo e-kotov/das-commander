@@ -213,16 +213,6 @@
                                             <binding destination="-2" name="selectedTag" keyPath="viewerPresentation" id="6Ke-DO-coH"/>
                                         </connections>
                                     </popUpButton>
-                                    <button verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="dca-vt-btn">
-                                        <rect key="frame" x="494" y="376" width="145" height="24"/>
-                                        <buttonCell key="cell" type="push" title="File Type Defaults…" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="dca-vt-cll">
-                                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                            <font key="font" metaFont="system"/>
-                                        </buttonCell>
-                                        <connections>
-                                            <action selector="showFileTypeDefaults:" target="-2" id="dca-vt-act"/>
-                                        </connections>
-                                    </button>
                                     <button translatesAutoresizingMaskIntoConstraints="NO" id="vXq-0Y-dWV">
                                         <rect key="frame" x="329" y="30" width="150" height="16"/>
                                         <buttonCell key="cell" type="check" title="Reload automatically" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="UJD-ca-RTx">
@@ -271,9 +261,6 @@
                                     </button>
                                 </subviews>
                                 <constraints>
-                                    <constraint firstItem="dca-vt-btn" firstAttribute="leading" secondItem="wAW-jb-ud7" secondAttribute="trailing" constant="12" id="dca-vt-led"/>
-                                    <constraint firstItem="dca-vt-btn" firstAttribute="centerY" secondItem="wAW-jb-ud7" secondAttribute="centerY" id="dca-vt-y"/>
-                                    <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="dca-vt-btn" secondAttribute="trailing" constant="20" id="dca-vt-tr"/>
                                     <constraint firstItem="374" firstAttribute="top" secondItem="346" secondAttribute="bottom" constant="6" symbolic="YES" id="0Pg-5H-TYW"/>
                                     <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="262" secondAttribute="trailing" constant="20" symbolic="YES" id="1Oi-1z-Wg5"/>
                                     <constraint firstItem="279" firstAttribute="top" secondItem="wAW-jb-ud7" secondAttribute="bottom" constant="16" id="1lI-lj-EVz"/>
