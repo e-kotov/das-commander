@@ -54,7 +54,8 @@ typedef NS_ENUM(uint8_t, NCSettingsSearchEntryKind) { // NOLINT(modernize-use-us
     NS_SWIFT_NAME(entries(forPaneView:identifier:title:));
 
 /// The same, for a pane in a sidebar group: a query for the group's name ("panels" for File Panels)
-/// also finds the pane.
+/// also finds the pane, and the group's name can narrow a query for the pane's items like the pane
+/// title does ("panels choose operations").
 + (NSArray<NCSettingsSearchEntry *> *)entriesForPaneView:(NSView *)paneView
                                               identifier:(NSString *)identifier
                                                    title:(NSString *)title

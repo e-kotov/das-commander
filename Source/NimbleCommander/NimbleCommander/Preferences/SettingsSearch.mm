@@ -11,6 +11,7 @@
                        title:(NSString *)title
               paneIdentifier:(NSString *)paneIdentifier
                    paneTitle:(NSString *)paneTitle
+                       group:(NSString *)group
                         path:(NSArray<NSString *> *)path
                     keywords:(NSString *)keywords
                       target:(nullable NSView *)target
@@ -43,6 +44,7 @@
                        title:(NSString *)title
               paneIdentifier:(NSString *)paneIdentifier
                    paneTitle:(NSString *)paneTitle
+                       group:(NSString *)group
                         path:(NSArray<NSString *> *)path
                     keywords:(NSString *)keywords
                       target:(nullable NSView *)target
@@ -64,8 +66,9 @@
             _breadcrumb = [[@[paneTitle] arrayByAddingObjectsFromArray:path] componentsJoinedByString:@" › "];
         _normalizedTitle = [NCSettingsSearch normalizedString:title];
         _normalizedKeywords = [NCSettingsSearch normalizedString:keywords];
+        // The sidebar group, the pane and the sections narrow a query ("panels choose operations")
         _normalizedContext = [NCSettingsSearch
-            normalizedString:[[@[paneTitle] arrayByAddingObjectsFromArray:path] componentsJoinedByString:@" "]];
+            normalizedString:[[@[group, paneTitle] arrayByAddingObjectsFromArray:path] componentsJoinedByString:@" "]];
     }
     return self;
 }
@@ -239,6 +242,7 @@ NSString *TitleOfOutlineItem(id _item)
 struct Indexer {
     NSString *pane_identifier;
     NSString *pane_title;
+    NSString *group = @"";
     std::vector<NSSegmentedControl *> segmented_controls;
     NSMutableArray<NCSettingsSearchEntry *> *entries = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
@@ -262,6 +266,7 @@ struct Indexer {
                                                                                    title:_title
                                                                           paneIdentifier:pane_identifier
                                                                                paneTitle:pane_title
+                                                                                   group:group
                                                                                     path:_path
                                                                                 keywords:_keywords ?: @""
                                                                                   target:_target
@@ -598,6 +603,7 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
     Indexer indexer;
     indexer.pane_identifier = _identifier;
     indexer.pane_title = _title;
+    indexer.group = _group ?: @"";
     indexer.segmented_controls = FindSegmentedControls(_pane_view);
     indexer.Add(NCSettingsSearchEntryKindPane, _title, @[], _group ?: @"", nil, @[]);
     indexer.Walk(_pane_view, @[], @[]);
