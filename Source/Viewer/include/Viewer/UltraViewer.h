@@ -75,6 +75,8 @@ struct FileIdentity {
     std::string path;
     int64_t modified_ns = 0;
     uint64_t size = 0;
+    // The volume the file is on, whatever path leads to it.
+    uint64_t device = 0;
     bool operator==(const FileIdentity &) const noexcept = default;
 };
 
@@ -94,15 +96,17 @@ public:
         // A preview of an older version of the file, to drop.
         std::optional<uint64_t> stale;
     };
-    // Hands out the kept preview of a file if it still matches the file's current identity.
-    Taken Take(const FileIdentity &_current);
+    // Hands out the kept preview of a file if it still matches the file's current identity and hasn't
+    // been unused for _idle_limit.
+    Taken Take(const FileIdentity &_current, Clock::time_point _now, std::chrono::nanoseconds _idle_limit);
 
-    [[nodiscard]] bool Contains(std::string_view _path) const noexcept;
+    // A preview of this version of the file is kept.
+    [[nodiscard]] bool Holds(const FileIdentity &_current) const noexcept;
 
-    // Drops what hasn't been used for _idle_limit, beyond the capacity, under a folder, or everything.
+    // Drops what hasn't been used for _idle_limit, beyond the capacity, on a volume, or everything.
     std::vector<uint64_t> Expire(Clock::time_point _now, std::chrono::nanoseconds _idle_limit);
     std::vector<uint64_t> Trim(size_t _capacity);
-    std::vector<uint64_t> RemoveUnder(std::string_view _folder);
+    std::vector<uint64_t> RemoveOnDevice(uint64_t _device);
     std::vector<uint64_t> Clear();
 
     [[nodiscard]] size_t Size() const noexcept;

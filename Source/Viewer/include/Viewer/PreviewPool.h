@@ -17,7 +17,8 @@ class Config;
 //   of the file it is about to show, so a view is in one place at a time.
 // - Views are closed while they are still in a window: Quick Look aborts on a view closed outside one.
 // - Kept views are dropped when they haven't been used for a while, when macOS reports memory
-//   pressure, when their volume is about to be ejected, and in Low Power Mode unless allowed.
+//   pressure, when their volume is about to be ejected, and in Low Power Mode unless allowed. A view of
+//   a file that has changed since is never handed out.
 // All methods are for the main queue.
 @interface NCViewerPreviewPool : NSObject
 
@@ -25,6 +26,9 @@ class Config;
 
 // The app's settings. Until they are set, nothing is kept or preloaded.
 - (void)useConfig:(nc::config::Config &)_config;
+
+// Whether a preview of this file could be kept, so its identity is worth reading.
+- (bool)mayKeep:(NSURL *)_file;
 
 // Hands out the kept view of this version of a file, drawn or still loading, or nil. The caller owns
 // it from now on.
@@ -42,6 +46,7 @@ class Config;
 - (void)cursorMovedTo:(const VFSListingItem &)_item config:(nc::config::Config &)_config;
 
 // Drops a background load that hasn't started yet, for example when a Viewer opens and takes over.
+// Every Viewer showing a file calls it, and so does closing a window or ejecting a volume.
 - (void)cancelPending;
 
 @end

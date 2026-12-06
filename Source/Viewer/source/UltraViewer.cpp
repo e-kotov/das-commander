@@ -75,13 +75,14 @@ KeptPreviews::Keep(const FileIdentity &_file, uint64_t _id, Clock::time_point _n
     return dropped;
 }
 
-KeptPreviews::Taken KeptPreviews::Take(const FileIdentity &_current)
+KeptPreviews::Taken
+KeptPreviews::Take(const FileIdentity &_current, Clock::time_point _now, std::chrono::nanoseconds _idle_limit)
 {
     const auto it = std::ranges::find(m_Entries, _current.path, [](const Entry &_e) { return _e.file.path; });
     if( it == m_Entries.end() )
         return {};
     Taken taken;
-    if( it->file == _current )
+    if( it->file == _current && _now - it->last_used < _idle_limit )
         taken.match = it->id;
     else
         taken.stale = it->id;
@@ -89,9 +90,9 @@ KeptPreviews::Taken KeptPreviews::Take(const FileIdentity &_current)
     return taken;
 }
 
-bool KeptPreviews::Contains(std::string_view _path) const noexcept
+bool KeptPreviews::Holds(const FileIdentity &_current) const noexcept
 {
-    return std::ranges::any_of(m_Entries, [&](const Entry &_e) { return _e.file.path == _path; });
+    return std::ranges::any_of(m_Entries, [&](const Entry &_e) { return _e.file == _current; });
 }
 
 std::vector<uint64_t> KeptPreviews::Expire(Clock::time_point _now, std::chrono::nanoseconds _idle_limit)
@@ -116,14 +117,11 @@ std::vector<uint64_t> KeptPreviews::Trim(size_t _capacity)
     return dropped;
 }
 
-std::vector<uint64_t> KeptPreviews::RemoveUnder(std::string_view _folder)
+std::vector<uint64_t> KeptPreviews::RemoveOnDevice(uint64_t _device)
 {
-    std::string prefix{_folder};
-    if( !prefix.ends_with('/') )
-        prefix += '/';
     std::vector<uint64_t> dropped;
     std::erase_if(m_Entries, [&](const Entry &_e) {
-        if( !_e.file.path.starts_with(prefix) )
+        if( _e.file.device != _device )
             return false;
         dropped.push_back(_e.id);
         return true;

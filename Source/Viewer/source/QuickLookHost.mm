@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "QuickLookHost.h"
 #include <Viewer/PreviewPool.h>
+#include <Base/dispatch_cpp.h>
 #include <Quartz/Quartz.h>
 #include <QuartzCore/QuartzCore.h>
 #include <QuickLookThumbnailing/QuickLookThumbnailing.h>
@@ -162,14 +163,35 @@ NSTimeInterval DebugPreviewDelay()
     [self releasePreview];
     const auto ticket = ++m_Ticket;
     m_ContentShown = false;
+    // This Viewer loads the file itself; a background load queued for it would only duplicate the work.
+    [NCViewerPreviewPool.shared cancelPending];
     if( !m_Item )
         return;
     m_ItemShownAt = CACurrentMediaTime();
-    // Only kinds that may be slow are kept, and only their attributes are read. The Viewer has just opened
-    // this file on a background queue, so they are at hand.
-    using nc::viewer::ultra::PreviewKind;
-    if( nc::viewer::ultra::PreviewKindFor(m_Item.fileSystemRepresentation ?: "", UINT64_MAX) != PreviewKind::Fast )
-        m_PreviewFile = NCViewerFileIdentity(m_Item);
+    // A preview held back for debugging is never kept: it would be kept before it is given its file.
+    if( DebugPreviewDelay() > 0 || ![NCViewerPreviewPool.shared mayKeep:m_Item] ) {
+        [self presentItemOf:std::nullopt ticket:ticket];
+        return;
+    }
+    // Only for files whose preview could be kept, the file's attributes are read to find a kept preview,
+    // away from the main queue: the file may be on a slow network volume.
+    NSURL *const item = m_Item;
+    __weak NCViewerQuickLookHost *const weak_self = self;
+    dispatch_to_background([item, weak_self, ticket] {
+        auto file = NCViewerFileIdentity(item);
+        dispatch_to_main_queue([weak_self, ticket, file = std::move(file)] {
+            NCViewerQuickLookHost *const host = weak_self;
+            if( host && host->m_Ticket == ticket && host.isActive )
+                [host presentItemOf:file ticket:ticket];
+        });
+    });
+}
+
+// Shows m_Item from its kept preview if there is one, otherwise from a new one, which is kept afterwards
+// if _file is known.
+- (void)presentItemOf:(const std::optional<nc::viewer::ultra::FileIdentity> &)_file ticket:(uint64_t)_ticket
+{
+    m_PreviewFile = _file;
     QLPreviewView *const kept = m_PreviewFile ? [NCViewerPreviewPool.shared takePreviewOf:*m_PreviewFile] : nil;
     m_Preview = kept ?: [[QLPreviewView alloc] initWithFrame:self.bounds style:QLPreviewViewStyleNormal];
     m_Preview.frame = self.bounds;
@@ -177,17 +199,18 @@ NSTimeInterval DebugPreviewDelay()
     m_Preview.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     m_Preview.hidden = false;
     [self addSubview:m_Preview];
+    // A kept preview may still be loading; the thumbnail only shows if its content takes a while.
+    [self requestPlaceholder];
     if( !kept ) {
         if( m_PreviewFile )
             [NCViewerPreviewPool.shared loadStartedFor:*m_PreviewFile];
-        [self requestPlaceholder];
         if( const NSTimeInterval delay = DebugPreviewDelay(); delay > 0 ) {
             __weak NCViewerQuickLookHost *const weak_self = self;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(delay * NSEC_PER_SEC)),
                            dispatch_get_main_queue(),
                            ^{
                              NCViewerQuickLookHost *const host = weak_self;
-                             if( host && host->m_Ticket == ticket )
+                             if( host && host->m_Ticket == _ticket )
                                  host->m_Preview.previewItem = host->m_Item;
                            });
         }

@@ -133,6 +133,14 @@ TEST_CASE("Background book loads are spaced out, other kinds are not")
     CHECK(ShouldPreload(office));
 }
 
+TEST_CASE("UltraViewer's timings")
+{
+    CHECK(RestDelay == 250ms);
+    CHECK(BookLoadSpacing == 10s);
+    CHECK(KeptPreviewIdleLimit == 5min);
+    CHECK(MaxKeptPreviews == 50);
+}
+
 TEST_CASE("Kept previews: the least recently used goes first")
 {
     KeptPreviews kept;
@@ -141,16 +149,16 @@ TEST_CASE("Kept previews: the least recently used goes first")
     CHECK(kept.Keep(File("/b"), 2, t + 1s, 2) == Ids{});
     CHECK(kept.Keep(File("/c"), 3, t + 2s, 2) == Ids{1});
     CHECK(kept.Size() == 2);
-    CHECK(!kept.Contains("/a"));
-    CHECK(kept.Contains("/b"));
+    CHECK(!kept.Holds(File("/a")));
+    CHECK(kept.Holds(File("/b")));
 
     // Showing a kept preview takes it out; keeping it again makes it the most recent.
-    CHECK(kept.Take(File("/b")).match == 2);
-    CHECK(!kept.Contains("/b"));
+    CHECK(kept.Take(File("/b"), t + 3s, KeptPreviewIdleLimit).match == 2);
+    CHECK(!kept.Holds(File("/b")));
     CHECK(kept.Keep(File("/b"), 2, t + 3s, 2) == Ids{});
     CHECK(kept.Keep(File("/d"), 4, t + 4s, 2) == Ids{3});
-    CHECK(kept.Contains("/b"));
-    CHECK(kept.Contains("/d"));
+    CHECK(kept.Holds(File("/b")));
+    CHECK(kept.Holds(File("/d")));
 }
 
 TEST_CASE("Kept previews: a capacity of zero keeps nothing")
@@ -165,19 +173,40 @@ TEST_CASE("Kept previews: a changed file is never shown from an old preview")
     KeptPreviews kept;
     const auto t = Clock::now();
     kept.Keep(File("/a", 100, 10), 1, t, 5);
-    const auto modified = kept.Take(File("/a", 200, 10));
+    // A preload of the changed file is not ruled out by the old preview.
+    CHECK(kept.Holds(File("/a", 100, 10)));
+    CHECK(!kept.Holds(File("/a", 200, 10)));
+    const auto modified = kept.Take(File("/a", 200, 10), t, KeptPreviewIdleLimit);
     CHECK(!modified.match);
     CHECK(modified.stale == 1);
-    CHECK(!kept.Contains("/a"));
+    CHECK(!kept.Holds(File("/a", 100, 10)));
 
     kept.Keep(File("/a", 100, 10), 2, t, 5);
-    const auto resized = kept.Take(File("/a", 100, 11));
+    const auto resized = kept.Take(File("/a", 100, 11), t, KeptPreviewIdleLimit);
     CHECK(!resized.match);
     CHECK(resized.stale == 2);
 
-    const auto missing = kept.Take(File("/nothing"));
+    // The same path on another volume is another file.
+    auto elsewhere = File("/a", 100, 10);
+    kept.Keep(elsewhere, 3, t, 5);
+    elsewhere.device = 9;
+    CHECK(kept.Take(elsewhere, t, KeptPreviewIdleLimit).stale == 3);
+
+    const auto missing = kept.Take(File("/nothing"), t, KeptPreviewIdleLimit);
     CHECK(!missing.match);
     CHECK(!missing.stale);
+}
+
+TEST_CASE("Kept previews: an expired preview is not handed out before it is swept")
+{
+    KeptPreviews kept;
+    const auto t = Clock::now();
+    kept.Keep(File("/a"), 1, t, 5);
+    const auto late = kept.Take(File("/a"), t + KeptPreviewIdleLimit, KeptPreviewIdleLimit);
+    CHECK(!late.match);
+    CHECK(late.stale == 1);
+    kept.Keep(File("/a"), 2, t, 5);
+    CHECK(kept.Take(File("/a"), t + KeptPreviewIdleLimit - 1s, KeptPreviewIdleLimit).match == 2);
 }
 
 TEST_CASE("Kept previews: a second preview of the same file replaces the first")
@@ -187,27 +216,32 @@ TEST_CASE("Kept previews: a second preview of the same file replaces the first")
     kept.Keep(File("/a"), 1, t, 5);
     CHECK(kept.Keep(File("/a"), 2, t + 1s, 5) == Ids{1});
     CHECK(kept.Size() == 1);
-    CHECK(kept.Take(File("/a")).match == 2);
+    CHECK(kept.Take(File("/a"), t + 1s, KeptPreviewIdleLimit).match == 2);
     // Keeping the same preview again only refreshes it.
     kept.Keep(File("/a"), 2, t, 5);
     CHECK(kept.Keep(File("/a"), 2, t + 1s, 5) == Ids{});
 }
 
-TEST_CASE("Kept previews: unused ones expire, and folders and everything can be dropped")
+TEST_CASE("Kept previews: unused ones expire, and volumes and everything can be dropped")
 {
     KeptPreviews kept;
     const auto t = Clock::now();
-    kept.Keep(File("/Volumes/Stick/a.epub"), 1, t, 10);
-    kept.Keep(File("/Volumes/Stick2/b.epub"), 2, t + 2min, 10);
-    kept.Keep(File("/Users/me/c.docx"), 3, t + 4min, 10);
+    auto on_stick = [](std::string _path, uint64_t _device) {
+        auto file = File(std::move(_path));
+        file.device = _device;
+        return file;
+    };
+    kept.Keep(on_stick("/Volumes/Stick/a.epub", 7), 1, t, 10);
+    // A link elsewhere that leads onto the stick.
+    kept.Keep(on_stick("/Users/me/Link/b.epub", 7), 2, t + 2min, 10);
+    kept.Keep(on_stick("/Users/me/c.docx", 1), 3, t + 4min, 10);
+    kept.Keep(on_stick("/Volumes/Stick2/d.epub", 8), 4, t + 4min, 10);
     CHECK(kept.Expire(t + KeptPreviewIdleLimit, KeptPreviewIdleLimit) == Ids{1});
-    CHECK(kept.Size() == 2);
-    // A sibling folder that shares the name's beginning is not inside.
-    CHECK(kept.RemoveUnder("/Volumes/Stick") == Ids{});
-    CHECK(kept.RemoveUnder("/Volumes/Stick2/") == Ids{2});
-    CHECK(kept.Trim(0) == Ids{3});
-    kept.Keep(File("/x"), 4, t, 10);
-    kept.Keep(File("/y"), 5, t, 10);
+    CHECK(kept.Size() == 3);
+    CHECK(kept.RemoveOnDevice(7) == Ids{2});
+    CHECK(kept.RemoveOnDevice(7) == Ids{});
+    CHECK(kept.Trim(1) == Ids{3});
+    kept.Keep(File("/x"), 5, t, 10);
     CHECK(kept.Clear() == Ids{4, 5});
     CHECK(kept.Size() == 0);
 }

@@ -23,7 +23,8 @@ std::optional<FileIdentity> NCViewerFileIdentity(NSURL *_file)
     return FileIdentity{.path = path,
                         .modified_ns =
                             (static_cast<int64_t>(st.st_mtimespec.tv_sec) * 1'000'000'000) + st.st_mtimespec.tv_nsec,
-                        .size = static_cast<uint64_t>(st.st_size)};
+                        .size = static_cast<uint64_t>(st.st_size),
+                        .device = static_cast<uint64_t>(st.st_dev)};
 }
 
 namespace {
@@ -112,6 +113,10 @@ PreviewKind KindOf(const FileIdentity &_file)
                                                   [weak_self settingsChanged];
                                                 }];
     [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(windowWillClose:)
+                                               name:NSWindowWillCloseNotification
+                                             object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
                                            selector:@selector(appWillTerminate:)
                                                name:NSApplicationWillTerminateNotification
                                              object:nil];
@@ -162,7 +167,7 @@ PreviewKind KindOf(const FileIdentity &_file)
 - (QLPreviewView *)takePreviewOf:(const FileIdentity &)_file
 {
     dispatch_assert_main_queue();
-    const auto taken = m_Kept.Take(_file);
+    const auto taken = m_Kept.Take(_file, Clock::now(), KeptPreviewIdleLimit);
     if( taken.stale )
         [self drop:{*taken.stale} reason:"file changed"];
     if( !taken.match )
@@ -196,6 +201,12 @@ PreviewKind KindOf(const FileIdentity &_file)
     [self scheduleExpiry];
 }
 
+- (bool)mayKeep:(NSURL *)_file
+{
+    const char *const path = _file.isFileURL ? _file.fileSystemRepresentation : nullptr;
+    return path && self.capacity > 0 && PreviewKindFor(path, UINT64_MAX) != PreviewKind::Fast;
+}
+
 - (void)loadStartedFor:(const FileIdentity &)_file
 {
     if( KindOf(_file) == PreviewKind::Book )
@@ -227,7 +238,8 @@ PreviewKind KindOf(const FileIdentity &_file)
              .allowed_in_low_power = config.GetBool(InLowPowerModeKey),
              .native_host = native_host,
              .user_initiated = user_initiated,
-             .already_kept = pool->m_Kept.Contains(path),
+             // Before the file's attributes are read, its identity is incomplete and matches nothing.
+             .already_kept = pool->m_Kept.Holds(_file),
              .can_keep = pool.capacity > 0,
              .kind = KindOf(_file),
              // The mode set for the file type or extension; a mode remembered for one file isn't considered.
@@ -304,11 +316,20 @@ PreviewKind KindOf(const FileIdentity &_file)
     }
 }
 
+// Files are matched by their volume, not their path, so a file reached through a link is dropped too.
 - (void)volumeWillUnmount:(NSNotification *)_notification
 {
+    [self cancelPending];
     NSURL *const volume = _notification.userInfo[NSWorkspaceVolumeURLKey];
-    if( const char *const path = volume.fileSystemRepresentation )
-        [self drop:m_Kept.RemoveUnder(path) reason:"volume ejected"];
+    struct stat st;
+    if( const char *const path = volume.fileSystemRepresentation; path && stat(path, &st) == 0 )
+        [self drop:m_Kept.RemoveOnDevice(static_cast<uint64_t>(st.st_dev)) reason:"volume ejected"];
+}
+
+// A background load queued from a window that is closing is no longer wanted.
+- (void)windowWillClose:(NSNotification *) [[maybe_unused]] _notification
+{
+    [self cancelPending];
 }
 
 - (void)appWillTerminate:(NSNotification *) [[maybe_unused]] _notification
