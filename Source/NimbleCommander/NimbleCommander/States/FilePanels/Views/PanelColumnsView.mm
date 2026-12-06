@@ -956,7 +956,11 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     const auto listing = is_directory && m_Data->Listing().IsUniform() ? m_Data->ListingPtr() : VFSListingPtr{};
     const bool same_directory = listing && m_LastListing && listing->Host() == m_LastListing->Host() &&
                                 Trimmed(listing->Directory()) == Trimmed(m_LastListing->Directory());
+    const bool relisted = same_directory && listing != m_LastListing;
     const auto take_over_scroll = [self updateAncestorsForListing:listing activeScrollY:active_scroll.y];
+    if( columns::DropsChildOnRelisting(
+            relisted, m_ShownChildHost != nullptr, m_ShownChildHost && ListsSpeculatively(m_ShownChildHost)) )
+        [self clearChild]; // e.g. ⌘R on FTP: the folder left behind may have changed too
     m_LastListing = listing;
     if( m_LastListing ) {
         m_LastSorted = m_Data->SortedDirectoryEntries();

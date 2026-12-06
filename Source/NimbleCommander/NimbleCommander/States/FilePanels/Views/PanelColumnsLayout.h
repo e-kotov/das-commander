@@ -153,6 +153,16 @@ private:
     double m_Offset = 0.;
 };
 
+// Whether the column after the current one is emptied when the current folder is listed again (a
+// refresh: a new listing of the same folder). On a host the view doesn't list speculatively, its rows
+// are a snapshot kept from going up, which the refresh may have outdated; it isn't listed again on
+// such a host, so the column goes empty until the user opens the folder. Elsewhere it stays.
+[[nodiscard]] inline bool
+DropsChildOnRelisting(bool _same_folder_relisted, bool _child_shown, bool _child_lists_speculatively) noexcept
+{
+    return _same_folder_relisted && _child_shown && !_child_lists_speculatively;
+}
+
 // Whether the folder _current is the one enclosing _previous: the user went up one level. Either may
 // end with slashes, and repeated slashes between a folder and its parent don't count.
 [[nodiscard]] inline bool WentUp(std::string_view _previous, std::string_view _current) noexcept

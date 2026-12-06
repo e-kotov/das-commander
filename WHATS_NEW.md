@@ -61,9 +61,10 @@
   Short, List and Gallery: any of the ten View Mode slots can use it in **Settings → File Panels →
   Layouts**. If you changed your layouts before, slot 6 becomes Columns once, as long as it is still
   the unused "Custom Layout VI". After Go To or a bookmark, the columns of the enclosing folders
-  appear one by one, the nearest first. On FTP and other network connections, and in archives opened
+  appear one by one, the nearest first. On FTP, SFTP and WebDAV connections, and in archives opened
   from them, the columns build up as you open folders: enclosing folders aren't loaded in advance and
-  the folder under the cursor isn't previewed, so the panel's own navigation isn't held up.
+  the folder under the cursor isn't previewed, so the panel's own navigation isn't held up. Mounted
+  network shares, such as SMB, work like a local disk.
 - **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
   and container.
 

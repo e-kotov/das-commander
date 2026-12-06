@@ -277,3 +277,16 @@ TEST_CASE(PREFIX "going up one level is told apart from other moves")
     CHECK_FALSE(WentUp("/", "/"));
     CHECK_FALSE(WentUp("/pubs/releases", "/pub"));
 }
+
+TEST_CASE(PREFIX "a refresh on a network host empties the column of the folder left behind")
+{
+    // Go To /pub/releases on FTP, go up: the releases rows are kept for the next column. Another
+    // client renames a file in releases, and /pub is refreshed with releases still under the cursor:
+    // the kept rows are outdated and FTP isn't asked again, so the column goes empty.
+    CHECK(DropsChildOnRelisting(true, true, false));
+    // Native folders and archives keep their column.
+    CHECK_FALSE(DropsChildOnRelisting(true, true, true));
+    // Not a new listing of the same folder (e.g. sorting changed), or nothing shown
+    CHECK_FALSE(DropsChildOnRelisting(false, true, false));
+    CHECK_FALSE(DropsChildOnRelisting(true, false, false));
+}
