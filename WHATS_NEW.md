@@ -48,12 +48,19 @@
 - **Internal Viewer in the opposite panel.** Choose **Opposite panel** in **Settings → Viewer**.
   The Viewer follows the focused file while you browse. Invoke **Internal Viewer** again or click
   the close button to restore the file panel.
+- **Next Viewer Mode.** While the Viewer is shown in the opposite panel, **Command → Next Viewer
+  Mode** (`Shift + F3`) switches it between Text, Hex and Preview without leaving the file panel,
+  and the choice is remembered for the file type as with `Cmd + 1/2/3` in the Viewer. Change the
+  shortcut in **Settings → Hotkeys**.
 - **Columns view.** Choose **View → View Mode → Columns** (`Ctrl + 6`) to browse the current
   folder and its children side by side. Select a folder to show its contents in the next column,
   use Right and Left to enter and leave folders, or click a neighboring column to navigate there.
-  Columns is a layout type like Short, List and Gallery: any of the ten View Mode slots can use it
-  in **Settings → File Panels → Layouts**. If you changed your layouts before, slot 6 becomes
-  Columns as long as it is still the unused "Custom Layout VI".
+  Like Finder's column view, every column shows icons and a chevron after each folder, the
+  enclosing folders stay highlighted, and the columns no longer jump or resize as you move. Swipe
+  sideways on the trackpad (or Shift-scroll) to see earlier columns. Columns is a layout type like
+  Short, List and Gallery: any of the ten View Mode slots can use it in **Settings → File Panels →
+  Layouts**. If you changed your layouts before, slot 6 becomes Columns as long as it is still the
+  unused "Custom Layout VI".
 - **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
   and container.
 

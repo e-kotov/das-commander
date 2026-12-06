@@ -1,77 +1,415 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "PanelColumnsView.h"
+#include "PanelColumnsLayout.h"
 #include "../Actions/GoToFolder.h"
+#include "../List/Layout.h"
 #include "../List/PanelListView.h"
+#include "../List/PanelListViewGeometry.h"
+#include "../List/PanelListViewTree.h"
 #include "../PanelController.h"
 #include "../PanelView.h"
+#include "../PanelViewPresentationSettings.h"
+#include <NimbleCommander/Bootstrap/AppDelegate+MainWindowCreation.h>
+#include <NimbleCommander/Core/Theming/Theme.h>
+#include <NimbleCommander/Core/Theming/ThemesManager.h>
 #include <Base/dispatch_cpp.h>
 #include <Panel/PanelData.h>
+#include <Panel/UI/PanelViewPresentationItemsColoringFilter.h>
 #include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <memory>
 
 using namespace nc;
 using namespace nc::panel;
 using utility::PathManip;
+using vfsicon::IconRepository;
 
 namespace {
+
 constexpr size_t g_MaxAncestorColumns = 12;
-constexpr CGFloat g_MinColumnWidth = 150;
-constexpr CGFloat g_MaxColumnWidth = 260;
+
+// While the next folder is loading, its column keeps the previous contents for this long instead of
+// blinking empty for the few milliseconds a local folder takes.
+constexpr std::chrono::milliseconds g_StaleChildTimeout{150};
+
+const auto g_SymlinkBadge = [[NSImage alloc] initWithData:[[NSDataAsset alloc] initWithName:@"AliasBadgeIcon"].data];
+
+std::string_view Trimmed(std::string_view _path)
+{
+    return PathManip::WithoutTrailingSlashes(_path);
+}
+
+NSColor *Blend(NSColor *_front, NSColor *_back)
+{
+    const auto alpha = _front.alphaComponent;
+    if( alpha >= 1. )
+        return _front;
+    if( alpha <= 0. )
+        return _back;
+    NSColorSpace *const space = NSColorSpace.genericRGBColorSpace;
+    NSColor *const front = [_front colorUsingColorSpace:space];
+    NSColor *const back = [_back colorUsingColorSpace:space];
+    if( !front || !back )
+        return _front;
+    return [NSColor colorWithCalibratedRed:(front.redComponent * alpha) + (back.redComponent * (1. - alpha))
+                                     green:(front.greenComponent * alpha) + (back.greenComponent * (1. - alpha))
+                                      blue:(front.blueComponent * alpha) + (back.blueComponent * (1. - alpha))
+                                     alpha:1.];
+}
+
+NSParagraphStyle *FilenameParagraphStyle()
+{
+    NSMutableParagraphStyle *const style = [NSMutableParagraphStyle new];
+    style.alignment = NSTextAlignmentLeft;
+    style.allowsDefaultTighteningForTruncation = false;
+    switch( GetCurrentFilenamesTrimmingMode() ) {
+        case PanelViewFilenameTrimming::Heading:
+            style.lineBreakMode = NSLineBreakByTruncatingHead;
+            break;
+        case PanelViewFilenameTrimming::Trailing:
+            style.lineBreakMode = NSLineBreakByTruncatingTail;
+            break;
+        default:
+            style.lineBreakMode = NSLineBreakByTruncatingMiddle;
+            break;
+    }
+    return style;
+}
+
+NSColor *RegularTextColor(const VFSListingItem &_item)
+{
+    const data::ItemVolatileData vd;
+    for( const auto &rule : CurrentTheme().FilePanelsItemsColoringRules() )
+        if( rule.filter.Filter(_item, vd) )
+            return rule.regular;
+    return NSColor.textColor;
+}
+
+// The columns of the enclosing folders, loaded in the background, innermost first.
+struct LoadedAncestor {
+    VFSListingPtr listing;
+    std::vector<unsigned> sorted;
+    std::string on_path; // the filename of the next folder towards the current one
+};
+
+columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
+{
+    using columns::ScrollPhase;
+    if( _phase & NSEventPhaseMayBegin )
+        return ScrollPhase::MayBegin;
+    if( _phase & NSEventPhaseBegan )
+        return ScrollPhase::Began;
+    if( _phase & NSEventPhaseChanged )
+        return ScrollPhase::Changed;
+    if( _phase & NSEventPhaseStationary )
+        return ScrollPhase::Stationary;
+    if( _phase & NSEventPhaseEnded )
+        return ScrollPhase::Ended;
+    if( _phase & NSEventPhaseCancelled )
+        return ScrollPhase::Cancelled;
+    return ScrollPhase::None;
+}
+
 } // namespace
 
-@interface NCFolderNavigationColumn : NSScrollView <NSTableViewDataSource, NSTableViewDelegate>
-- (instancetype)initWithAction:(SEL)_action target:(id)_target;
-- (void)showListing:(VFSListingPtr)_listing sorted:(std::vector<unsigned>)_sorted focused:(std::string_view)_focused;
-- (VFSListingItem)itemAtRow:(NSInteger)_row;
-@property(nonatomic, readonly) NSTableView *table;
-@property(nonatomic, readonly) std::string_view directory;
+@class NCFolderColumn;
+
+@interface NCPanelColumnsView ()
+- (void)folderColumn:(NCFolderColumn *)_column clickedRow:(NSInteger)_row;
+- (const PanelListViewGeometry &)geometry;
+- (IconRepository &)icons;
 @end
 
-@implementation NCFolderNavigationColumn {
-    NSTableColumn *m_Name;
+// The strip that holds the columns: the panel's background, with a thin line after each column.
+@interface NCFolderColumnsStrip : NSView
+@property(nonatomic) CGFloat columnWidth;
+@property(nonatomic) NSUInteger columnsCount;
+@end
+
+@implementation NCFolderColumnsStrip
+@synthesize columnWidth;
+@synthesize columnsCount;
+
+- (BOOL)isFlipped
+{
+    return true; // a strip taller than the visible area loses its bottom, not the top rows
+}
+
+- (BOOL)isOpaque
+{
+    return true;
+}
+
+- (void)drawRect:(NSRect)_dirty_rect
+{
+    const auto &theme = CurrentTheme();
+    [theme.FilePanelsListRegularEvenRowBackgroundColor() set];
+    NSRectFill(_dirty_rect);
+    [theme.FilePanelsListHeaderSeparatorColor() set];
+    for( NSUInteger i = 1; i <= self.columnsCount; ++i )
+        NSRectFillUsingOperation(
+            NSIntersectionRect(
+                _dirty_rect,
+                NSMakeRect((static_cast<double>(i) * self.columnWidth) - 1., 0., 1., self.bounds.size.height)),
+            NSCompositingOperationSourceOver);
+}
+
+@end
+
+// A row of a side column, drawn like a row of the List presentation in the current column.
+@interface NCFolderColumnRowView : NSTableRowView
+@property(nonatomic) VFSListingItem item;
+@property(nonatomic) NSImage *icon;
+@property(nonatomic) IconRepository::SlotKey slot;
+@property(nonatomic) bool onPath; // the folder that the next column shows
+@property(nonatomic) bool odd;
+@property(nonatomic, weak) NCPanelColumnsView *owner;
+@end
+
+@implementation NCFolderColumnRowView
+@synthesize item;
+@synthesize icon;
+@synthesize slot;
+@synthesize onPath;
+@synthesize odd;
+@synthesize owner;
+
+- (BOOL)isFlipped
+{
+    return false; // the same coordinates as PanelListViewNameView
+}
+
+- (BOOL)acceptsFirstMouse:(NSEvent *) [[maybe_unused]] _event
+{
+    return true; // like the rows of the current column
+}
+
+- (BOOL)isOpaque
+{
+    return true;
+}
+
+- (void)drawRect:(NSRect) [[maybe_unused]] _dirty_rect
+{
+    NCPanelColumnsView *const columns = self.owner;
+    if( !columns || !self.item )
+        return;
+    const auto &theme = CurrentTheme();
+    const auto &geometry = columns.geometry;
+    const auto bounds = self.bounds;
+
+    NSColor *const regular = self.odd ? theme.FilePanelsListRegularOddRowBackgroundColor()
+                                      : theme.FilePanelsListRegularEvenRowBackgroundColor();
+    [(self.onPath ? Blend(theme.FilePanelsListFocusedInactiveRowBackgroundColor(), regular) : regular) set];
+    NSRectFill(bounds);
+
+    NSColor *const text_color = RegularTextColor(self.item);
+    const bool folder = self.item.IsDir();
+    const auto chevron = folder ? PanelListViewFolderChevronWidth() : 0.;
+    if( folder )
+        PanelListViewDrawFolderChevron(bounds, text_color);
+
+    const auto icon_size = geometry.IconSize();
+    const auto icon_rect = NSMakeRect(
+        PanelListViewGeometry::LeftInset(), ((bounds.size.height - icon_size) / 2.) + 0.5, icon_size, icon_size);
+    [self.icon drawInRect:icon_rect
+                 fromRect:NSZeroRect
+                operation:NSCompositingOperationSourceOver
+                 fraction:1.
+           respectFlipped:false
+                    hints:nil];
+    if( self.item.IsSymlink() )
+        [g_SymlinkBadge drawInRect:icon_rect
+                          fromRect:NSZeroRect
+                         operation:NSCompositingOperationSourceOver
+                          fraction:1.
+                    respectFlipped:false
+                             hints:nil];
+
+    const double origin = geometry.FilenameOffsetInColumn();
+    const double width = std::max(0., bounds.size.width - origin - PanelListViewGeometry::RightInset() - chevron);
+    NSDictionary *const attributes = @{
+        NSFontAttributeName: theme.FilePanelsListFont(),
+        NSForegroundColorAttributeName: text_color,
+        NSParagraphStyleAttributeName: FilenameParagraphStyle()
+    };
+    NSString *const name = self.item.DisplayNameNS() ?: @"";
+    [name drawWithRect:NSMakeRect(origin, geometry.TextBaseLine(), width, 0) options:0 attributes:attributes];
+}
+
+- (void)drawBackgroundInRect:(NSRect) [[maybe_unused]] _dirty_rect
+{
+}
+
+- (void)drawSelectionInRect:(NSRect) [[maybe_unused]] _dirty_rect
+{
+}
+
+@end
+
+// The table of a side column: theme backgrounds, no selection of its own, and a click navigates.
+@interface NCFolderColumnTable : NSTableView
+@property(nonatomic, weak) NCFolderColumn *column;
+@end
+
+@interface NCFolderColumn : NSScrollView <NSTableViewDataSource, NSTableViewDelegate>
+- (instancetype)initWithOwner:(NCPanelColumnsView *)_owner;
+- (void)showListing:(VFSListingPtr)_listing
+             sorted:(std::vector<unsigned>)_sorted
+             onPath:(std::string_view)_filename
+            scrollY:(std::optional<CGFloat>)_scroll_y;
+- (void)clear;
+- (void)discardIcons;
+- (void)reloadForTheme;
+- (void)iconUpdated:(IconRepository::SlotKey)_slot image:(NSImage *)_image;
+- (VFSListingItem)itemAtRow:(NSInteger)_row;
+@property(nonatomic, readonly) std::string_view directory;
+@property(nonatomic, readonly) const VFSListingPtr &listing;
+@property(nonatomic, readonly) CGFloat scrollY;
+@property(nonatomic, readonly, weak) NCPanelColumnsView *owner;
+@end
+
+@implementation NCFolderColumnTable
+@synthesize column;
+
+- (BOOL)acceptsFirstResponder
+{
+    return false;
+}
+
+- (BOOL)acceptsFirstMouse:(NSEvent *) [[maybe_unused]] _event
+{
+    return true;
+}
+
+- (void)mouseDown:(NSEvent *)_event
+{
+    const auto row = [self rowAtPoint:[self convertPoint:_event.locationInWindow fromView:nil]];
+    NCFolderColumn *const owner_column = self.column;
+    if( row >= 0 && owner_column )
+        [owner_column.owner folderColumn:owner_column clickedRow:row];
+}
+
+- (NSMenu *)menuForEvent:(NSEvent *) [[maybe_unused]] _event
+{
+    return nil;
+}
+
+- (void)drawBackgroundInClipRect:(NSRect)_clip
+{
+    const auto &theme = CurrentTheme();
+    [theme.FilePanelsListRegularEvenRowBackgroundColor() set];
+    NSRectFill(_clip);
+    const double height = self.rowHeight;
+    if( height <= 0 )
+        return;
+    // Odd rows, also below the last one, like PanelListViewTableView
+    [theme.FilePanelsListRegularOddRowBackgroundColor() set];
+    const auto first = static_cast<long>(std::floor(std::max(0., NSMinY(_clip)) / height));
+    const auto last = static_cast<long>(std::ceil(NSMaxY(_clip) / height));
+    for( long row = first; row <= last; ++row )
+        if( row % 2 != 0 )
+            NSRectFill(NSMakeRect(NSMinX(_clip), static_cast<double>(row) * height, NSWidth(_clip), height));
+}
+
+@end
+
+@implementation NCFolderColumn {
+    __weak NCPanelColumnsView *m_Owner;
+    NCFolderColumnTable *m_Table;
     VFSListingPtr m_Listing;
     std::vector<unsigned> m_Sorted;
+    std::vector<IconRepository::SlotKey> m_Slots;
+    NSInteger m_PathRow;
 }
-@synthesize table = m_Table;
 
-- (instancetype)initWithAction:(SEL)_action target:(id)_target
+- (instancetype)initWithOwner:(NCPanelColumnsView *)_owner
 {
     self = [super initWithFrame:NSZeroRect];
     if( !self )
         return nil;
-
+    m_Owner = _owner;
+    m_PathRow = -1;
     self.hasVerticalScroller = true;
-    m_Table = [[NSTableView alloc] initWithFrame:NSZeroRect];
-    m_Table.usesAlternatingRowBackgroundColors = true;
+    self.hasHorizontalScroller = false;
+    self.autohidesScrollers = true;
+    self.borderType = NSNoBorder;
+    self.horizontalScrollElasticity = NSScrollElasticityNone;
+    m_Table = [[NCFolderColumnTable alloc] initWithFrame:NSZeroRect];
+    m_Table.column = self;
+    m_Table.headerView = nil;
+    m_Table.style = NSTableViewStylePlain;
+    m_Table.rowSizeStyle = NSTableViewRowSizeStyleCustom;
+    m_Table.intercellSpacing = NSMakeSize(0, 0);
+    m_Table.gridStyleMask = NSTableViewGridNone;
+    m_Table.allowsEmptySelection = true;
     m_Table.allowsColumnReordering = false;
     m_Table.allowsColumnResizing = false;
-    m_Table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
-    m_Table.rowHeight = 19;
-    m_Table.target = _target;
-    m_Table.action = _action;
+    m_Table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
+    m_Table.selectionHighlightStyle = NSTableViewSelectionHighlightStyleNone;
+    m_Table.focusRingType = NSFocusRingTypeNone;
+    m_Table.rowHeight = _owner.geometry.LineHeight();
+    NSTableColumn *const name = [[NSTableColumn alloc] initWithIdentifier:@"Name"];
+    name.resizingMask = NSTableColumnAutoresizingMask;
+    [m_Table addTableColumn:name];
     m_Table.delegate = self;
     m_Table.dataSource = self;
-    m_Name = [[NSTableColumn alloc] initWithIdentifier:@"Folder entry"];
-    [m_Table addTableColumn:m_Name];
     self.documentView = m_Table;
     return self;
 }
 
-- (void)showListing:(VFSListingPtr)_listing sorted:(std::vector<unsigned>)_sorted focused:(std::string_view)_focused
+- (void)dealloc
 {
+    [self discardIcons];
+}
+
+- (void)discardIcons
+{
+    NCPanelColumnsView *const owner = m_Owner;
+    if( owner )
+        for( const auto slot : m_Slots )
+            if( slot != IconRepository::InvalidKey )
+                owner.icons.Unregister(slot);
+    m_Slots.clear();
+}
+
+- (void)showListing:(VFSListingPtr)_listing
+             sorted:(std::vector<unsigned>)_sorted
+             onPath:(std::string_view)_filename
+            scrollY:(std::optional<CGFloat>)_scroll_y
+{
+    [self discardIcons];
     m_Listing = std::move(_listing);
-    m_Sorted = std::move(_sorted);
+    m_Sorted = m_Listing ? std::move(_sorted) : std::vector<unsigned>{};
+    m_Slots.assign(m_Sorted.size(), IconRepository::InvalidKey);
+    const auto path = std::ranges::find_if(
+        m_Sorted, [&](unsigned _index) { return !_filename.empty() && m_Listing->Filename(_index) == _filename; });
+    m_PathRow = path == m_Sorted.end() ? -1 : static_cast<NSInteger>(path - m_Sorted.begin());
     [m_Table reloadData];
-    m_Name.title = m_Listing ? [NSString stringWithUTF8StdString:m_Listing->Directory()] ?: @"" : @"";
-    const auto focused =
-        std::ranges::find_if(m_Sorted, [&](unsigned _index) { return m_Listing->Filename(_index) == _focused; });
-    if( focused != m_Sorted.end() ) {
-        const auto row = static_cast<NSInteger>(focused - m_Sorted.begin());
-        [m_Table selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:false];
-        [m_Table scrollRowToVisible:row];
-    }
+    if( _scroll_y )
+        [self.contentView setBoundsOrigin:NSMakePoint(0, std::max(0., *_scroll_y))];
+    else
+        [self.contentView setBoundsOrigin:NSZeroPoint];
+    if( m_PathRow >= 0 )
+        [m_Table scrollRowToVisible:m_PathRow];
+    [self reflectScrolledClipView:self.contentView];
+}
+
+- (void)clear
+{
+    if( m_Listing )
+        [self showListing:nullptr sorted:{} onPath:{} scrollY:std::nullopt];
+}
+
+- (void)reloadForTheme
+{
+    NCPanelColumnsView *const owner = m_Owner;
+    if( owner )
+        m_Table.rowHeight = owner.geometry.LineHeight();
+    [m_Table reloadData];
 }
 
 - (std::string_view)directory
@@ -79,36 +417,79 @@ constexpr CGFloat g_MaxColumnWidth = 260;
     return m_Listing ? std::string_view{m_Listing->Directory()} : std::string_view{};
 }
 
+- (const VFSListingPtr &)listing
+{
+    return m_Listing;
+}
+
+- (CGFloat)scrollY
+{
+    return self.contentView.bounds.origin.y;
+}
+
+- (NCPanelColumnsView *)owner
+{
+    return m_Owner;
+}
+
+- (VFSListingItem)itemAtRow:(NSInteger)_row
+{
+    if( !m_Listing || _row < 0 || static_cast<size_t>(_row) >= m_Sorted.size() )
+        return {};
+    return m_Listing->Item(m_Sorted[_row]);
+}
+
 - (NSInteger)numberOfRowsInTableView:(NSTableView *) [[maybe_unused]] _table
 {
     return static_cast<NSInteger>(m_Sorted.size());
 }
 
-- (VFSListingItem)itemAtRow:(NSInteger)_row
+- (NSView *)tableView:(NSTableView *) [[maybe_unused]] _table
+    viewForTableColumn:(NSTableColumn *) [[maybe_unused]] _column
+                   row:(NSInteger) [[maybe_unused]] _row
 {
-    if( _row < 0 || static_cast<size_t>(_row) >= m_Sorted.size() )
-        return {};
-    return m_Listing->Item(m_Sorted[_row]);
+    return nil; // the row view draws everything
 }
 
-- (NSView *)tableView:(NSTableView *)_table
-    viewForTableColumn:(NSTableColumn *) [[maybe_unused]] _column
-                   row:(NSInteger)_row
+- (NSTableRowView *)tableView:(NSTableView *)_table rowViewForRow:(NSInteger)_row
 {
+    NCPanelColumnsView *const owner = m_Owner;
     const auto item = [self itemAtRow:_row];
-    if( !item )
+    if( !owner || !item )
         return nil;
-
-    const auto ident = @"Folder column row";
-    NSTextField *label = [_table makeViewWithIdentifier:ident owner:nil];
-    if( !label ) {
-        label = [NSTextField labelWithString:@""];
-        label.identifier = ident;
-        label.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    NCFolderColumnRowView *row = [_table makeViewWithIdentifier:@"FolderColumnRow" owner:nil];
+    if( !row ) {
+        row = [[NCFolderColumnRowView alloc] initWithFrame:NSZeroRect];
+        row.identifier = @"FolderColumnRow";
+        row.owner = owner;
     }
-    NSString *const name = item.DisplayNameNS() ?: @"";
-    label.stringValue = item.IsDir() ? [name stringByAppendingString:@"  ›"] : name;
-    return label;
+    auto &icons = owner.icons;
+    auto &slot = m_Slots[_row];
+    if( !icons.IsValidSlot(slot) )
+        slot = icons.Register(item);
+    if( icons.IsValidSlot(slot) ) {
+        row.icon = icons.AvailableIconForSlot(slot);
+        icons.ScheduleIconProduction(slot, item);
+    }
+    else {
+        row.icon = icons.AvailableIconForListingItem(item);
+    }
+    row.item = item;
+    row.slot = slot;
+    row.odd = _row % 2 != 0;
+    row.onPath = _row == m_PathRow;
+    row.needsDisplay = true;
+    return row;
+}
+
+- (void)iconUpdated:(IconRepository::SlotKey)_slot image:(NSImage *)_image
+{
+    [m_Table enumerateAvailableRowViewsUsingBlock:^(NSTableRowView *_row_view, [[maybe_unused]] NSInteger _row) {
+      if( auto *const row = static_cast<NCFolderColumnRowView *>(_row_view); row.slot == _slot ) {
+          row.icon = _image;
+          row.needsDisplay = true;
+      }
+    }];
 }
 
 @end
@@ -117,17 +498,29 @@ constexpr CGFloat g_MaxColumnWidth = 260;
     __weak PanelView *m_Panel;
     NCPanelListView *m_Active;
     NSScrollView *m_Scroll;
-    NSView *m_Document;
-    NSMutableArray<NCFolderNavigationColumn *> *m_Ancestors;
-    NCFolderNavigationColumn *m_Child;
+    NCFolderColumnsStrip *m_Document;
+    NSMutableArray<NCFolderColumn *> *m_Ancestors;
+    NCFolderColumn *m_Child;
+    std::shared_ptr<IconRepository> m_Icons;
     const data::Model *m_Data;
     VFSListingPtr m_LastListing;
     std::vector<unsigned> m_LastSorted;
+    // The folder that was current before going up, shown at once in the next column.
+    VFSListingPtr m_PreviousListing;
+    std::vector<unsigned> m_PreviousSorted;
     VFSHostPtr m_RequestedHost;
     std::string m_RequestedPath;
-    dispatch_queue_t m_Queue;
+    uint64_t m_ShownChildRequest;
+    dispatch_queue_t m_Queue;          // the folder under the cursor
+    dispatch_queue_t m_AncestorsQueue; // enclosing folders, which must never hold up the one above
     std::shared_ptr<std::atomic_uint64_t> m_Generation;
+    std::shared_ptr<std::atomic_uint64_t> m_AncestorsGeneration;
     bool m_RevealActive;
+    CGFloat m_PendingShift; // keeps the visible columns in place after columns are added in front
+    CGFloat m_LastViewportWidth;
+    columns::ScrollAxisLock m_ScrollAxis;
+    id m_ScrollMonitor;
+    ThemesManager::ObservationTicket m_ThemeObservation;
 }
 
 - (instancetype)initWithPanel:(PanelView *)_panel activeColumn:(NCPanelListView *)_active
@@ -139,99 +532,361 @@ constexpr CGFloat g_MaxColumnWidth = 260;
     m_Active = _active;
     m_Ancestors = [NSMutableArray array];
     m_Generation = std::make_shared<std::atomic_uint64_t>(0);
+    m_AncestorsGeneration = std::make_shared<std::atomic_uint64_t>(0);
     m_Queue = dispatch_queue_create("pro.ekotov.dascommander.folder-columns", DISPATCH_QUEUE_SERIAL);
+    m_AncestorsQueue = dispatch_queue_create("pro.ekotov.dascommander.folder-columns.ancestors", DISPATCH_QUEUE_SERIAL);
+    m_Icons = [NCAppDelegate.me allocateIconRepository];
+    __weak NCPanelColumnsView *const weak_self = self;
+    m_Icons->SetUpdateCallback([weak_self](IconRepository::SlotKey _slot, NSImage *_icon) {
+        if( NCPanelColumnsView *const strong_self = weak_self )
+            [strong_self iconUpdated:_slot image:_icon];
+    });
+    m_ThemeObservation = NCAppDelegate.me.themesManager.ObserveChanges(
+        ThemesManager::Notifications::FilePanelsList | ThemesManager::Notifications::FilePanelsGeneral, [weak_self] {
+            // after the current column has recalculated its geometry
+            dispatch_to_main_queue([weak_self] {
+                if( NCPanelColumnsView *const strong_self = weak_self )
+                    [strong_self handleThemeChanges];
+            });
+        });
+
+    // The current column: the panel's own List presentation, styled like the other columns
+    PanelListViewColumnsLayout layout;
+    layout.columns = {{.kind = PanelListViewColumns::Filename, .min_width = 40}};
+    m_Active.columnsLayout = layout;
+    m_Active.folderColumnsStyle = true;
 
     m_Scroll = [[NSScrollView alloc] initWithFrame:self.bounds];
     m_Scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     m_Scroll.hasHorizontalScroller = true;
-    m_Scroll.autohidesScrollers = true;
-    m_Document = [[NSView alloc] initWithFrame:NSZeroRect];
+    m_Scroll.hasVerticalScroller = false;
+    // A scroller that comes and goes would change the height of every column whenever the strip
+    // starts or stops being wider than the panel.
+    m_Scroll.autohidesScrollers = false;
+    m_Scroll.borderType = NSNoBorder;
+    m_Scroll.verticalScrollElasticity = NSScrollElasticityNone;
+    m_Document = [[NCFolderColumnsStrip alloc] initWithFrame:NSZeroRect];
     m_Scroll.documentView = m_Document;
+    m_Scroll.contentView.postsFrameChangedNotifications = true;
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(viewportDidChange:)
+                                               name:NSViewFrameDidChangeNotification
+                                             object:m_Scroll.contentView];
     [self addSubview:m_Scroll];
     m_Active.translatesAutoresizingMaskIntoConstraints = true;
     [m_Document addSubview:m_Active];
-    m_Child = [[NCFolderNavigationColumn alloc] initWithAction:@selector(columnClicked:) target:self];
-    m_Child.hidden = true;
+    m_Child = [[NCFolderColumn alloc] initWithOwner:self];
     [m_Document addSubview:m_Child];
+    [self handleThemeChanges];
     return self;
+}
+
+- (void)viewportDidChange:(NSNotification *) [[maybe_unused]] _notification
+{
+    self.needsLayout = true;
 }
 
 - (void)dealloc
 {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     ++*m_Generation;
+    ++*m_AncestorsGeneration;
+    if( m_ScrollMonitor )
+        [NSEvent removeMonitor:m_ScrollMonitor];
+}
+
+- (const PanelListViewGeometry &)geometry
+{
+    return m_Active.geometry;
+}
+
+- (IconRepository &)icons
+{
+    return *m_Icons;
+}
+
+- (void)handleThemeChanges
+{
+    m_Scroll.backgroundColor = CurrentTheme().FilePanelsListRegularEvenRowBackgroundColor();
+    m_Document.needsDisplay = true;
+    [self setupIconsPxSize];
+    for( NCFolderColumn *column in m_Ancestors )
+        [column reloadForTheme];
+    [m_Child reloadForTheme];
+}
+
+- (void)setupIconsPxSize
+{
+    if( NSWindow *const window = self.window )
+        m_Icons->SetPxSize(static_cast<int>(m_Active.geometry.IconSize() * window.backingScaleFactor));
+}
+
+- (void)iconUpdated:(IconRepository::SlotKey)_slot image:(NSImage *)_image
+{
+    for( NCFolderColumn *column in m_Ancestors )
+        [column iconUpdated:_slot image:_image];
+    [m_Child iconUpdated:_slot image:_image];
+}
+
+- (void)viewDidMoveToWindow
+{
+    [super viewDidMoveToWindow];
+    [self setupIconsPxSize];
+    if( m_ScrollMonitor ) {
+        [NSEvent removeMonitor:m_ScrollMonitor];
+        m_ScrollMonitor = nil;
+    }
+    if( !self.window )
+        return;
+    // A column is a scroll view of its own, which takes every scroll event over it. Send the
+    // horizontal gestures to the strip of columns instead, and keep the vertical ones in the column.
+    __weak NCPanelColumnsView *const weak_self = self;
+    m_ScrollMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+                                                            handler:^NSEvent *(NSEvent *_event) {
+                                                              NCPanelColumnsView *const view = weak_self;
+                                                              return view ? [view routeScrollEvent:_event] : _event;
+                                                            }];
+}
+
+- (NSEvent *)routeScrollEvent:(NSEvent *)_event
+{
+    NSWindow *const window = self.window;
+    if( _event.window != window || self.hiddenOrHasHiddenAncestor )
+        return _event;
+    // Only events that would reach this view: an overlay on top of the panel gets its own.
+    NSView *const content = window.contentView;
+    NSView *const hit = [content hitTest:[content.superview convertPoint:_event.locationInWindow fromView:nil]];
+    if( !hit || ![hit isDescendantOf:self] || [hit isDescendantOf:m_Scroll.horizontalScroller] )
+        return _event;
+    const columns::ScrollEvent event{.phase = ToScrollPhase(_event.phase),
+                                     .momentum = ToScrollPhase(_event.momentumPhase),
+                                     .dx = _event.scrollingDeltaX,
+                                     .dy = _event.scrollingDeltaY};
+    if( !m_ScrollAxis.IsHorizontal(event) )
+        return _event;
+    [m_Scroll scrollWheel:_event];
+    return nil;
 }
 
 - (void)layout
 {
     [super layout];
-    const auto viewport = m_Scroll.contentSize;
-    const auto count = m_Ancestors.count + 1 + (m_Child.hidden ? 0 : 1);
-    const auto width = count == 1 ? viewport.width : std::clamp(viewport.width / 2, g_MinColumnWidth, g_MaxColumnWidth);
-    m_Document.frame = NSMakeRect(0, 0, std::max(viewport.width, static_cast<CGFloat>(count) * width), viewport.height);
+    const auto viewport = m_Scroll.contentView.frame.size;
+    if( !m_LastListing ) {
+        // Search results, a flat view or an archive listing that isn't a folder: no columns, the
+        // results take the whole panel like the List presentation.
+        m_Document.frame = NSMakeRect(0, 0, viewport.width, viewport.height);
+        m_Document.columnsCount = 0;
+        m_Document.needsDisplay = true;
+        m_Active.frame = m_Document.bounds;
+        m_Child.hidden = true;
+        return;
+    }
+    m_Child.hidden = false;
+    const auto width = columns::ColumnWidth(viewport.width);
+    const auto ancestors = static_cast<size_t>(m_Ancestors.count);
+    m_Document.frame = NSMakeRect(0, 0, columns::DocumentWidth(viewport.width, ancestors, width), viewport.height);
+    if( m_Document.columnWidth != width || m_Document.columnsCount != ancestors + 2 ) {
+        m_Document.columnWidth = width;
+        m_Document.columnsCount = ancestors + 2;
+        m_Document.needsDisplay = true;
+    }
     CGFloat x = 0;
-    for( NCFolderNavigationColumn *column in m_Ancestors ) {
+    for( NCFolderColumn *column in m_Ancestors ) {
         column.frame = NSMakeRect(x, 0, width - 1, viewport.height);
         x += width;
     }
     m_Active.frame = NSMakeRect(x, 0, width - 1, viewport.height);
     m_Child.frame = NSMakeRect(x + width, 0, width - 1, viewport.height);
-    if( m_RevealActive ) {
-        const auto offset = std::clamp(x + (m_Child.hidden ? width : 2 * width) - viewport.width, 0., x);
-        [m_Scroll.contentView scrollToPoint:NSMakePoint(offset, 0)];
+    if( m_PendingShift != 0 ) {
+        const auto origin = m_Scroll.contentView.bounds.origin;
+        [m_Scroll.contentView setBoundsOrigin:NSMakePoint(std::max(0., origin.x + m_PendingShift), 0)];
         [m_Scroll reflectScrolledClipView:m_Scroll.contentView];
-        m_RevealActive = false;
+        m_PendingShift = 0;
     }
+    if( viewport.width != m_LastViewportWidth ) {
+        m_LastViewportWidth = viewport.width;
+        m_RevealActive = true;
+    }
+    if( m_RevealActive ) {
+        m_RevealActive = false;
+        const auto current = m_Scroll.contentView.bounds.origin.x;
+        const auto offset = columns::RevealOffset(current, viewport.width, ancestors, width);
+        if( offset != current ) {
+            [m_Scroll.contentView setBoundsOrigin:NSMakePoint(offset, 0)];
+            [m_Scroll reflectScrolledClipView:m_Scroll.contentView];
+        }
+    }
+}
+
+// The scroll position of a side column that shows the same rows as the current column, which has
+// ".." on top when the panel shows it.
+- (CGFloat)dotDotHeight
+{
+    const bool dot_dot = m_Data && m_Data->SortedEntriesCount() > 0 && m_Data->EntryAtSortPosition(0).IsDotDot();
+    return dot_dot ? m_Active.geometry.LineHeight() : 0.;
 }
 
 - (void)removeAncestorsFrom:(NSUInteger)_first
 {
     while( m_Ancestors.count > _first ) {
         [m_Ancestors.lastObject removeFromSuperview];
+        [m_Ancestors.lastObject discardIcons];
         [m_Ancestors removeLastObject];
     }
 }
 
-- (void)updateAncestorsForListing:(const VFSListingPtr &)_listing
+- (NCFolderColumn *)makeAncestorWithListing:(VFSListingPtr)_listing
+                                     sorted:(std::vector<unsigned>)_sorted
+                                     onPath:(std::string_view)_filename
+                                    scrollY:(std::optional<CGFloat>)_scroll_y
 {
-    if( !_listing || !m_LastListing || _listing->Host() != m_LastListing->Host() ) {
+    auto *const column = [[NCFolderColumn alloc] initWithOwner:self];
+    column.frame = NSMakeRect(
+        0, 0, columns::ColumnWidth(m_Scroll.contentView.frame.size.width) - 1, m_Scroll.contentView.frame.size.height);
+    [column showListing:std::move(_listing) sorted:std::move(_sorted) onPath:_filename scrollY:_scroll_y];
+    [m_Document addSubview:column];
+    return column;
+}
+
+// Returns the scroll position the current column should take over from a removed ancestor column.
+- (std::optional<CGFloat>)updateAncestorsForListing:(const VFSListingPtr &)_listing
+                                      activeScrollY:(CGFloat)_active_scroll_y
+{
+    m_PreviousListing.reset();
+    m_PreviousSorted.clear();
+    if( !_listing ) {
+        ++*m_AncestorsGeneration;
         [self removeAncestorsFrom:0];
-        return;
+        return std::nullopt;
+    }
+    if( !m_LastListing || _listing->Host() != m_LastListing->Host() ) {
+        [self removeAncestorsFrom:0];
+        [self loadAncestorsOf:_listing];
+        return std::nullopt;
     }
 
-    const auto previous = PathManip::WithoutTrailingSlashes(m_LastListing->Directory());
-    const auto current = PathManip::WithoutTrailingSlashes(_listing->Directory());
+    const auto previous = Trimmed(m_LastListing->Directory());
+    const auto current = Trimmed(_listing->Directory());
     if( current == previous )
-        return;
-    if( PathManip::WithoutTrailingSlashes(PathManip::Parent(current)) == previous ) {
+        return std::nullopt;
+
+    if( Trimmed(PathManip::Parent(current)) == previous ) {
+        // Stepped into a folder: the current column becomes an ancestor, its rows where they were.
         if( m_Ancestors.count == g_MaxAncestorColumns ) {
             [m_Ancestors.firstObject removeFromSuperview];
+            [m_Ancestors.firstObject discardIcons];
             [m_Ancestors removeObjectAtIndex:0];
         }
-        auto *const column = [[NCFolderNavigationColumn alloc] initWithAction:@selector(columnClicked:) target:self];
-        [column showListing:m_LastListing sorted:std::move(m_LastSorted) focused:PathManip::Filename(current)];
-        [m_Document addSubview:column];
-        [m_Ancestors addObject:column];
-        return;
+        [m_Ancestors addObject:[self makeAncestorWithListing:m_LastListing
+                                                      sorted:std::move(m_LastSorted)
+                                                      onPath:PathManip::Filename(current)
+                                                     scrollY:_active_scroll_y - [self dotDotHeight]]];
+        return std::nullopt;
     }
 
     NSUInteger index = 0;
-    for( NCFolderNavigationColumn *column in m_Ancestors ) {
-        if( PathManip::WithoutTrailingSlashes(column.directory) == current ) {
+    for( NCFolderColumn *column in m_Ancestors ) {
+        if( Trimmed(column.directory) == current ) {
+            const CGFloat scroll_y = column.scrollY;
+            if( Trimmed(PathManip::Parent(previous)) == current ) {
+                // Went up: the folder left behind is shown in the next column straight away.
+                m_PreviousListing = m_LastListing;
+                m_PreviousSorted = std::move(m_LastSorted);
+            }
             [self removeAncestorsFrom:index];
-            return;
+            return scroll_y;
         }
         ++index;
     }
     [self removeAncestorsFrom:0];
+    [self loadAncestorsOf:_listing];
+    return std::nullopt;
+}
+
+// Side columns show no tags, and reading them opens every entry, which can stall on a mount point in
+// the root folder.
+- (unsigned long)sideColumnFetchingFlags
+{
+    return (m_Panel.controller.vfsFetchingFlags | VFSFlags::F_NoDotDot) & ~VFSFlags::F_LoadTags;
+}
+
+// Arriving at a folder other than by stepping in or out (Go To, a bookmark, a relaunch): load the
+// enclosing folders in the background and add their columns in front of the current one.
+- (void)loadAncestorsOf:(const VFSListingPtr &)_listing
+{
+    const auto generation = m_AncestorsGeneration;
+    const auto request = ++*generation;
+    const auto host = _listing->Host();
+    const auto directory = std::string(Trimmed(_listing->Directory()));
+    if( !host || directory.empty() || directory == "/" )
+        return;
+    const auto sort = m_Data->SortMode();
+    data::HardFilter filter;
+    filter.show_hidden = m_Data->HardFiltering().show_hidden;
+    const auto flags = [self sideColumnFetchingFlags];
+    __weak NCPanelColumnsView *const weak_self = self;
+    dispatch_async(m_AncestorsQueue, ^{
+      const auto cancelled = [=] { return generation->load() != request; };
+      auto ancestors = std::make_shared<std::vector<LoadedAncestor>>();
+      std::string path = directory;
+      while( ancestors->size() < g_MaxAncestorColumns && path != "/" && !path.empty() && !cancelled() ) {
+          const std::string parent = std::string(PathManip::Parent(path));
+          if( parent.empty() )
+              break;
+          const auto listing = host->FetchDirectoryListing(parent, flags, cancelled);
+          if( !listing )
+              break;
+          auto prepared = data::Model::PrepareLoad(*listing, data::Model::PanelType::Directory, sort, filter, {});
+          ancestors->push_back({.listing = std::move(prepared.listing),
+                                .sorted = std::move(prepared.entries_by_custom_sort),
+                                .on_path = std::string(PathManip::Filename(path))});
+          path = std::string(Trimmed(parent));
+      }
+      if( ancestors->empty() || cancelled() )
+          return;
+      dispatch_to_main_queue([weak_self, cancelled, ancestors, host, directory] {
+          NCPanelColumnsView *const view = weak_self;
+          if( view && !cancelled() )
+              [view prependAncestors:*ancestors host:host below:directory];
+      });
+    });
+}
+
+- (void)prependAncestors:(std::vector<LoadedAncestor> &)_ancestors
+                    host:(const VFSHostPtr &)_host
+                   below:(const std::string &)_directory
+{
+    // Only if the columns still start at the folder they were loaded for
+    const auto first = m_Ancestors.count ? m_Ancestors.firstObject.listing : m_LastListing;
+    if( !first || first->Host() != _host || Trimmed(first->Directory()) != _directory )
+        return;
+    const auto room = g_MaxAncestorColumns - std::min<size_t>(g_MaxAncestorColumns, m_Ancestors.count);
+    const auto count = std::min(room, _ancestors.size());
+    for( size_t i = 0; i < count; ++i ) {
+        auto &ancestor = _ancestors[i];
+        [m_Ancestors insertObject:[self makeAncestorWithListing:std::move(ancestor.listing)
+                                                         sorted:std::move(ancestor.sorted)
+                                                         onPath:ancestor.on_path
+                                                        scrollY:std::nullopt]
+                          atIndex:0];
+    }
+    // Keep the columns that were visible where they are on screen
+    m_PendingShift += static_cast<double>(count) * columns::ColumnWidth(m_Scroll.contentView.frame.size.width);
+    m_RevealActive = true;
+    self.needsLayout = true;
 }
 
 - (void)onDataChanged
 {
+    const NSPoint active_scroll = m_Active.viewportScrollPosition;
     [m_Active onDataChanged];
     const bool is_directory =
         m_Data && m_Data->Type() == data::Model::PanelType::Directory && !m_Panel.controller.isFlatView;
     const auto listing = is_directory && m_Data->Listing().IsUniform() ? m_Data->ListingPtr() : VFSListingPtr{};
-    [self updateAncestorsForListing:listing];
+    const bool same_directory = listing && m_LastListing && listing->Host() == m_LastListing->Host() &&
+                                Trimmed(listing->Directory()) == Trimmed(m_LastListing->Directory());
+    const auto take_over_scroll = [self updateAncestorsForListing:listing activeScrollY:active_scroll.y];
     m_LastListing = listing;
     if( m_LastListing ) {
         m_LastSorted = m_Data->SortedDirectoryEntries();
@@ -240,16 +895,21 @@ constexpr CGFloat g_MaxColumnWidth = 260;
     else {
         m_LastSorted.clear();
     }
-    m_RevealActive = true;
-    self.needsLayout = true;
+    if( take_over_scroll )
+        [m_Active restoreViewportScrollPosition:NSMakePoint(0, *take_over_scroll + [self dotDotHeight])];
+    self.needsLayout = true; // also when the panel switches to or from search results
+    if( !same_directory ) {
+        // A refresh of the same folder keeps the strip still; a new folder is scrolled into view.
+        m_RevealActive = true;
+    }
 }
 
 - (void)setCursorPosition:(int)_cursor
 {
     m_Active.cursorPosition = _cursor;
-    const auto item = m_LastListing ? m_Data->EntryAtSortPosition(_cursor) : VFSListingItem{};
+    const auto item = m_LastListing && _cursor >= 0 ? m_Data->EntryAtSortPosition(_cursor) : VFSListingItem{};
     const bool directory = item && item.IsDir() && !item.IsDotDot();
-    const auto path = directory ? item.Path() : std::string{};
+    const auto path = directory ? std::string(Trimmed(item.Path())) : std::string{};
     const auto host = directory ? item.Host() : VFSHostPtr{};
     if( path == m_RequestedPath && host == m_RequestedHost )
         return;
@@ -257,16 +917,31 @@ constexpr CGFloat g_MaxColumnWidth = 260;
     m_RequestedHost = host;
     const auto generation = m_Generation;
     const auto request = ++*generation;
-    m_Child.hidden = true;
-    m_RevealActive = true;
-    self.needsLayout = true;
-    if( !host )
+    if( !host ) {
+        [m_Child clear];
         return;
+    }
+    if( m_PreviousListing && m_PreviousListing->Host() == host && Trimmed(m_PreviousListing->Directory()) == path ) {
+        m_ShownChildRequest = request;
+        [m_Child showListing:std::move(m_PreviousListing)
+                      sorted:std::move(m_PreviousSorted)
+                      onPath:{}
+                     scrollY:std::nullopt];
+        m_PreviousListing.reset();
+        m_PreviousSorted.clear();
+        return;
+    }
+
+    __weak NCPanelColumnsView *const weak_self = self;
+    dispatch_to_main_queue_after(g_StaleChildTimeout, [weak_self, generation, request] {
+        NCPanelColumnsView *const view = weak_self;
+        if( view && generation->load() == request && view->m_ShownChildRequest != request )
+            [view->m_Child clear];
+    });
 
     const auto sort = m_Data->SortMode();
     const auto show_hidden = m_Data->HardFiltering().show_hidden;
-    const auto flags = m_Panel.controller.vfsFetchingFlags | VFSFlags::F_NoDotDot;
-    __weak NCPanelColumnsView *const weak_self = self;
+    const auto flags = [self sideColumnFetchingFlags];
     dispatch_async(m_Queue, ^{
       const auto cancelled = [=] { return generation->load() != request; };
       if( cancelled() )
@@ -279,35 +954,25 @@ constexpr CGFloat g_MaxColumnWidth = 260;
       auto prepared = data::Model::PrepareLoad(*listing, data::Model::PanelType::Directory, sort, filter, {});
       dispatch_to_main_queue([weak_self,
                               cancelled,
+                              request,
                               listing = std::move(prepared.listing),
                               sorted = std::move(prepared.entries_by_custom_sort)]() mutable {
           NCPanelColumnsView *const view = weak_self;
           if( view && !cancelled() )
-              [view showChildListing:std::move(listing) sorted:std::move(sorted)];
+              [view showChildListing:std::move(listing) sorted:std::move(sorted) request:request];
       });
     });
 }
 
-- (void)showChildListing:(VFSListingPtr)_listing sorted:(std::vector<unsigned>)_sorted
+- (void)showChildListing:(VFSListingPtr)_listing sorted:(std::vector<unsigned>)_sorted request:(uint64_t)_request
 {
-    [m_Child showListing:std::move(_listing) sorted:std::move(_sorted) focused:{}];
-    m_Child.hidden = false;
-    m_RevealActive = true;
-    self.needsLayout = true;
+    m_ShownChildRequest = _request;
+    [m_Child showListing:std::move(_listing) sorted:std::move(_sorted) onPath:{} scrollY:std::nullopt];
 }
 
-- (void)columnClicked:(NSTableView *)_table
+- (void)folderColumn:(NCFolderColumn *)_column clickedRow:(NSInteger)_row
 {
-    NCFolderNavigationColumn *column = m_Child;
-    if( column.table != _table ) {
-        for( NCFolderNavigationColumn *candidate in m_Ancestors ) {
-            if( candidate.table == _table ) {
-                column = candidate;
-                break;
-            }
-        }
-    }
-    const auto item = [column itemAtRow:_table.clickedRow];
+    const auto item = [_column itemAtRow:_row];
     PanelView *const panel = m_Panel;
     if( !item || !panel )
         return;

@@ -105,9 +105,10 @@
   },
   "Columns view": {
     "tests": [
-      "Source/NimbleCommander/NimbleCommander/Tests/ColumnsLayoutSlot_UT.mm"
+      "Source/NimbleCommander/NimbleCommander/Tests/ColumnsLayoutSlot_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/PanelColumnsLayout_UT.mm"
     ],
-    "manual": "Choose View > View Mode > Columns (Ctrl-6). Select a folder and check that its children appear on the right. Press Right to enter and Left to return. Click a file in a child column and a sibling in an ancestor column, and check navigation, the cursor and the panel path. Check empty folders, rapid cursor movement, and ordinary file operations in the current column. Turn on Expandable Folders, switch to Full and back, and restore Columns after a relaunch. In Settings > File Panels > Layouts set another slot (e.g. slot 7) to Columns, rename it, and switch to it with its Ctrl key; set slot 6 to Off and check that View > View Mode greys it out and that Ctrl-6 does nothing. Start a copy whose saved layouts are the old ten slots (slot 6 \"Custom Layout VI\", Off) and whose panel was saved in the old Columns view (layout 10): slot 6 is now Columns and the panel opens in it."
+    "manual": "Choose View > View Mode > Columns (Ctrl-6). Select a folder and check that its children appear on the right. Press Right to enter and Left to return. Click a file in a child column and a sibling in an ancestor column, and check navigation, the cursor and the panel path. Check empty folders, rapid cursor movement, and ordinary file operations in the current column. Every column shows icons, the same row height and font, no header, and a chevron after folders; the folders on the path stay highlighted grey and the cursor uses the accent colour while the panel is active. Moving the cursor never resizes or scrolls the columns; entering a folder scrolls its column into view with the parent visible, and Go To another folder shows its enclosing folders. Swipe sideways on a trackpad and Shift-scroll a mouse over any column: the columns scroll sideways while vertical scrolling stays in the column under the pointer. Turn on Expandable Folders: Columns shows no triangles. Switch to Full and back, and restore Columns after a relaunch. In Settings > File Panels > Layouts set another slot (e.g. slot 7) to Columns, rename it, and switch to it with its Ctrl key; set slot 6 to Off and check that View > View Mode greys it out and that Ctrl-6 does nothing. Start a copy whose saved layouts are the old ten slots (slot 6 \"Custom Layout VI\", Off) and whose panel was saved in the old Columns view (layout 10): slot 6 is now Columns and the panel opens in it."
   },
   "Viewer defaults by file type": {
     "tests": [
@@ -127,5 +128,11 @@
       "Source/Viewer/tests/UltraViewer_UT.cpp"
     ],
     "manual": "Settings > UltraViewer shows Prepare previews in the background (on), Keep recent previews ready (Default for this Mac) and Also in Low Power Mode (off), and each change persists. With a log stream for subsystem pro.ekotov.dascommander, category PreviewTiming, at debug level: open the Viewer in the opposite panel on an EPUB, wait until it is drawn, step to another file and back: the book appears at once and the log shows 'kept preview used'. Close the Viewer, rest the cursor on a different EPUB or Word file for half a second ('preload' in the log), then open the Viewer: it shows without loading again. Rest on two EPUBs within 10 seconds: only the first is preloaded. Touch a kept file and show it again: the log shows 'dropped (file changed)' and the preview loads afresh. Set Keep recent previews ready to None: kept previews are dropped and nothing is preloaded. Copy an EPUB to a mounted disk image, view it, step away and eject the image: the eject succeeds and the log shows 'dropped (volume ejected)'. Quit with kept previews and with the Viewer open: no crash."
+  },
+  "Next Viewer Mode": {
+    "tests": [
+      "Source/Viewer/tests/FileTypeMode_UT.cpp"
+    ],
+    "manual": "In Settings > Viewer select Opposite panel. With no Viewer shown, Command > Next Viewer Mode is disabled and Shift-F3 does nothing. Open the Viewer on a PDF with F3, keep the keyboard in the file panel and press Shift-F3 three times: Preview, Text, Hex, Preview; the panel keeps the cursor and focus. Leave it in Hex, move to another PDF: it opens in Hex and Settings > Viewer Modes shows a pdf rule; switch back to Preview. With View > Viewer Opens Files As set to Hex, Shift-F3 still switches but adds no rule. Open a second window or switch tabs and check that only the Viewer on screen in the front window changes. Rebind the command in Settings > Hotkeys."
   }
 }

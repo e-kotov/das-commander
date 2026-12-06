@@ -150,6 +150,19 @@ void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewM
         SetExtensionMode(_config, key, _mode);
 }
 
+ViewMode NextViewMode(ViewMode _mode) noexcept
+{
+    switch( _mode ) {
+        case ViewMode::Text:
+            return ViewMode::Hex;
+        case ViewMode::Hex:
+            return ViewMode::Preview;
+        case ViewMode::Preview:
+            return ViewMode::Text;
+    }
+    return ViewMode::Text;
+}
+
 std::vector<ExtensionMode> ExtensionModes(const config::Config &_config)
 {
     std::vector<ExtensionMode> result;

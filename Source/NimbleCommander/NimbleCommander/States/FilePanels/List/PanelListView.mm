@@ -89,6 +89,7 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
 
     PanelListViewColumnsLayout m_AssignedLayout;
     ThemesManager::ObservationTicket m_ThemeObservation;
+    bool m_FolderColumnsStyle;
 }
 
 @synthesize dateCreatedFormattingStyle = m_DateCreatedFormattingStyle;
@@ -96,6 +97,7 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
 @synthesize dateModifiedFormattingStyle = m_DateModifiedFormattingStyle;
 @synthesize dateAccessedFormattingStyle = m_DateAccessedFormattingStyle;
 @synthesize sortModeChangeCallback = m_SortModeChangeCallback;
+@synthesize folderColumnsStyle = m_FolderColumnsStyle;
 
 - (id)initWithFrame:(NSRect)_frame iconRepository:(nc::vfsicon::IconRepository &)_ir
 {
@@ -343,9 +345,18 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
     [m_TableView setNeedsDisplay:true];
 }
 
+- (void)setFolderColumnsStyle:(bool)_style
+{
+    m_FolderColumnsStyle = _style;
+    m_TableView.headerView = _style ? nil : [[PanelListViewTableHeaderView alloc] init];
+    m_ScrollView.hasHorizontalScroller = !_style;
+    m_ScrollView.autohidesScrollers = _style;
+    [m_TableView reloadData];
+}
+
 - (void)tableViewColumnDidResize:(NSNotification *) [[maybe_unused]] _notification
 {
-    if( m_TableView.headerView.resizedColumn < 0 )
+    if( m_FolderColumnsStyle || m_TableView.headerView.resizedColumn < 0 )
         return;
 
     [self.panelView notifyAboutPresentationLayoutChange];

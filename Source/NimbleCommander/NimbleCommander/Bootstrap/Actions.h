@@ -153,6 +153,7 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"menu.command.deselect_with_extension",            15'061},
     {"menu.command.quick_look",                         15'070},
     {"menu.command.internal_viewer",                    15'080},
+    {"menu.command.next_viewer_mode",                   15'082},
     {"menu.command.external_editor",                    15'081},
     {"menu.command.eject_volume",                       15'090},
     {"menu.command.batch_rename",                       15'220},
@@ -386,6 +387,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.command.deselect_with_extension",                "⌥⌘-"     }, // alt+cmd+-
     {"menu.command.quick_look",                             "⌘y"      }, // cmd+y
     {"menu.command.internal_viewer",                        "\uF706"  }, // F3
+    {"menu.command.next_viewer_mode",                       "⇧\uF706" }, // shift+F3
     {"menu.command.external_editor",                        "\uF707"  }, // F4
     {"menu.command.eject_volume",                           "⌘e"      }, // cmd+e
     {"menu.command.batch_rename",                           "^m"      }, // ctrl+m

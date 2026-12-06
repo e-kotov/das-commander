@@ -39,4 +39,8 @@ class Model;
 
 @property(nonatomic) nc::panel::PanelListViewColumnsLayout columnsLayout;
 
+// Das Commander: the current folder of the Columns view - no header, no horizontal scrolling, and a
+// chevron after each folder.
+@property(nonatomic) bool folderColumnsStyle;
+
 @end
