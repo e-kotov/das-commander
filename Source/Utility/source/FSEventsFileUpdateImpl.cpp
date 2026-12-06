@@ -59,33 +59,70 @@ FSEventsFileUpdateImpl::~FSEventsFileUpdateImpl()
 uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path, std::function<void()> _handler)
 {
     assert(_handler);
-    const auto lock = std::lock_guard{m_Lock};
-
-    const auto token = m_NextTicket++;
-    Log::Debug("Adding for path: {}, token: {}", _path, token);
-    const auto was_empty = m_Watches.empty();
-
-    if( const auto existing = m_Watches.find(_path); existing != m_Watches.end() ) {
-        auto &watch = existing->second;
-        assert(watch.handlers.contains(token) == false);
-        watch.handlers.emplace(token, std::move(_handler));
+    uint64_t token = empty_token;
+    {
+        const auto lock = std::lock_guard{m_Lock};
+        token = m_NextTicket++;
+        Log::Debug("Adding for path: {}, token: {}", _path, token);
+        if( const auto existing = m_Watches.find(_path); existing != m_Watches.end() ) {
+            auto &watch = existing->second;
+            assert(watch.handlers.contains(token) == false);
+            watch.handlers.emplace(token, std::move(_handler));
+            return token;
+        }
     }
-    else {
-        auto stream = CreateEventStream(_path);
+
+    // New watches are published on the main queue, which also delivers this object's events: an event
+    // can't arrive between starting the stream and publishing its watch, and only one stream starts per
+    // path. Waiting for the main queue while holding m_Lock deadlocked, since the main queue takes it.
+    // A caller on another queue takes the file's first snapshot itself afterwards, so a slow volume
+    // doesn't block the main queue.
+    const bool on_main_queue = dispatch_is_main_queue();
+    bool added = false;
+    std::optional<std::chrono::nanoseconds> published_at;
+    const auto add_watch = [&] {
+        {
+            const auto lock = std::lock_guard{m_Lock};
+            if( const auto existing = m_Watches.find(_path); existing != m_Watches.end() ) {
+                existing->second.handlers.emplace(token, std::move(_handler));
+                added = true;
+                return;
+            }
+        }
+        const auto stream = CreateEventStream(_path);
         if( stream == nullptr )
-            return empty_token;
+            return;
         Watch watch;
         watch.stream = stream;
         watch.handlers.emplace(token, std::move(_handler));
-        watch.stat = GetStat(_path); // sync I/O here :(
+        if( on_main_queue )
+            watch.stat = GetStat(_path); // sync I/O here :(
         watch.snapshot_time = base::machtime();
+
+        const auto lock = std::lock_guard{m_Lock};
+        const auto was_empty = m_Watches.empty();
+        published_at = watch.snapshot_time;
         m_Watches.emplace(_path, std::move(watch));
+        added = true;
+        if( was_empty && !m_KickstartIsOnline )
+            ScheduleScannerKickstart();
+    };
+    if( on_main_queue ) {
+        add_watch();
+    }
+    else {
+        dispatch_sync(dispatch_get_main_queue(), add_watch);
+        if( published_at ) {
+            auto stat = GetStat(_path); // sync I/O here :(
+            const auto lock = std::lock_guard{m_Lock};
+            // Keep a newer snapshot taken by an event or the scanner meanwhile.
+            if( const auto it = m_Watches.find(_path);
+                it != m_Watches.end() && it->second.snapshot_time == *published_at )
+                it->second.stat = stat;
+        }
     }
 
-    if( was_empty && !m_KickstartIsOnline )
-        ScheduleScannerKickstart();
-
-    return token;
+    return added ? token : empty_token;
 }
 
 void FSEventsFileUpdateImpl::RemoveWatchPathWithToken(uint64_t _token)
