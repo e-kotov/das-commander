@@ -17,6 +17,10 @@ class Config;
 // layouts and panel states saved by those builds over.
 namespace nc::panel {
 
+// The View Mode slots, Ctrl-1 to Ctrl-0. A saved layouts array may have more entries, which no panel
+// can switch to.
+inline constexpr int LayoutSlotsCount = 10;
+
 // The index under which those builds saved a panel that showed Columns. Panels now only switch to the
 // ten slots (Ctrl-1 to Ctrl-0, indices 0 to 9) or the default layout, so a saved 10 always comes
 // from those builds, also when the layouts array has an eleventh entry.
@@ -25,13 +29,15 @@ inline constexpr int LegacyColumnsLayoutIndex = 10;
 // The slot the default layouts give to Columns: the sixth, Ctrl-6.
 inline constexpr int DefaultColumnsLayoutIndex = 5;
 
-// The slot a saved panel state should switch to. That is _saved itself, except for the legacy
-// Columns index: the first Columns slot, or -1 when there is none, which leaves the panel in the
-// default layout.
+// The slot a saved panel state should switch to: _saved itself when it is one of the ten slots. The
+// legacy Columns index goes to the first Columns slot among the ten. Anything else gives -1, which
+// leaves the panel in the default layout, so a restored panel never gets an index beyond the slots
+// and never saves one either.
 [[nodiscard]] int RestorableLayoutIndex(int _saved, std::span<const std::shared_ptr<const PanelViewLayout>> _layouts);
 
 // Puts a Columns layout into slot 6 of layouts saved before Columns became a layout type: only if
-// none of them is Columns and slot 6 is still the untouched default, the disabled "Custom Layout VI".
+// none of the ten slots is Columns and slot 6 is still the untouched default, the disabled
+// "Custom Layout VI".
 // Returns whether it changed the layouts.
 bool AddColumnsLayoutIfMissing(std::vector<std::shared_ptr<const PanelViewLayout>> &_layouts);
 

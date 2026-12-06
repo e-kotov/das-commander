@@ -202,10 +202,10 @@ TEST_CASE(PREFIX "restores saved layout indices")
     for( int i = 0; i < 10; ++i )
         ten.emplace_back(Disabled("Slot"));
 
-    // Ordinary slots are restored as saved, whatever they hold.
+    // The ten slots are restored as saved, whatever they hold; other indices give the default layout.
     CHECK(RestorableLayoutIndex(0, ten) == 0);
     CHECK(RestorableLayoutIndex(9, ten) == 9);
-    CHECK(RestorableLayoutIndex(42, ten) == 42);
+    CHECK(RestorableLayoutIndex(42, ten) == -1);
     CHECK(RestorableLayoutIndex(-1, ten) == -1);
 
     // The old Columns index goes to the first Columns slot, or nowhere.
@@ -223,6 +223,23 @@ TEST_CASE(PREFIX "restores saved layout indices")
     eleven[7] = Disabled("Slot");
     eleven[8] = Disabled("Slot");
     CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, eleven) == -1);
+
+    // An eleventh entry of type Columns is no slot: the panel would switch to it and save 10 again.
+    eleven[10] = Columns();
+    CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, eleven) == -1);
+    CHECK(RestorableLayoutIndex(10, eleven) == -1);
+    CHECK(RestorableLayoutIndex(11, eleven) == -1);
+    eleven[3] = Columns();
+    CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, eleven) == 3);
+}
+
+TEST_CASE(PREFIX "a Columns entry after the ten slots doesn't count as a Columns slot")
+{
+    auto layouts = LoadLayouts(ParseJSON(g_SavedLegacyLayouts));
+    layouts.emplace_back(Columns("Eleventh"));
+    REQUIRE(AddColumnsLayoutIfMissing(layouts));
+    CHECK(layouts[5]->type() == PanelViewLayout::Type::FolderColumns);
+    CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, layouts) == 5);
 }
 
 TEST_CASE(PREFIX "adds Columns to an upgraded config once, so that turning it off lasts")

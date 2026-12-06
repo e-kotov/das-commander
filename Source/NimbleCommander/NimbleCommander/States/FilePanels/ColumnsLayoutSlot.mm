@@ -11,17 +11,24 @@ static bool IsColumns(const std::shared_ptr<const PanelViewLayout> &_layout) noe
     return _layout && _layout->type() == PanelViewLayout::Type::FolderColumns;
 }
 
+// The first Columns slot among the ten, or -1.
+static int FirstColumnsSlot(std::span<const std::shared_ptr<const PanelViewLayout>> _layouts)
+{
+    const auto slots = _layouts.first(std::min(_layouts.size(), static_cast<size_t>(LayoutSlotsCount)));
+    const auto columns = std::ranges::find_if(slots, IsColumns);
+    return columns == slots.end() ? -1 : static_cast<int>(std::distance(slots.begin(), columns));
+}
+
 int RestorableLayoutIndex(int _saved, std::span<const std::shared_ptr<const PanelViewLayout>> _layouts)
 {
-    if( _saved != LegacyColumnsLayoutIndex )
-        return _saved;
-    const auto columns = std::ranges::find_if(_layouts, IsColumns);
-    return columns == _layouts.end() ? -1 : static_cast<int>(std::distance(_layouts.begin(), columns));
+    if( _saved == LegacyColumnsLayoutIndex )
+        return FirstColumnsSlot(_layouts);
+    return _saved >= 0 && _saved < LayoutSlotsCount ? _saved : -1;
 }
 
 bool AddColumnsLayoutIfMissing(std::vector<std::shared_ptr<const PanelViewLayout>> &_layouts)
 {
-    if( static_cast<int>(_layouts.size()) <= DefaultColumnsLayoutIndex || std::ranges::any_of(_layouts, IsColumns) )
+    if( static_cast<int>(_layouts.size()) <= DefaultColumnsLayoutIndex || FirstColumnsSlot(_layouts) >= 0 )
         return false;
     const auto &slot = _layouts[DefaultColumnsLayoutIndex];
     if( !slot || !slot->is_disabled() || slot->name != "Custom Layout VI" )
