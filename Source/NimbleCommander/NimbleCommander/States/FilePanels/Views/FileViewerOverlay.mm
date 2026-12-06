@@ -5,7 +5,7 @@
 #include <NimbleCommander/Bootstrap/AppDelegate+ViewerCreation.h>
 #include <Viewer/ViewerViewController.h>
 #include <Viewer/PreviewTiming.h>
-#include <Viewer/PreviewWarmer.h>
+#include <Viewer/PreviewPool.h>
 #include <Base/dispatch_cpp.h>
 #include <QuartzCore/QuartzCore.h>
 #include <chrono>
@@ -126,8 +126,8 @@ double NowMS()
         m_LastCursorPath = std::move(cursor_path);
         m_LastStep = now;
     }
-    // The Viewer opens files itself; a warm-up queued before it opened is no longer needed.
-    [NCViewerPreviewWarmer.shared cancelPending];
+    // The Viewer opens files itself; a background load queued before it opened is no longer needed.
+    [NCViewerPreviewPool.shared cancelPending];
     if( host == m_Host && path == m_Path )
         return;
 

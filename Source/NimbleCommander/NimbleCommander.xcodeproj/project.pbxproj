@@ -79,6 +79,7 @@
 		CF0A480F2BDD9F9900833160 /* PreferencesWindowToolsTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFB791821D1CFD8D0018CAC3 /* PreferencesWindowToolsTab.mm */; };
 		CF0A48102BDD9F9D00833160 /* PreferencesWindowViewerTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF4E563D1D5064FE00452912 /* PreferencesWindowViewerTab.mm */; };
 		DAC0F04B0000000000000F03 /* PreferencesWindowViewerModesTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000F02 /* PreferencesWindowViewerModesTab.mm */; };
+		DAC0F04B0000000000000F13 /* PreferencesWindowUltraViewerTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000F12 /* PreferencesWindowUltraViewerTab.mm */; };
 		CF0A48112BDD9FA300833160 /* MainWindow.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2441DFBEE340039A104 /* MainWindow.mm */; };
 		CF0A48122BDD9FA700833160 /* MainWindowController.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2461DFBEE340039A104 /* MainWindowController.mm */; };
 		CF0A48132BDD9FAC00833160 /* MainWindowInternalViewerState.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF1E3D191D5AD3C600609ADB /* MainWindowInternalViewerState.mm */; };
@@ -1107,8 +1108,10 @@
 		CD5E7A110000000000000002 /* PreferencesWindowCompressionTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowCompressionTab.mm; path = NimbleCommander/Preferences/PreferencesWindowCompressionTab.mm; sourceTree = SOURCE_ROOT; };
 		CF4E563C1D5064FE00452912 /* PreferencesWindowViewerTab.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PreferencesWindowViewerTab.h; path = NimbleCommander/Preferences/PreferencesWindowViewerTab.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000F01 /* PreferencesWindowViewerModesTab.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PreferencesWindowViewerModesTab.h; path = NimbleCommander/Preferences/PreferencesWindowViewerModesTab.h; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000F11 /* PreferencesWindowUltraViewerTab.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PreferencesWindowUltraViewerTab.h; path = NimbleCommander/Preferences/PreferencesWindowUltraViewerTab.h; sourceTree = SOURCE_ROOT; };
 		CF4E563D1D5064FE00452912 /* PreferencesWindowViewerTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowViewerTab.mm; path = NimbleCommander/Preferences/PreferencesWindowViewerTab.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000F02 /* PreferencesWindowViewerModesTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowViewerModesTab.mm; path = NimbleCommander/Preferences/PreferencesWindowViewerModesTab.mm; sourceTree = SOURCE_ROOT; };
+		DAC0F04B0000000000000F12 /* PreferencesWindowUltraViewerTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowUltraViewerTab.mm; path = NimbleCommander/Preferences/PreferencesWindowUltraViewerTab.mm; sourceTree = SOURCE_ROOT; };
 		CF4E56711D50667300452912 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowExternalEditorsTab.xib; sourceTree = "<group>"; };
 		CF4E56761D50668A00452912 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowExternalEditorsTabNewEditorSheet.xib; sourceTree = "<group>"; };
 		CF4E56791D50668E00452912 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowGeneralTab.xib; sourceTree = "<group>"; };
@@ -1706,8 +1709,10 @@
 				CF45CA2C1D3E3A6F0074F04C /* PreferencesWindowToolsTab.xib */,
 				CF4E563C1D5064FE00452912 /* PreferencesWindowViewerTab.h */,
 				DAC0F04B0000000000000F01 /* PreferencesWindowViewerModesTab.h */,
+				DAC0F04B0000000000000F11 /* PreferencesWindowUltraViewerTab.h */,
 				CF4E563D1D5064FE00452912 /* PreferencesWindowViewerTab.mm */,
 				DAC0F04B0000000000000F02 /* PreferencesWindowViewerModesTab.mm */,
+				DAC0F04B0000000000000F12 /* PreferencesWindowUltraViewerTab.mm */,
 				CF4E568C1D5066A400452912 /* PreferencesWindowViewerTab.xib */,
 			);
 			name = Preferences;
@@ -3357,6 +3362,7 @@
 				CF0A48652BDDA3E200833160 /* PanelListViewGeometry.mm in Sources */,
 				CF0A48102BDD9F9D00833160 /* PreferencesWindowViewerTab.mm in Sources */,
 				DAC0F04B0000000000000F03 /* PreferencesWindowViewerModesTab.mm in Sources */,
+				DAC0F04B0000000000000F13 /* PreferencesWindowUltraViewerTab.mm in Sources */,
 				CF0A47FC2BDD9EA500833160 /* Interactions.mm in Sources */,
 				CF0A484C2BDDA29F00833160 /* ShowSystemOverview.mm in Sources */,
 				CF0A486D2BDDA40E00833160 /* PanelViewDummyPresentation.mm in Sources */,

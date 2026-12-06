@@ -4,6 +4,7 @@
 #include "PreferencesWindowPanelsTab.h"
 #include "PreferencesWindowViewerTab.h"
 #include "PreferencesWindowViewerModesTab.h"
+#include "PreferencesWindowUltraViewerTab.h"
 #include "PreferencesWindowExternalEditorsTab.h"
 #include "PreferencesWindowTerminalTab.h"
 #include "PreferencesWindowCompressionTab.h"
@@ -23,6 +24,7 @@ static NCSettingsWindowController *CreatePrefWindow()
         [PreferencesWindowPanelsTab new],
         [[PreferencesWindowViewerTab alloc] initWithHistory:app_del.internalViewerHistory],
         [PreferencesWindowViewerModesTab new],
+        [PreferencesWindowUltraViewerTab new],
         [[PreferencesWindowExternalEditorsTab alloc] initWithEditorsStorage:app_del.externalEditorsStorage],
         [PreferencesWindowTerminalTab new],
         [PreferencesWindowCompressionTab new],

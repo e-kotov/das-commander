@@ -6,11 +6,20 @@
   away instead of after a fixed 100 ms pause; it still waits while you hold an arrow key and for
   files on remote connections or in archives. The previous file's content is cleared as soon as you
   move, and "Loading…" only appears for files that take longer. While a preview is loading, the
-  file's thumbnail is shown when macOS can make one. **Settings → Viewer Modes → Prepare Word, Excel
-  and PowerPoint previews in the background** (on by default) starts Quick Look's Office previewer
-  with a small file of its own once the cursor has rested on an Office file, so the first Office
-  preview of a session appears sooner. Also fixed a hang when the Viewer opened a file while the
-  app was checking watched files for changes.
+  file's thumbnail is shown when macOS can make one. Also fixed a hang when the Viewer opened a file
+  while the app was checking watched files for changes.
+
+- **UltraViewer: slow previews ready at once.** EPUB books, Word, Excel and PowerPoint files and
+  PDFs from 20 MB can take Quick Look seconds to draw; a book takes 8 to 13 seconds. The Viewer now
+  keeps the previews of such files after you move on, so stepping back to one shows it at once, and
+  a file you leave while it is still loading finishes loading and is kept. While the Viewer is
+  closed, resting the cursor on such a file for a quarter of a second starts loading its preview,
+  so opening the Viewer shows it straight away. A new **Settings → UltraViewer** page turns
+  background loading on or off (on by default), sets how many previews are kept (by default 5, 10
+  or 20 depending on the Mac's memory, up to 50, or none) and whether any of this runs in Low Power
+  Mode (off by default). Kept previews are dropped after five minutes unused, when their file
+  changes or its disk is ejected, and when the Mac runs short of memory. Books start loading in the
+  background at most every ten seconds, because Quick Look can't stop a load once it has begun.
 
 - **Viewer modes by file type.** A new **Settings → Viewer Modes** page sets how the Viewer
   opens files. Text and source code open as Text, PDFs, images, documents and media use Quick

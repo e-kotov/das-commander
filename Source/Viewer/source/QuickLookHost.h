@@ -5,9 +5,11 @@
 #include <os/log.h>
 
 // Hosts the Quick Look view of the Viewer's Preview mode.
-// - The Quick Look view exists only while this view is in a window. It is closed just before it
-//   leaves the window or the window closes: Quick Look leaks its preview unless closed, and aborts
+// - The Quick Look view exists only while this view is in a window. Just before it leaves the window,
+//   the window closes or another file is shown, it goes to UltraViewer's pool, which keeps slow
+//   previews for later and closes the rest: Quick Look leaks its preview unless closed, and aborts
 //   when closed outside a window or closed twice.
+// - A file whose preview the pool kept is shown from it at once.
 // - Shows the file's thumbnail while a slow preview loads.
 // - Notes when the preview's content appears, for the "PreviewTiming" log.
 @interface NCViewerQuickLookHost : NSView

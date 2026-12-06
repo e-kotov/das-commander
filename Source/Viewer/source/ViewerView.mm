@@ -13,6 +13,7 @@
 
 #include "HexModeView.h"
 #include "PreviewModeView.h"
+#include <Viewer/PreviewPool.h>
 #include "TextModeView.h"
 #include "Theme.h"
 #include "ViewerFooter.h"
@@ -74,6 +75,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
 
         m_TempFileStorage = &_temp_storage;
         m_Config = &_config;
+        [NCViewerPreviewPool.shared useConfig:_config];
         m_HighlightingSettings = &_hl_settings;
         m_Theme = std::move(_theme);
         [self commonInit];

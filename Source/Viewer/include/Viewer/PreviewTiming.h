@@ -4,7 +4,6 @@
 #include "Modes.h"
 #include <chrono>
 #include <optional>
-#include <string_view>
 
 namespace nc::viewer {
 
@@ -31,33 +30,5 @@ struct FollowStep {
 // An immediate step opens at once; a debounced one waits for the rest of its debounce.
 [[nodiscard]] std::chrono::nanoseconds FollowRetryDelay(bool _step_was_immediate,
                                                         std::chrono::nanoseconds _since_last_step) noexcept;
-
-// Quick Look draws some kinds in a helper that takes a while to start on first use. Resting the cursor on
-// such a file warms that helper with a tiny stand-in file of our own, so the first real preview is fast.
-// The user's file is never read.
-enum class PreviewEngine : uint8_t {
-    None,
-    Office // Word, Excel and PowerPoint share one previewer.
-};
-inline constexpr std::chrono::milliseconds WarmupRestDelay{250};
-// Helpers cool down after a few idle minutes; warm again at most this often.
-inline constexpr std::chrono::seconds WarmupInterval{90};
-inline constexpr auto PrepareOfficePreviewsKey = "viewer.prepareOfficePreviews";
-
-[[nodiscard]] PreviewEngine PreviewEngineForPath(std::string_view _path) noexcept;
-
-struct WarmupCheck {
-    bool enabled = false;
-    bool low_power = false;
-    bool native_host = false;
-    // The cursor was moved by a key press or a click, not by opening a folder or launching.
-    bool user_initiated = false;
-    PreviewEngine engine = PreviewEngine::None;
-    // The mode the Viewer would open the file in.
-    std::optional<ViewMode> mode;
-    // Time since this engine was last warmed; empty if never.
-    std::optional<std::chrono::nanoseconds> since_last_warmup;
-};
-[[nodiscard]] bool ShouldWarmPreview(const WarmupCheck &_check) noexcept;
 
 } // namespace nc::viewer

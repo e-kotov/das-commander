@@ -505,9 +505,17 @@
         "rememberTypeModes": true,
         /** Open every file in one mode, overriding the defaults above: -1 off, 0 Text, 1 Hex, 2 Preview. */
         "forceMode": -1,
-        /** Prepare Quick Look's Office previewer while the cursor rests on a Word, Excel or PowerPoint file. */
-        "prepareOfficePreviews": true,
         "rememberedTypeModes": {},
+        /**
+         * UltraViewer: Quick Look previews of slow kinds of files (EPUB, Office, PDFs from 20 MB) are kept
+         * after the Viewer leaves them and loaded in the background while the cursor rests on them.
+         * keptPreviews: how many to keep; -1 picks a number from the Mac's memory, 0 keeps none.
+         */
+        "ultraViewer": {
+            "preparePreviews": true,
+            "inLowPowerMode": false,
+            "keptPreviews": -1
+        },
         
         /**
          * Size of a window thru which viewer should show contents of a file, integer enumeration:

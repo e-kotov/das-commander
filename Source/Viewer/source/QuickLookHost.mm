@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "QuickLookHost.h"
+#include <Viewer/PreviewPool.h>
 #include <Quartz/Quartz.h>
 #include <QuartzCore/QuartzCore.h>
 #include <QuickLookThumbnailing/QuickLookThumbnailing.h>
@@ -29,6 +30,8 @@ NSTimeInterval DebugPreviewDelay()
 
 @implementation NCViewerQuickLookHost {
     QLPreviewView *m_Preview;
+    // The file as it was when m_Preview started loading it.
+    std::optional<nc::viewer::ultra::FileIdentity> m_PreviewFile;
     NSImageView *m_Placeholder;
     NSURL *m_Item;
     NSTimer *m_ContentTimer;
@@ -64,7 +67,7 @@ NSTimeInterval DebugPreviewDelay()
 - (void)setItem:(NSURL *)_item
 {
     m_Item = _item;
-    if( m_Preview )
+    if( self.isActive )
         [self showItem];
 }
 
@@ -72,7 +75,7 @@ NSTimeInterval DebugPreviewDelay()
 {
     if( self.window && _new_window != self.window ) {
         [NSNotificationCenter.defaultCenter removeObserver:self name:nil object:self.window];
-        if( m_Preview )
+        if( self.isActive )
             [self dropPreview];
     }
     if( _new_window && _new_window != self.window ) {
@@ -88,25 +91,25 @@ NSTimeInterval DebugPreviewDelay()
     [super viewWillMoveToWindow:_new_window];
 }
 
-// The Quick Look view is closed here rather than by the window: a view closed by its window aborts when
-// closed again on removal.
+// The Quick Look view is handed over here rather than closed by the window: a view closed by its window
+// aborts when closed again on removal.
 - (void)windowWillClose:(NSNotification *) [[maybe_unused]] _notification
 {
-    if( m_Preview )
+    if( self.isActive )
         [self dropPreview];
 }
 
 // A closed window can be shown again with this view still in it.
 - (void)windowMayHaveReappeared:(NSNotification *) [[maybe_unused]] _notification
 {
-    if( !m_Preview && self.window.isVisible )
+    if( !self.isActive && self.window.isVisible )
         [self makePreview];
 }
 
 - (void)viewDidMoveToWindow
 {
     [super viewDidMoveToWindow];
-    if( self.window && !m_Preview )
+    if( self.window && !self.isActive )
         [self makePreview];
 }
 
@@ -120,46 +123,74 @@ NSTimeInterval DebugPreviewDelay()
     m_Placeholder.imageAlignment = NSImageAlignCenter;
     m_Placeholder.hidden = true;
     [self addSubview:m_Placeholder];
-
-    m_Preview = [[QLPreviewView alloc] initWithFrame:self.bounds style:QLPreviewViewStyleNormal];
-    m_Preview.shouldCloseWithWindow = false;
-    m_Preview.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [self addSubview:m_Preview];
     [self showItem];
 }
 
 - (void)dropPreview
 {
-    [self stopWaitingForContent];
-    // Still in the window here: closing it after removal aborts.
-    [m_Preview close];
-    [m_Preview removeFromSuperview];
-    m_Preview = nil;
+    [self releasePreview];
     [m_Placeholder removeFromSuperview];
     m_Placeholder = nil;
 }
 
-- (void)showItem
+// Hands the Quick Look view to UltraViewer's pool, which keeps a slow preview for later or closes it.
+// Still in the window here: closing it after removal aborts.
+- (void)releasePreview
 {
     [self stopWaitingForContent];
+    if( !m_Preview )
+        return;
+    if( m_PreviewFile ) {
+        [NCViewerPreviewPool.shared keepPreview:m_Preview of:*m_PreviewFile];
+    }
+    else {
+        [m_Preview close];
+        [m_Preview removeFromSuperview];
+    }
+    m_Preview = nil;
+    m_PreviewFile.reset();
+}
+
+// In a window and showing previews.
+- (bool)isActive
+{
+    return m_Placeholder != nil;
+}
+
+- (void)showItem
+{
+    [self releasePreview];
     const auto ticket = ++m_Ticket;
     m_ContentShown = false;
-    m_Preview.previewItem = nil;
     if( !m_Item )
         return;
     m_ItemShownAt = CACurrentMediaTime();
-    [self requestPlaceholder];
-    if( const NSTimeInterval delay = DebugPreviewDelay(); delay > 0 ) {
-        __weak NCViewerQuickLookHost *const weak_self = self;
-        dispatch_after(
-            dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-              NCViewerQuickLookHost *const host = weak_self;
-              if( host && host->m_Ticket == ticket )
-                  host->m_Preview.previewItem = host->m_Item;
-            });
-    }
-    else {
-        m_Preview.previewItem = m_Item;
+    // The Viewer has just opened this file on a background queue, so its attributes are at hand.
+    m_PreviewFile = NCViewerFileIdentity(m_Item);
+    QLPreviewView *const kept = m_PreviewFile ? [NCViewerPreviewPool.shared takePreviewOf:*m_PreviewFile] : nil;
+    m_Preview = kept ?: [[QLPreviewView alloc] initWithFrame:self.bounds style:QLPreviewViewStyleNormal];
+    m_Preview.frame = self.bounds;
+    m_Preview.shouldCloseWithWindow = false;
+    m_Preview.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    m_Preview.hidden = false;
+    [self addSubview:m_Preview];
+    if( !kept ) {
+        if( m_PreviewFile )
+            [NCViewerPreviewPool.shared loadStartedFor:*m_PreviewFile];
+        [self requestPlaceholder];
+        if( const NSTimeInterval delay = DebugPreviewDelay(); delay > 0 ) {
+            __weak NCViewerQuickLookHost *const weak_self = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(delay * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(),
+                           ^{
+                             NCViewerQuickLookHost *const host = weak_self;
+                             if( host && host->m_Ticket == ticket )
+                                 host->m_Preview.previewItem = host->m_Item;
+                           });
+        }
+        else {
+            m_Preview.previewItem = m_Item;
+        }
     }
     __weak NCViewerQuickLookHost *const weak_self = self;
     m_ContentTimer = [NSTimer timerWithTimeInterval:g_ContentPollInterval

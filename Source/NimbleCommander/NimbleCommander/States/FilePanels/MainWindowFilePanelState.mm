@@ -22,7 +22,7 @@
 #include "Favorites.h"
 #include "Views/QuickLookOverlay.h"
 #include "Views/FileViewerOverlay.h"
-#include <Viewer/PreviewWarmer.h>
+#include <Viewer/PreviewPool.h>
 #include "Views/FilePanelMainSplitView.h"
 #include "Views/BriefSystemOverview.h"
 #include "Views/FilePanelOverlappedTerminal.h"
@@ -902,7 +902,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     if( NCFileViewerOverlay *const overlay = [self fileViewerForPanel:_panel] )
         [overlay previewItem:_panel.view.item];
     else
-        [NCViewerPreviewWarmer.shared cursorMovedTo:_panel.view.item config:GlobalConfig()];
+        [NCViewerPreviewPool.shared cursorMovedTo:_panel.view.item config:GlobalConfig()];
 }
 
 - (id<NCPanelPreview>)quickLookForPanel:(PanelController *)_panel make:(bool)_make_if_absent

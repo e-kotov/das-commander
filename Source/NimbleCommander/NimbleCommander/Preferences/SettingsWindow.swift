@@ -742,6 +742,7 @@ private enum SettingsTile {
         "PreferencesWindowPanelsTab": ("rectangle.split.2x1.fill", .systemBlue),
         "PreferencesWindowViewerTab": ("doc.text.magnifyingglass", .systemOrange),
         "PreferencesWindowViewerModesTab": ("doc.viewfinder", .systemOrange),
+        "PreferencesWindowUltraViewerTab": ("bolt.fill", .systemOrange),
         "PreferencesWindowExternalEditorsTab": ("square.and.pencil", .systemGreen),
         "PreferencesWindowTerminalTab": ("apple.terminal.fill", NSColor(white: 0.25, alpha: 1)),
         "PreferencesWindowCompressionTab": ("doc.zipper", .systemBrown),
