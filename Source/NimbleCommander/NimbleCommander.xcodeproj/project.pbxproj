@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DA5E77600000000000000005 /* ColumnsLayoutSlot_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */; };
+		DA5E77600000000000000003 /* ColumnsLayoutSlot.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000002 /* ColumnsLayoutSlot.mm */; };
 		CFA110000000000000000001 /* UpstreamSettingsImport.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA110000000000000000004 /* UpstreamSettingsImport.mm */; };
 		CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA110000000000000000005 /* UpstreamSettingsImport_UT.mm */; };
 		CFA120000000000000000020 /* ClosedPanelsHistoryImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000010 /* ClosedPanelsHistoryImpl_UT.mm */; };
@@ -938,6 +940,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ColumnsLayoutSlot_UT.mm; path = NimbleCommander/Tests/ColumnsLayoutSlot_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77600000000000000002 /* ColumnsLayoutSlot.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ColumnsLayoutSlot.mm; path = NimbleCommander/States/FilePanels/ColumnsLayoutSlot.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77600000000000000001 /* ColumnsLayoutSlot.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ColumnsLayoutSlot.h; path = NimbleCommander/States/FilePanels/ColumnsLayoutSlot.h; sourceTree = SOURCE_ROOT; };
 		CFA110000000000000000003 /* UpstreamSettingsImport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = UpstreamSettingsImport.h; path = NimbleCommander/Core/UpstreamSettingsImport.h; sourceTree = SOURCE_ROOT; };
 		CFA110000000000000000004 /* UpstreamSettingsImport.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = UpstreamSettingsImport.mm; path = NimbleCommander/Core/UpstreamSettingsImport.mm; sourceTree = SOURCE_ROOT; };
 		CFA110000000000000000005 /* UpstreamSettingsImport_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = UpstreamSettingsImport_UT.mm; path = NimbleCommander/Tests/UpstreamSettingsImport_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -1928,6 +1933,7 @@
 				DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */,
 				DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */,
 				DA5E77500000000000000006 /* SettingsSearch_UT.mm */,
+				DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */,
 				DAC0F04B0000000000000C11 /* GhosttyShellViewHost_UT.mm */,
 				CF5DE0C02584157B00604DEE /* Tests.h */,
 				CF5DE0C12584157B00604DEE /* Tests.cpp */,
@@ -2539,6 +2545,8 @@
 				DAC0F04B0000000000000F05 /* SetViewerForcedMode.mm */,
 				DAC0F04B0000000000000D07 /* PanelListViewTree.h */,
 				DAC0F04B0000000000000D08 /* PanelListViewTree.mm */,
+				DA5E77600000000000000001 /* ColumnsLayoutSlot.h */,
+				DA5E77600000000000000002 /* ColumnsLayoutSlot.mm */,
 			);
 			name = "Das Commander Features";
 			sourceTree = "<group>";
@@ -3291,6 +3299,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DA5E77600000000000000003 /* ColumnsLayoutSlot.mm in Sources */,
 				DA591AF76F24E9F0FAE7CBE8 /* SFTPAskpassPrompt.mm in Sources */,
 				CF0A47F82BDD9E8000833160 /* AppDelegate+ViewerCreation.mm in Sources */,
 				CF0A47032BDD864D00833160 /* Dock.mm in Sources */,
@@ -3535,6 +3544,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DA5E77600000000000000005 /* ColumnsLayoutSlot_UT.mm in Sources */,
 				CF67F1BF2954689000B92944 /* Theme_UT.mm in Sources */,
 				AB12CD34EF56000000000023 /* ParallelFileSearch_UT.mm in Sources */,
 				AB12CD34EF56000000000027 /* FlatListingBuilder_UT.mm in Sources */,

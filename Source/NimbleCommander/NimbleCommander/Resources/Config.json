@@ -458,8 +458,8 @@
                                 }
                            },
                            {
-                                "title": "Custom Layout VI",
-                                "disabled": null
+                                "title": "Columns",
+                                "columns": {}
                            },
                            {
                                 "title": "Custom Layout VII",

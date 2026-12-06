@@ -615,10 +615,6 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
 {
     PERFORM;
 }
-- (IBAction)onToggleFolderColumns:(id)sender
-{
-    PERFORM;
-}
 - (IBAction)OnOpenWithExternalEditor:(id)sender
 {
     PERFORM;

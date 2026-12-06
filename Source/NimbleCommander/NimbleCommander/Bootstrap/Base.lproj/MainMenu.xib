@@ -393,13 +393,6 @@ DQ
                                                 <action selector="onToggleViewLayout10:" target="-1" id="eXq-X9-QCX"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="dca-cl-sep"/>
-                                        <menuItem title="Columns" tag="13283" id="dca-cl-mnu">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="onToggleFolderColumns:" target="-1" id="dca-cl-act"/>
-                                            </connections>
-                                        </menuItem>
                                     </items>
                                 </menu>
                             </menuItem>

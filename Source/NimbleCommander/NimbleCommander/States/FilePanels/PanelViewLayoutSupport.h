@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Base/Observable.h>
+#include <Config/RapidJSON_fwd.h>
 #include "Brief/Layout.h"
 #include "Gallery/Layout.h"
 #include "List/Layout.h"
@@ -9,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <optional>
 #include <variant>
 #include <Cocoa/Cocoa.h>
 
@@ -22,8 +24,6 @@ struct PanelViewDisabledLayout {
 struct PanelViewFolderColumnsLayout {
     constexpr bool operator==(const PanelViewFolderColumnsLayout &) const noexcept = default;
 };
-
-inline constexpr int FolderColumnsLayoutIndex = 10;
 
 struct PanelViewLayout {
     enum class Type : unsigned char {
@@ -64,6 +64,10 @@ struct PanelViewLayout {
     // Layout configuration, specific to its type
     LayoutVariant layout;
 };
+
+// Das Commander: the config form of a layout, exposed for the tests.
+config::Value SaveLayout(const PanelViewLayout &_layout);
+std::optional<PanelViewLayout> LoadLayout(const config::Value &_from);
 
 // supposed to be thread-safe
 class PanelViewLayoutsStorage : public base::ObservableBase

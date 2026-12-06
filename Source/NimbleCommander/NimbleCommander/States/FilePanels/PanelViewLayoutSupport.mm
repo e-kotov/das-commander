@@ -1,5 +1,6 @@
 // Copyright (C) 2016-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PanelViewLayoutSupport.h"
+#include "ColumnsLayoutSlot.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <Config/RapidJSON.h>
 #include <Base/dispatch_cpp.h>
@@ -55,8 +56,9 @@ static const auto g_GalleryKey = "gallery";
 static const auto g_GalleryIconScale = "icon_scale";
 static const auto g_GalleryTextLines = "text_lines";
 static const auto g_DisabledKey = "disabled";
+static const auto g_ColumnsKey = "columns";
 
-static config::Value SaveLayout(const PanelViewLayout &_l)
+config::Value SaveLayout(const PanelViewLayout &_l)
 {
     using namespace rapidjson;
     using namespace nc::config;
@@ -108,11 +110,14 @@ static config::Value SaveLayout(const PanelViewLayout &_l)
     else if( _l.is_disabled() ) {
         v.AddMember(MakeStandaloneString(g_DisabledKey), config::Value{kNullType}, g_CrtAllocator);
     }
+    else if( _l.type() == PanelViewLayout::Type::FolderColumns ) {
+        v.AddMember(MakeStandaloneString(g_ColumnsKey), config::Value{kObjectType}, g_CrtAllocator);
+    }
 
     return v;
 }
 
-static std::optional<PanelViewLayout> LoadLayout(const config::Value &_from)
+std::optional<PanelViewLayout> LoadLayout(const config::Value &_from)
 {
     using namespace rapidjson;
     if( !_from.IsObject() )
@@ -177,6 +182,8 @@ static std::optional<PanelViewLayout> LoadLayout(const config::Value &_from)
     }
     else if( _from.HasMember(g_DisabledKey) )
         l.layout = PanelViewDisabledLayout{};
+    else if( _from.HasMember(g_ColumnsKey) && _from[g_ColumnsKey].IsObject() )
+        l.layout = PanelViewFolderColumnsLayout{};
     else
         return std::nullopt;
 
@@ -223,11 +230,6 @@ int PanelViewLayoutsStorage::LayoutsCount() const
 
 std::shared_ptr<const PanelViewLayout> PanelViewLayoutsStorage::GetLayout(int _index) const
 {
-    if( _index == FolderColumnsLayoutIndex ) {
-        [[clang::no_destroy]] static const auto columns = std::make_shared<const PanelViewLayout>(
-            PanelViewLayout{.name = "Columns", .layout = PanelViewFolderColumnsLayout{}});
-        return columns;
-    }
     const std::lock_guard<spinlock> lock(m_LayoutsLock);
     return (_index >= 0 && _index < static_cast<int>(m_Layouts.size())) ? m_Layouts[_index] : nullptr;
 }
@@ -305,6 +307,7 @@ void PanelViewLayoutsStorage::LoadLayoutsFromConfig()
             m_Layouts.emplace_back(std::make_shared<PanelViewLayout>(std::move(*l)));
         else
             m_Layouts.emplace_back(LastResortLayout());
+    AddColumnsLayoutIfMissing(m_Layouts);
 }
 
 void PanelViewLayoutsStorage::WriteLayoutsToConfig() const
@@ -375,8 +378,6 @@ using namespace nc::panel;
         return;
     int index = 0;
     for( NSMenuItem *item in _menu.itemArray ) {
-        if( item.isSeparatorItem )
-            continue;
         // A missing layout gets the fallback name too, its item is disabled (see ToggleLayout::Predicate())
         const auto l = m_Storage->GetLayout(index);
         item.title =
