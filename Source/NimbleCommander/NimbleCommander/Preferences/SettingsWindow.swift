@@ -504,6 +504,9 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
             guard let self else { return }
             self.activate(row: self.tableView.selectedRow)
         }
+        tableView.onMove = { [weak self] delta in
+            self?.moveSelection(by: delta)
+        }
 
         scrollView.documentView = tableView
         scrollView.drawsBackground = false
@@ -751,13 +754,18 @@ private final class SettingsSidebarHeaderCell: NSTableCellView {
     }
 }
 
-/// Opens the highlighted search result on Return when the list has the focus.
+/// Opens the highlighted search result on Return when the list has the focus, and moves with Up and Down
+/// past the group headers.
 private final class SettingsSidebarTableView: NSTableView {
     var onReturn: (() -> Void)?
+    var onMove: ((Int) -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if event.keyCode == 36 || event.keyCode == 76 {
             onReturn?()
+        } else if flags.isEmpty, event.keyCode == 125 || event.keyCode == 126, let onMove {
+            onMove(event.keyCode == 125 ? 1 : -1)
         } else {
             super.keyDown(with: event)
         }

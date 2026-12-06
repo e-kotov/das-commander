@@ -20,8 +20,9 @@ constexpr CGFloat g_ContentWidth = g_PageWidth - (2. * g_PageMargin);
 constexpr CGFloat g_CardInset = 12.;
 constexpr CGFloat g_CardRowHeight = 36.;
 constexpr CGFloat g_SlotRowHeight = 26.;
-constexpr CGFloat g_DetailsHeight = 287.; // the tallest layout type's options, List
-constexpr int g_SlotsWithShortcuts = 10;  // menu.view.toggle_layout_1 ... _10
+constexpr CGFloat g_DetailsHeight = 287.;  // the tallest layout type's options, List
+constexpr CGFloat g_NoOptionsHeight = 36.; // room for the note on Columns and Off
+constexpr int g_SlotsWithShortcuts = 10;   // menu.view.toggle_layout_1 ... _10
 
 NSString *SlotShortcut(NSInteger _row)
 {
@@ -201,6 +202,7 @@ void Detach(NSView *_view)
     NCPanelsSettingsParts m_Parts;
     NSTextField *m_SlotHeading;
     NSTextField *m_TypeNote;
+    NSLayoutConstraint *m_DetailsHeight;
     PanelViewLayoutsStorage::ObservationTicket m_Ticket;
 }
 
@@ -299,9 +301,18 @@ void Detach(NSView *_view)
         Label(NSLocalizedStringFromTable(@"Title", @"Preferences", "Layouts settings: the slot's name"));
     NSTextField *const type_label =
         Label(NSLocalizedStringFromTable(@"Layout type", @"Preferences", "Layouts settings: the slot's type"));
+    // Also what Settings search matches: it leaves out the segments' labels.
+    type_label.toolTip = [@[
+        TypeName(PanelViewLayout::Type::Brief),
+        TypeName(PanelViewLayout::Type::List),
+        TypeName(PanelViewLayout::Type::Gallery),
+        TypeName(PanelViewLayout::Type::FolderColumns),
+        TypeName(PanelViewLayout::Type::Disabled)
+    ] componentsJoinedByString:@", "];
     NSBox *const line1 = Separator();
     NSBox *const line2 = Separator();
     m_TypeNote = Caption(@"");
+    m_DetailsHeight = [details.heightAnchor constraintEqualToConstant:g_DetailsHeight];
     for( NSView *view in @[title_label, title_field, line1, type_label, type_control, line2, details, m_TypeNote] )
         [slot_card addSubview:view];
     [NSLayoutConstraint activateConstraints:@[
@@ -329,7 +340,7 @@ void Detach(NSView *_view)
         [details.topAnchor constraintEqualToAnchor:line2.bottomAnchor constant:4.],
         [details.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
         [details.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
-        [details.heightAnchor constraintEqualToConstant:g_DetailsHeight],
+        m_DetailsHeight,
         [details.bottomAnchor constraintEqualToAnchor:slot_card.bottomAnchor constant:-4.],
 
         [m_TypeNote.topAnchor constraintEqualToAnchor:line2.bottomAnchor constant:12.],
@@ -345,7 +356,8 @@ void Detach(NSView *_view)
         [stack.leadingAnchor constraintEqualToAnchor:root.leadingAnchor constant:g_PageMargin],
         [stack.trailingAnchor constraintEqualToAnchor:root.trailingAnchor constant:-g_PageMargin],
     ]];
-    // The Settings window shows a page at its frame's size.
+    // The Settings window shows a page at its frame's size: the size with the tallest options. The
+    // slot card shrinks for a type without options.
     const NSSize fitting = stack.fittingSize;
     [root setFrameSize:NSMakeSize(g_PageWidth, std::ceil(fitting.height) + 12. + 16.)];
     return root;
@@ -417,12 +429,17 @@ void Detach(NSView *_view)
     NSString *const shortcut = SlotShortcut(row);
     m_SlotHeading.stringValue = shortcut.length ? [NSString stringWithFormat:@"%@ (%@)", name, shortcut] : name;
 
-    switch( layout->type() ) {
+    const auto type = layout->type();
+    const bool has_options = type != PanelViewLayout::Type::FolderColumns && type != PanelViewLayout::Type::Disabled;
+    m_Parts.layoutDetails.hidden = !has_options;
+    m_DetailsHeight.constant = has_options ? g_DetailsHeight : g_NoOptionsHeight;
+    switch( type ) {
         case PanelViewLayout::Type::FolderColumns:
-            m_TypeNote.stringValue = NSLocalizedStringFromTable(
-                @"Columns shows the folder next to the folders that lead to it. It has no options of its own yet.",
-                @"Preferences",
-                "Layouts settings: note for a Columns slot");
+            m_TypeNote.stringValue =
+                NSLocalizedStringFromTable(@"Columns shows the enclosing folders on the left and the selected folder's "
+                                           @"contents on the right. It has no options of its own yet.",
+                                           @"Preferences",
+                                           "Layouts settings: note for a Columns slot");
             m_TypeNote.hidden = false;
             break;
         case PanelViewLayout::Type::Disabled:

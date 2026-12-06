@@ -448,7 +448,7 @@ By default, Das Commander has 6 preconfigured modes, which you can switch using 
 - `Ctrl + 3` - `Full`: a List mode that shows filename, size, date created, date modified, and date added.
 - `Ctrl + 4` - `Wide`: a List mode that shows two columns: filename and size.
 - `Ctrl + 5` - `Gallery`: a Gallery mode that shows icons and uses two lines to display filenames.
-- `Ctrl + 6` - `Columns`: shows the current folder next to the folders that lead to it, one column per folder.
+- `Ctrl + 6` - `Columns`: shows the enclosing folders on the left and the selected folder's contents on the right.
 
 You can fine-tune, rearrange, and add up to 10 custom panel layouts in `Settings > File Panels > Layouts`. Each of
 the ten slots can use any layout type: Short, List, Gallery or Columns, or be turned off.
