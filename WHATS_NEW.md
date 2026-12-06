@@ -59,8 +59,10 @@
   enclosing folders stay highlighted, and the columns no longer jump or resize as you move. Swipe
   sideways on the trackpad (or Shift-scroll) to see earlier columns. Columns is a layout type like
   Short, List and Gallery: any of the ten View Mode slots can use it in **Settings → File Panels →
-  Layouts**. If you changed your layouts before, slot 6 becomes Columns as long as it is still the
-  unused "Custom Layout VI".
+  Layouts**. If you changed your layouts before, slot 6 becomes Columns once, as long as it is still
+  the unused "Custom Layout VI". After Go To or a bookmark, the columns of the enclosing folders
+  appear one by one, the nearest first; on FTP and other connections that aren't a disk of the Mac,
+  only the parent folder's column is loaded, so the panel's own navigation isn't held up.
 - **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
   and container.
 

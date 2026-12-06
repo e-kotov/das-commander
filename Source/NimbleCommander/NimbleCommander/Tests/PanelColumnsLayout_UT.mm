@@ -78,3 +78,58 @@ TEST_CASE(PREFIX "a trackpad gesture keeps its direction, momentum included")
     CHECK(lock.IsHorizontal({.phase = ScrollPhase::Changed, .dx = 5., .dy = 0.}));
     CHECK(lock.IsHorizontal({.phase = ScrollPhase::Changed, .dx = 0., .dy = 5.}));
 }
+
+TEST_CASE(PREFIX
+          "a click opens rows of the column after the current one only once it shows the folder under the cursor")
+{
+    // Folder A is under the cursor and shown; the cursor moves on to B, and for a moment the column
+    // still shows A's rows. A click on one of them must not open A's subfolder.
+    CHECK(ShowsRequestedFolder("/Users/me/A/", "/Users/me/A"));
+    CHECK_FALSE(ShowsRequestedFolder("/Users/me/A/", "/Users/me/B"));
+    CHECK(ShowsRequestedFolder("/Users/me/B/", "/Users/me/B"));
+    // A folder whose name starts with the other's
+    CHECK_FALSE(ShowsRequestedFolder("/Users/me/A/", "/Users/me/AB"));
+    CHECK_FALSE(ShowsRequestedFolder("/Users/me/AB/", "/Users/me/A"));
+    // Nothing under the cursor, or nothing loaded yet
+    CHECK_FALSE(ShowsRequestedFolder("/Users/me/A/", ""));
+    CHECK_FALSE(ShowsRequestedFolder("", "/Users/me/A"));
+    CHECK(ShowsRequestedFolder("/", "/"));
+}
+
+TEST_CASE(PREFIX "enclosing folders are loaded nearest first, each placed in front of the folder it encloses")
+{
+    const auto chain = AncestorChain("/Users/me/Documents/", MaxAncestorColumns);
+    REQUIRE(chain.size() == 3);
+    CHECK(chain[0].folder == "/Users/me/");
+    CHECK(chain[0].below == "/Users/me/Documents");
+    CHECK(chain[0].on_path == "Documents");
+    CHECK(chain[1].folder == "/Users/");
+    CHECK(chain[1].below == "/Users/me");
+    CHECK(chain[1].on_path == "me");
+    CHECK(chain[2].folder == "/");
+    CHECK(chain[2].below == "/Users");
+    CHECK(chain[2].on_path == "Users");
+
+    CHECK(AncestorChain("/Users/me", MaxAncestorColumns).size() == 2);
+    CHECK(AncestorChain("/", MaxAncestorColumns).empty());
+    CHECK(AncestorChain("", MaxAncestorColumns).empty());
+
+    // Deep folders get at most the number of columns shown.
+    std::string deep;
+    for( int i = 0; i < 20; ++i )
+        deep += "/d" + std::to_string(i);
+    const auto limited = AncestorChain(deep, MaxAncestorColumns);
+    REQUIRE(limited.size() == MaxAncestorColumns);
+    CHECK(limited.front().on_path == "d19");
+    CHECK(limited.back().on_path == "d8");
+}
+
+TEST_CASE(PREFIX "only the native file system gets more than the parent folder loaded speculatively")
+{
+    // FTP, for one, lists through a single connection: a run of listings would hold up the panel.
+    CHECK(AncestorsToLoad(true) == MaxAncestorColumns);
+    CHECK(AncestorsToLoad(false) == 1);
+    const auto remote = AncestorChain("/pub/releases/2026/", AncestorsToLoad(false));
+    REQUIRE(remote.size() == 1);
+    CHECK(remote[0].folder == "/pub/releases/");
+}

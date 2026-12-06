@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
 
 // Geometry and scrolling rules of the Columns view (PanelColumnsView.mm), kept free of AppKit so they
 // can be tested. The strip shows the ancestor columns, the current folder and one column for the
@@ -99,5 +102,57 @@ private:
     }
     Axis m_Axis = Axis::Undecided;
 };
+
+// At most this many columns of enclosing folders are shown in front of the current one.
+inline constexpr std::size_t MaxAncestorColumns = 12;
+
+// How many enclosing folders to load after arriving at a folder other than by stepping in or out.
+// A native file system lists folders cheaply and side by side. Other hosts can serialise their
+// listings (FTP holds one connection, see NetFTP/Host.cpp), so each speculative listing would hold
+// up the panel's own navigation: there only the parent is loaded, the column most likely in view.
+[[nodiscard]] inline std::size_t AncestorsToLoad(bool _native_host) noexcept
+{
+    return _native_host ? MaxAncestorColumns : 1;
+}
+
+// One enclosing folder to load for the columns in front of the current one.
+struct AncestorStep {
+    std::string folder;  // the folder to list, with a trailing slash
+    std::string below;   // the folder whose column the new one goes in front of, without one
+    std::string on_path; // the filename of that folder, the row highlighted in the new column
+};
+
+// The enclosing folders of an absolute _directory, nearest first, at most _limit of them. Each is
+// shown as soon as it is loaded, in front of the column of the folder it encloses.
+[[nodiscard]] inline std::vector<AncestorStep> AncestorChain(std::string_view _directory, std::size_t _limit)
+{
+    std::vector<AncestorStep> chain;
+    std::string_view path = _directory;
+    while( path.size() > 1 && path.back() == '/' )
+        path.remove_suffix(1);
+    while( chain.size() < _limit && path.size() > 1 && path.front() == '/' ) {
+        const auto slash = path.rfind('/');
+        const auto parent = path.substr(0, slash + 1);
+        chain.push_back({.folder = std::string(parent),
+                         .below = std::string(path),
+                         .on_path = std::string(path.substr(slash + 1))});
+        path = parent.size() > 1 ? parent.substr(0, parent.size() - 1) : parent;
+    }
+    return chain;
+}
+
+// The column after the current one keeps the rows of the previous folder under the cursor for a
+// moment while the next one loads, instead of blinking empty. A click on one of those rows would open
+// a folder that is no longer under the cursor, so rows are only opened when the column shows the
+// folder requested last. Either path may end with a slash.
+[[nodiscard]] inline bool ShowsRequestedFolder(std::string_view _shown, std::string_view _requested) noexcept
+{
+    const auto trimmed = [](std::string_view _path) {
+        while( _path.size() > 1 && _path.back() == '/' )
+            _path.remove_suffix(1);
+        return _path;
+    };
+    return !_requested.empty() && trimmed(_shown) == trimmed(_requested);
+}
 
 } // namespace nc::panel::columns

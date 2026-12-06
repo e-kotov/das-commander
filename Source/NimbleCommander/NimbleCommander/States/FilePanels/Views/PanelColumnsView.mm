@@ -29,8 +29,6 @@ using vfsicon::IconRepository;
 
 namespace {
 
-constexpr size_t g_MaxAncestorColumns = 12;
-
 // While the next folder is loading, its column keeps the previous contents for this long instead of
 // blinking empty for the few milliseconds a local folder takes.
 constexpr std::chrono::milliseconds g_StaleChildTimeout{150};
@@ -773,7 +771,8 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 
     if( Trimmed(PathManip::Parent(current)) == previous ) {
         // Stepped into a folder: the current column becomes an ancestor, its rows where they were.
-        if( m_Ancestors.count == g_MaxAncestorColumns ) {
+        if( m_Ancestors.count == columns::MaxAncestorColumns ) {
+            ++*m_AncestorsGeneration; // enclosing folders still loading have no place now
             [m_Ancestors.firstObject removeFromSuperview];
             [m_Ancestors.firstObject discardIcons];
             [m_Ancestors removeObjectAtIndex:0];
@@ -812,14 +811,18 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 }
 
 // Arriving at a folder other than by stepping in or out (Go To, a bookmark, a relaunch): load the
-// enclosing folders in the background and add their columns in front of the current one.
+// enclosing folders in the background and add each column in front as soon as it is loaded, the
+// nearest first. On hosts other than the native file system only the parent is loaded.
 - (void)loadAncestorsOf:(const VFSListingPtr &)_listing
 {
     const auto generation = m_AncestorsGeneration;
     const auto request = ++*generation;
     const auto host = _listing->Host();
-    const auto directory = std::string(Trimmed(_listing->Directory()));
-    if( !host || directory.empty() || directory == "/" )
+    if( !host )
+        return;
+    const auto chain =
+        columns::AncestorChain(Trimmed(_listing->Directory()), columns::AncestorsToLoad(host->IsNativeFS()));
+    if( chain.empty() )
         return;
     const auto sort = m_Data->SortMode();
     data::HardFilter filter;
@@ -828,53 +831,50 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     __weak NCPanelColumnsView *const weak_self = self;
     dispatch_async(m_AncestorsQueue, ^{
       const auto cancelled = [=] { return generation->load() != request; };
-      auto ancestors = std::make_shared<std::vector<LoadedAncestor>>();
-      std::string path = directory;
-      while( ancestors->size() < g_MaxAncestorColumns && path != "/" && !path.empty() && !cancelled() ) {
-          const std::string parent = std::string(PathManip::Parent(path));
-          if( parent.empty() )
-              break;
-          const auto listing = host->FetchDirectoryListing(parent, flags, cancelled);
-          if( !listing )
-              break;
+      for( size_t i = 0; i < chain.size() && !cancelled(); ++i ) {
+          const auto &step = chain[i];
+          const auto listing = host->FetchDirectoryListing(step.folder, flags, cancelled);
+          if( !listing || cancelled() )
+              return;
           auto prepared = data::Model::PrepareLoad(*listing, data::Model::PanelType::Directory, sort, filter, {});
-          ancestors->push_back({.listing = std::move(prepared.listing),
-                                .sorted = std::move(prepared.entries_by_custom_sort),
-                                .on_path = std::string(PathManip::Filename(path))});
-          path = std::string(Trimmed(parent));
+          auto ancestor =
+              std::make_shared<LoadedAncestor>(LoadedAncestor{.listing = std::move(prepared.listing),
+                                                              .sorted = std::move(prepared.entries_by_custom_sort),
+                                                              .on_path = step.on_path});
+          dispatch_to_main_queue(
+              [weak_self, generation, request, ancestor, host, below = step.below, nearest = i == 0] {
+                  NCPanelColumnsView *const view = weak_self;
+                  if( !view || generation->load() != request )
+                      return;
+                  if( ![view prependAncestor:*ancestor host:host below:below reveal:nearest] )
+                      ++*generation; // the columns have moved on: stop loading for them
+              });
       }
-      if( ancestors->empty() || cancelled() )
-          return;
-      dispatch_to_main_queue([weak_self, cancelled, ancestors, host, directory] {
-          NCPanelColumnsView *const view = weak_self;
-          if( view && !cancelled() )
-              [view prependAncestors:*ancestors host:host below:directory];
-      });
     });
 }
 
-- (void)prependAncestors:(std::vector<LoadedAncestor> &)_ancestors
-                    host:(const VFSHostPtr &)_host
-                   below:(const std::string &)_directory
+// Returns false when the columns no longer start at the folder the ancestor was loaded for.
+- (bool)prependAncestor:(LoadedAncestor &)_ancestor
+                   host:(const VFSHostPtr &)_host
+                  below:(const std::string &)_directory
+                 reveal:(bool)_reveal
 {
-    // Only if the columns still start at the folder they were loaded for
     const auto first = m_Ancestors.count ? m_Ancestors.firstObject.listing : m_LastListing;
-    if( !first || first->Host() != _host || Trimmed(first->Directory()) != _directory )
-        return;
-    const auto room = g_MaxAncestorColumns - std::min<size_t>(g_MaxAncestorColumns, m_Ancestors.count);
-    const auto count = std::min(room, _ancestors.size());
-    for( size_t i = 0; i < count; ++i ) {
-        auto &ancestor = _ancestors[i];
-        [m_Ancestors insertObject:[self makeAncestorWithListing:std::move(ancestor.listing)
-                                                         sorted:std::move(ancestor.sorted)
-                                                         onPath:ancestor.on_path
-                                                        scrollY:std::nullopt]
-                          atIndex:0];
-    }
-    // Keep the columns that were visible where they are on screen
-    m_PendingShift += static_cast<double>(count) * columns::ColumnWidth(m_Scroll.contentView.frame.size.width);
-    m_RevealActive = true;
+    if( !first || first->Host() != _host || Trimmed(first->Directory()) != _directory ||
+        m_Ancestors.count >= columns::MaxAncestorColumns )
+        return false;
+    [m_Ancestors insertObject:[self makeAncestorWithListing:std::move(_ancestor.listing)
+                                                     sorted:std::move(_ancestor.sorted)
+                                                     onPath:_ancestor.on_path
+                                                    scrollY:std::nullopt]
+                      atIndex:0];
+    // Keep the columns that were visible where they are on screen; only the nearest enclosing folder
+    // scrolls into view, so later ones don't pull back a strip the user has scrolled meanwhile.
+    m_PendingShift += columns::ColumnWidth(m_Scroll.contentView.frame.size.width);
+    if( _reveal )
+        m_RevealActive = true;
     self.needsLayout = true;
+    return true;
 }
 
 - (void)onDataChanged
@@ -972,6 +972,9 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 
 - (void)folderColumn:(NCFolderColumn *)_column clickedRow:(NSInteger)_row
 {
+    if( _column == m_Child && !(m_Child.listing && m_Child.listing->Host() == m_RequestedHost &&
+                                columns::ShowsRequestedFolder(m_Child.directory, m_RequestedPath)) )
+        return; // rows of the previous folder, kept while the one under the cursor loads
     const auto item = [_column itemAtRow:_row];
     PanelView *const panel = m_Panel;
     if( !item || !panel )
