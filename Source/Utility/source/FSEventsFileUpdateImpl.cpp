@@ -75,11 +75,11 @@ uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path
     // New watches are published on the main queue, which also delivers this object's events: an event
     // can't arrive between starting the stream and publishing its watch, and only one stream starts per
     // path. Waiting for the main queue while holding m_Lock deadlocked, since the main queue takes it.
-    // A caller on another queue takes the file's first snapshot itself afterwards, so a slow volume
-    // doesn't block the main queue.
+    // A caller on another queue takes the file's first snapshot itself beforehand, so a slow volume
+    // doesn't block the main queue; the background scanner catches a change made before the stream starts.
     const bool on_main_queue = dispatch_is_main_queue();
+    const auto snapshot = on_main_queue ? std::nullopt : GetStat(_path); // sync I/O here :(
     bool added = false;
-    std::optional<std::chrono::nanoseconds> published_at;
     const auto add_watch = [&] {
         {
             const auto lock = std::lock_guard{m_Lock};
@@ -95,32 +95,20 @@ uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path
         Watch watch;
         watch.stream = stream;
         watch.handlers.emplace(token, std::move(_handler));
-        if( on_main_queue )
-            watch.stat = GetStat(_path); // sync I/O here :(
+        watch.stat = on_main_queue ? GetStat(_path) : snapshot; // sync I/O here :(
         watch.snapshot_time = base::machtime();
 
         const auto lock = std::lock_guard{m_Lock};
         const auto was_empty = m_Watches.empty();
-        published_at = watch.snapshot_time;
         m_Watches.emplace(_path, std::move(watch));
         added = true;
         if( was_empty && !m_KickstartIsOnline )
             ScheduleScannerKickstart();
     };
-    if( on_main_queue ) {
+    if( on_main_queue )
         add_watch();
-    }
-    else {
+    else
         dispatch_sync(dispatch_get_main_queue(), add_watch);
-        if( published_at ) {
-            auto stat = GetStat(_path); // sync I/O here :(
-            const auto lock = std::lock_guard{m_Lock};
-            // Keep a newer snapshot taken by an event or the scanner meanwhile.
-            if( const auto it = m_Watches.find(_path);
-                it != m_Watches.end() && it->second.snapshot_time == *published_at )
-                it->second.stat = stat;
-        }
-    }
 
     return added ? token : empty_token;
 }
