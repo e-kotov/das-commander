@@ -111,8 +111,14 @@ int FileTypeDefaultMode(const config::Config &_config, FileTypeGroup _group)
     return preset.default_mode;
 }
 
+std::optional<ViewMode> ForcedViewerMode(const config::Config &_config)
+{
+    const auto value = _config.Get(ForcedViewerModeKey);
+    return value.IsInt() ? DecodeMode(value.GetInt()) : std::nullopt;
+}
+
 std::optional<ViewMode>
-InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode)
+FileTypeOnlyMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode)
 {
     if( _config.GetBool(RememberFileTypeModesKey) ) {
         const auto key = RememberedTypeKey(_path);
@@ -131,9 +137,17 @@ InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::
     return _saved_file_mode;
 }
 
+std::optional<ViewMode>
+InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode)
+{
+    if( const auto forced = ForcedViewerMode(_config) )
+        return forced;
+    return FileTypeOnlyMode(_config, _path, _saved_file_mode);
+}
+
 void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewMode _mode)
 {
-    if( !_config.GetBool(RememberFileTypeModesKey) )
+    if( !_config.GetBool(RememberFileTypeModesKey) || ForcedViewerMode(_config) )
         return;
     const auto key = RememberedTypeKey(_path);
     if( key.empty() )

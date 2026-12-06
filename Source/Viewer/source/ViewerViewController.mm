@@ -13,6 +13,7 @@
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <Utility/ActionsShortcutsManager.h>
+#include <Utility/DataBlockAnalysis.h>
 #include "History.h"
 #include <Base/SerialQueue.h>
 #include "Internal.h"
@@ -99,6 +100,8 @@ struct BackgroundFileOpener {
     nc::viewer::History *m_History;
     nc::config::Config *m_Config;
     const nc::utility::ActionsShortcutsManager *m_Shortcuts;
+    // While a forced mode is chosen, history keeps the mode the file would otherwise open in.
+    std::optional<nc::viewer::ViewMode> m_UnforcedMode;
 
     // UI
     NCViewerView *m_View;
@@ -168,6 +171,7 @@ struct BackgroundFileOpener {
     m_Path.clear();
     m_GlobalFilePath.clear();
     m_FileObservationToken.reset();
+    m_UnforcedMode.reset();
 }
 
 - (void)setFile:(std::string)path at:(VFSHostPtr)vfs
@@ -223,6 +227,15 @@ struct BackgroundFileOpener {
     const auto options = m_History->Options();
     const auto saved_mode = info && options.mode ? std::optional{info->view_mode} : std::nullopt;
     const auto mode = InitialFileTypeMode(*m_Config, m_Path, saved_mode);
+    m_UnforcedMode.reset();
+    if( ForcedViewerMode(*m_Config) ) {
+        m_UnforcedMode = FileTypeOnlyMode(*m_Config, m_Path, saved_mode);
+        if( !m_UnforcedMode ) {
+            StaticDataBlockAnalysis stat{};
+            DoStaticDataBlockAnalysis(m_ViewerFileWindow->Window(), m_ViewerFileWindow->WindowSize(), &stat);
+            m_UnforcedMode = stat.is_binary ? ViewMode::Hex : ViewMode::Text;
+        }
+    }
     std::optional<nc::utility::Encoding> encoding;
     if( info && options.encoding ) {
         encoding = info->encoding;
@@ -260,7 +273,7 @@ struct BackgroundFileOpener {
     info.path = m_GlobalFilePath;
     info.position = m_View.verticalPositionInBytes;
     info.wrapping = m_View.wordWrap;
-    info.view_mode = m_View.mode;
+    info.view_mode = m_UnforcedMode.value_or(m_View.mode);
     info.encoding = m_View.encoding;
     info.selection = m_View.selectionInFile;
     info.language = m_View.language;

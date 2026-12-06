@@ -59,4 +59,33 @@ TEST_CASE("Viewer remembers only manual choices for each extension")
     ClearRememberedFileTypeModes(reopened);
     CHECK(InitialFileTypeMode(reopened, "/else/third.pdf", {}) == ViewMode::Preview);
 }
+TEST_CASE("Viewer can open every file in one mode and restore type choices afterwards")
+{
+    ConfigImpl config(g_Defaults, std::make_shared<NonPersistentOverwritesStorage>("{}"));
+    RememberFileTypeMode(config, "/in/first.pdf", ViewMode::Text);
+    CHECK(ForcedViewerMode(config) == std::nullopt); // a missing value is off
+
+    config.Set(ForcedViewerModeKey, static_cast<int>(ViewMode::Hex));
+    CHECK(InitialFileTypeMode(config, "/in/code.cpp", {}) == ViewMode::Hex);
+    CHECK(InitialFileTypeMode(config, "/in/photo.png", {}) == ViewMode::Hex);
+    CHECK(InitialFileTypeMode(config, "/in/second.pdf", {}) == ViewMode::Hex);
+    CHECK(InitialFileTypeMode(config, "/in/data.unregisteredformat", ViewMode::Text) == ViewMode::Hex);
+    CHECK(FileTypeOnlyMode(config, "/in/second.pdf", {}) == ViewMode::Text);
+    CHECK(FileTypeOnlyMode(config, "/in/data.unregisteredformat", {}) == std::nullopt);
+
+    // Manual switches while forced must not leak into the remembered choices.
+    RememberFileTypeMode(config, "/in/second.pdf", ViewMode::Preview);
+    RememberFileTypeMode(config, "/in/photo.png", ViewMode::Hex);
+
+    config.Set(ForcedViewerModeKey, static_cast<int>(ViewMode::Preview));
+    CHECK(InitialFileTypeMode(config, "/in/code.cpp", {}) == ViewMode::Preview);
+    config.Set(ForcedViewerModeKey, 7);
+    CHECK(ForcedViewerMode(config) == std::nullopt);
+    CHECK(InitialFileTypeMode(config, "/in/code.cpp", {}) == ViewMode::Text);
+
+    config.Set(ForcedViewerModeKey, AutomaticFileTypeMode);
+    CHECK(InitialFileTypeMode(config, "/in/second.pdf", {}) == ViewMode::Text);
+    CHECK(InitialFileTypeMode(config, "/in/photo.png", {}) == ViewMode::Preview);
+    CHECK(InitialFileTypeMode(config, "/in/code.cpp", {}) == ViewMode::Text);
+}
 } // namespace ViewerFileTypeModeTests
