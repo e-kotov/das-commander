@@ -21,6 +21,18 @@ namespace nc::panel {
 // can switch to.
 inline constexpr int LayoutSlotsCount = 10;
 
+// Whether _index is one of the ten slots, the only layouts a panel may switch to (and so save).
+[[nodiscard]] constexpr bool IsLayoutSlot(int _index) noexcept
+{
+    return _index >= 0 && _index < LayoutSlotsCount;
+}
+
+// How many of the saved layouts Settings lists: the slots, not the entries after them.
+[[nodiscard]] constexpr int ShownLayoutSlots(int _layouts_count) noexcept
+{
+    return _layouts_count < LayoutSlotsCount ? _layouts_count : LayoutSlotsCount;
+}
+
 // The index under which those builds saved a panel that showed Columns. Panels now only switch to the
 // ten slots (Ctrl-1 to Ctrl-0, indices 0 to 9) or the default layout, so a saved 10 always comes
 // from those builds, also when the layouts array has an eleventh entry.

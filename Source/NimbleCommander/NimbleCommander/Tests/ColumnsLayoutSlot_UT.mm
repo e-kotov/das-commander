@@ -323,3 +323,14 @@ TEST_CASE(PREFIX "a config with the new defaults is only marked")
     CHECK(config.GetBool(ColumnsLayoutAddedConfigPath(g_LayoutsPath)));
     CHECK(config.Get(g_LayoutsPath) == before);
 }
+
+TEST_CASE(PREFIX "panels switch only to the ten slots, and Settings lists only those")
+{
+    CHECK(IsLayoutSlot(0));
+    CHECK(IsLayoutSlot(9));
+    CHECK_FALSE(IsLayoutSlot(LegacyColumnsLayoutIndex)); // an eleventh entry, even an enabled one
+    CHECK_FALSE(IsLayoutSlot(-1));
+    CHECK(ShownLayoutSlots(10) == 10);
+    CHECK(ShownLayoutSlots(11) == 10);
+    CHECK(ShownLayoutSlots(4) == 4);
+}

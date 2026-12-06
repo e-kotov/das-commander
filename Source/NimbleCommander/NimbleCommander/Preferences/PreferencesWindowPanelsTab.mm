@@ -6,7 +6,7 @@
 #include <Base/dispatch_cpp.h>
 #include <Config/Config.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
-#include <NimbleCommander/States/FilePanels/PanelViewLayoutSupport.h>
+#include <NimbleCommander/States/FilePanels/ColumnsLayoutSlot.h>
 #include <Panel/TagsStorage.h>
 #include <Panel/UI/TagsPresentation.h>
 #include <Utility/ByteCountFormatter.h>
@@ -246,7 +246,7 @@ static const auto g_TagsDDType = @"com.magnumbytes.nc.pref.PreferencesWindowPane
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)_table
 {
     if( _table == self.layoutsTable )
-        return m_LayoutsStorage->LayoutsCount();
+        return nc::panel::ShownLayoutSlots(m_LayoutsStorage->LayoutsCount());
     if( _table == self.layoutsListColumnsTable )
         return m_LayoutListColumns.size();
     if( _table == self.tagsTable )
@@ -643,7 +643,7 @@ static NSString *LayoutTypeToTabIdentifier(PanelViewLayout::Type _t)
 {
     [self commitLayoutChanges];
     [self.layoutsTable
-        reloadDataForRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, m_LayoutsStorage->LayoutsCount())]
+        reloadDataForRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, self.layoutsTable.numberOfRows)]
                   columnIndexes:[NSIndexSet indexSetWithIndex:0]];
 }
 

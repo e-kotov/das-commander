@@ -23,7 +23,7 @@ int RestorableLayoutIndex(int _saved, std::span<const std::shared_ptr<const Pane
 {
     if( _saved == LegacyColumnsLayoutIndex )
         return FirstColumnsSlot(_layouts);
-    return _saved >= 0 && _saved < LayoutSlotsCount ? _saved : -1;
+    return IsLayoutSlot(_saved) ? _saved : -1;
 }
 
 bool AddColumnsLayoutIfMissing(std::vector<std::shared_ptr<const PanelViewLayout>> &_layouts)

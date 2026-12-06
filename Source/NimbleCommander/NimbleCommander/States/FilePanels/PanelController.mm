@@ -14,7 +14,7 @@
 #include <NimbleCommander/Core/FlatListingBuilder.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <NimbleCommander/Bootstrap/Config.h>
-#include "PanelViewLayoutSupport.h"
+#include "ColumnsLayoutSlot.h"
 #include <Panel/PanelDataItemVolatileData.h>
 #include "PanelDataOptionsPersistence.h"
 #include <Base/CommonPaths.h>
@@ -1716,7 +1716,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
 - (void)setLayoutIndex:(int)layoutIndex
 {
-    if( m_ViewLayoutIndex != layoutIndex ) {
+    if( m_ViewLayoutIndex != layoutIndex && nc::panel::IsLayoutSlot(layoutIndex) ) {
         if( auto l = m_Layouts->GetLayout(layoutIndex) )
             if( !l->is_disabled() ) {
                 m_ViewLayoutIndex = layoutIndex;
