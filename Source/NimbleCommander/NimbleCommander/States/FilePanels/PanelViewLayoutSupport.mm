@@ -296,6 +296,7 @@ PanelViewLayoutsStorage::ObservationTicket PanelViewLayoutsStorage::ObserveChang
 
 void PanelViewLayoutsStorage::LoadLayoutsFromConfig()
 {
+    AddColumnsLayoutOnce(GlobalConfig(), m_ConfigPath);
     auto layouts = GlobalConfig().Get(m_ConfigPath);
     if( !layouts.IsArray() )
         return;
@@ -307,7 +308,6 @@ void PanelViewLayoutsStorage::LoadLayoutsFromConfig()
             m_Layouts.emplace_back(std::make_shared<PanelViewLayout>(std::move(*l)));
         else
             m_Layouts.emplace_back(LastResortLayout());
-    AddColumnsLayoutIfMissing(m_Layouts);
 }
 
 void PanelViewLayoutsStorage::WriteLayoutsToConfig() const

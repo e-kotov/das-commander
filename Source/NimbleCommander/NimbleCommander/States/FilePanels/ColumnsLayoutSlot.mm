@@ -1,5 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "ColumnsLayoutSlot.h"
+#include <Config/Config.h>
+#include <Config/RapidJSON.h>
 #include <algorithm>
 
 namespace nc::panel {
@@ -11,7 +13,7 @@ static bool IsColumns(const std::shared_ptr<const PanelViewLayout> &_layout) noe
 
 int RestorableLayoutIndex(int _saved, std::span<const std::shared_ptr<const PanelViewLayout>> _layouts)
 {
-    if( _saved != LegacyColumnsLayoutIndex || _saved < static_cast<int>(_layouts.size()) )
+    if( _saved != LegacyColumnsLayoutIndex )
         return _saved;
     const auto columns = std::ranges::find_if(_layouts, IsColumns);
     return columns == _layouts.end() ? -1 : static_cast<int>(std::distance(_layouts.begin(), columns));
@@ -27,6 +29,38 @@ bool AddColumnsLayoutIfMissing(std::vector<std::shared_ptr<const PanelViewLayout
     _layouts[DefaultColumnsLayoutIndex] = std::make_shared<const PanelViewLayout>(
         PanelViewLayout{.name = "Columns", .layout = PanelViewFolderColumnsLayout{}});
     return true;
+}
+
+std::string ColumnsLayoutAddedConfigPath(std::string_view _layouts_path)
+{
+    const auto dot = _layouts_path.rfind('.');
+    const auto parent = dot == std::string_view::npos ? std::string_view{} : _layouts_path.substr(0, dot + 1);
+    return std::string(parent) + "columnsLayoutAdded";
+}
+
+bool AddColumnsLayoutOnce(config::Config &_config, std::string_view _layouts_path)
+{
+    const auto done_path = ColumnsLayoutAddedConfigPath(_layouts_path);
+    if( _config.GetBool(done_path) )
+        return false;
+
+    bool changed = false;
+    config::Value saved = _config.Get(_layouts_path);
+    if( saved.IsArray() ) {
+        std::vector<std::shared_ptr<const PanelViewLayout>> layouts;
+        for( auto i = saved.Begin(), e = saved.End(); i != e; ++i ) {
+            auto layout = LoadLayout(*i);
+            layouts.emplace_back(layout ? std::make_shared<const PanelViewLayout>(std::move(*layout)) : nullptr);
+        }
+        if( AddColumnsLayoutIfMissing(layouts) ) {
+            saved[static_cast<rapidjson::SizeType>(DefaultColumnsLayoutIndex)] =
+                SaveLayout(*layouts[DefaultColumnsLayoutIndex]);
+            _config.Set(_layouts_path, saved);
+            changed = true;
+        }
+    }
+    _config.Set(done_path, true);
+    return changed;
 }
 
 } // namespace nc::panel

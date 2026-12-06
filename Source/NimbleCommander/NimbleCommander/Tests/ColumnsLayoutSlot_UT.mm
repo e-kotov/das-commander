@@ -1,5 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Config/ConfigImpl.h>
+#include <Config/NonPersistentOverwritesStorage.h>
 #include <Config/RapidJSON.h>
 #include <NimbleCommander/States/FilePanels/ColumnsLayoutSlot.h>
 #include <filesystem>
@@ -63,6 +65,38 @@ const auto g_SavedLegacyLayouts = R"([
     {"title": "Custom Layout IX", "disabled": null},
     {"title": "Custom Layout X", "disabled": null}
 ])";
+
+// The layouts as the panels write them back to the config.
+nc::config::Value SaveLayouts(const Layouts &_layouts)
+{
+    nc::config::Value array{rapidjson::kArrayType};
+    for( const auto &layout : _layouts )
+        array.PushBack(SaveLayout(*layout), nc::config::g_CrtAllocator);
+    return array;
+}
+
+std::string Replaced(std::string _text, std::string_view _what, std::string_view _with)
+{
+    const auto pos = _text.find(_what);
+    REQUIRE(pos != std::string::npos);
+    return _text.replace(pos, _what.size(), _with);
+}
+
+const auto g_LayoutsPath = "filePanel.layout.layouts_v1";
+const auto g_CustomLayoutVI = R"({"title": "Custom Layout VI", "disabled": null})";
+
+// The config of a build with Columns in slot 6: the defaults it ships, and the layouts an earlier
+// build saved, which replace the default ones.
+std::string Defaults()
+{
+    return R"({"filePanel": {"layout": {"layouts_v1": )" +
+           Replaced(g_SavedLegacyLayouts, g_CustomLayoutVI, R"({"title": "Columns", "columns": {}})") + "}}}";
+}
+
+std::string Overwrites(const std::string &_layouts)
+{
+    return R"({"filePanel": {"layout": {"layouts_v1": )" + _layouts + "}}}";
+}
 
 } // namespace
 
@@ -180,8 +214,95 @@ TEST_CASE(PREFIX "restores saved layout indices")
     ten[8] = Columns();
     CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, ten) == 7);
 
-    // With an eleventh slot, index 10 is that slot.
+    // Panels only switch to the ten slots, so a saved 10 is always the old Columns view, also when
+    // the layouts have an eleventh entry.
     Layouts eleven = ten;
-    eleven.emplace_back(Disabled("Eleventh"));
-    CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, eleven) == 10);
+    eleven.emplace_back(std::make_shared<const PanelViewLayout>(
+        PanelViewLayout{.name = "Eleventh", .layout = PanelGalleryViewLayout{}}));
+    CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, eleven) == 7);
+    eleven[7] = Disabled("Slot");
+    eleven[8] = Disabled("Slot");
+    CHECK(RestorableLayoutIndex(LegacyColumnsLayoutIndex, eleven) == -1);
+}
+
+TEST_CASE(PREFIX "adds Columns to an upgraded config once, so that turning it off lasts")
+{
+    using nc::config::ConfigImpl;
+    const auto done = ColumnsLayoutAddedConfigPath(g_LayoutsPath);
+    CHECK(done == "filePanel.layout.columnsLayoutAdded");
+    const auto storage = std::make_shared<nc::config::NonPersistentOverwritesStorage>(Overwrites(g_SavedLegacyLayouts));
+    {
+        ConfigImpl config{Defaults(), storage};
+        CHECK_FALSE(config.GetBool(done));
+        REQUIRE(AddColumnsLayoutOnce(config, g_LayoutsPath));
+        CHECK(config.GetBool(done));
+        auto layouts = LoadLayouts(config.Get(g_LayoutsPath));
+        REQUIRE(layouts.size() == 10);
+        CHECK(layouts[5]->type() == PanelViewLayout::Type::FolderColumns);
+        // The user turns slot 6 off again.
+        layouts[5] = Disabled("Custom Layout VI");
+        config.Set(g_LayoutsPath, SaveLayouts(layouts));
+    }
+    // The next launch
+    ConfigImpl config{Defaults(), storage};
+    CHECK(config.GetBool(done));
+    CHECK_FALSE(AddColumnsLayoutOnce(config, g_LayoutsPath));
+    const auto layouts = LoadLayouts(config.Get(g_LayoutsPath));
+    REQUIRE(layouts.size() == 10);
+    CHECK(layouts[5]->is_disabled());
+}
+
+TEST_CASE(PREFIX "turning off Columns in another slot does not bring it back in slot 6")
+{
+    using nc::config::ConfigImpl;
+    const auto saved = Replaced(g_SavedLegacyLayouts,
+                                R"({"title": "Custom Layout VII", "disabled": null})",
+                                R"({"title": "Columns", "columns": {}})");
+    const auto storage = std::make_shared<nc::config::NonPersistentOverwritesStorage>(Overwrites(saved));
+    {
+        ConfigImpl config{Defaults(), storage};
+        CHECK_FALSE(AddColumnsLayoutOnce(config, g_LayoutsPath));
+        CHECK(config.GetBool(ColumnsLayoutAddedConfigPath(g_LayoutsPath)));
+        auto layouts = LoadLayouts(config.Get(g_LayoutsPath));
+        REQUIRE(layouts.size() == 10);
+        CHECK(layouts[5]->is_disabled());
+        CHECK(layouts[6]->type() == PanelViewLayout::Type::FolderColumns);
+        layouts[6] = Disabled("Custom Layout VII");
+        config.Set(g_LayoutsPath, SaveLayouts(layouts));
+    }
+    ConfigImpl config{Defaults(), storage};
+    CHECK_FALSE(AddColumnsLayoutOnce(config, g_LayoutsPath));
+    const auto layouts = LoadLayouts(config.Get(g_LayoutsPath));
+    REQUIRE(layouts.size() == 10);
+    for( const auto &layout : layouts )
+        CHECK(layout->type() != PanelViewLayout::Type::FolderColumns);
+}
+
+TEST_CASE(PREFIX "adding Columns once leaves the other saved entries as they are")
+{
+    using nc::config::ConfigImpl;
+    // An entry this build can't read stays in the config for a build that can.
+    const auto saved = Replaced(g_SavedLegacyLayouts,
+                                R"({"title": "Custom Layout IX", "disabled": null})",
+                                R"({"title": "From the future", "hologram": {}})");
+    ConfigImpl config{Defaults(), std::make_shared<nc::config::NonPersistentOverwritesStorage>(Overwrites(saved))};
+    REQUIRE(AddColumnsLayoutOnce(config, g_LayoutsPath));
+    const auto after = config.Get(g_LayoutsPath);
+    REQUIRE(after.IsArray());
+    REQUIRE(after.Size() == 10);
+    CHECK(LoadLayout(after[5])->type() == PanelViewLayout::Type::FolderColumns);
+    CHECK(after[8].HasMember("hologram"));
+    const auto before = ParseJSON(saved);
+    for( rapidjson::SizeType i = 0; i < 10; ++i )
+        if( i != 5 )
+            CHECK(after[i] == before[i]);
+}
+
+TEST_CASE(PREFIX "a config with the new defaults is only marked")
+{
+    nc::config::ConfigImpl config{Defaults(), std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    const auto before = config.Get(g_LayoutsPath);
+    CHECK_FALSE(AddColumnsLayoutOnce(config, g_LayoutsPath));
+    CHECK(config.GetBool(ColumnsLayoutAddedConfigPath(g_LayoutsPath)));
+    CHECK(config.Get(g_LayoutsPath) == before);
 }
