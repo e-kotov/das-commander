@@ -109,17 +109,33 @@ private:
     Axis m_Axis = Axis::Undecided;
 };
 
+// Whether the view lists folders on a host before the user opens them: the enclosing folders after a
+// jump and the folder under the cursor. Only the native file system, which lists folders side by
+// side, and archives, which list from an index in memory. Other hosts can serialise their listings:
+// FTP lists through one connection under a lock (see NetFTP/Host.cpp) and can't be asked for its
+// cache only, so a listing the user didn't ask for could hold up the panel's own navigation. There,
+// the columns build up as the user opens folders.
+[[nodiscard]] inline bool ListsSpeculatively(bool _native, bool _immutable) noexcept
+{
+    return _native || _immutable;
+}
+
+// Whether the column of the nearest enclosing folder, once loaded, scrolls into view. Not when the
+// user has scrolled the strip sideways since the view last placed it (_settled_offset), also when
+// the folder arrives after the tab was in the background: the strip stays where the user put it.
+[[nodiscard]] inline bool RevealsLoadedParent(bool _nearest, double _offset, double _settled_offset) noexcept
+{
+    return _nearest && std::abs(_offset - _settled_offset) < 0.5;
+}
+
 // At most this many columns of enclosing folders are shown in front of the current one.
 inline constexpr std::size_t MaxAncestorColumns = 12;
 
-// How many enclosing folders to load after arriving at a folder other than by stepping in or out.
-// The native file system lists folders side by side, and archives list from an index in memory.
-// Other hosts can serialise their listings: FTP lists through one connection under a lock (see
-// NetFTP/Host.cpp) and has no way to ask its cache only, so even one speculative listing could hold
-// up the panel's own navigation. Those get no columns in front until the user steps out.
-[[nodiscard]] inline std::size_t AncestorsToLoad(bool _lists_locally) noexcept
+// How many enclosing folders to load after arriving at a folder other than by stepping in or out,
+// on a host that ListsSpeculatively() or not.
+[[nodiscard]] inline std::size_t AncestorsToLoad(bool _lists_speculatively) noexcept
 {
-    return _lists_locally ? MaxAncestorColumns : 0;
+    return _lists_speculatively ? MaxAncestorColumns : 0;
 }
 
 // One enclosing folder to load for the columns in front of the current one.
@@ -224,5 +240,32 @@ private:
     };
     return !_requested.empty() && trimmed(_shown) == trimmed(_requested);
 }
+
+// The listing of the folder under the cursor, for the column after the current one. A view that isn't
+// in a window, like a tab in the background, starts none: it remembers that one is needed and, once
+// shown, requests the folder under the cursor then, once.
+class ChildListingGate
+{
+public:
+    // Whether to start a listing now; while hidden, remembers to request one when shown.
+    [[nodiscard]] bool MayStart(bool _shown) noexcept
+    {
+        m_Needed = !_shown;
+        return _shown;
+    }
+
+    // The view left its window; _loading tells whether a listing was still on its way (and is
+    // cancelled by the caller).
+    void Suspend(bool _loading) noexcept { m_Needed = m_Needed || _loading; }
+
+    // No listing needed any more, e.g. the cursor is on a file now.
+    void Drop() noexcept { m_Needed = false; }
+
+    // The view is shown again: returns whether to request the folder under the cursor.
+    [[nodiscard]] bool Resume() noexcept { return std::exchange(m_Needed, false); }
+
+private:
+    bool m_Needed = false;
+};
 
 } // namespace nc::panel::columns

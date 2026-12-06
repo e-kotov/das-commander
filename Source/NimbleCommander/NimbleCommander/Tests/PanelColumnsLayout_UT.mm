@@ -124,10 +124,14 @@ TEST_CASE(PREFIX "enclosing folders are loaded nearest first, each placed in fro
     CHECK(limited.back().on_path == "d8");
 }
 
-TEST_CASE(PREFIX "enclosing folders are loaded speculatively only where listing is local")
+TEST_CASE(PREFIX "folders are listed speculatively only where listing is local")
 {
     // FTP, for one, lists through a single connection under a lock and can't be asked for its cache
-    // only: even one speculative listing could hold up the panel's own navigation.
+    // only: even one speculative listing could hold up the panel's own navigation. One rule decides
+    // for the enclosing folders after a jump and for the folder under the cursor.
+    CHECK(ListsSpeculatively(true, false));        // the native file system
+    CHECK(ListsSpeculatively(false, true));        // an archive
+    CHECK_FALSE(ListsSpeculatively(false, false)); // FTP, SFTP, WebDAV, ...
     CHECK(AncestorsToLoad(true) == MaxAncestorColumns);
     CHECK(AncestorsToLoad(false) == 0);
     CHECK(AncestorChain("/pub/releases/2026/", AncestorsToLoad(false)).empty());
@@ -197,4 +201,43 @@ TEST_CASE(PREFIX "a tab in the background stops loading enclosing folders and re
     CHECK_FALSE(batches.Start(false));
     batches.Cancel();
     CHECK_FALSE(batches.Resume());
+}
+
+TEST_CASE(PREFIX "a tab in the background starts no listing of the folder under the cursor")
+{
+    ChildListingGate gate;
+    CHECK(gate.MayStart(true));
+    CHECK_FALSE(gate.Resume());
+
+    // A navigation finishes while the tab is in the background and the cursor moves twice: no
+    // listing starts, and one request for the latest cursor follows once the tab is shown.
+    CHECK_FALSE(gate.MayStart(false));
+    CHECK_FALSE(gate.MayStart(false));
+    CHECK(gate.Resume());
+    CHECK_FALSE(gate.Resume());
+
+    // A listing still loading when the tab goes to the background is requested again.
+    CHECK(gate.MayStart(true));
+    gate.Suspend(true);
+    CHECK(gate.Resume());
+    // One that had arrived is not.
+    CHECK(gate.MayStart(true));
+    gate.Suspend(false);
+    CHECK_FALSE(gate.Resume());
+
+    // The cursor moved to a file meanwhile: nothing to request.
+    CHECK_FALSE(gate.MayStart(false));
+    gate.Drop();
+    CHECK_FALSE(gate.Resume());
+}
+
+TEST_CASE(PREFIX "a loaded parent column scrolls into view only if the user hasn't scrolled the strip")
+{
+    CHECK(RevealsLoadedParent(true, 0., 0.));
+    CHECK(RevealsLoadedParent(true, 200., 200.));
+    // Scrolled sideways since the view placed the strip, e.g. while the tab was in the background
+    CHECK_FALSE(RevealsLoadedParent(true, 120., 200.));
+    CHECK_FALSE(RevealsLoadedParent(true, 200., 0.));
+    // Columns further out never scroll into view.
+    CHECK_FALSE(RevealsLoadedParent(false, 200., 200.));
 }
