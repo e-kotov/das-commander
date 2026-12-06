@@ -324,6 +324,8 @@ PreviewKind KindOf(const FileIdentity &_file)
     struct stat st;
     if( const char *const path = volume.fileSystemRepresentation; path && stat(path, &st) == 0 )
         [self drop:m_Kept.RemoveOnDevice(static_cast<uint64_t>(st.st_dev)) reason:"volume ejected"];
+    else // Which views are on it is unknown: none may keep the volume busy.
+        [self dropAll:"volume ejected"];
 }
 
 // A background load queued from a window that is closing is no longer wanted.
