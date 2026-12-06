@@ -202,7 +202,7 @@
   "Source/Term/tests/ShellTask_IT.cpp": 406,
   "Source/Utility/Utility.xcodeproj/project.pbxproj": 1,
   "Source/Utility/resources/Localizable.xcstrings": 72,
-  "Source/Utility/source/FSEventsFileUpdateImpl.cpp": 73,
+  "Source/Utility/source/FSEventsFileUpdateImpl.cpp": 63,
   "Source/Utility/tests/Tags_UT.mm": 3,
   "Source/Utility/tests/_Utility_UT.cpp": 1,
   "Source/VFS/VFS.xcodeproj/project.pbxproj": 26,
