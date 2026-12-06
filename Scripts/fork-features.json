@@ -105,5 +105,11 @@
   },
   "Columns view": {
     "manual": "Choose View > View Mode > Columns. Select a folder and check that its children appear on the right. Press Right to enter and Left to return. Click a file in a child column and a sibling in an ancestor column, and check navigation, the cursor and the panel path. Check empty folders, rapid cursor movement, and ordinary file operations in the current column. Turn on Expandable Folders, switch to Full and back, and restore Columns after a relaunch."
+  },
+  "Viewer defaults by file type": {
+    "tests": [
+      "Source/Viewer/tests/FileTypeMode_UT.cpp"
+    ],
+    "manual": "In Settings > Viewer > File Type Defaults, check the four presets and save a change. Open a source file, a PDF and an image through Internal Viewer. Switch one PDF to Hex, open another PDF and check it opens in Hex while images still open in Preview. Reopen the app, clear remembered choices and check the PDF default again. Repeat with the Viewer in the opposite panel."
   }
 }

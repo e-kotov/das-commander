@@ -2,6 +2,7 @@
 #include "ViewerViewController.h"
 #include "ViewerFooter.h"
 #include "ViewerSearchView.h"
+#include <Viewer/FileTypeMode.h>
 #include <Viewer/Log.h>
 #include <Viewer/Localizable.h>
 #include <VFS/VFS.h>
@@ -218,38 +219,29 @@ struct BackgroundFileOpener {
     dispatch_assert_main_queue();
     assert(self.view != nil);
 
-    // try to load a saved info if any
-    if( auto info = m_History->EntryByPath(m_GlobalFilePath) ) {
-        auto options = m_History->Options();
-        const std::optional<std::string> language = options.language ? info->language : std::nullopt;
-        if( options.encoding && options.mode ) {
-            [m_View setKnownFile:m_ViewerFileWindow encoding:info->encoding mode:info->view_mode language:language];
-        }
-        else {
-            [m_View setFile:m_ViewerFileWindow];
-            if( options.encoding )
-                m_View.encoding = info->encoding;
-            if( options.mode )
-                m_View.mode = info->view_mode;
-        }
-        // a bit suboptimal now - may re-layout after first one
+    const auto info = m_History->EntryByPath(m_GlobalFilePath);
+    const auto options = m_History->Options();
+    const auto saved_mode = info && options.mode ? std::optional{info->view_mode} : std::nullopt;
+    const auto mode = InitialFileTypeMode(*m_Config, m_Path, saved_mode);
+    std::optional<nc::utility::Encoding> encoding;
+    if( info && options.encoding ) {
+        encoding = info->encoding;
+    }
+    else if( !info && m_Config->GetBool(g_ConfigRespectComAppleTextEncoding) ) {
+        const auto attribute = EncodingFromXAttr(m_OriginalFile);
+        if( attribute != nc::utility::Encoding::ENCODING_INVALID )
+            encoding = attribute;
+    }
+    const auto language = info && options.language ? info->language : std::nullopt;
+    [m_View setFile:m_ViewerFileWindow encoding:encoding mode:mode language:language];
+
+    if( info ) {
         if( options.wrapping )
             m_View.wordWrap = info->wrapping;
         if( options.position )
             m_View.verticalPositionInBytes = info->position;
         if( options.selection )
             m_View.selectionInFile = info->selection;
-        if( language )
-            m_View.language = language.value();
-    }
-    else {
-        [m_View setFile:m_ViewerFileWindow];
-        if( m_Config->GetBool(g_ConfigRespectComAppleTextEncoding) ) {
-            if( const nc::utility::Encoding encoding = EncodingFromXAttr(m_OriginalFile);
-                encoding != nc::utility::Encoding::ENCODING_INVALID ) {
-                m_View.encoding = encoding;
-            }
-        }
     }
 
     m_View.hotkeyDelegate = self;
@@ -610,6 +602,14 @@ struct BackgroundFileOpener {
     });
 }
 
+- (void)selectViewerMode:(nc::viewer::ViewMode)_mode
+{
+    if( !self.isOpened )
+        return;
+    m_View.mode = _mode;
+    nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)_event
 {
     using namespace nc::viewer;
@@ -635,15 +635,15 @@ struct BackgroundFileOpener {
         {reinterpret_cast<const int *>(&tags), sizeof(tags) / sizeof(int)}, event_shortcut, "viewer.");
 
     if( event_action_tag == tags.toggle_text ) {
-        [m_View setMode:ViewMode::Text];
+        [self selectViewerMode:ViewMode::Text];
         return true;
     }
     if( event_action_tag == tags.toggle_hex ) {
-        [m_View setMode:ViewMode::Hex];
+        [self selectViewerMode:ViewMode::Hex];
         return true;
     }
     if( event_action_tag == tags.toggle_preview ) {
-        [m_View setMode:ViewMode::Preview];
+        [self selectViewerMode:ViewMode::Preview];
         return true;
     }
     if( event_action_tag == tags.show_goto ) {
@@ -664,9 +664,9 @@ struct BackgroundFileOpener {
 {
     dispatch_assert_main_queue();
     if( _object == m_View.footer ) {
-        if( [_key_path isEqualToString:@"mode"] ) {
-            m_View.mode = m_View.footer.mode;
-        }
+        // The view also updates the footer when opening a file. Only a mismatch is a user choice.
+        if( [_key_path isEqualToString:@"mode"] && m_View.mode != m_View.footer.mode )
+            [self selectViewerMode:m_View.footer.mode];
         if( [_key_path isEqualToString:@"encoding"] ) {
             m_View.encoding = m_View.footer.encoding;
         }

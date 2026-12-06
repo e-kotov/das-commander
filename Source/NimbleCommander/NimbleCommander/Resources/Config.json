@@ -493,6 +493,16 @@
 
         /** Viewer placement: -1 uses the legacy modalMode, 0 separate window, 1 same window, 2 opposite panel. */
         "presentation": -1,
+
+        /** Initial display: -1 Automatic, 0 Text, 1 Hex, 2 Preview. */
+        "typeDefaults": {
+            "text": 0,
+            "pdfAndImage": 2,
+            "documentAndMedia": 2,
+            "other": -1
+        },
+        "rememberTypeModes": true,
+        "rememberedTypeModes": {},
         
         /**
          * Size of a window thru which viewer should show contents of a file, integer enumeration:

@@ -18,6 +18,7 @@
 #include "ViewerFooter.h"
 #include "ViewerSearchView.h"
 #include <algorithm>
+#include <atomic>
 
 namespace nc::viewer {
 
@@ -33,6 +34,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     std::shared_ptr<nc::viewer::DataBackend> m_Data; // may be nullptr
 
     std::optional<std::filesystem::path> m_NativeStoredFile;
+    std::shared_ptr<std::atomic_bool> m_PreviewCopy;
 
     // layout
     bool m_WrapWords;
@@ -172,29 +174,36 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
 }
 
 - (void)setFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
+       encoding:(std::optional<nc::utility::Encoding>)_encoding
+           mode:(std::optional<nc::viewer::ViewMode>)_mode
+       language:(const std::optional<std::string> &)_language
 {
     using namespace nc;
     using namespace nc::viewer;
-    utility::Encoding encoding = utility::EncodingFromName(m_Config->GetString(g_ConfigDefaultEncoding).c_str());
-    if( encoding == utility::Encoding::ENCODING_INVALID )
-        encoding = utility::Encoding::ENCODING_MACOS_ROMAN_WESTERN; // this should not happen, but just to be sure
+    StaticDataBlockAnalysis stat{};
+    if( !_mode || (!_encoding && m_Config->GetBool(g_ConfigAutoDetectEncoding)) )
+        DoStaticDataBlockAnalysis(_file->Window(), _file->WindowSize(), &stat);
 
-    StaticDataBlockAnalysis stat;
-    DoStaticDataBlockAnalysis(_file->Window(), _file->WindowSize(), &stat);
-    if( m_Config->GetBool(g_ConfigAutoDetectEncoding) ) {
-        if( stat.likely_utf16_le )
-            encoding = utility::Encoding::ENCODING_UTF16LE;
-        else if( stat.likely_utf16_be )
-            encoding = utility::Encoding::ENCODING_UTF16BE;
-        else if( stat.can_be_utf8 )
-            encoding = utility::Encoding::ENCODING_UTF8;
-        else
-            encoding = utility::Encoding::ENCODING_MACOS_ROMAN_WESTERN;
+    if( !_encoding ) {
+        if( m_Config->GetBool(g_ConfigAutoDetectEncoding) ) {
+            if( stat.likely_utf16_le )
+                _encoding = utility::Encoding::ENCODING_UTF16LE;
+            else if( stat.likely_utf16_be )
+                _encoding = utility::Encoding::ENCODING_UTF16BE;
+            else if( stat.can_be_utf8 )
+                _encoding = utility::Encoding::ENCODING_UTF8;
+        }
+        else {
+            const auto configured = utility::EncodingFromName(m_Config->GetString(g_ConfigDefaultEncoding).c_str());
+            if( configured != utility::Encoding::ENCODING_INVALID )
+                _encoding = configured;
+        }
     }
 
-    ViewMode mode = stat.is_binary ? ViewMode::Hex : ViewMode::Text;
-
-    [self setKnownFile:_file encoding:encoding mode:mode language:std::nullopt];
+    [self setKnownFile:std::move(_file)
+              encoding:_encoding.value_or(utility::Encoding::ENCODING_MACOS_ROMAN_WESTERN)
+                  mode:_mode.value_or(stat.is_binary ? ViewMode::Hex : ViewMode::Text)
+              language:_language];
 }
 
 - (void)setKnownFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
@@ -205,7 +214,9 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     using namespace nc::viewer;
     assert(_encoding != nc::utility::Encoding::ENCODING_INVALID);
 
-    m_File = _file;
+    if( m_File && m_File != _file )
+        [self detachFromFile];
+    m_File = std::move(_file);
     m_Data = std::make_shared<DataBackend>(m_File, _encoding);
 
     self.mode = _mode;
@@ -222,10 +233,16 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     m_Footer.wrapLines = m_WrapWords;
 }
 
+- (void)dealloc
+{
+    [self cancelPreviewCopy];
+}
+
 - (void)detachFromFile
 {
     dispatch_assert_main_queue();
 
+    [self cancelPreviewCopy];
     [m_View removeFromSuperview];
     m_View = nil;
     m_Data = nullptr;
@@ -239,9 +256,9 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     const bool attach_to_bottom = m_Config->GetBool(g_ConfigStickToBottomOnRefresh) &&
                                   [m_View respondsToSelector:@selector(isAtTheEnd)] && [m_View isAtTheEnd];
 
+    [self cancelPreviewCopy];
     m_File = _file;
     m_Data = std::make_shared<DataBackend>(m_File, m_Data->Encoding());
-    m_NativeStoredFile = std::nullopt;
     m_Footer.fileSize = m_File->FileSize();
     if( [m_View respondsToSelector:@selector(attachToNewBackend:)] ) {
         [m_View attachToNewBackend:m_Data];
@@ -391,19 +408,48 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
                                                                    views:views]];
 }
 
+- (void)cancelPreviewCopy
+{
+    if( m_PreviewCopy ) {
+        m_PreviewCopy->store(true);
+        m_PreviewCopy.reset();
+    }
+    m_NativeStoredFile.reset();
+}
+
 - (std::filesystem::path)previewPath
 {
-    if( m_File->File()->Host()->IsNativeFS() ) {
-        return m_File->File()->Path();
-    }
-    else {
-        if( !m_NativeStoredFile )
-            m_NativeStoredFile = nc::vfs::easy::CopyFileToTempStorage(
-                m_File->File()->Path(), *m_File->File()->Host(), *m_TempFileStorage);
-        if( m_NativeStoredFile )
-            return *m_NativeStoredFile;
+    const auto file = m_File->File();
+    if( file->Host()->IsNativeFS() )
+        return file->Path();
+    if( m_NativeStoredFile )
+        return *m_NativeStoredFile;
+    if( m_PreviewCopy )
         return {};
-    }
+
+    const auto request = std::make_shared<std::atomic_bool>(false);
+    m_PreviewCopy = request;
+    auto *const storage = m_TempFileStorage;
+    __weak NCViewerView *const weak_self = self;
+    dispatch_to_background([file, request, storage, weak_self] {
+        const auto host = file->Host();
+        auto path =
+            nc::vfs::easy::CopyFileToTempStorage(file->Path(), *host, *storage, [request] { return request->load(); });
+        dispatch_to_main_queue([weak_self, request, path = std::move(path)] {
+            NCViewerView *const view = weak_self;
+            if( !view || view->m_PreviewCopy != request )
+                return;
+            view->m_PreviewCopy.reset();
+            view->m_NativeStoredFile = path;
+            if( [view->m_View respondsToSelector:@selector(attachToNewFilepath:)] ) {
+                if( path )
+                    [view->m_View attachToNewFilepath:*path];
+                else
+                    view.mode = nc::viewer::ViewMode::Hex;
+            }
+        });
+    });
+    return {};
 }
 
 - (void)setFocusRingType:(NSFocusRingType)focusRingType

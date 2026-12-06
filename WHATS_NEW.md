@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Viewer mode by file type.** Open **Settings → Viewer → File Type Defaults** to pick the
+  initial mode. Text and source code open as Text, PDFs, images, documents and media use Quick
+  Look, and other files use automatic text or binary detection. The Viewer can remember manual
+  Text, Hex, or Preview choices for each extension.
+
 - **Expandable folders in List view.** Turn on **View → Expandable Folders** (`Option + Cmd + E`)
   to peek into folders in place, like Finder's list view. `Right` expands the folder under the
   cursor, and pressing it again steps into it. `Left` collapses the folder, or steps back out to

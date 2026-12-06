@@ -23,8 +23,7 @@
         m_Preview.translatesAutoresizingMaskIntoConstraints = false;
         [self addFillingSubview:m_Preview];
 
-        if( const auto url = [NSURL fileURLWithPath:[NSString stringWithUTF8StdString:m_Path]] )
-            m_Preview.previewItem = url;
+        [self attachToNewFilepath:m_Path];
     }
     return self;
 }
@@ -32,9 +31,10 @@
 - (void)attachToNewFilepath:(std::filesystem::path)_path
 {
     m_Path = _path;
-    if( const auto url = [NSURL fileURLWithPath:[NSString stringWithUTF8StdString:m_Path]] ) {
-        m_Preview.previewItem = nil;
-        m_Preview.previewItem = url;
+    m_Preview.previewItem = nil;
+    if( !m_Path.empty() ) {
+        if( NSString *const path = [NSString stringWithUTF8StdString:m_Path] )
+            m_Preview.previewItem = [NSURL fileURLWithPath:path];
     }
 }
 
