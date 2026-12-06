@@ -129,4 +129,15 @@ TEST_CASE("Viewer extension rules can be listed, added, changed and removed")
     CHECK(ExtensionModes(config).empty());
     CHECK(InitialFileTypeMode(config, "/in/report.pdf", {}) == ViewMode::Preview);
 }
+
+TEST_CASE("Next Viewer Mode cycles Text, Hex and Preview")
+{
+    CHECK(NextViewMode(ViewMode::Text) == ViewMode::Hex);
+    CHECK(NextViewMode(ViewMode::Hex) == ViewMode::Preview);
+    CHECK(NextViewMode(ViewMode::Preview) == ViewMode::Text);
+    ViewMode mode = ViewMode::Preview;
+    for( int i = 0; i < 3; ++i )
+        mode = NextViewMode(mode);
+    CHECK(mode == ViewMode::Preview);
+}
 } // namespace ViewerFileTypeModeTests

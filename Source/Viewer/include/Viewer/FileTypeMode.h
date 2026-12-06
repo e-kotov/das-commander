@@ -57,6 +57,9 @@ InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::
 // the earlier choices.
 void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewMode _mode);
 
+// The mode after _mode for Next Viewer Mode: Text, Hex, Preview, then Text again.
+[[nodiscard]] ViewMode NextViewMode(ViewMode _mode) noexcept;
+
 // Extension rules: a mode for every file with an extension, set in Settings or remembered from the
 // Viewer. The key is a lowercase extension without the dot, or "@name" for extensionless text files
 // known by name, such as "@makefile".

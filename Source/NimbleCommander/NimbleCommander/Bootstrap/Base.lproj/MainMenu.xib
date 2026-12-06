@@ -946,6 +946,12 @@ DQ
                                     <action selector="OnFileInternalBigViewCommand:" target="-1" id="907"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Next Viewer Mode" tag="15082" id="DCc-nv-001">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="onNextViewerMode:" target="-1" id="DCc-nv-002"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="External Editor" tag="15081" id="IBo-yJ-DeD">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>

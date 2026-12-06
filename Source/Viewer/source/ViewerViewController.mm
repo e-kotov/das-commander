@@ -645,6 +645,11 @@ struct BackgroundFileOpener {
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
 
+- (void)selectNextViewerMode
+{
+    [self selectViewerMode:nc::viewer::NextViewMode(m_View.mode)];
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)_event
 {
     using namespace nc::viewer;

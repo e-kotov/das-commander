@@ -47,4 +47,7 @@ class ActionsShortcutsManager;
 
 - (void)markSelection:(CFRange)_selection forSearchTerm:(std::string)_request;
 
+// Das Commander: switches Text, Hex and Preview in turn like Cmd-1/2/3, remembering the mode by file type
+- (void)selectNextViewerMode;
+
 @end

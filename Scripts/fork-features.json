@@ -127,5 +127,11 @@
       "Source/Viewer/tests/UltraViewer_UT.cpp"
     ],
     "manual": "Settings > UltraViewer shows Prepare previews in the background (on), Keep recent previews ready (Default for this Mac) and Also in Low Power Mode (off), and each change persists. With a log stream for subsystem pro.ekotov.dascommander, category PreviewTiming, at debug level: open the Viewer in the opposite panel on an EPUB, wait until it is drawn, step to another file and back: the book appears at once and the log shows 'kept preview used'. Close the Viewer, rest the cursor on a different EPUB or Word file for half a second ('preload' in the log), then open the Viewer: it shows without loading again. Rest on two EPUBs within 10 seconds: only the first is preloaded. Touch a kept file and show it again: the log shows 'dropped (file changed)' and the preview loads afresh. Set Keep recent previews ready to None: kept previews are dropped and nothing is preloaded. Copy an EPUB to a mounted disk image, view it, step away and eject the image: the eject succeeds and the log shows 'dropped (volume ejected)'. Quit with kept previews and with the Viewer open: no crash."
+  },
+  "Next Viewer Mode": {
+    "tests": [
+      "Source/Viewer/tests/FileTypeMode_UT.cpp"
+    ],
+    "manual": "In Settings > Viewer select Opposite panel. With no Viewer shown, Command > Next Viewer Mode is disabled and Shift-F3 does nothing. Open the Viewer on a PDF with F3, keep the keyboard in the file panel and press Shift-F3 three times: Preview, Text, Hex, Preview; the panel keeps the cursor and focus. Leave it in Hex, move to another PDF: it opens in Hex and Settings > Viewer Modes shows a pdf rule; switch back to Preview. With View > Viewer Opens Files As set to Hex, Shift-F3 still switches but adds no rule. Open a second window or switch tabs and check that only the Viewer on screen in the front window changes. Rebind the command in Settings > Hotkeys."
   }
 }

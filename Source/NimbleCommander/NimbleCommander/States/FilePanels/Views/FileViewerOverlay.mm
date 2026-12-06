@@ -243,6 +243,17 @@ double NowMS()
     os_log_debug(TimingLog(), "t=%.3f shown %{public}s", NowMS(), m_Title.stringValue.UTF8String);
 }
 
+- (bool)canSwitchViewerMode
+{
+    return m_Viewer != nil && m_Viewer.isOpened && m_Viewer.view.superview == self;
+}
+
+- (void)selectNextViewerMode
+{
+    if( self.canSwitchViewerMode )
+        [m_Viewer selectNextViewerMode];
+}
+
 - (void)viewDidMoveToSuperview
 {
     [super viewDidMoveToSuperview];

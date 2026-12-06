@@ -97,6 +97,7 @@ PanelActionsMap BuildPanelActionsMap(nc::config::Config &_global_config,
     add(@selector(onSetViewerModeText:), new SetViewerForcedMode{0});
     add(@selector(onSetViewerModeHex:), new SetViewerForcedMode{1});
     add(@selector(onSetViewerModePreview:), new SetViewerForcedMode{2});
+    add(@selector(onNextViewerMode:), new NextViewerMode);
     add(@selector(onToggleViewLayout1:), new ToggleLayout{0});
     add(@selector(onToggleViewLayout2:), new ToggleLayout{1});
     add(@selector(onToggleViewLayout3:), new ToggleLayout{2});

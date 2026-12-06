@@ -42,6 +42,10 @@
 - **Internal Viewer in the opposite panel.** Choose **Opposite panel** in **Settings → Viewer**.
   The Viewer follows the focused file while you browse. Invoke **Internal Viewer** again or click
   the close button to restore the file panel.
+- **Next Viewer Mode.** While the Viewer is shown in the opposite panel, **Command → Next Viewer
+  Mode** (`Shift + F3`) switches it between Text, Hex and Preview without leaving the file panel,
+  and the choice is remembered for the file type as with `Cmd + 1/2/3` in the Viewer. Change the
+  shortcut in **Settings → Hotkeys**.
 - **Columns view.** Choose **View → View Mode → Columns** to browse the current folder and its
   children side by side. Select a folder to show its contents in the next column, use Right and
   Left to enter and leave folders, or click a neighboring column to navigate there. Like Finder's

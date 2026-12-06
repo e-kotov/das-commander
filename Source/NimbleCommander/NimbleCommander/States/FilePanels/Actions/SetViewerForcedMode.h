@@ -16,4 +16,12 @@ private:
     int m_Mode; // nc::viewer::AutomaticFileTypeMode follows the file type
 };
 
+// Command ▸ Next Viewer Mode (Shift-F3): switches the Viewer shown in the opposite panel of this window
+// to the next of Text, Hex and Preview while the keyboard stays in the panel, as Cmd-1/2/3 do in the
+// Viewer. Disabled while no Viewer with a file is on screen in this window.
+struct NextViewerMode final : PanelAction {
+    [[nodiscard]] bool Predicate(PanelController *_target) const override;
+    void Perform(PanelController *_target, id _sender) const override;
+};
+
 } // namespace nc::panel::actions
