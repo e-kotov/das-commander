@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.4.0. See
+This guide covers Das Commander 2.5.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -425,13 +425,16 @@ When filtered-out items are configured to still be shown, and a key modifier is 
 Using normal keyboard navigation (Arrows, Home, End, etc.) while holding the modifier will restrict the cursor movement to only the matching files.
 
 ## View Modes
-Das Commander can display the contents of a panel in three modes: Brief, List, and Gallery.
+Das Commander can display the contents of a panel in four modes: Brief, List, Gallery, and Columns.
 
 - Brief mode shows only basic item information, such as the filename, icon, and tag colors, and arranges the items in consecutive columns.
   This allows more items to fit on the screen and enables the cursor to move both vertically and horizontally.
 - List mode displays panel items in a table format, where each row represents a single item and each column represents an attribute.
   This mode allows only vertical cursor movement.
 - Gallery mode displays items horizontally as labeled icons at the bottom of the panel, along with an interactive Quick Look preview of the currently focused item.
+- Columns mode works like Finder's column view: the enclosing folders are shown as columns on the left and the contents of the folder under the cursor on the right.
+  `Right` enters a folder and `Left` goes back up; a click in another column navigates there. Swipe sideways on the trackpad, or Shift-scroll, to see earlier columns.
+  On FTP, SFTP and WebDAV connections the columns fill as you open folders, without loading folders in advance.
 
 The screenshot below shows how the same folder, `/usr/bin`, is displayed in Brief and List modes:
 
@@ -452,6 +455,13 @@ By default, Das Commander has 6 preconfigured modes, which you can switch using 
 
 You can fine-tune, rearrange, and add up to 10 custom panel layouts in `Settings > File Panels > Layouts`. Each of
 the ten slots can use any layout type: Short, List, Gallery or Columns, or be turned off.
+
+## Expandable Folders
+
+Turn on `View > Expandable Folders` (`Opt + Cmd + E`) to open folders in place in List layouts,
+like Finder's list view. `Right` expands the folder under the cursor and `Left` collapses it;
+`Opt + Right` also expands all its subfolders and `Opt + Left` collapses the folder you are in.
+Copy, move, paste and new folders keep using the panel's own folder.
 
 ## Flat View
 
@@ -908,8 +918,13 @@ The built-in viewer supports three modes:
 - **Hex Mode (`Cmd + 2`)**: displays file contents in 16-byte rows showing offsets, two 8-byte hex blocks, and decoded text.
 - **Preview Mode (`Cmd + 3`)**: renders the file using Quick Look.
 
-The viewer can open embedded inside the active window (replacing the file panels) or as a separate floating window (configurable in `Preferences > Viewer`).
-Open it with `F3` (`Command > Internal Viewer`) and close it with `Esc`.
+The viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
+Open it with `F3` (`Command > Internal Viewer`) and close it with `Esc` or `F3`.
+
+- **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Cmd + 1/2/3` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
+- **Next Viewer Mode (`Shift + F3`).** While the Viewer is shown in the opposite panel, switches it between Text, Hex and Preview without leaving the file panel.
+- **Space for the Viewer.** In `Settings > Hotkeys`, take Space off `File Panels ▶ Show Preview` and give it to `File Panels ▶ Internal Viewer` to open and close the Viewer with Space. Space on a folder still calculates its size.
+- **UltraViewer.** Previews that are slow to draw (EPUB books, Word, Excel and PowerPoint files, PDFs from 20 MB) are kept after you move on and loaded in the background while the cursor rests on such a file. `Settings > UltraViewer` turns this off, sets how many previews are kept, and whether it runs in Low Power Mode.
 
 # Integrated Terminal
 Das Commander includes a built-in terminal emulator supporting most VT100 sequences, 256 colors, and mouse input:

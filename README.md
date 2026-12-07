@@ -25,6 +25,18 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.5.0
+
+See [What's New](WHATS_NEW.md#version-250) for the full list of changes.
+
+- **[A faster Viewer and UltraViewer](Docs/Help.md#integrated-viewer)**: the Viewer in the
+  opposite panel opens files at once, keeps slow previews such as EPUB and Office files ready, and
+  opens each kind of file in its own mode.
+- **[Columns view](Docs/Help.md#view-modes)**: a Finder-like column view, available as a layout
+  type in any of the ten View Mode slots (`Ctrl + 6` by default).
+- **[Expandable folders](Docs/Help.md#expandable-folders)**: open folders in place in List layouts.
+- **Settings in groups**: the sidebar groups its pages, and the Panels tabs are now separate pages.
+
 ## New in 2.4.0
 
 See [What's New](WHATS_NEW.md#version-240) for the full list of changes.
