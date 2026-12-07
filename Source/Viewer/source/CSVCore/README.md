@@ -4,7 +4,7 @@
 
 - Repository: https://github.com/e-kotov/csv-quick-look (a fork of https://github.com/adamorad/csv-quick-look)
 - Branch: `perf/incremental-loading`
-- Commit: `6ab96d859122ecfb04c1b55f1fda7bdb82b6bfb7` (also in `SOURCE_COMMIT`)
+- Commit: `6030a2ffa8612a01f61123ee7550d9209e01a4ea` (also in `SOURCE_COMMIT`)
 - Source paths: `Shared/CSVScanner.swift`, `Shared/CSVDocument.swift`
 
 They read a CSV or TSV file on demand: the first rows at once, the rest indexed in the background,
