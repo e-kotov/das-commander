@@ -22,6 +22,7 @@
 #include <Utility/NativeFSManagerImpl.h>
 #include <Utility/TemporaryFileStorageImpl.h>
 #include <VFS/ArcLA.h>
+#include "../../RoutedIO/source/RoutedIOInterfaces.h"
 #include <VFS/Native.h>
 #include <VFS/VFSSeqToRandomWrapper.h>
 #include <VFS/FileWindow.h>
@@ -694,6 +695,32 @@ TEST_CASE("Table mode shows a read error instead of reading the file again and a
     }
 }
 
+TEST_CASE("Table mode keeps text typed into the filter while the file opens", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "slow.csv";
+    WriteRows(path, 400000);
+    // Slow reads: the first rows take a few hundred milliseconds.
+    [NCViewerTableModeView setVFSReadLimit:64 << 10 delay:std::chrono::microseconds{5000} failing:false];
+    @autoreleasepool {
+        VFSTableOnScreen table(path);
+        REQUIRE(
+            RunUntil([&] { return table.Web() && [Evaluate(table.Web(), @"typeof csvInit === 'function'") boolValue]; },
+                     std::chrono::seconds(20)));
+        REQUIRE([Evaluate(table.Web(), @"generation") intValue] == 0); // the rows have not arrived yet
+        Evaluate(table.Web(),
+                 @"searchInput.focus(); searchInput.value = 'row 12'; onSearchInput({target: searchInput});");
+        [NCViewerTableModeView setVFSReadLimit:0 delay:std::chrono::microseconds{0} failing:false];
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        RunUntil([&] { return [Evaluate(table.Web(), @"viewId !== 0 && !queryBusy") boolValue]; },
+                 std::chrono::seconds(20));
+        CHECK([Evaluate(table.Web(), @"searchInput.value") isEqualToString:@"row 12"]);
+        CHECK([Evaluate(table.Web(), @"filterText") isEqualToString:@"row 12"]);
+        CHECK([Evaluate(table.Web(), @"viewId") intValue] != 0);
+    }
+}
+
 TEST_CASE("Table mode's Escape clears a filter whose text was deleted", "[.tablemode]")
 {
     Setup();
@@ -715,6 +742,58 @@ TEST_CASE("Table mode's Escape clears a filter whose text was deleted", "[.table
         CHECK([Evaluate(web, @"viewId") intValue] == 0);
     }
 }
+
+TEST_CASE("Table mode keeps a read error on screen when it redraws", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "unreadable.csv";
+    WriteRows(path, 1000);
+    [NCViewerTableModeView setVFSReadLimit:0 delay:std::chrono::microseconds{0} failing:true];
+    @autoreleasepool {
+        VFSTableOnScreen table(path);
+        const auto message = [&] {
+            return std::string{
+                [Evaluate(table.Web(), @"document.getElementById('message').textContent") ?: @"" UTF8String]};
+        };
+        REQUIRE(RunUntil([&] { return !message().empty(); }, std::chrono::seconds(10)));
+        const auto shown = message();
+        // Keys, a resize and scrolling redraw the table.
+        Evaluate(table.Web(), @"csvKey('down'); window.dispatchEvent(new Event('resize')); render();");
+        RunUntil([] { return false; }, std::chrono::milliseconds(300));
+        CHECK(message() == shown);
+    }
+}
+
+TEST_CASE("Table mode drops a reopening asked for by a file it no longer shows", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    WriteRows(dir.directory / "first.csv", 100);
+    WriteRows(dir.directory / "second.csv", 100);
+    @autoreleasepool {
+        TableOnScreen table(dir.directory / "first.csv");
+        REQUIRE(RunUntil([&] { return *table.painted == 1; }, std::chrono::seconds(20)));
+        // The first file asks to be read again; before that happens, the Viewer shows another one.
+        [table.view.host simulateFileChangeForTests];
+        [table.view openPath:dir.directory / "second.csv"];
+        REQUIRE(RunUntil([&] { return *table.painted == 2; }, std::chrono::seconds(20)));
+        RunUntil([] { return false; }, std::chrono::milliseconds(1500));
+        CHECK(*table.painted == 2); // the second file was not opened again
+    }
+}
+
+// The I/O route of the app's local files, counting its opens.
+struct CountingIO : nc::routedio::PosixIOInterfaceNative {
+    std::atomic<int> opens{0};
+    std::string last_path;
+    int open(const char *_path, int _flags, int _mode) noexcept override
+    {
+        ++opens;
+        last_path = _path;
+        return PosixIOInterfaceNative::open(_path, _flags, _mode);
+    }
+};
 
 // The Viewer's shortcuts as the app defines them.
 struct TestShortcuts : nc::utility::ActionsShortcutsManager {
@@ -979,6 +1058,60 @@ TEST_CASE("Entering Table mode closes the byte search", "[.tablemode]")
         REQUIRE_FALSE(viewer.view.searchView.hidden);
         viewer.view.footer.mode = nc::viewer::ViewMode::Table; // picked in the footer's mode menu
         CHECK(viewer.view.mode == nc::viewer::ViewMode::Table);
+        CHECK(viewer.view.searchView.hidden);
+    }
+}
+
+TEST_CASE("Table mode opens local files through the Viewer's privileged I/O route", "[.tablemode]")
+{
+    Setup();
+    CountingIO io;
+    [NCViewerTableModeView setLocalFileIOForTests:&io];
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "routed.csv";
+        WriteRows(path, 100);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(RunUntil([&] { return viewer.TableShowsRow(@"row 1"); }, std::chrono::seconds(20)));
+        CHECK(io.opens >= 1);
+        CHECK(io.last_path == path.native());
+    }
+    [NCViewerTableModeView setLocalFileIOForTests:nullptr];
+}
+
+TEST_CASE("A UTF-16 file too large for the table opens as Text", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "huge.csv";
+        {
+            std::ofstream out(path, std::ios::binary);
+            out << "\xFF\xFE" << std::string("a\0,\0b\0\n\0", 8);
+        }
+        std::filesystem::resize_file(path, (256 << 20) + 4096); // sparse: takes no disk space
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Text; }, std::chrono::seconds(10));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        CHECK(nc::viewer::ExtensionModes(viewer.config).empty()); // Text is not remembered for .csv
+    }
+}
+
+TEST_CASE("Returning to Table from a forced mode closes the byte search", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "rows.csv";
+        WriteRows(path, 100);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(viewer.view.mode == nc::viewer::ViewMode::Table);
+        viewer.config.Set(nc::viewer::ForcedViewerModeKey, static_cast<int>(nc::viewer::ViewMode::Text));
+        REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Text; }, std::chrono::seconds(5)));
+        [viewer.controller onMainMenuPerformFindAction:nil];
+        REQUIRE_FALSE(viewer.view.searchView.hidden);
+        viewer.config.Set(nc::viewer::ForcedViewerModeKey, nc::viewer::AutomaticFileTypeMode);
+        REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Table; }, std::chrono::seconds(5)));
         CHECK(viewer.view.searchView.hidden);
     }
 }

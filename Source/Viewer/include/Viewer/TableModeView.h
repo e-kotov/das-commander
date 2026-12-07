@@ -6,6 +6,10 @@
 #include <Cocoa/Cocoa.h>
 #include <VFS/VFS.h>
 
+namespace nc::routedio {
+class PosixIOInterface;
+}
+
 #include <chrono>
 #include <filesystem>
 
@@ -36,6 +40,8 @@
 // there, and make the reads small, slow or failing as they can be on a server.
 @property(class, nonatomic) bool readsLocalFilesThroughVFS;
 @property(class, nonatomic, readonly) long vfsOpens;
+// For tests: the I/O route for local files instead of RoutedIO::Default, or nullptr.
++ (void)setLocalFileIOForTests:(nc::routedio::PosixIOInterface *)_io;
 @property(class, nonatomic, readonly) long vfsReads;
 + (void)setVFSReadLimit:(long)_bytes delay:(std::chrono::microseconds)_delay failing:(bool)_failing;
 
@@ -46,5 +52,9 @@
 - (void)focusFilter;
 
 @property(nonatomic, readonly) NCViewerTableModeHost *host;
+
+// Called when the table cannot show the file at all (a UTF-16 file too large to convert), so that the
+// Viewer shows it in another mode instead.
+@property(nonatomic, copy) void (^cannotShow)(NSString *_reason);
 
 @end

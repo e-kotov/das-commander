@@ -662,11 +662,6 @@ struct BackgroundFileOpener {
     if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
     m_ModeBeforeMatch.reset(); // a choice of the user's own
-    if( _mode == nc::viewer::ViewMode::Table ) {
-        // The table has its own filter; the byte search does not apply to it.
-        m_SearchInFileQueue.Stop();
-        m_View.searchView.hidden = true;
-    }
     m_View.mode = _mode;
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
@@ -740,6 +735,12 @@ struct BackgroundFileOpener {
         // The view also updates the footer when opening a file. Only a mismatch is a user choice.
         if( [_key_path isEqualToString:@"mode"] && m_View.mode != m_View.footer.mode )
             [self selectViewerMode:m_View.footer.mode];
+        // However Table was entered (a menu, a key, the forced mode turned off): the table has its own
+        // filter, so the byte search is closed and stopped.
+        if( [_key_path isEqualToString:@"mode"] && m_View.mode == nc::viewer::ViewMode::Table ) {
+            m_SearchInFileQueue.Stop();
+            m_View.searchView.hidden = true;
+        }
         if( [_key_path isEqualToString:@"encoding"] ) {
             m_View.encoding = m_View.footer.encoding;
         }

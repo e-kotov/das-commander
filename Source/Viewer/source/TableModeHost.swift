@@ -140,7 +140,6 @@ public final class TableModeHost: NSView {
     private var pendingFocusFilter = false
     private var pageLoaded: Bool { web?.isPageLoaded ?? false }
     private var theme: [String: Any] = [:]
-    private var reopenPending = false
     private var lastReopen = -Double.infinity
     // Reopens because the file changed, since the last time it was read to its end unchanged.
     private var reopensInARow = 0
@@ -166,17 +165,14 @@ public final class TableModeHost: NSView {
     @objc public static var maxConcurrentQueries: Int { QueryStatistics.shared.maximum }
     @objc public static func resetQueryStatistics() { QueryStatistics.shared.reset() }
 
-    /// Where the rows come from: a local file read directly, or a file of a virtual file system.
-    private enum Source {
-        case path(String)
-        case vfs(name: String, opener: TableFileOpener, reader: TableFileReader, error: TableFileError)
-
-        var name: String {
-            switch self {
-            case .path(let path): return (path as NSString).lastPathComponent
-            case .vfs(let name, _, _, _): return (name as NSString).lastPathComponent
-            }
-        }
+    /// Where the rows come from: a file opened and read through the Viewer's own access to it (RoutedIO for
+    /// local files, the virtual file system for others).
+    private struct Source {
+        let name: String
+        let opener: TableFileOpener
+        let reader: TableFileReader
+        let error: TableFileError
+        var fileName: String { (name as NSString).lastPathComponent }
     }
 
     /// The state of one opened file. Its work is cancelled when it is replaced or released.
@@ -194,6 +190,7 @@ public final class TableModeHost: NSView {
         var views: [Int: CSVRowView] = [:]
         var nextViewID = 1
         var lastStatusPush = 0.0
+        var reopenScheduled = false
         var initSent = false
         var painted = false
 
@@ -223,19 +220,12 @@ public final class TableModeHost: NSView {
 
     // MARK: - Public interface
 
-    /// Shows the local file at `path`, or nothing for `nil`, cancelling the work for the previous file.
-    @objc public func open(path: String?) {
-        source = path.flatMap { $0.isEmpty ? nil : .path($0) }
-        reopensInARow = 0
-        startSession()
-    }
-
     /// Shows a file of a virtual file system, read through `reader` once `opener` has opened it.
     @objc public func open(
         name: String, opener: @escaping TableFileOpener, reader: @escaping TableFileReader,
         error: @escaping TableFileError
     ) {
-        source = .vfs(name: name, opener: opener, reader: reader, error: error)
+        source = Source(name: name, opener: opener, reader: reader, error: error)
         reopensInARow = 0
         startSession()
     }
@@ -348,7 +338,7 @@ public final class TableModeHost: NSView {
             if pageLoaded { evaluate("csvClear();") }
             return
         }
-        let session = Session(generation: Self.nextGeneration, name: source.name)
+        let session = Session(generation: Self.nextGeneration, name: source.fileName)
         Self.nextGeneration += 1
         self.session = session
         if pageLoaded { evaluate("csvClear();") }
@@ -361,30 +351,27 @@ public final class TableModeHost: NSView {
             let document: CSVDocument
             var byteSource: BlockByteSource?
             do {
-                let ext = (source.name as NSString).pathExtension.lowercased()
+                let ext = (source.fileName as NSString).pathExtension.lowercased()
                 let preferred: UInt8? = ext == "tsv" || ext == "tab" ? 0x09 : nil
-                switch source {
-                case .path(let path):
-                    document = try CSVDocument(
-                        source: CSVFileSource(url: URL(fileURLWithPath: path)), preferredDelimiter: preferred,
-                        isCancelled: isCancelled)
-                case .vfs(_, let opener, let reader, let error):
-                    let size = opener(isCancelled)
-                    if cancellation.isCancelled { return }
-                    guard size >= 0 else {
-                        let message = error() ?? CSVDocumentError.unreadableFile.localizedDescription
-                        DispatchQueue.main.async {
-                            self?.documentFailed(generation: generation, message: message, fileChanged: false)
-                        }
-                        return
+                let size = source.opener(isCancelled)
+                if cancellation.isCancelled { return }
+                guard size >= 0 else {
+                    let message = source.error() ?? CSVDocumentError.unreadableFile.localizedDescription
+                    DispatchQueue.main.async {
+                        self?.documentFailed(generation: generation, message: message, fileChanged: false)
                     }
-                    let blocks = BlockByteSource(
-                        size: Int(size), reader: reader, errorText: error, isCancelled: isCancelled)
-                    byteSource = blocks
-                    document = try CSVDocument(source: blocks, preferredDelimiter: preferred, isCancelled: isCancelled)
+                    return
                 }
+                let blocks = BlockByteSource(
+                    size: Int(size), reader: source.reader, errorText: source.error, isCancelled: isCancelled)
+                byteSource = blocks
+                document = try CSVDocument(source: blocks, preferredDelimiter: preferred, isCancelled: isCancelled)
             } catch CSVDocumentError.cancelled {
                 return // the table no longer needs the file
+            } catch CSVDocumentError.fileTooLarge {
+                let message = CSVDocumentError.fileTooLarge.localizedDescription
+                DispatchQueue.main.async { self?.cannotShow(generation: generation, message: message) }
+                return
             } catch {
                 if cancellation.isCancelled { return }
                 let message = byteSource?.failure ?? error.localizedDescription
@@ -469,7 +456,27 @@ public final class TableModeHost: NSView {
             showError("The file keeps changing while it is read. Open it again later.", in: session)
             return
         }
-        scheduleReopen()
+        scheduleReopen(of: session)
+    }
+
+    /// For tests: as if the current file had changed while it was read.
+    @objc public func simulateFileChangeForTests() {
+        if let session { fileChangedWhileRead(session) }
+    }
+
+    /// Called when the table cannot show the file at all, e.g. a UTF-16 file too large to convert;
+    /// the Viewer then shows it in another mode. Without a handler, the reason is shown in the table.
+    @objc public var cannotShowTable: ((String) -> Void)?
+
+    private func cannotShow(generation: Int, message: String) {
+        guard let session = current(generation) else { return }
+        if let cannotShowTable {
+            timingLog.debug("table hands \(session.name, privacy: .public) back to the Viewer: \(message, privacy: .public)")
+            session.cancel()
+            cannotShowTable(message)
+        } else {
+            showError(message, in: session)
+        }
     }
 
     private func showError(_ message: String, in session: Session) {
@@ -483,18 +490,20 @@ public final class TableModeHost: NSView {
         sendInitIfReady()
     }
 
-    // Reopens soon, at most about once a second while the file keeps changing.
-    private func scheduleReopen() {
-        guard !reopenPending else { return }
-        reopenPending = true
+    // Reopens soon, at most about once a second while the file keeps changing. The reopening belongs to
+    // the session that asked for it: if that session was replaced (another file, a refresh) or ended with
+    // an error in the meantime, it is dropped.
+    private func scheduleReopen(of session: Session) {
+        guard !session.reopenScheduled else { return }
+        session.reopenScheduled = true
         reopensInARow += 1
+        let generation = session.generation
         let delay = nowMS() - lastReopen < 1000 ? 1.0 : 0.05
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self else { return }
-            self.reopenPending = false
-            guard self.window != nil, let source = self.source else { return }
+            guard let self, let session = self.current(generation), session.error == nil, self.window != nil
+            else { return }
             self.lastReopen = nowMS()
-            timingLog.debug("table reopens \(source.name, privacy: .public): the file changed")
+            timingLog.debug("table reopens \(session.name, privacy: .public): the file changed")
             self.startSession()
         }
     }

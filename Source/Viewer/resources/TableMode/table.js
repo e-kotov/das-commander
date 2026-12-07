@@ -35,18 +35,22 @@ var renderKey = '';
 var rafPending = false;
 var searchTimer = null;
 var paintedReported = false;
+var errorText = '';          // why the file cannot be shown; stays until another file is shown
 
 var container = document.getElementById('table-container');
 var searchInput = document.getElementById('search-input');
 
 // ─── Entry points called natively ────────────────────────────────
 function csvInit(cfg) {
+  // Text typed into the filter while the file was still opening belongs to this file.
+  var typed = generation === 0 ? searchInput.value : '';
   csvClear();
   generation = cfg.generation;
   pageSize = cfg.pageSize;
   if (cfg.theme) csvApplyTheme(cfg.theme);
   if (cfg.error) {
-    showMessage(cfg.error);
+    errorText = cfg.error;
+    showMessage(errorText);
     return;
   }
   colCount = cfg.headers.length;
@@ -56,6 +60,7 @@ function csvInit(cfg) {
   buildHeader(cfg.headers);
   render();
   updateStatus();
+  if (typed.trim()) setFilter(typed);
 }
 
 // Forgets the current file.
@@ -76,6 +81,7 @@ function csvClear() {
   inFlight.clear();
   renderKey = '';
   paintedReported = false;
+  errorText = '';
   clearTimeout(searchTimer);
   searchInput.value = '';
   document.getElementById('csv-thead').innerHTML = '';
@@ -226,7 +232,7 @@ function scheduleRender() {
 }
 
 function render() {
-  if (!generation) return;
+  if (!generation || errorText) return;
   var n = rowCount();
   var fullHeight = n * ROW_H;
   var height = Math.min(fullHeight, MAX_SCROLL_PX);
@@ -383,7 +389,7 @@ function runQuery(label) {
 // ─── Status ──────────────────────────────────────────────────────
 function updateStatus() {
   var el = document.getElementById('status-text');
-  if (!generation) { el.textContent = ''; return; }
+  if (!generation || errorText) { el.textContent = ''; return; }
   var parts = [];
   if (queryBusy) {
     parts.push(queryBusy);

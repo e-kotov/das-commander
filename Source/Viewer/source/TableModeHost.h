@@ -17,11 +17,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property(class, nonatomic, readonly) BOOL hasParkedWebView;
 + (void)dropParkedWebView;
 @property(nonatomic, readonly) BOOL filterHasFocus;
+@property(nonatomic, copy, nullable) void (^cannotShowTable)(NSString *_reason);
+- (void)simulateFileChangeForTests;
 @property(nonatomic, readonly) BOOL lastPaintWasLayoutOnly;
 
 - (instancetype)initWithFrame:(NSRect)_frame NS_DESIGNATED_INITIALIZER;
 - (nullable instancetype)initWithCoder:(NSCoder *)_coder NS_UNAVAILABLE;
-- (void)openWithPath:(nullable NSString *)_path;
 - (void)openWithName:(NSString *)_name
               opener:(int64_t (^)(BOOL (^_is_cancelled)()))_opener
               reader:(NSInteger (^)(int64_t _offset, void *_buffer, NSInteger _count))_reader

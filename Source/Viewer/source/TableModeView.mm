@@ -5,6 +5,11 @@
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
 #include <VFS/VFSSeqToRandomWrapper.h>
+#include <RoutedIO/RoutedIO.h>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -34,6 +39,8 @@ bool IsDark(NSColor *_background)
 }
 
 bool g_ReadsLocalFilesThroughVFS = false;
+// For tests: the I/O route for local files instead of RoutedIO::Default.
+nc::routedio::PosixIOInterface *g_LocalFileIO = nullptr;
 
 // Test hooks: counters, and slow, small or failing reads as on a server.
 std::atomic<long> g_VFSOpens{0};
@@ -71,6 +78,16 @@ struct TableFileAccess {
 
 @synthesize host = m_Host;
 
+- (void (^)(NSString *))cannotShow
+{
+    return m_Host.cannotShowTable;
+}
+
+- (void)setCannotShow:(void (^)(NSString *))_cannot_show
+{
+    m_Host.cannotShowTable = _cannot_show;
+}
+
 - (instancetype)initWithFrame:(NSRect)_frame
                          path:(const std::filesystem::path &)_path
                         theme:(const nc::viewer::Theme &)_theme
@@ -97,6 +114,11 @@ struct TableFileAccess {
 + (void)setReadsLocalFilesThroughVFS:(bool)_value
 {
     g_ReadsLocalFilesThroughVFS = _value;
+}
+
++ (void)setLocalFileIOForTests:(nc::routedio::PosixIOInterface *)_io
+{
+    g_LocalFileIO = _io;
 }
 
 + (long)vfsOpens
@@ -148,10 +170,58 @@ struct TableFileAccess {
     [m_Host close];
 }
 
+// A local file is opened as the Viewer opens it, through RoutedIO, so that a file readable only with
+// the admin helper turned on can be shown as well, and read with pread from several threads.
 - (void)openPath:(const std::filesystem::path &)_path
 {
     m_Path = _path;
-    [m_Host openWithPath:m_Path.empty() ? nil : [NSString stringWithUTF8StdString:m_Path.native()]];
+    if( m_Path.empty() ) {
+        [m_Host close];
+        return;
+    }
+    struct LocalFile {
+        std::mutex lock;
+        std::atomic<int> fd{-1};
+        std::string error;
+        ~LocalFile()
+        {
+            if( fd >= 0 )
+                ::close(fd.load()); // the descriptor belongs to this process even when the helper opened it
+        }
+    };
+    const auto local = std::make_shared<LocalFile>();
+    const std::string path = m_Path.native();
+    const auto opener = ^int64_t(BOOL (^_is_cancelled)()) {
+      if( _is_cancelled() )
+          return -1;
+      auto &io = g_LocalFileIO ? *g_LocalFileIO : nc::routedio::RoutedIO::Default;
+      const int fd = io.open(path.c_str(), O_RDONLY | O_CLOEXEC);
+      struct stat st = {};
+      const std::lock_guard guard{local->lock};
+      if( fd < 0 || ::fstat(fd, &st) != 0 ) {
+          local->error = std::strerror(errno);
+          if( fd >= 0 )
+              ::close(fd);
+          return -1;
+      }
+      local->fd = fd;
+      return static_cast<int64_t>(st.st_size);
+    };
+    const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
+      const int fd = local->fd; // set once by the opener, before any read
+      const ssize_t got = ::pread(fd, _buffer, static_cast<size_t>(_count), _offset);
+      if( got < 0 ) {
+          const std::lock_guard guard{local->lock};
+          local->error = std::strerror(errno);
+          return -1;
+      }
+      return static_cast<NSInteger>(got);
+    };
+    const auto error = ^NSString *() {
+      const std::lock_guard guard{local->lock};
+      return local->error.empty() ? nil : [NSString stringWithUTF8StdString:local->error];
+    };
+    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener reader:reader error:error];
 }
 
 - (void)attachToFile:(VFSFilePtr)_file

@@ -397,6 +397,13 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         auto view = [[NCViewerTableModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
                                                             file:m_File->File()
                                                            theme:*m_Theme];
+        // A file the table cannot show at all is shown as Text, for this time only.
+        __weak NCViewerView *const weak_self = self;
+        view.cannotShow = ^(NSString *) {
+          NCViewerView *const strong_self = weak_self;
+          if( strong_self && strong_self.mode == ViewMode::Table )
+              strong_self.mode = ViewMode::Text;
+        };
         [self addFillingSubview:view];
         m_View = view;
     }
