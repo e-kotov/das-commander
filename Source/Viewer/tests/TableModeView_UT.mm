@@ -1081,14 +1081,14 @@ TEST_CASE("Table mode's row-number column fits six-digit row numbers", "[.tablem
             },
             std::chrono::seconds(10));
         fmt::println("row-number column: {:.0f} px", [Evaluate(web, width) doubleValue]);
-        CHECK([Evaluate(web, width) doubleValue] >= 6 * 7 + 24);
+        CHECK([Evaluate(web, width) doubleValue] >= (6 * 7) + 24);
         // A filtered view numbers its rows by their file rows: the same width.
         Evaluate(web, @"setFilter('row 14999')");
         REQUIRE(RunUntil([&] { return [Evaluate(web, @"viewId !== 0 && !queryBusy") boolValue]; },
                          std::chrono::seconds(10)));
         RunUntil([&] { return [Evaluate(web, @"!!document.querySelector('#csv-tbody tr[data-row]')") boolValue]; },
                  std::chrono::seconds(10));
-        CHECK([Evaluate(web, width) doubleValue] >= 6 * 7 + 24);
+        CHECK([Evaluate(web, width) doubleValue] >= (6 * 7) + 24);
     }
 }
 
