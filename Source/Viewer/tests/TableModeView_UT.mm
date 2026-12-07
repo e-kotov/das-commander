@@ -1061,7 +1061,6 @@ TEST_CASE("Table mode sends short cells and the whole cell for a tooltip", "[.ta
     }
 }
 
-
 TEST_CASE("Table mode's row-number column fits six-digit row numbers", "[.tablemode]")
 {
     Setup();
@@ -1072,16 +1071,21 @@ TEST_CASE("Table mode's row-number column fits six-digit row numbers", "[.tablem
         REQUIRE(RunUntil([&] { return table.Web() && table.FirstRowShown(); }, std::chrono::seconds(20)));
         WKWebView *const web = table.Web();
         REQUIRE(RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(10)));
-        NSString *const width = @"document.querySelector('#csv-tbody tr[data-row] td.row-num-col').getBoundingClientRect().width";
+        NSString *const width =
+            @"document.querySelector('#csv-tbody tr[data-row] td.row-num-col').getBoundingClientRect().width";
         // The last rows: "150000" must fit.
         Evaluate(web, @"csvKey('end')");
-        RunUntil([&] { return [Evaluate(web, @"!!document.querySelector('#csv-tbody tr[data-row=\"149999\"]')") boolValue]; },
-                 std::chrono::seconds(10));
+        RunUntil(
+            [&] {
+                return [Evaluate(web, @"!!document.querySelector('#csv-tbody tr[data-row=\"149999\"]')") boolValue];
+            },
+            std::chrono::seconds(10));
         fmt::println("row-number column: {:.0f} px", [Evaluate(web, width) doubleValue]);
         CHECK([Evaluate(web, width) doubleValue] >= 6 * 7 + 24);
         // A filtered view numbers its rows by their file rows: the same width.
         Evaluate(web, @"setFilter('row 14999')");
-        REQUIRE(RunUntil([&] { return [Evaluate(web, @"viewId !== 0 && !queryBusy") boolValue]; }, std::chrono::seconds(10)));
+        REQUIRE(RunUntil([&] { return [Evaluate(web, @"viewId !== 0 && !queryBusy") boolValue]; },
+                         std::chrono::seconds(10)));
         RunUntil([&] { return [Evaluate(web, @"!!document.querySelector('#csv-tbody tr[data-row]')") boolValue]; },
                  std::chrono::seconds(10));
         CHECK([Evaluate(web, width) doubleValue] >= 6 * 7 + 24);
