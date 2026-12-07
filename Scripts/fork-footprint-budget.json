@@ -227,7 +227,7 @@
   "Source/VFS/tests/Tests.cpp": 6,
   "Source/VFS/tests/VFSSFTP_Tests.mm": 965,
   "Source/VFS/tests/_VFSUT.cpp": 4,
-  "Source/Viewer/Viewer.xcodeproj/project.pbxproj": 69,
+  "Source/Viewer/Viewer.xcodeproj/project.pbxproj": 73,
   "Source/Viewer/config/default.xcconfig": 2,
   "Source/Viewer/config/tests.xcconfig": 2,
   "Source/Viewer/include/Viewer/Highlighting/Client.h": 3,
@@ -250,7 +250,7 @@
   "Source/Viewer/source/_Viewer.cpp": 3,
   "Source/Viewer/source/_Viewer.mm": 3,
   "Source/Viewer/tests/Info.plist": 4,
-  "Source/Viewer/tests/_ViewerUT.cpp": 4,
+  "Source/Viewer/tests/_ViewerUT.cpp": 5,
   "Source/Viewer/tests/hlClient_UT.cpp": 17,
   "Source/XCConfig/common.xcconfig": 10
 }
