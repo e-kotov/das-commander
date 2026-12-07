@@ -106,7 +106,7 @@
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelController.mm": 121,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelControllerActions.mm": 10,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.h": 7,
-  "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.mm": 88,
+  "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.mm": 96,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelControllerPersistency.mm": 7,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelView.h": 2,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/PanelView.mm": 145,
