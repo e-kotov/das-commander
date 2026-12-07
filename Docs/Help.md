@@ -923,11 +923,19 @@ The built-in viewer supports four modes:
   Type in **Filter rows** (`Cmd + F` or `/` moves there) to show only the rows that contain the text; `Esc` clears the filter, and `Esc` again or `Return` goes back to the table.
   The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table.
   The delimiter (comma, tab, semicolon or `|`) is detected from the start of the file.
-  The table shows at most the first 1,000 columns; the line above it then says how many the file has.
   **View** on a content match from Find Files opens the file as Text instead, with the match selected.
 
 `Settings > Viewer Modes` sets the mode each kind of file opens in, including **Tables**, and keeps the mode you last chose for an extension.
 With the viewer in the opposite panel, `Shift + F3` (`Command > Next Viewer Mode`) switches between Text, Hex and Preview, and Table for table files.
+
+Known limitations of Table mode:
+
+- **At most 1,000 columns** are shown, filtered and sorted; the line above the table says how many the file has.
+- **Long text is shortened.** The table shows the first 200 characters of each cell, and hovering a cell shows up to 2,000. A row longer than 1 MB is shown cut off.
+- **UTF-16 files** are converted in memory before any rows appear, so a UTF-16 file over 256 MB opens as Text instead.
+- **Changes to the file while it is shown.** If the file shrinks or cannot be read to its end, the table reads it again from the start, up to three times in a row, and then says that the file keeps changing. Rows added after opening appear when the viewer refreshes the file (`Cmd + R`) or opens it again.
+- **Very dense files cost memory.** Rows are fetched about 4 MB at a time and the table keeps about 64 MB of rows besides those on screen, but every column of the rows on screen is drawn: with 1,000 columns of long text, the web view behind the table took 220 to 550 MB in our measurements, against about 80 MB for an ordinary file.
+- **Rows deep in a stretch of very long rows** are read from the nearest indexed row (every 32nd), so reaching them can take a moment.
 
 The viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
 Open it with `F3` (`Command > Internal Viewer`) and close it with `Esc` or `F3`.
