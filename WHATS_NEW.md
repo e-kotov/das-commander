@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Version 2.5.0
+## Unreleased
 
 - **CSV and TSV files as a table.** The Viewer has a new **Table** mode, the default for `.csv`,
   `.tsv` and `.tab` files, so `F3`, or `Space` set up for the Internal Viewer, shows them as a table
@@ -15,6 +15,8 @@
   row to open them as Preview, Text, Hex or by detection instead. In the opposite panel, moving on
   stops reading the previous file at once. A file that changes while it is shown is read again. The table engine comes from
   [CSV Quick Look](https://github.com/adamorad/csv-quick-look) (MIT licence).
+
+## Version 2.5.0
 
 - **Settings in groups.** The Settings sidebar now groups its pages under General, File Panels,
   Viewer, Integrations and Keyboard. The Panels tabs became pages of their own (Behaviour,
