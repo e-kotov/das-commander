@@ -582,7 +582,11 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
     last_tick = CACurrentMediaTime();
     const double started = CACurrentMediaTime();
     for( int step = 0; step < 60; ++step ) {
-        double t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0;
+        double t0 = 0;
+        double t1 = 0;
+        double t2 = 0;
+        double t3 = 0;
+        double t4 = 0;
         @autoreleasepool {
             t0 = CACurrentMediaTime();
             NCViewerTableModeView *const view = [[NCViewerTableModeView alloc] initWithFrame:container.bounds
