@@ -175,6 +175,9 @@ static double FootprintMB()
 TEST_CASE("Table mode shows rows, scrolls with keys, passes the Viewer's keys on and is freed", "[.tablemode]")
 {
     Setup();
+    // A web view parked by an earlier case may still be referenced from that case's autoreleased
+    // objects, which the run loop of the app would have released; start with a new one.
+    [NCViewerTableModeHost dropParkedWebView];
     TempTestDir dir;
     const auto path = dir.directory / "table.csv";
     {
@@ -339,6 +342,46 @@ TEST_CASE("Table mode replaces a file at once and shows empty files", "[.tablemo
     [window close];
 }
 
+TEST_CASE("Table mode reads a file again when it shrinks while open", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "shrinking.csv";
+    {
+        std::ofstream out(path);
+        out << "a,b,c\n";
+        for( int i = 0; i < 2000000; ++i )
+            out << i << ",some text," << i * 3 << '\n';
+    }
+    TestTheme theme;
+    NSWindow *const window = MakeWindow();
+    window.contentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)];
+    NCViewerTableModeView *const view = [[NCViewerTableModeView alloc] initWithFrame:window.contentView.bounds
+                                                                                path:path
+                                                                               theme:theme];
+    view.translatesAutoresizingMaskIntoConstraints = true;
+    view.frame = window.contentView.bounds;
+    const auto painted = std::make_shared<int>(0);
+    view.host.firstRowsPainted = ^(double) {
+      ++*painted;
+    };
+    [window.contentView addSubview:view];
+    REQUIRE(RunUntil([&] { return *painted > 0; }, std::chrono::seconds(20)));
+    // Replace the content with a much shorter file while it is open, then read near the old end.
+    {
+        std::ofstream out(path, std::ios::trunc);
+        out << "x,y\n1,2\n";
+    }
+    WKWebView *const web = view.host.webView;
+    Evaluate(web, @"csvKey('end')");
+    REQUIRE(RunUntil([&] { return *painted > 1; }, std::chrono::seconds(10)));
+    RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(5));
+    CHECK([Evaluate(web, @"document.querySelector('#csv-thead th:nth-child(2)').textContent") isEqualToString:@"x"]);
+    CHECK([Evaluate(web, @"fileRows") intValue] == 1);
+    [view removeFromSuperview];
+    [window close];
+}
+
 TEST_CASE("Table mode leaves the Viewer's keys to the window's own dispatch", "[.tablemode]")
 {
     Setup();
@@ -475,7 +518,8 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
                 RunUntil([&] { return *complete; }, std::chrono::seconds(60));
                 index_ms = (CACurrentMediaTime() - started) * 1000.;
             }
-            const double footprint = FootprintMB();
+            const std::string footprint =
+                fmt::format("{:.0f} MB (heap in use {:.0f} MB)", FootprintMB(), HeapInUseMB());
             if( _wait_for_index ) {
                 // Sort by the first column, then filter, over the whole file.
                 WKWebView *const web = view.host.webView;
@@ -514,7 +558,7 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
         last_tick = CACurrentMediaTime();
         const auto [painted, wall, index_ms, footprint, what] = open(file, true);
         fmt::println("{}: {:.0f} MB, first rows {} after {:.0f} ms ({:.0f} ms wall), index complete after "
-                     "{:.0f} ms, footprint {:.0f} MB with the file open, longest main-thread stall {:.0f} ms",
+                     "{:.0f} ms, footprint {} with the file open, longest main-thread stall {:.0f} ms",
                      file.filename().string(),
                      static_cast<double>(std::filesystem::file_size(file)) / 1048576.,
                      what,
@@ -533,6 +577,7 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
 
     // Rapid switching: a new view per step, as the opposite-panel Viewer does, every 30 ms.
     std::vector<__weak NCViewerTableModeHost *> hosts;
+    std::vector<__weak WKWebView *> webs;
     longest_stall = 0;
     last_tick = CACurrentMediaTime();
     const double started = CACurrentMediaTime();
@@ -548,6 +593,7 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
             t1 = CACurrentMediaTime();
             [container addSubview:view];
             hosts.push_back(view.host);
+            webs.push_back(view.host.webView);
             t2 = CACurrentMediaTime();
             RunUntil([] { return false; }, std::chrono::milliseconds(30));
             t3 = CACurrentMediaTime();
@@ -575,6 +621,17 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
                  FootprintMB(),
                  HeapInUseMB());
     CHECK(alive == 0);
+    // All steps shared the parked web view, which is released when dropped.
+    std::vector<WKWebView *> distinct;
+    for( WKWebView *web : webs )
+        if( web && std::ranges::find(distinct, web) == distinct.end() )
+            distinct.push_back(web);
+    fmt::println("web views used by the 60 steps: {}", distinct.size());
+    distinct.clear();
+    [NCViewerTableModeHost dropParkedWebView];
+    RunUntil([&] { return std::ranges::all_of(webs, [](WKWebView *_w) { return _w == nil; }); },
+             std::chrono::seconds(10));
+    CHECK(std::ranges::all_of(webs, [](WKWebView *_w) { return _w == nil; }));
 
     [ticker invalidate];
     [window close];

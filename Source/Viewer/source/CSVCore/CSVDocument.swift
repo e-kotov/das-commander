@@ -36,6 +36,7 @@ final class CSVFileSource: CSVByteSource {
             var done = 0
             while done < wanted {
                 let got = pread(fd, buffer.baseAddress! + done, wanted - done, off_t(offset + done))
+                if got < 0, errno == EINTR { continue } // interrupted: try again
                 if got <= 0 { break } // error or file shrank: return what we have
                 done += got
             }
@@ -59,12 +60,13 @@ final class CSVMemorySource: CSVByteSource {
 }
 
 enum CSVDocumentError: LocalizedError {
-    case unreadableFile, unsupportedEncoding
+    case unreadableFile, unsupportedEncoding, fileChanged
 
     var errorDescription: String? {
         switch self {
         case .unreadableFile: return "Could not read the file."
         case .unsupportedEncoding: return "Unsupported text encoding."
+        case .fileChanged: return "The file changed while it was being opened. Open it again."
         }
     }
 }
@@ -118,12 +120,15 @@ final class CSVDocument {
         maxCellLength: Int = 2_000, checkpointStride: Int = 32, indexChunkSize: Int = 4 << 20
     ) throws {
         var source = source
+        var openedShort = false
         var bom = source.read(offset: 0, count: 4).withUnsafeBufferPointer { CSVFormatDetector.byteOrderMark(of: $0) }
         if bom == .utf16LE || bom == .utf16BE {
             // Slow path: UTF-16 cannot be scanned bytewise, so convert the whole file once.
             let raw = Data(source.read(offset: 0, count: source.size))
+            openedShort = raw.count < source.size // the file shrank while being opened
             guard let text = String(data: raw, encoding: bom == .utf16LE ? .utf16LittleEndian : .utf16BigEndian) else {
-                throw CSVDocumentError.unsupportedEncoding
+                // A cut in the middle of a character makes valid text undecodable.
+                throw openedShort ? CSVDocumentError.fileChanged : CSVDocumentError.unsupportedEncoding
             }
             source = CSVMemorySource(Array(text.utf8))
             bom = .none
@@ -152,6 +157,7 @@ final class CSVDocument {
         } else {
             headers = []
         }
+        sourceChanged = openedShort
     }
 
     /// Opens a file; a `.tsv` or `.tab` file prefers tab when the delimiter is detected.
@@ -170,7 +176,9 @@ final class CSVDocument {
         var totalBytes: Int
         var isComplete: Bool
         /// Part of the file could not be read (e.g. it shrank since it was opened), while
-        /// indexing or reading rows. Rows shown may be missing or wrong.
+        /// indexing, reading rows or running a query. From then on, rows returned by this
+        /// document may be missing, cut short or wrong: callers should stop showing them and
+        /// open the file again (the Quick Look preview asks the user to reopen it).
         var sourceChanged: Bool = false
 
         var fraction: Double { totalBytes == 0 ? 1 : min(1, Double(bytesScanned) / Double(totalBytes)) }
@@ -260,10 +268,11 @@ final class CSVDocument {
         let span = source.read(offset: first.lowerBound, count: spanLength)
         if span.count < spanLength { noteSourceChanged() }
         return span.withUnsafeBufferPointer { buffer in
-            ranges.map { r in
+            // After a short read (the file shrank) rows that were not read in full are left out.
+            ranges.prefix { $0.upperBound - first.lowerBound <= buffer.count }.map { r in
                 let lo = r.lowerBound - first.lowerBound
-                let hi = min(buffer.count, r.upperBound - first.lowerBound)
-                return displayRow(UnsafeBufferPointer(rebasing: buffer[min(lo, hi)..<hi]), cut: false)
+                let hi = r.upperBound - first.lowerBound
+                return displayRow(UnsafeBufferPointer(rebasing: buffer[lo..<hi]), cut: false)
             }
         }
     }
@@ -370,17 +379,15 @@ final class CSVDocument {
         while true {
             let expected = min(chunkSize, max(0, source.size - position))
             let chunk = source.read(offset: position, count: chunkSize)
+            let shortRead = chunk.count < expected
+            if shortRead { onShortRead() }
             let keepGoing = chunk.withUnsafeBufferPointer { scanner.feed($0, base: position, onRow: onRow) }
             if !keepGoing { return ranges }
             position += chunk.count
             if chunk.count < chunkSize {
                 // At the real end of the file the last row counts even without a line
                 // break; after a short read (the file shrank) it may be incomplete.
-                if chunk.count == expected {
-                    scanner.finish(at: position, onRow: onRow)
-                } else {
-                    onShortRead()
-                }
+                if !shortRead { scanner.finish(at: position, onRow: onRow) }
                 return ranges
             }
         }
@@ -411,7 +418,10 @@ final class CSVDocument {
         var cancelled = false
         var matcher = CSVTextMatcher(needle)
 
-        Self.forEachRow(in: source, delimiter: delim, from: dataStart, isCancelled: isCancelled) { fileRow, range, bytes in
+        Self.forEachRow(
+            in: source, delimiter: delim, from: dataStart, isCancelled: isCancelled,
+            onShortRead: { noteSourceChanged() }
+        ) { fileRow, range, bytes in
             if fileRow == 0 { return true } // header
             let dataRow = fileRow - 1
             if dataRow >= limit { return false }
@@ -422,10 +432,18 @@ final class CSVDocument {
             if matcher != nil {
                 // Cheap check on the raw row first, then per field so that a match
                 // spanning a delimiter or a quote does not count.
-                guard matcher!.mayMatchRow(bytes) else { return true }
+                let rowMayMatch = matcher!.mayMatchRow(bytes, isCancelled: isCancelled)
                 var matched = false
-                CSVRowParser.parseRow(bytes, delimiter: delim) { field in
-                    if !matched, matcher!.matchesField(field) { matched = true }
+                if rowMayMatch {
+                    CSVRowParser.parseRow(bytes, delimiter: delim) { field in
+                        if !matched, !matcher!.wasCancelled, matcher!.matchesField(field, isCancelled: isCancelled) {
+                            matched = true
+                        }
+                    }
+                }
+                if matcher!.wasCancelled {
+                    cancelled = true
+                    return false
                 }
                 guard matched else { return true }
             }
@@ -465,7 +483,7 @@ final class CSVDocument {
     /// stops, between chunks, once `isCancelled` returns true.
     static func forEachRow(
         in source: CSVByteSource, delimiter: UInt8, from offset: Int, chunkSize: Int = 8 << 20,
-        isCancelled: () -> Bool = { false },
+        isCancelled: () -> Bool = { false }, onShortRead: () -> Void = {},
         _ body: (Int, Range<Int>, UnsafeBufferPointer<UInt8>) -> Bool
     ) {
         var scanner = CSVRowBoundaryScanner(delimiter: delimiter, startOffset: offset)
@@ -481,6 +499,7 @@ final class CSVDocument {
             // A short read means the file shrank: its last row may be incomplete, so it is
             // dropped, as the indexer does.
             let shortRead = chunk.count < expected
+            if shortRead { onShortRead() }
             buffer.append(contentsOf: chunk)
             let chunkStart = position
             position += chunk.count
@@ -529,6 +548,10 @@ struct CSVTextMatcher {
     // Reused scratch space for the match positions.
     private var ends: [Int] = []
     private var nextEnds: [Int] = []
+    /// Bytes compared since cancellation was last checked.
+    private var work = 0
+    /// A search stopped because `isCancelled` returned true; its result is meaningless.
+    private(set) var wasCancelled = false
 
     /// - Returns: `nil` for an empty needle.
     init?(_ needle: String) {
@@ -572,24 +595,31 @@ struct CSVTextMatcher {
     }
 
     /// Quick check on a raw row: `false` means no field of the row can match.
-    mutating func mayMatchRow(_ row: UnsafeBufferPointer<UInt8>) -> Bool {
-        needleHasQuote || find(in: row, anySpellings, firstAny)
+    /// A long needle against repetitive text can make one search slow, so `isCancelled` is
+    /// checked every so many match attempts; see `wasCancelled`.
+    mutating func mayMatchRow(_ row: UnsafeBufferPointer<UInt8>, isCancelled: () -> Bool = { false }) -> Bool {
+        needleHasQuote || find(in: row, anySpellings, firstAny, isCancelled)
     }
 
     /// Whether the (unescaped) field contains the needle.
-    mutating func matchesField(_ field: UnsafeBufferPointer<UInt8>) -> Bool {
+    mutating func matchesField(_ field: UnsafeBufferPointer<UInt8>, isCancelled: () -> Bool = { false }) -> Bool {
         switch CSVTextDecoder.encoding(of: field) {
-        case .utf8: return find(in: field, utf8Spellings, firstUTF8)
-        case .windows1252: return find(in: field, cp1252Spellings, firstCP1252)
-        case .latin1: return find(in: field, latin1Spellings, firstLatin1)
+        case .utf8: return find(in: field, utf8Spellings, firstUTF8, isCancelled)
+        case .windows1252: return find(in: field, cp1252Spellings, firstCP1252, isCancelled)
+        case .latin1: return find(in: field, latin1Spellings, firstLatin1, isCancelled)
         }
     }
 
-    private mutating func find(in haystack: UnsafeBufferPointer<UInt8>, _ spellings: [[[UInt8]]], _ first: [Bool]) -> Bool {
+    private mutating func find(
+        in haystack: UnsafeBufferPointer<UInt8>, _ spellings: [[[UInt8]]], _ first: [Bool], _ isCancelled: () -> Bool
+    ) -> Bool {
         let n = haystack.count
         var i = 0
         while i < n {
-            if first[Int(haystack[i])], match(haystack, at: i, spellings) { return true }
+            if first[Int(haystack[i])] {
+                if match(haystack, at: i, spellings, isCancelled) { return true }
+                if wasCancelled { return false }
+            }
             i += 1
         }
         return false
@@ -598,16 +628,28 @@ struct CSVTextMatcher {
     /// Follows every spelling of each needle character in turn, keeping the set of
     /// positions where a partial match can continue. Uses no recursion, so long needles
     /// cannot exhaust the stack.
-    private mutating func match(_ haystack: UnsafeBufferPointer<UInt8>, at start: Int, _ spellings: [[[UInt8]]]) -> Bool {
+    private mutating func match(
+        _ haystack: UnsafeBufferPointer<UInt8>, at start: Int, _ spellings: [[[UInt8]]], _ isCancelled: () -> Bool
+    ) -> Bool {
         let n = haystack.count
         ends.removeAll(keepingCapacity: true)
         ends.append(start)
         for options in spellings {
+            // Check about every million bytes compared: often enough to stop a slow search
+            // at once, even within one long attempt, and rarely enough to cost nothing.
+            if work >= 1 << 20 {
+                work = 0
+                if isCancelled() {
+                    wasCancelled = true
+                    return false
+                }
+            }
             nextEnds.removeAll(keepingCapacity: true)
             for p in ends {
                 for v in options where p + v.count <= n {
                     var k = 0
                     while k < v.count, haystack[p + k] == v[k] { k += 1 }
+                    work += k + 1
                     if k == v.count, !nextEnds.contains(p + v.count) { nextEnds.append(p + v.count) }
                 }
             }

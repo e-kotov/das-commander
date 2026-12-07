@@ -49,6 +49,8 @@ public final class TableModeHost: NSView {
     private var path: String?
     private var pageLoaded: Bool { web?.isPageLoaded ?? false }
     private var theme: [String: Any] = [:]
+    private var reopenPending = false
+    private var lastReopen = -Double.infinity
     // Unique across hosts, as a web view moves from host to host.
     private static var nextGeneration = 1
 
@@ -186,6 +188,9 @@ public final class TableModeHost: NSView {
 
     fileprivate func pageDidLoad() {
         sendInitIfReady()
+        if let session, let document = session.document {
+            reopenIfSourceChanged(document, generation: session.generation)
+        }
     }
 
     fileprivate func pageDidReset() {
@@ -222,7 +227,10 @@ public final class TableModeHost: NSView {
                 document = try CSVDocument(url: url)
             } catch {
                 let message = error.localizedDescription
-                DispatchQueue.main.async { self?.documentFailed(generation: generation, message: message) }
+                let changed = (error as? CSVDocumentError) == .fileChanged
+                DispatchQueue.main.async {
+                    self?.documentFailed(generation: generation, message: message, fileChanged: changed)
+                }
                 return
             }
             if cancellation.isCancelled { return }
@@ -257,16 +265,48 @@ public final class TableModeHost: NSView {
         session.document = document
         session.firstRows = firstRows
         session.status = status
+        if status.sourceChanged {
+            scheduleReopen()
+            return
+        }
         timingLog.debug(
             "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table rows ready \(session.url.lastPathComponent, privacy: .public) after \(Int(nowMS() - session.start), privacy: .public) ms"
         )
         sendInitIfReady()
     }
 
-    private func documentFailed(generation: Int, message: String) {
+    private func documentFailed(generation: Int, message: String, fileChanged: Bool) {
         guard let session = current(generation) else { return }
+        if fileChanged {
+            scheduleReopen()
+            return
+        }
         session.error = message
         sendInitIfReady()
+    }
+
+    /// A file that changed while it was read can give missing, cut or wrong rows, so the table
+    /// reads it again from the start. Called after every read and query on the main queue, whatever
+    /// became of the request, so the signal is not lost with a discarded reply.
+    private func reopenIfSourceChanged(_ document: CSVDocument, generation: Int) {
+        guard let session = current(generation), session.document === document, document.indexStatus.sourceChanged
+        else { return }
+        scheduleReopen()
+    }
+
+    // Reopens soon, at most about once a second while the file keeps changing.
+    private func scheduleReopen() {
+        guard !reopenPending else { return }
+        reopenPending = true
+        let delay = nowMS() - lastReopen < 1000 ? 1.0 : 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.reopenPending = false
+            guard self.window != nil, let path = self.path else { return }
+            self.lastReopen = nowMS()
+            timingLog.debug("table reopens \((path as NSString).lastPathComponent, privacy: .public): the file changed")
+            self.startSession()
+        }
     }
 
     private func sendInitIfReady() {
@@ -288,15 +328,16 @@ public final class TableModeHost: NSView {
     }
 
     private static func statusObject(_ status: CSVDocument.IndexStatus) -> [String: Any] {
-        [
-            "rowCount": status.rowCount, "fraction": status.fraction, "complete": status.isComplete,
-            "changed": status.sourceChanged,
-        ]
+        ["rowCount": status.rowCount, "fraction": status.fraction, "complete": status.isComplete]
     }
 
     private func indexDidProgress(generation: Int, status: CSVDocument.IndexStatus) {
         guard let session = current(generation) else { return }
         session.status = status
+        if status.sourceChanged {
+            scheduleReopen()
+            return
+        }
         indexProgressed?(status.rowCount, status.isComplete)
         if status.isComplete {
             timingLog.debug(
@@ -355,7 +396,8 @@ public final class TableModeHost: NSView {
                 return
             }
             let cancellation = session.indexCancellation
-            Self.readQueue.async {
+            let generation = session.generation
+            Self.readQueue.async { [weak self] in
                 if cancellation.isCancelled {
                     DispatchQueue.main.async { reply(["stale": true], nil) }
                     return
@@ -369,13 +411,11 @@ public final class TableModeHost: NSView {
                 } else {
                     rows = document.rows(start..<(start + count))
                 }
-                let status = document.indexStatus
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self] in
                     var result: [String: Any] = ["view": viewID, "start": start, "rows": rows]
                     if view != nil { result["ids"] = ids }
-                    // For instance, the file shrank while it was read.
-                    if status.sourceChanged { result["status"] = Self.statusObject(status) }
                     reply(result, nil)
+                    self?.reopenIfSourceChanged(document, generation: generation)
                 }
             }
 
@@ -387,6 +427,7 @@ public final class TableModeHost: NSView {
             if filter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && sortColumn == nil {
                 session.views = [:]
                 reply(["view": 0], nil)
+                reopenIfSourceChanged(document, generation: session.generation)
                 return
             }
             let cancellation = CSVCancellation()
@@ -397,8 +438,13 @@ public final class TableModeHost: NSView {
                 let view = document.makeView(
                     filter: filter, sortColumn: sortColumn, ascending: ascending,
                     isCancelled: { cancellation.isCancelled })
-                DispatchQueue.main.async {
-                    guard let self, let view, !cancellation.isCancelled, let session = self.current(generation) else {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else {
+                        reply(["cancelled": true], nil)
+                        return
+                    }
+                    defer { self.reopenIfSourceChanged(document, generation: generation) }
+                    guard let view, !cancellation.isCancelled, let session = self.current(generation) else {
                         reply(["cancelled": true], nil)
                         return
                     }

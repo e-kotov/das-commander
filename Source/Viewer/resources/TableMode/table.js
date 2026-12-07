@@ -20,7 +20,6 @@ var pageSize = 200;
 var fileRows = 0;            // data rows indexed so far (all of them once complete)
 var indexComplete = false;
 var indexFraction = 0;
-var sourceChanged = false;   // the file could not be read to its end
 
 var viewId = 0;              // 0 = file order
 var viewCount = 0;           // rows in the current non-zero view
@@ -65,7 +64,6 @@ function csvClear() {
   fileRows = 0;
   indexComplete = false;
   indexFraction = 0;
-  sourceChanged = false;
   viewId = 0;
   viewCount = 0;
   sortColIndex = -1;
@@ -136,7 +134,6 @@ function applyStatus(status) {
   fileRows = status.rowCount;
   indexComplete = status.complete;
   indexFraction = status.fraction;
-  sourceChanged = !!status.changed;
 }
 
 function post(message) {
@@ -179,7 +176,6 @@ function requestPage(page) {
     if (gen !== generation) return;
     inFlight.delete(key);
     if (!reply || reply.stale) return;
-    if (reply.status) { applyStatus(reply.status); updateStatus(); } // e.g. the file shrank
     storePage(reply.view, page, reply.rows, reply.ids || null, knownRows);
     if (reply.view === viewId) render();
   }, function() {
@@ -389,8 +385,7 @@ function updateStatus() {
   } else {
     parts.push(fmt(fileRows) + (indexComplete ? '' : '+') + ' row' + (fileRows !== 1 ? 's' : ''));
   }
-  if (sourceChanged) parts.push('file changed while reading; reopen to refresh');
-  else if (!indexComplete) parts.push('reading ' + Math.floor(indexFraction * 100) + '%');
+  if (!indexComplete) parts.push('reading ' + Math.floor(indexFraction * 100) + '%');
   parts.push(colCount + ' column' + (colCount !== 1 ? 's' : ''));
   el.textContent = parts.join(' · ');
 }
