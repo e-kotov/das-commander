@@ -276,7 +276,7 @@ struct BackgroundFileOpener {
         return;
     if( const auto forced = nc::viewer::ForcedViewerMode(*m_Config) ) {
         if( !m_UnforcedMode )
-            m_UnforcedMode = m_View.mode;
+            m_UnforcedMode = m_View.modeToRemember; // Table also while a file is shown as Text instead
         m_View.mode = *forced;
     }
     else if( m_UnforcedMode ) {

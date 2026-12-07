@@ -192,6 +192,15 @@ static double HeapInUseMB()
     return static_cast<double>(stats.size_in_use) / 1048576.;
 }
 
+static double PeakFootprintMB()
+{
+    task_vm_info_data_t info{};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if( task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS )
+        return 0;
+    return static_cast<double>(info.ledger_phys_footprint_peak) / 1048576.;
+}
+
 static double FootprintMB()
 {
     task_vm_info_data_t info{};
@@ -891,6 +900,181 @@ TEST_CASE("Table mode shows the first 1,000 of 25,000 columns without stalling",
     }
 }
 
+// A file with 1,000 columns of 1,000 characters: about 1 MB per row.
+static void WriteDenseRows(const std::filesystem::path &_path, int _rows)
+{
+    std::ofstream out(_path);
+    for( int c = 0; c < 1000; ++c )
+        out << (c ? "," : "") << "c" << c;
+    out << '\n';
+    const std::string filler(990, 'x');
+    for( int r = 0; r < _rows; ++r ) {
+        for( int c = 0; c < 1000; ++c )
+            out << (c ? "," : "") << "r" << r << "c" << c << filler;
+        out << '\n';
+    }
+}
+
+TEST_CASE("Table mode keeps pages of a dense file small and shows all its rows in order", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "dense.csv";
+    WriteDenseRows(path, 100); // about 100 MB
+    @autoreleasepool {
+        TableOnScreen table(path);
+        REQUIRE(RunUntil([&] { return table.Web() && table.FirstRowShown(); }, std::chrono::seconds(30)));
+        WKWebView *const web = table.Web();
+        RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(10));
+        const int page_size = [Evaluate(web, @"pageSize") intValue];
+        fmt::println("dense file: {} rows per page", page_size);
+        CHECK(page_size <= 5); // pages of a few rows, each about CSVDocument.maxPageBytes (4 MiB)
+        for( int row = 0; row < 100; ++row ) {
+            NSString *const scroll = [NSString
+                stringWithFormat:@"container.scrollTop = %d * ROW_H; render(); "
+                                 @"(function() { var tr = document.querySelector('#csv-tbody tr[data-row=\"%d\"]');"
+                                 @" return tr ? tr.children[0].textContent + ' ' + tr.children[1].textContent.slice(0, "
+                                 @"12) : ''; })()",
+                                 row,
+                                 row];
+            const std::string expected = fmt::format("{} r{}c0x", row + 1, row);
+            std::string shown;
+            RunUntil(
+                [&] {
+                    shown = [Evaluate(web, scroll) ?: @"" UTF8String];
+                    return shown.starts_with(expected);
+                },
+                std::chrono::seconds(10));
+            INFO("row " << row);
+            CHECK(shown.starts_with(expected));
+            if( !shown.starts_with(expected) )
+                break;
+        }
+        const double largest_reply = [Evaluate(web, @"largestReply") doubleValue];
+        const double outside = [Evaluate(web, @"cachedCharsOutsideWindow()") doubleValue];
+        fmt::println("dense file: largest page received {:.1f} M characters, cached outside the shown rows {:.1f} M, "
+                     "footprint {:.0f} MB",
+                     largest_reply / 1e6,
+                     outside / 1e6,
+                     FootprintMB());
+        CHECK(largest_reply <= (4 << 20) + 1e6); // the budget, or a single longer row
+        CHECK(outside <= 32e6);                  // CACHE_CHARS
+    }
+}
+
+TEST_CASE("Table mode fetches the rest of pages cut short by long rows", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "mixed.csv";
+    {
+        // 50 short rows, then 60 rows of about 1 MB: pages sized for the short rows come back cut.
+        std::ofstream out(path);
+        for( int c = 0; c < 1000; ++c )
+            out << (c ? "," : "") << "c" << c;
+        out << '\n';
+        for( int r = 0; r < 50; ++r )
+            out << "r" << r << "c0\n";
+        const std::string filler(990, 'x');
+        for( int r = 50; r < 110; ++r ) {
+            for( int c = 0; c < 1000; ++c )
+                out << (c ? "," : "") << "r" << r << "c" << c << filler;
+            out << '\n';
+        }
+    }
+    @autoreleasepool {
+        TableOnScreen table(path);
+        REQUIRE(RunUntil([&] { return table.Web() && table.FirstRowShown(); }, std::chrono::seconds(30)));
+        WKWebView *const web = table.Web();
+        RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(10));
+        fmt::println("mixed file: {} rows per page", [Evaluate(web, @"pageSize") intValue]);
+        CHECK([Evaluate(web, @"pageSize") intValue] > 10); // sized for the short rows
+        bool any_partial = false;
+        for( int row = 0; row < 110; ++row ) {
+            NSString *const scroll =
+                [NSString stringWithFormat:
+                              @"container.scrollTop = %d * ROW_H; render(); (function() { var tr = "
+                              @"document.querySelector('#csv-tbody tr[data-row=\"%d\"]'); return tr ? "
+                              @"tr.children[0].textContent + ' ' + tr.children[1].textContent.slice(0, 12) : ''; })()",
+                              row,
+                              row];
+            const std::string expected = fmt::format("{} r{}c0", row + 1, row);
+            std::string shown;
+            RunUntil(
+                [&] {
+                    any_partial = any_partial ||
+                                  [Evaluate(web, @"Array.from(cache.values()).some(function(e) { return e.partial; })")
+                                      boolValue];
+                    shown = [Evaluate(web, scroll) ?: @"" UTF8String];
+                    return shown.starts_with(expected);
+                },
+                std::chrono::seconds(10));
+            INFO("row " << row);
+            CHECK(shown.starts_with(expected));
+            if( !shown.starts_with(expected) )
+                break; // the rows after it would only wait in vain
+        }
+        CHECK(any_partial); // some pages did come back cut
+        CHECK([Evaluate(web, @"largestReply") doubleValue] <= (4 << 20) + 1e6);
+    }
+}
+
+TEST_CASE("Table mode closes the file when it shows a read error", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "unreadable.csv";
+    WriteRows(path, 1000);
+    [NCViewerTableModeView setVFSReadLimit:0 delay:std::chrono::microseconds{0} failing:true];
+    @autoreleasepool {
+        TableOnScreen table(path);
+        const auto message = [&] {
+            return std::string{
+                [Evaluate(table.Web(), @"document.getElementById('message').textContent") ?: @"" UTF8String]};
+        };
+        REQUIRE(RunUntil([&] { return table.Web() && !message().empty(); }, std::chrono::seconds(10)));
+        RunUntil([&] { return OpenDescriptors(path) == 0; }, std::chrono::seconds(3));
+        CHECK(OpenDescriptors(path) == 0); // while the error is still shown
+        CHECK_FALSE(message().empty());
+    }
+    [NCViewerTableModeView setVFSReadLimit:0 delay:std::chrono::microseconds{0} failing:false];
+}
+
+// The peak memory of showing a dense file:
+//   DAS_TABLE_DENSE_FILE=<csv> ViewerUT "[.tablemode-pagepeak]"
+TEST_CASE("Table mode's peak memory with a dense file", "[.tablemode-pagepeak]")
+{
+    Setup();
+    const char *const file = std::getenv("DAS_TABLE_DENSE_FILE");
+    REQUIRE(file);
+    @autoreleasepool {
+        TableOnScreen table{std::filesystem::path{file}};
+        REQUIRE(RunUntil([&] { return table.Web() && table.FirstRowShown(); }, std::chrono::seconds(120)));
+        WKWebView *const web = table.Web();
+        RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(60));
+        const int rows = [Evaluate(web, @"fileRows") intValue];
+        for( const int row : {rows / 2, rows - 1} ) {
+            Evaluate(web, [NSString stringWithFormat:@"container.scrollTop = %d * ROW_H; render();", row]);
+            RunUntil(
+                [&] {
+                    return [Evaluate(
+                        web,
+                        [NSString stringWithFormat:@"!!document.querySelector('#csv-tbody tr[data-row=\"%d\"]')", row])
+                        boolValue];
+                },
+                std::chrono::seconds(60));
+        }
+        fmt::println(
+            "dense {}: {} rows, {} rows per page, peak footprint {:.0f} MB, now {:.0f} MB, heap in use {:.0f} MB",
+            std::filesystem::path{file}.filename().string(),
+            rows,
+            [Evaluate(web, @"pageSize") intValue],
+            PeakFootprintMB(),
+            FootprintMB(),
+            HeapInUseMB());
+    }
+}
+
 // The Viewer's shortcuts as the app defines them.
 struct TestShortcuts : nc::utility::ActionsShortcutsManager {
     std::vector<std::tuple<std::string, int, Shortcut>> actions{
@@ -1237,6 +1421,55 @@ TEST_CASE("A UTF-16 file shown as Text because it is too large keeps Table in th
     }
 }
 
+TEST_CASE("A large UTF-16 file shown as Text keeps Table in the history when a mode is forced", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto preset = nc::viewer::FileTypePresets[std::to_underlying(nc::viewer::FileTypeGroup::Table)].key;
+        viewer.config.Set(preset, nc::viewer::AutomaticFileTypeMode);
+        const auto path = viewer.dir.directory / "huge.csv";
+        {
+            std::ofstream out(path, std::ios::binary);
+            out << "\xFF\xFE" << std::string("a\0,\0b\0\n\0", 8);
+        }
+        std::filesystem::resize_file(path, (256 << 20) + 4096);
+        viewer.history.AddEntry({.path = path.native(), .view_mode = nc::viewer::ViewMode::Table});
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Text; }, std::chrono::seconds(10)));
+        viewer.config.Set(nc::viewer::ForcedViewerModeKey, static_cast<int>(nc::viewer::ViewMode::Preview));
+        REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Preview; }, std::chrono::seconds(5)));
+        [viewer.controller saveFileState];
+        CHECK(viewer.history.EntryByPath(path.native())->view_mode == nc::viewer::ViewMode::Table);
+        nc::viewer::ResetViewerModeSettings(viewer.config);
+        RunUntil([] { return false; }, std::chrono::milliseconds(300));
+    }
+}
+
+TEST_CASE("Picking Text for a large UTF-16 file shown as Text keeps Text in the history", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto preset = nc::viewer::FileTypePresets[std::to_underlying(nc::viewer::FileTypeGroup::Table)].key;
+        viewer.config.Set(preset, nc::viewer::AutomaticFileTypeMode);
+        viewer.config.Set(nc::viewer::RememberFileTypeModesKey, false);
+        const auto path = viewer.dir.directory / "huge.csv";
+        {
+            std::ofstream out(path, std::ios::binary);
+            out << "\xFF\xFE" << std::string("a\0,\0b\0\n\0", 8);
+        }
+        std::filesystem::resize_file(path, (256 << 20) + 4096);
+        viewer.history.AddEntry({.path = path.native(), .view_mode = nc::viewer::ViewMode::Table});
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Text; }, std::chrono::seconds(10)));
+        CHECK(viewer.Key(@"1")); // Text, chosen by the user
+        [viewer.controller saveFileState];
+        CHECK(viewer.history.EntryByPath(path.native())->view_mode == nc::viewer::ViewMode::Text);
+        nc::viewer::ResetViewerModeSettings(viewer.config);
+    }
+}
+
 TEST_CASE("Cmd-4 switches only a table file to Table and leaves the key free otherwise", "[.tablemode]")
 {
     Setup();
@@ -1322,15 +1555,6 @@ TEST_CASE("Table mode reads a file through its own handle of the virtual file sy
         CHECK([Evaluate(table.host.webView, @"colCount") intValue] == 2);
     }
     NCViewerTableModeView.readsLocalFilesThroughVFS = false;
-}
-
-static double PeakFootprintMB()
-{
-    task_vm_info_data_t info{};
-    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-    if( task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS )
-        return 0;
-    return static_cast<double>(info.ledger_phys_footprint_peak) / 1048576.;
 }
 
 // One scenario per process, as the peak cannot be reset:

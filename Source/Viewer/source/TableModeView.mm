@@ -212,6 +212,11 @@ MakeHandle(std::shared_ptr<State> _state, int64_t _size, NSInteger (^_reader)(in
     const auto opener = ^NCViewerTableFileHandle *(BOOL (^_is_cancelled)()) {
       const auto local = std::make_shared<LocalFile>();
       const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
+        if( g_VFSReadsFail ) { // test hook
+            const std::lock_guard guard{local->lock};
+            local->error = std::strerror(EIO);
+            return -1;
+        }
         const ssize_t got = ::pread(local->fd, _buffer, static_cast<size_t>(_count), _offset);
         if( got < 0 ) {
             const std::lock_guard guard{local->lock};

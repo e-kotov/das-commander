@@ -348,6 +348,9 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
 
 - (void)setMode:(nc::viewer::ViewMode)_mode
 {
+    // Any mode set, also the one already shown (e.g. Text picked in the fallback), ends the fallback;
+    // the fallback itself sets it afterwards.
+    m_ModeBeforeFallback.reset();
     using namespace nc::viewer;
     if( _mode == ViewMode::Text && [m_View isKindOfClass:NCViewerTextModeView.class] )
         return;
@@ -359,7 +362,6 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         return;
 
     const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
-    m_ModeBeforeFallback.reset(); // any other change of mode is a mode of its own
 
     [self willChangeValueForKey:@"mode"];
 
