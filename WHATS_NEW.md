@@ -17,7 +17,7 @@
   Files in archives and on servers are read where the Viewer already has them, without another
   copy, and files that need the admin helper open as they do in Text. **View** on a content match
   from Find Files opens a table file as Text, to show the match. UTF-16 files above 256 MB open as
-  Text. The table engine comes from
+  Text. A table shows at most its first 1,000 columns and says so. The table engine comes from
   [CSV Quick Look](https://github.com/adamorad/csv-quick-look) (MIT licence).
 
 ## Version 2.5.0

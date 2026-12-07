@@ -923,6 +923,7 @@ The built-in viewer supports four modes:
   Type in **Filter rows** (`Cmd + F` or `/` moves there) to show only the rows that contain the text; `Esc` clears the filter, and `Esc` again or `Return` goes back to the table.
   The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table.
   The delimiter (comma, tab, semicolon or `|`) is detected from the start of the file.
+  The table shows at most the first 1,000 columns; the line above it then says how many the file has.
   **View** on a content match from Find Files opens the file as Text instead, with the match selected.
 
 `Settings > Viewer Modes` sets the mode each kind of file opens in, including **Tables**, and keeps the mode you last chose for an extension.
