@@ -435,6 +435,16 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
 private final class TableWebView: WKWebView {
     weak var owner: TableModeHost?
 
+    // WebKit claims key equivalents such as F3, Shift-F3 and Space while it is the first responder,
+    // which would keep them from the menu and the Viewer. Outside the filter field only Command
+    // shortcuts (Copy, Select All) are left to it.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let owner, !owner.filterHasFocus, !event.modifierFlags.contains(.command) {
+            return false
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
         guard let owner, !owner.filterHasFocus else {
             super.keyDown(with: event)

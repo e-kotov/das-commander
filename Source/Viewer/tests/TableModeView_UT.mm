@@ -36,6 +36,35 @@
 }
 @end
 
+// Records what reaches the window through the normal event dispatch.
+@interface NCTableModeTestWindow : NSWindow
+@property(nonatomic) NSMutableArray<NSString *> *received;
+@end
+
+@implementation NCTableModeTestWindow
+@synthesize received;
+- (void)keyDown:(NSEvent *)_event
+{
+    [self.received addObject:[@"key:" stringByAppendingString:_event.charactersIgnoringModifiers]];
+    [super keyDown:_event];
+}
+- (void)cancelOperation:(id) [[maybe_unused]] _sender
+{
+    [self.received addObject:@"cancel"];
+}
+@end
+
+// Passes keys on like the Text view does with keys it does not handle.
+@interface NCTableModeTestPlainView : NSView
+@end
+
+@implementation NCTableModeTestPlainView
+- (BOOL)acceptsFirstResponder
+{
+    return true;
+}
+@end
+
 namespace ViewerTableModeViewTests {
 
 using Clock = std::chrono::steady_clock;
@@ -111,13 +140,14 @@ static id Evaluate(WKWebView *_web, NSString *_script)
     return result.firstObject;
 }
 
-static NSEvent *Key(NSString *_characters, unsigned short _code)
+static NSEvent *
+Key(NSString *_characters, unsigned short _code, NSEventModifierFlags _modifiers = 0, NSInteger _window_number = 0)
 {
     return [NSEvent keyEventWithType:NSEventTypeKeyDown
                             location:NSZeroPoint
-                       modifierFlags:0
+                       modifierFlags:_modifiers
                            timestamp:0
-                        windowNumber:0
+                        windowNumber:_window_number
                              context:nil
                           characters:_characters
          charactersIgnoringModifiers:_characters
@@ -295,6 +325,84 @@ TEST_CASE("Table mode replaces a file at once and shows empty files", "[.tablemo
     REQUIRE(RunUntil([&] { return *painted > 1; }, std::chrono::seconds(20)));
     CHECK([Evaluate(web, @"document.getElementById('message').textContent") isEqualToString:@"No rows"]);
     CHECK([Evaluate(web, @"document.getElementById('status-text').textContent") isEqualToString:@"0 rows · 3 columns"]);
+    [view removeFromSuperview];
+    [window close];
+}
+
+TEST_CASE("Table mode leaves the Viewer's keys to the window's own dispatch", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "keys.csv";
+    {
+        std::ofstream out(path);
+        out << "a,b\n";
+        for( int i = 0; i < 1000; ++i )
+            out << i << ",x\n";
+    }
+    TestTheme theme;
+    NCTableModeTestWindow *const window =
+        [[NCTableModeTestWindow alloc] initWithContentRect:NSMakeRect(-10000, -10000, 900, 600)
+                                                 styleMask:NSWindowStyleMaskBorderless
+                                                   backing:NSBackingStoreBuffered
+                                                     defer:false];
+    window.releasedWhenClosed = false;
+    window.received = [NSMutableArray new];
+    [window orderFrontRegardless];
+    NCViewerTableModeView *const view = [[NCViewerTableModeView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)
+                                                                                path:path
+                                                                               theme:theme];
+    view.translatesAutoresizingMaskIntoConstraints = true;
+    window.contentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)];
+    [window.contentView addSubview:view];
+    const auto painted = std::make_shared<bool>(false);
+    view.host.firstRowsPainted = ^(double) {
+      *painted = true;
+    };
+    REQUIRE(RunUntil([&] { return *painted; }, std::chrono::seconds(20)));
+    WKWebView *const web = view.host.webView;
+    [window makeFirstResponder:view.keyboardResponder];
+    REQUIRE(window.firstResponder == web);
+    Evaluate(web,
+             @"window.pageKeys = 0; document.addEventListener('keydown', function() { window.pageKeys++; }, true)");
+
+    const auto f3 = [NSString stringWithFormat:@"%C", static_cast<unichar>(NSF3FunctionKey)];
+    const auto number = window.windowNumber;
+    // Menu shortcuts such as F3 and Shift-F3 must stay available: the web view claims no key equivalent.
+    CHECK_FALSE([window performKeyEquivalent:Key(f3, 99, NSEventModifierFlagFunction, number)]);
+    CHECK_FALSE(
+        [window performKeyEquivalent:Key(f3, 99, NSEventModifierFlagFunction | NSEventModifierFlagShift, number)]);
+    CHECK_FALSE([window performKeyEquivalent:Key(@" ", 49, 0, number)]);
+    CHECK_FALSE([window performKeyEquivalent:Key(@"\x1b", 53, 0, number)]);
+
+    // Space and Esc reach the window exactly as from a view that passes them on, like the Text view.
+    NCTableModeTestPlainView *const plain = [[NCTableModeTestPlainView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
+    [window.contentView addSubview:plain];
+    [window makeFirstResponder:plain];
+    [window sendEvent:Key(@" ", 49, 0, number)];
+    [window sendEvent:Key(@"\x1b", 53, 0, number)];
+    NSArray<NSString *> *const expected = [window.received copy];
+    [window.received removeAllObjects];
+    [plain removeFromSuperview];
+    [window makeFirstResponder:view.keyboardResponder];
+    [window sendEvent:Key(@" ", 49, 0, number)];
+    [window sendEvent:Key(@"\x1b", 53, 0, number)];
+    RunUntil([] { return false; }, std::chrono::milliseconds(300));
+    fmt::println("plain view: {}; table: {}",
+                 [expected componentsJoinedByString:@" | "].UTF8String,
+                 [window.received componentsJoinedByString:@" | "].UTF8String);
+    CHECK(expected.count == 2);
+    CHECK([window.received isEqualToArray:expected]);
+    CHECK([Evaluate(web, @"window.pageKeys") intValue] == 0);
+    CHECK([Evaluate(web, @"csvScrollTop()") doubleValue] == 0);
+
+    // The navigation keys scroll the table through the same dispatch.
+    [window sendEvent:Key([NSString stringWithFormat:@"%C", static_cast<unichar>(NSPageDownFunctionKey)],
+                          121,
+                          NSEventModifierFlagFunction,
+                          number)];
+    RunUntil([&] { return [Evaluate(web, @"csvScrollTop()") doubleValue] > 0; }, std::chrono::seconds(2));
+    CHECK([Evaluate(web, @"csvScrollTop()") doubleValue] > 0);
     [view removeFromSuperview];
     [window close];
 }
