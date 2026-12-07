@@ -12,7 +12,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "Source/Viewer/source/CSVCore"
-FILES = ["CSVScanner.swift", "CSVDocument.swift"]
+# Copy in this repository -> file in the source repository.
+FILES = {
+    CORE / "CSVScanner.swift": "Shared/CSVScanner.swift",
+    CORE / "CSVDocument.swift": "Shared/CSVDocument.swift",
+    # The licence notice shipped with the table's page in the Viewer's resources.
+    ROOT / "Source/Viewer/resources/TableMode/LICENSE-CSV-Quick-Look.txt": "LICENSE",
+}
 
 
 def main() -> int:
@@ -24,22 +30,22 @@ def main() -> int:
         print(f"CSV engine copy: no csv-quick-look checkout given, comparison with {commit[:9]} skipped.")
         return 0
     failed = False
-    for name in FILES:
+    for copy, source in FILES.items():
         try:
             expected = subprocess.run(
-                ["git", "-C", args.source, "show", f"{commit}:Shared/{name}"],
+                ["git", "-C", args.source, "show", f"{commit}:{source}"],
                 check=True, capture_output=True).stdout
         except subprocess.CalledProcessError as error:
-            print(f"Cannot read Shared/{name} at {commit} in {args.source}: "
+            print(f"Cannot read {source} at {commit} in {args.source}: "
                   f"{error.stderr.decode(errors='replace').strip()}", file=sys.stderr)
             return 2
-        if (CORE / name).read_bytes() != expected:
-            print(f"{name} differs from Shared/{name} at {commit}. Copy it again (see CSVCore/README.md).",
-                  file=sys.stderr)
+        if not copy.exists() or copy.read_bytes() != expected:
+            print(f"{copy.relative_to(ROOT)} differs from {source} at {commit}. Copy it again "
+                  "(see Source/Viewer/source/CSVCore/README.md).", file=sys.stderr)
             failed = True
     if failed:
         return 1
-    print(f"CSV engine copy: {', '.join(FILES)} match {commit[:9]}.")
+    print(f"CSV engine copy: {', '.join(copy.name for copy in FILES)} match {commit[:9]}.")
     return 0
 
 

@@ -4,7 +4,7 @@
 
 - Repository: https://github.com/e-kotov/csv-quick-look (a fork of https://github.com/adamorad/csv-quick-look)
 - Branch: `perf/incremental-loading`
-- Commit: `d30ec4cc3b10b360a2e3f7c614023528b9a4b5fa` (also in `SOURCE_COMMIT`)
+- Commit: `d9b6089485077ff94f031374d47da77dcd1a1f65` (also in `SOURCE_COMMIT`)
 - Source paths: `Shared/CSVScanner.swift`, `Shared/CSVDocument.swift`
 
 They read a CSV or TSV file on demand: the first rows at once, the rest indexed in the background,
@@ -27,6 +27,7 @@ commit=<commit to take>
 for f in CSVScanner.swift CSVDocument.swift; do
     git -C "$src" show "$commit:Shared/$f" > Source/Viewer/source/CSVCore/$f
 done
+git -C "$src" show "$commit:LICENSE" > Source/Viewer/resources/TableMode/LICENSE-CSV-Quick-Look.txt
 ```
 
 Then put the new commit into `SOURCE_COMMIT` and above, and check the copy:
@@ -35,12 +36,15 @@ Then put the new commit into `SOURCE_COMMIT` and above, and check the copy:
 Scripts/check_csv_core_copy.py --source <path to a csv-quick-look checkout>
 ```
 
-The check compares both files with the commit named in `SOURCE_COMMIT`. Without `--source` (or the
+The check compares both files, and the licence shipped with the table's page, with the commit named
+in `SOURCE_COMMIT`. Without `--source` (or the
 `CSV_QUICK_LOOK_DIR` variable) it skips the comparison and says so.
 
 ## Licence
 
-CSV Quick Look is distributed under the MIT licence:
+CSV Quick Look is distributed under the MIT licence. The app ships the notice in the Viewer's
+resources (`resources/TableMode/LICENSE-CSV-Quick-Look.txt`) and in the About panel's credits
+(`Resources/Base.lproj/Credits.rtf` of the app):
 
 ```
 MIT License
