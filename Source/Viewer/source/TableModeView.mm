@@ -189,12 +189,12 @@ struct TableFileAccess {
 // when the table no longer reads through this handle.
 template <typename State>
 static NCViewerTableFileHandle *
-MakeHandle(const std::shared_ptr<State> &_state, int64_t _size, NSInteger (^_reader)(int64_t, void *, NSInteger))
+MakeHandle(std::shared_ptr<State> _state, int64_t _size, NSInteger (^_reader)(int64_t, void *, NSInteger))
 {
-    const std::shared_ptr<State> state = _state; // a copy for the block, not the caller's reference
+    // _state is taken by value: the block keeps its own copy, not a reference to the caller's.
     const auto error = ^NSString *() {
-      const std::lock_guard guard{state->lock};
-      return state->error.empty() ? nil : [NSString stringWithUTF8StdString:state->error];
+      const std::lock_guard guard{_state->lock};
+      return _state->error.empty() ? nil : [NSString stringWithUTF8StdString:_state->error];
     };
     return [[NCViewerTableFileHandle alloc] initWithSize:_size reader:_reader error:error];
 }
