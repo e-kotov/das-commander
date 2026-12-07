@@ -36,7 +36,8 @@ var chunks = [];             // cached row ranges: { view, start, rows, ids, cha
 var pending = [];            // requested row ranges: { view, start, end }
 var emptyReplies = [];       // ranges that came back without rows: { view, start, end, fileRows }
 var useClock = 0;
-var shownRows = { lo: 0, hi: 0 }; // rows of the current view the last render showed
+var shownRows = { lo: 0, hi: 0 }; // rows of the current view the last render showed; never evicted
+var CELL_COST = 16;          // characters charged per stored cell, for the array slot it takes
 var largestReply = 0;        // characters in the largest reply of rows, for tests
 var shortReplies = 0;        // replies with fewer rows than asked for although more exist, for tests
 var renderKey = '';
@@ -194,9 +195,24 @@ function emptyAt(view, i) {
 
 function storeChunk(view, start, rows, ids) {
   if (!rows.length) return;
-  chunks.push({ view: view, start: start, rows: rows, ids: ids, chars: rowChars(rows), used: ++useClock });
+  chunks.push({ view: view, start: start, rows: rows, ids: ids, chars: rowCost(rows), used: ++useClock });
+  evictChunks(shownRows.lo, shownRows.hi); // also for replies that arrive after the render
 }
 
+// What rows cost in the cache, in characters: their text, plus a charge for each cell kept.
+// Empty cells padding a row to the column count are dropped first (they are drawn as empty anyway).
+function rowCost(rows) {
+  var n = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    while (r.length && r[r.length - 1] === '') r.pop();
+    n += r.length * CELL_COST;
+    for (var j = 0; j < r.length; j++) n += r[j].length;
+  }
+  return n;
+}
+
+// The text of rows, in characters.
 function rowChars(rows) {
   var n = 0;
   for (var i = 0; i < rows.length; i++) {
@@ -261,6 +277,8 @@ function requestRows(start, end) {
     pending = pending.filter(function(p) { return p !== req; });
     if (typeof reply === 'string') reply = JSON.parse(reply); // rows come as JSON text
     if (!reply || reply.stale) return;
+    // Rows of a filtered or sorted view that is no longer shown are not kept.
+    if (req.view !== viewId && req.view !== 0) return;
     var rows = reply.rows || [];
     largestReply = Math.max(largestReply, rowChars(rows));
     if (rows.length && rows.length < end - start && start + rows.length < rowCount()) shortReplies++;
@@ -287,12 +305,17 @@ function fetchMissing(lo, hi, n) {
     if (e) { i = e.end; continue; }
     var end = i;
     while (end < n && end - i < pageSize && !chunkAt(viewId, end) && !pendingAt(viewId, end) && !emptyAt(viewId, end)) end++;
-    var start = i;
-    if (end < n && end - start < pageSize) {
-      while (start > 0 && end - start < pageSize && !chunkAt(viewId, start - 1) && !pendingAt(viewId, start - 1) &&
-             !emptyAt(viewId, start - 1)) start--;
+    // The rows needed now first: rows come back from the start of a range, and long rows can make
+    // only a few come back.
+    requestRows(i, end);
+    if (end < n && end - i < pageSize) {
+      // A short gap above cached rows (as when scrolling up): fetch the rows above it too, so that
+      // scrolling on up does not ask for a row or two at a time.
+      var above = i;
+      while (above > 0 && end - above < pageSize && !chunkAt(viewId, above - 1) && !pendingAt(viewId, above - 1) &&
+             !emptyAt(viewId, above - 1)) above--;
+      if (above < i) requestRows(above, i);
     }
-    requestRows(start, end);
     i = end;
   }
   return missing;
@@ -421,9 +444,22 @@ function onCellHover(e) {
   if (!td || td.title || td.classList.contains('row-num-col')) return;
   var tr = td.parentElement;
   if (!tr.dataset.row) return;
-  var row = getRow(Number(tr.dataset.row));
+  var i = Number(tr.dataset.row);
+  var row = getRow(i);
   var col = td.cellIndex - 1;
-  if (row && col >= 0 && row.cells[col]) td.title = row.cells[col];
+  if (!row || col < 0 || !row.cells[col]) return;
+  var text = row.cells[col];
+  td.title = text;
+  // Rows carry only the start of long cells; ask for the whole text.
+  if (text.charAt(text.length - 1) !== '…') return;
+  var view = viewId;
+  var gen = generation;
+  post({ op: 'cell', view: view, row: i, column: col }).then(function(reply) {
+    if (typeof reply === 'string') reply = JSON.parse(reply);
+    if (reply && typeof reply.text === 'string' && gen === generation && view === viewId &&
+        tr.dataset.row === String(i))
+      td.title = reply.text;
+  }, function() {});
 }
 
 function showMessage(text) {

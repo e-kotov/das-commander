@@ -136,6 +136,9 @@ private final class QueryStatistics: @unchecked Sendable {
 @MainActor
 public final class TableModeHost: NSView {
     nonisolated private static let pageSize = 200
+    /// Characters of each cell sent with rows (more than a cell shows); the tooltip asks for the whole
+    /// cell (`op: "cell"`).
+    nonisolated private static let pageCellLength = 200
 
     /// The folder with table.html, table.js and table.css.
     @objc public static var resourceDirectory: URL?
@@ -399,7 +402,7 @@ public final class TableModeHost: NSView {
             document.indexNextChunk()
             // At most about CSVDocument.maxPageBytes of the file per page; long rows make smaller pages,
             // so that each page stays about the same size. Serialized here, not on the main thread.
-            let firstPage = document.pageRows(0..<pageSize, isCancelled: isCancelled)
+            let firstPage = document.pageRows(0..<pageSize, maxCellLength: Self.pageCellLength, isCancelled: isCancelled)
             let firstRows = Self.jsonText(firstPage.rows)
             let rowsPerPage = Self.rowsPerPage(firstPage, pageSize: pageSize)
             let status = document.indexStatus
@@ -652,10 +655,12 @@ public final class TableModeHost: NSView {
                 var ids: [Int] = []
                 if let view {
                     let range = max(0, min(start, view.count))..<max(0, min(start + count, view.count))
-                    page = document.pageRows(in: view, range)
+                    page = document.pageRows(in: view, range, maxCellLength: Self.pageCellLength)
                     ids = view.rowIDs[range.prefix(page.rows.count)].map { Int($0) }
                 } else {
-                    page = document.pageRows(start..<(start + count), isCancelled: { cancellation.isCancelled })
+                    page = document.pageRows(
+                        start..<(start + count), maxCellLength: Self.pageCellLength,
+                        isCancelled: { cancellation.isCancelled })
                 }
                 // Serialized here, not on the main thread; the page parses the text.
                 var result: [String: Any] = ["view": viewID, "start": start, "rows": page.rows]
@@ -663,6 +668,38 @@ public final class TableModeHost: NSView {
                 let text = Self.jsonText(result)
                 DispatchQueue.main.async { [weak self] in
                     reply(text, nil)
+                    self?.reopenIfSourceChanged(document, generation: generation)
+                }
+            }
+
+        case "cell":
+            // The whole text of one cell (up to the document's cell length), for a tooltip.
+            guard let row = int("row"), let column = int("column"), row >= 0 else {
+                reply(nil, "bad cell request")
+                return
+            }
+            let viewID = int("view") ?? 0
+            let view = viewID == 0 ? nil : session.views[viewID]
+            if viewID != 0 && view == nil {
+                reply(["stale": true], nil)
+                return
+            }
+            let cancellation = session.indexCancellation
+            let generation = session.generation
+            Self.readQueue.async { [weak self] in
+                // View rows by their position in the view, file rows by their data row.
+                let rows: [[String]]
+                if let view {
+                    rows = row < view.count ? document.rows(in: view, row..<(row + 1)) : []
+                } else {
+                    rows = document.rows(row..<(row + 1), isCancelled: { cancellation.isCancelled })
+                }
+                var text: String?
+                if let cells = rows.first, column >= 0, column < cells.count { text = cells[column] }
+                DispatchQueue.main.async { [weak self] in
+                    var result: [String: Any] = ["view": viewID, "row": row, "column": column]
+                    if let text { result["text"] = text }
+                    reply(result, nil)
                     self?.reopenIfSourceChanged(document, generation: generation)
                 }
             }

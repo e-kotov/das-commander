@@ -928,7 +928,9 @@ TEST_CASE("Table mode keeps pages of a dense file small and shows all its rows i
         RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(10));
         const int page_size = [Evaluate(web, @"pageSize") intValue];
         fmt::println("dense file: {} rows per page", page_size);
-        CHECK(page_size <= 5); // pages of a few rows, each about CSVDocument.maxPageBytes (4 MiB)
+        // Sized from the first rows as sent: 200 characters per cell. Each reply is also limited by the
+        // bytes of the file behind it (CSVDocument.maxPageBytes), checked below.
+        CHECK(page_size < 200);
         for( int row = 0; row < 100; ++row ) {
             NSString *const scroll = [NSString
                 stringWithFormat:@"container.scrollTop = %d * ROW_H; render(); "
@@ -1017,6 +1019,48 @@ TEST_CASE("Table mode fetches the rest of rows cut short by long rows", "[.table
     }
 }
 
+TEST_CASE("Table mode sends short cells and the whole cell for a tooltip", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "long-cells.csv";
+    {
+        std::ofstream out(path);
+        out << "name,text\n";
+        for( int r = 0; r < 50; ++r )
+            out << "row" << r << ',' << (r == 3 ? std::string(5000, 'z') : std::string("short")) << '\n';
+    }
+    @autoreleasepool {
+        TableOnScreen table(path);
+        REQUIRE(RunUntil([&] { return table.Web() && table.FirstRowShown(); }, std::chrono::seconds(20)));
+        WKWebView *const web = table.Web();
+        // The rows carry the first 200 characters of a long cell, and "…".
+        CHECK([Evaluate(web, @"getRow(3).cells[1].length") intValue] == 201);
+        const auto cell = [&](NSString *_message) {
+            Evaluate(web,
+                     [NSString stringWithFormat:@"window.cellReply = undefined; post(%@).then(function(r) { "
+                                                @"window.cellReply = typeof r === 'string' ? JSON.parse(r) : r; })",
+                                                _message]);
+            RunUntil([&] { return [Evaluate(web, @"window.cellReply !== undefined") boolValue]; },
+                     std::chrono::seconds(5));
+            return std::string{[Evaluate(web, @"JSON.stringify(window.cellReply)") ?: @"" UTF8String]};
+        };
+        // The whole cell, up to the document's 2,000 characters and "…".
+        cell(@"{op: 'cell', view: 0, row: 3, column: 1}");
+        CHECK([Evaluate(web, @"window.cellReply.text.length") intValue] == 2001);
+        // A column out of range has no text.
+        CHECK(cell(@"{op: 'cell', view: 0, row: 3, column: 7}").find("text") == std::string::npos);
+        // In a filtered view, rows are counted in the view.
+        Evaluate(web, @"setFilter('zzzz')");
+        REQUIRE(RunUntil([&] { return [Evaluate(web, @"viewId !== 0 && !queryBusy") boolValue]; },
+                         std::chrono::seconds(10)));
+        cell(@"{op: 'cell', view: viewId, row: 0, column: 0}");
+        CHECK([Evaluate(web, @"window.cellReply.text") isEqualToString:@"row3"]);
+        // A view that is gone is stale.
+        CHECK(cell(@"{op: 'cell', view: 999, row: 0, column: 0}").find("stale") != std::string::npos);
+    }
+}
+
 TEST_CASE("Table mode closes the file when it shows a read error", "[.tablemode]")
 {
     Setup();
@@ -1074,6 +1118,13 @@ TEST_CASE("Table mode's peak memory with a dense file", "[.tablemode-pagepeak]")
             },
             std::chrono::seconds(60));
         const int web_pid = [[web valueForKey:@"_webProcessIdentifier"] intValue];
+        fmt::println("shown table: {} cells, {:.1f} M characters of HTML; row cache {:.1f} M (cost, of which "
+                     "{:.1f} M characters of text)",
+                     [Evaluate(web, @"document.querySelectorAll('#csv-tbody td').length") intValue],
+                     [Evaluate(web, @"document.getElementById('csv-tbody').innerHTML.length") doubleValue] / 1e6,
+                     [Evaluate(web, @"cachedChars()") doubleValue] / 1e6,
+                     [Evaluate(web, @"chunks.reduce(function(n, c) { return n + rowChars(c.rows); }, 0)") doubleValue] /
+                         1e6);
         fmt::println("web content process {} with the middle rows shown:", web_pid);
         std::fflush(stdout);
         const auto footprint =
