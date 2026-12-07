@@ -1,0 +1,32 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#pragma once
+#include <Cocoa/Cocoa.h>
+#include <WebKit/WebKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Implemented in TableModeHost.swift.
+@interface NCViewerTableModeHost : NSView
+
+@property(class, nonatomic, copy, nullable) NSURL *resourceDirectory;
+@property(nonatomic, copy, nullable) void (^firstRowsPainted)(double _milliseconds);
+@property(nonatomic, copy, nullable) void (^indexProgressed)(NSInteger _rows, BOOL _complete);
+@property(nonatomic, readonly) WKWebView *webView;
+@property(nonatomic, readonly) BOOL filterHasFocus;
+@property(nonatomic, readonly) BOOL lastPaintWasLayoutOnly;
+
+- (instancetype)initWithFrame:(NSRect)_frame NS_DESIGNATED_INITIALIZER;
+- (nullable instancetype)initWithCoder:(NSCoder *)_coder NS_UNAVAILABLE;
+- (void)openWithPath:(nullable NSString *)_path;
+- (void)close;
+- (void)setThemeWithBackground:(NSString *)_background
+                          text:(NSString *)_text
+                     selection:(NSString *)_selection
+                    fontFamily:(NSString *)_font_family
+                      fontSize:(double)_font_size
+                        isDark:(BOOL)_is_dark;
+- (void)focusFilter;
+
+@end
+
+NS_ASSUME_NONNULL_END

@@ -9,6 +9,7 @@ NSString *FooterSyntaxPlainText();
 NSString *FooterModeTextTitle();
 NSString *FooterModeHexTitle();
 NSString *FooterModePreviewTitle();
+NSString *FooterModeTableTitle();
 NSString *FooterModeTooltip();
 NSString *FooterEncodingTooltip();
 NSString *FooterLanguageHighlightingTooltip();

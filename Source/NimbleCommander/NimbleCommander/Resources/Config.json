@@ -494,11 +494,12 @@
         /** Viewer placement: -1 uses the legacy modalMode, 0 separate window, 1 same window, 2 opposite panel. */
         "presentation": -1,
 
-        /** Initial display: -1 Automatic, 0 Text, 1 Hex, 2 Preview. */
+        /** Initial display: -1 Automatic, 0 Text, 1 Hex, 2 Preview, 3 Table (table files only). */
         "typeDefaults": {
             "text": 0,
             "pdfAndImage": 2,
             "documentAndMedia": 2,
+            "table": 3,
             "other": -1
         },
         /** Add an extension rule when the mode is switched in the Viewer. */

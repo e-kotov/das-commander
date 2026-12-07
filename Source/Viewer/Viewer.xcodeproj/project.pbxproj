@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DC7AB1E02026120700000002 /* CSVScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E02026120700000001 /* CSVScanner.swift */; };
+		DC7AB1E02026120700000004 /* CSVDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E02026120700000003 /* CSVDocument.swift */; };
+		DC7AB1E02026120700000007 /* TableModeHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E02026120700000006 /* TableModeHost.swift */; };
+		DC7AB1E0202612070000000C /* TableMode in Resources */ = {isa = PBXBuildFile; fileRef = DC7AB1E0202612070000000B /* TableMode */; };
+		DC7AB1E0202612070000000F /* TableModeView_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E0202612070000000E /* TableModeView_UT.mm */; };
 		CF26778A2C1E03FD00EE8F06 /* FileSettingsStorage.h in Headers */ = {isa = PBXBuildFile; fileRef = CF2677892C1E03FD00EE8F06 /* FileSettingsStorage.h */; };
 		CF3989B62B41707F006103C1 /* libBase.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CF3989B52B41707F006103C1 /* libBase.a */; };
 		CF46FEFF255EF4480095FC73 /* Internal.h in Headers */ = {isa = PBXBuildFile; fileRef = CF46FEFE255EF4480095FC73 /* Internal.h */; };
@@ -79,6 +84,16 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DC7AB1E02026120700000001 /* CSVScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CSVScanner.swift; path = source/CSVCore/CSVScanner.swift; sourceTree = "<group>"; };
+		DC7AB1E02026120700000003 /* CSVDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CSVDocument.swift; path = source/CSVCore/CSVDocument.swift; sourceTree = "<group>"; };
+		DC7AB1E02026120700000005 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = README.md; path = source/CSVCore/README.md; sourceTree = "<group>"; };
+		DC7AB1E02026120700000006 /* TableModeHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TableModeHost.swift; path = source/TableModeHost.swift; sourceTree = "<group>"; };
+		DC7AB1E02026120700000008 /* TableModeHost.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = TableModeHost.h; path = source/TableModeHost.h; sourceTree = "<group>"; };
+		DC7AB1E02026120700000009 /* TableModeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = TableModeView.h; path = include/Viewer/TableModeView.h; sourceTree = "<group>"; };
+		DC7AB1E0202612070000000A /* TableModeView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = TableModeView.mm; path = source/TableModeView.mm; sourceTree = "<group>"; };
+		DC7AB1E0202612070000000B /* TableMode */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TableMode; path = resources/TableMode; sourceTree = "<group>"; };
+		DC7AB1E0202612070000000D /* TableMode_UT.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = TableMode_UT.cpp; path = tests/TableMode_UT.cpp; sourceTree = "<group>"; };
+		DC7AB1E0202612070000000E /* TableModeView_UT.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = TableModeView_UT.mm; path = tests/TableModeView_UT.mm; sourceTree = "<group>"; };
 		CF13255A2222B6D40097F9A1 /* TextModeFrame.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = TextModeFrame.cpp; path = source/TextModeFrame.cpp; sourceTree = "<group>"; };
 		CF13255C2222B6DD0097F9A1 /* TextModeFrame.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TextModeFrame.h; path = include/Viewer/TextModeFrame.h; sourceTree = "<group>"; };
 		CF13255E2225FB610097F9A1 /* TextModeFrame_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = TextModeFrame_UT.cpp; path = tests/TextModeFrame_UT.cpp; sourceTree = "<group>"; };
@@ -227,6 +242,23 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		DC7AB1E02026120700000010 /* Table Mode */ = {
+			isa = PBXGroup;
+			children = (
+				DC7AB1E02026120700000001 /* CSVScanner.swift */,
+				DC7AB1E02026120700000003 /* CSVDocument.swift */,
+				DC7AB1E02026120700000005 /* README.md */,
+				DC7AB1E02026120700000006 /* TableModeHost.swift */,
+				DC7AB1E02026120700000008 /* TableModeHost.h */,
+				DC7AB1E02026120700000009 /* TableModeView.h */,
+				DC7AB1E0202612070000000A /* TableModeView.mm */,
+				DC7AB1E0202612070000000B /* TableMode */,
+				DC7AB1E0202612070000000D /* TableMode_UT.cpp */,
+				DC7AB1E0202612070000000E /* TableModeView_UT.mm */,
+			);
+			name = "Table Mode";
+			sourceTree = "<group>";
+		};
 		CF5BF7812BF90FDE0057C92E /* Highlighting */ = {
 			isa = PBXGroup;
 			children = (
@@ -263,6 +295,7 @@
 				CFD79A8321F65AA60043A26D /* Headers */,
 				CFD79A8421F65AB00043A26D /* Source */,
 				CFD79A8521F65AB50043A26D /* Tests */,
+				DC7AB1E02026120700000010 /* Table Mode */,
 				CFD79A7921F65A710043A26D /* Resources */,
 				CFD79A6321F65A010043A26D /* Products */,
 				CFD79AA021F65BA10043A26D /* Frameworks */,
@@ -565,6 +598,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DC7AB1E0202612070000000C /* TableMode in Resources */,
 				CF5C1D46255EE64500ADE703 /* NCViewerSheet.xib in Resources */,
 				CFC762C62D3D2841000498AA /* Localizable.xcstrings in Resources */,
 				CF5C1D36255EE63000ADE703 /* InternalViewerController.xib in Resources */,
@@ -602,6 +636,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DC7AB1E02026120700000002 /* CSVScanner.swift in Sources */,
+				DC7AB1E02026120700000004 /* CSVDocument.swift in Sources */,
+				DC7AB1E02026120700000007 /* TableModeHost.swift in Sources */,
 				CFBF5D422EE33CF900DCBABB /* _Viewer.cpp in Sources */,
 				CFBF5D472EE354D400DCBABB /* Localizable.mm in Sources */,
 				CFBF5D442EE3484500DCBABB /* _Viewer.mm in Sources */,
@@ -612,6 +649,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DC7AB1E0202612070000000F /* TableModeView_UT.mm in Sources */,
 				CF61F2FC263D610A009FF900 /* TextMoveView_UT.mm in Sources */,
 				CFBF5D4B2EE363E100DCBABB /* _ViewerUT.cpp in Sources */,
 				CFD79B5B22106E5F0043A26D /* Tests.cpp in Sources */,

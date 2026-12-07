@@ -18,6 +18,7 @@ enum class FileTypeGroup : uint8_t {
     Text,
     PDFAndImage,
     DocumentAndMedia,
+    Table,
     Other
 };
 struct FileTypePreset {
@@ -30,13 +31,19 @@ inline constexpr std::array FileTypePresets{
     FileTypePreset{.key = "viewer.typeDefaults.text", .default_mode = static_cast<int>(ViewMode::Text)},
     FileTypePreset{.key = "viewer.typeDefaults.pdfAndImage", .default_mode = static_cast<int>(ViewMode::Preview)},
     FileTypePreset{.key = "viewer.typeDefaults.documentAndMedia", .default_mode = static_cast<int>(ViewMode::Preview)},
+    FileTypePreset{.key = "viewer.typeDefaults.table", .default_mode = static_cast<int>(ViewMode::Table)},
     FileTypePreset{.key = "viewer.typeDefaults.other", .default_mode = AutomaticFileTypeMode},
 };
 inline constexpr auto RememberFileTypeModesKey = "viewer.rememberTypeModes";
 // -1 (or no value) follows the file type defaults; 0 Text, 1 Hex or 2 Preview opens every file in that mode.
+// Table is not a forced mode: it shows only table files.
 inline constexpr auto ForcedViewerModeKey = "viewer.forceMode";
 
 [[nodiscard]] FileTypeGroup ClassifyViewerFileType(std::string_view _path);
+
+// True for files the Table mode can show: .csv, .tsv and .tab. Table is offered, cycled through and
+// applied only for these files; a Table preference for any other file falls back as if it were unset.
+[[nodiscard]] bool IsTableFile(std::string_view _path);
 [[nodiscard]] int FileTypeDefaultMode(const config::Config &_config, FileTypeGroup _group);
 
 // The mode that opens every file, if one is chosen. It overrides remembered choices and presets.
@@ -57,8 +64,9 @@ InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::
 // the earlier choices.
 void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewMode _mode);
 
-// The mode after _mode for Next Viewer Mode: Text, Hex, Preview, then Text again.
-[[nodiscard]] ViewMode NextViewMode(ViewMode _mode) noexcept;
+// The mode after _mode for Next Viewer Mode: Text, Hex, Preview, then Text again. Table files also
+// cycle through Table after Preview.
+[[nodiscard]] ViewMode NextViewMode(ViewMode _mode, std::string_view _path);
 
 // Extension rules: a mode for every file with an extension, set in Settings or remembered from the
 // Viewer. The key is a lowercase extension without the dot, or "@name" for extensionless text files

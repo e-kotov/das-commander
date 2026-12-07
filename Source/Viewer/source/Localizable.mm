@@ -26,6 +26,11 @@ NSString *FooterModePreviewTitle()
     return NSLocalizedString(@"Preview", "Tooltip for menu element");
 }
 
+NSString *FooterModeTableTitle()
+{
+    return NSLocalizedString(@"Table", "Tooltip for menu element");
+}
+
 NSString *FooterModeTooltip()
 {
     return NSLocalizedString(@"View mode", "Tooltip for the footer element");

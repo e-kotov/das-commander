@@ -3,6 +3,7 @@
 #include "InternalViewerWindowController.mm"
 #include "PreviewModeView.mm"
 #include "PreviewPool.mm"
+#include "TableModeView.mm"
 #include "QuickLookHost.mm"
 #include "TextModeFrame.mm"
 #include "TextModeView.mm"

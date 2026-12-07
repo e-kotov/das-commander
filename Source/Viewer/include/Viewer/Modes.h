@@ -9,7 +9,8 @@ namespace nc::viewer {
 enum class ViewMode : uint8_t {
     Text = 0,
     Hex = 1,
-    Preview = 2
+    Preview = 2,
+    Table = 3 // Das Commander: CSV and TSV files, see FileTypeMode.h and TableModeView.h
 };
 
 } // namespace nc::viewer

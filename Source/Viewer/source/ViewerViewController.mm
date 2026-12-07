@@ -407,6 +407,10 @@ struct BackgroundFileOpener {
 
 - (IBAction)onMainMenuPerformFindAction:(id) [[maybe_unused]] _sender
 {
+    if( m_View.mode == nc::viewer::ViewMode::Table ) {
+        [m_View focusTableFilter]; // the table's own filter replaces the byte search
+        return;
+    }
     self.view.searchView.hidden = false;
     [self.view.window makeFirstResponder:m_SearchField];
 }
@@ -639,7 +643,7 @@ struct BackgroundFileOpener {
 
 - (void)selectViewerMode:(nc::viewer::ViewMode)_mode
 {
-    if( !self.isOpened )
+    if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
     m_View.mode = _mode;
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
@@ -647,7 +651,7 @@ struct BackgroundFileOpener {
 
 - (void)selectNextViewerMode
 {
-    [self selectViewerMode:nc::viewer::NextViewMode(m_View.mode)];
+    [self selectViewerMode:nc::viewer::NextViewMode(m_View.mode, m_Path)];
 }
 
 - (BOOL)performKeyEquivalent:(NSEvent *)_event
@@ -657,6 +661,7 @@ struct BackgroundFileOpener {
         int toggle_text;
         int toggle_hex;
         int toggle_preview;
+        int toggle_table;
         int show_goto;
         int refresh;
     };
@@ -665,6 +670,7 @@ struct BackgroundFileOpener {
         t.toggle_text = m_Shortcuts->TagFromAction("viewer.toggle_text").value();
         t.toggle_hex = m_Shortcuts->TagFromAction("viewer.toggle_hex").value();
         t.toggle_preview = m_Shortcuts->TagFromAction("viewer.toggle_preview").value();
+        t.toggle_table = m_Shortcuts->TagFromAction("viewer.toggle_table").value();
         t.show_goto = m_Shortcuts->TagFromAction("viewer.show_goto").value();
         t.refresh = m_Shortcuts->TagFromAction("viewer.refresh").value();
         return t;
@@ -684,6 +690,11 @@ struct BackgroundFileOpener {
     }
     if( event_action_tag == tags.toggle_preview ) {
         [self selectViewerMode:ViewMode::Preview];
+        return true;
+    }
+    // Only table files take the shortcut, so it stays free for the file panel otherwise.
+    if( event_action_tag == tags.toggle_table && IsTableFile(m_Path) ) {
+        [self selectViewerMode:ViewMode::Table];
         return true;
     }
     if( event_action_tag == tags.show_goto ) {

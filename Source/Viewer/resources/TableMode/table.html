@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Adapted from preview.html of CSV Quick Look (MIT, see source/CSVCore/README.md). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table</title>
+<link rel="stylesheet" href="table.css">
+</head>
+<body class="theme-light">
+
+<div id="toolbar">
+  <input id="search-input" type="text" placeholder="Filter rows…" autocomplete="off" spellcheck="false">
+  <span id="status-text"></span>
+</div>
+
+<div id="table-container">
+  <div id="top-spacer"></div>
+  <table id="csv-table">
+    <thead id="csv-thead"></thead>
+    <tbody id="csv-tbody"></tbody>
+  </table>
+  <div id="bottom-spacer"></div>
+</div>
+
+<div id="message"></div>
+<script src="table.js"></script>
+</body>
+</html>

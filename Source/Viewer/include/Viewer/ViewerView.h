@@ -106,6 +106,9 @@ class SettingsStorage;
 /** Returns an object to be set as a first responder if the Viewer should have a focus. */
 @property(nonatomic, readonly) NSResponder *keyboardResponder;
 
+// In Table mode, puts the keyboard focus into the table's filter field.
+- (void)focusTableFilter;
+
 /** If set, NCViewerView will try to redirect performKeyEquivalent: to this responder. */
 @property(nonatomic, weak) NSResponder *hotkeyDelegate;
 

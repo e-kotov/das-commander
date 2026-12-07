@@ -97,6 +97,11 @@
         static_cast<int>(ViewMode::Hex);
     [mode_menu addItemWithTitle:localizable::FooterModePreviewTitle() action:nullptr keyEquivalent:@""].tag =
         static_cast<int>(ViewMode::Preview);
+    NSMenuItem *const table_item = [mode_menu addItemWithTitle:localizable::FooterModeTableTitle()
+                                                        action:nullptr
+                                                 keyEquivalent:@""];
+    table_item.tag = static_cast<int>(ViewMode::Table);
+    table_item.hidden = true;
 
     m_ModeButton = [[NSPopUpButton alloc] initWithFrame:NSRect() pullsDown:false];
     m_ModeButton.imagePosition = NSNoImage;
@@ -242,6 +247,16 @@
     m_EncodingButton.hidden = m_Mode != ViewMode::Text && m_Mode != ViewMode::Hex;
     m_VSep4.hidden = m_Mode != ViewMode::Text && m_Mode != ViewMode::Hex;
     m_LinePositionButton.hidden = m_Mode != ViewMode::Text && m_Mode != ViewMode::Hex;
+}
+
+- (bool)tableModeAvailable
+{
+    return ![m_ModeButton.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Table)].hidden;
+}
+
+- (void)setTableModeAvailable:(bool)_available
+{
+    [m_ModeButton.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Table)].hidden = !_available;
 }
 
 - (void)setMode:(nc::viewer::ViewMode)_mode

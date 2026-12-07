@@ -13,7 +13,9 @@
 
 #include "HexModeView.h"
 #include "PreviewModeView.h"
+#include "TableModeView.h"
 #include <Viewer/PreviewPool.h>
+#include <Viewer/FileTypeMode.h>
 #include "TextModeView.h"
 #include "Theme.h"
 #include "ViewerFooter.h"
@@ -221,6 +223,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     m_File = std::move(_file);
     m_Data = std::make_shared<DataBackend>(m_File, _encoding);
 
+    m_Footer.tableModeAvailable = IsTableFile(m_File->File()->Path());
     self.mode = _mode;
     self.verticalPositionInBytes = 0;
     self.selectionInFile = CFRangeMake(-1, 0);
@@ -333,6 +336,8 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         return ViewMode::Hex;
     if( [m_View isKindOfClass:NCViewerPreviewModeView.class] )
         return ViewMode::Preview;
+    if( [m_View isKindOfClass:NCViewerTableModeView.class] )
+        return ViewMode::Table;
     return ViewMode::Text;
 }
 
@@ -345,8 +350,10 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         return;
     if( _mode == ViewMode::Preview && [m_View isKindOfClass:NCViewerPreviewModeView.class] )
         return;
+    if( _mode == ViewMode::Table && [m_View isKindOfClass:NCViewerTableModeView.class] )
+        return;
 
-    const auto is_first_responder = m_View && self.window && self.window.firstResponder == m_View;
+    const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
 
     [self willChangeValueForKey:@"mode"];
 
@@ -379,6 +386,13 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         [self addFillingSubview:view];
         m_View = view;
     }
+    if( _mode == ViewMode::Table ) {
+        auto view = [[NCViewerTableModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
+                                                            path:[self previewPath]
+                                                           theme:*m_Theme];
+        [self addFillingSubview:view];
+        m_View = view;
+    }
 
     if( [m_View respondsToSelector:@selector(scrollToGlobalBytesOffset:)] )
         [m_View scrollToGlobalBytesOffset:static_cast<int64_t>(m_VerticalPositionInBytes)];
@@ -389,7 +403,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     [self didChangeValueForKey:@"mode"];
 
     if( is_first_responder )
-        [self.window makeFirstResponder:m_View];
+        [self.window makeFirstResponder:self.keyboardResponder];
 
     [m_View setFocusRingType:self.focusRingType];
     m_Footer.mode = _mode;
@@ -709,6 +723,8 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
 
 - (NSResponder *)keyboardResponder
 {
+    if( [m_View respondsToSelector:@selector(keyboardResponder)] )
+        return [static_cast<id>(m_View) keyboardResponder];
     return m_View;
 }
 
@@ -719,6 +735,12 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
             return true;
     }
     return [super performKeyEquivalent:_event];
+}
+
+- (void)focusTableFilter
+{
+    if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) )
+        [table focusFilter];
 }
 
 - (NCViewerFooter *)footer
