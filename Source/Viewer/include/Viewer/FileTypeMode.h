@@ -68,6 +68,18 @@ void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewM
 // cycle through Table after Preview.
 [[nodiscard]] ViewMode NextViewMode(ViewMode _mode, std::string_view _path);
 
+// The Viewer history is shared with older builds, which know Text, Hex and Preview only and show
+// nothing for another mode. Its "mode" field therefore stores Text for Table, and Table is kept in a
+// separate field that older builds ignore.
+inline constexpr auto HistoryTableModeKey = "tableMode";
+struct HistoryModeFields {
+    int mode;
+    bool table;
+};
+[[nodiscard]] HistoryModeFields EncodeHistoryMode(ViewMode _mode) noexcept;
+// _mode is the "mode" field, if present; _table the separate field. Unknown values give Text.
+[[nodiscard]] ViewMode DecodeHistoryMode(std::optional<int> _mode, bool _table) noexcept;
+
 // Extension rules: a mode for every file with an extension, set in Settings or remembered from the
 // Viewer. The key is a lowercase extension without the dot, or "@name" for extensionless text files
 // known by name, such as "@makefile".

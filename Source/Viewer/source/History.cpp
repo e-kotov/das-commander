@@ -1,5 +1,6 @@
 // Copyright (C) 2016-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "History.h"
+#include <Viewer/FileTypeMode.h>
 #include <Config/RapidJSON.h>
 #include <Utility/Encodings.h>
 #include <algorithm>
@@ -21,7 +22,10 @@ static nc::config::Value HistoryEntryToJSONObject(const History::Entry &_entry)
     o.AddMember("path", MakeStandaloneString(_entry.path), g_CrtAllocator);
     o.AddMember("position", Value(_entry.position), g_CrtAllocator);
     o.AddMember("wrapping", Value(_entry.wrapping), g_CrtAllocator);
-    o.AddMember("mode", Value(static_cast<int>(_entry.view_mode)), g_CrtAllocator);
+    const auto mode = EncodeHistoryMode(_entry.view_mode);
+    o.AddMember("mode", Value(mode.mode), g_CrtAllocator);
+    if( mode.table )
+        o.AddMember(rapidjson::StringRef(HistoryTableModeKey), Value(true), g_CrtAllocator);
     o.AddMember("encoding", MakeStandaloneString(utility::NameFromEncoding(_entry.encoding)), g_CrtAllocator);
     o.AddMember("selection_loc", Value(static_cast<int64_t>(_entry.selection.location)), g_CrtAllocator);
     o.AddMember("selection_len", Value(static_cast<int64_t>(_entry.selection.length)), g_CrtAllocator);
@@ -54,8 +58,8 @@ static std::optional<History::Entry> JSONObjectToHistoryEntry(const nc::config::
     if( has_bool("wrapping") )
         e.wrapping = _object["wrapping"].GetBool();
 
-    if( has_number("mode") )
-        e.view_mode = static_cast<ViewMode>(_object["mode"].GetInt());
+    e.view_mode = DecodeHistoryMode(has_number("mode") ? std::optional{_object["mode"].GetInt()} : std::nullopt,
+                                    has_bool(HistoryTableModeKey) && _object[HistoryTableModeKey].GetBool());
 
     if( has_string("encoding") )
         e.encoding = utility::EncodingFromName(_object["encoding"].GetString());

@@ -184,6 +184,21 @@ ViewMode NextViewMode(ViewMode _mode, std::string_view _path)
     return ViewMode::Text;
 }
 
+HistoryModeFields EncodeHistoryMode(ViewMode _mode) noexcept
+{
+    if( _mode == ViewMode::Table )
+        return {.mode = std::to_underlying(ViewMode::Text), .table = true};
+    return {.mode = std::to_underlying(_mode), .table = false};
+}
+
+ViewMode DecodeHistoryMode(std::optional<int> _mode, bool _table) noexcept
+{
+    if( _table )
+        return ViewMode::Table;
+    // Builds before this kept Table in the "mode" field itself.
+    return _mode ? DecodeMode(*_mode).value_or(ViewMode::Text) : ViewMode::Text;
+}
+
 std::vector<ExtensionMode> ExtensionModes(const config::Config &_config)
 {
     std::vector<ExtensionMode> result;

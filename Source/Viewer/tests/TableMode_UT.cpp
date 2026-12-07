@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <Viewer/FileTypeMode.h>
+#include <Viewer/History.h>
 #include <Config/ConfigImpl.h>
 #include <Config/NonPersistentOverwritesStorage.h>
 
@@ -99,4 +100,39 @@ TEST_CASE("Next Viewer Mode includes Table only for table files")
         mode = NextViewMode(mode, "/in/data.csv");
     CHECK(mode == ViewMode::Table);
 }
+TEST_CASE("The Viewer history stores Table so that older builds read Text")
+{
+    constexpr auto history_defaults = R"({"viewer":{"maximumHistoryEntries":100,"saveFileEnconding":true,
+        "saveFileMode":true,"saveFilePosition":true,"saveFileWrapping":true,"saveFileSelection":true,
+        "saveFileLanguage":true}})";
+    ConfigImpl global(history_defaults, std::make_shared<NonPersistentOverwritesStorage>("{}"));
+    const auto state_storage = std::make_shared<NonPersistentOverwritesStorage>("{}");
+    ConfigImpl state(R"({"viewer":{"history":[]}})", state_storage);
+    {
+        History history(global, state, "viewer.history");
+        history.AddEntry({.path = "/in/table.csv", .view_mode = ViewMode::Table});
+        history.AddEntry({.path = "/in/notes.txt", .view_mode = ViewMode::Hex});
+        history.SaveToStateConfig();
+    }
+    // What an older build reads: only Text, Hex or Preview in "mode".
+    const auto saved = state.Get("viewer.history");
+    REQUIRE(saved.IsArray());
+    REQUIRE(saved.Size() == 2);
+    for( const auto &entry : saved.GetArray() ) {
+        REQUIRE(entry.HasMember("mode"));
+        const int mode = entry["mode"].GetInt();
+        CHECK(mode >= 0);
+        CHECK(mode <= 2);
+    }
+    // This build restores Table from the separate field.
+    History reopened(global, state, "viewer.history");
+    CHECK(reopened.EntryByPath("/in/table.csv")->view_mode == ViewMode::Table);
+    CHECK(reopened.EntryByPath("/in/notes.txt")->view_mode == ViewMode::Hex);
+
+    CHECK(DecodeHistoryMode(3, false) == ViewMode::Table); // written by test builds before the separate field
+    CHECK(DecodeHistoryMode(7, false) == ViewMode::Text);
+    CHECK(DecodeHistoryMode(std::nullopt, false) == ViewMode::Text);
+    CHECK(DecodeHistoryMode(0, true) == ViewMode::Table);
+}
+
 } // namespace ViewerTableModeTests
