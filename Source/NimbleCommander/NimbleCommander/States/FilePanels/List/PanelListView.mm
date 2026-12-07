@@ -89,6 +89,7 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
 
     PanelListViewColumnsLayout m_AssignedLayout;
     ThemesManager::ObservationTicket m_ThemeObservation;
+    bool m_FolderColumnsStyle;
 }
 
 @synthesize dateCreatedFormattingStyle = m_DateCreatedFormattingStyle;
@@ -96,6 +97,7 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
 @synthesize dateModifiedFormattingStyle = m_DateModifiedFormattingStyle;
 @synthesize dateAccessedFormattingStyle = m_DateAccessedFormattingStyle;
 @synthesize sortModeChangeCallback = m_SortModeChangeCallback;
+@synthesize folderColumnsStyle = m_FolderColumnsStyle;
 
 - (id)initWithFrame:(NSRect)_frame iconRepository:(nc::vfsicon::IconRepository &)_ir
 {
@@ -278,13 +280,25 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
     [m_TagsColumn removeObserver:self forKeyPath:@"width"];
 }
 
+- (void)observeOwningPanelView
+{
+    NSView *ancestor = self.superview;
+    while( ancestor && ![ancestor isKindOfClass:PanelView.class] )
+        ancestor = ancestor.superview;
+    PanelView *const panel = static_cast<PanelView *>(ancestor);
+    if( m_PanelView == panel )
+        return;
+    [m_PanelView removeObserver:self forKeyPath:@"active"];
+    m_PanelView = panel;
+    [panel addObserver:self forKeyPath:@"active" options:0 context:nullptr];
+    if( panel )
+        [self observeValueForKeyPath:@"active" ofObject:panel change:nil context:nil];
+}
+
 - (void)viewDidMoveToSuperview
 {
-    if( auto pv = nc::objc_cast<PanelView>(self.superview) ) {
-        m_PanelView = pv;
-        [pv addObserver:self forKeyPath:@"active" options:0 context:nullptr];
-        [self observeValueForKeyPath:@"active" ofObject:pv change:nil context:nil];
-    }
+    [super viewDidMoveToSuperview];
+    [self observeOwningPanelView];
 }
 
 - (void)observeValueForKeyPath:(NSString *)_key_path
@@ -331,9 +345,18 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
     [m_TableView setNeedsDisplay:true];
 }
 
+- (void)setFolderColumnsStyle:(bool)_style
+{
+    m_FolderColumnsStyle = _style;
+    m_TableView.headerView = _style ? nil : [[PanelListViewTableHeaderView alloc] init];
+    m_ScrollView.hasHorizontalScroller = !_style;
+    m_ScrollView.autohidesScrollers = _style;
+    [m_TableView reloadData];
+}
+
 - (void)tableViewColumnDidResize:(NSNotification *) [[maybe_unused]] _notification
 {
-    if( m_TableView.headerView.resizedColumn < 0 )
+    if( m_FolderColumnsStyle || m_TableView.headerView.resizedColumn < 0 )
         return;
 
     [self.panelView notifyAboutPresentationLayoutChange];
@@ -394,6 +417,7 @@ static NSString *ToKindIdentifier(PanelListViewColumns _kind) noexcept;
 - (void)viewDidMoveToWindow
 {
     [super viewDidMoveToWindow];
+    [self observeOwningPanelView];
     [self setupIconsPxSize]; // we call this here due to a possible DPI change
 }
 
@@ -678,6 +702,11 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
     [m_TableView enumerateAvailableRowViewsUsingBlock:^(PanelListViewRowView *rowView, NSInteger row) {
       [self fillRowView:rowView atRow:static_cast<int>(row)];
     }];
+}
+
+- (const data::Model *)data
+{
+    return m_Data;
 }
 
 - (void)setData:(data::Model *)_data

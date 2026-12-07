@@ -1,5 +1,6 @@
 // Copyright (C) 2016-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PanelViewLayoutSupport.h"
+#include "ColumnsLayoutSlot.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <Config/RapidJSON.h>
 #include <Base/dispatch_cpp.h>
@@ -55,8 +56,9 @@ static const auto g_GalleryKey = "gallery";
 static const auto g_GalleryIconScale = "icon_scale";
 static const auto g_GalleryTextLines = "text_lines";
 static const auto g_DisabledKey = "disabled";
+static const auto g_ColumnsKey = "columns";
 
-static config::Value SaveLayout(const PanelViewLayout &_l)
+config::Value SaveLayout(const PanelViewLayout &_l)
 {
     using namespace rapidjson;
     using namespace nc::config;
@@ -108,11 +110,14 @@ static config::Value SaveLayout(const PanelViewLayout &_l)
     else if( _l.is_disabled() ) {
         v.AddMember(MakeStandaloneString(g_DisabledKey), config::Value{kNullType}, g_CrtAllocator);
     }
+    else if( _l.type() == PanelViewLayout::Type::FolderColumns ) {
+        v.AddMember(MakeStandaloneString(g_ColumnsKey), config::Value{kObjectType}, g_CrtAllocator);
+    }
 
     return v;
 }
 
-static std::optional<PanelViewLayout> LoadLayout(const config::Value &_from)
+std::optional<PanelViewLayout> LoadLayout(const config::Value &_from)
 {
     using namespace rapidjson;
     if( !_from.IsObject() )
@@ -177,6 +182,8 @@ static std::optional<PanelViewLayout> LoadLayout(const config::Value &_from)
     }
     else if( _from.HasMember(g_DisabledKey) )
         l.layout = PanelViewDisabledLayout{};
+    else if( _from.HasMember(g_ColumnsKey) && _from[g_ColumnsKey].IsObject() )
+        l.layout = PanelViewFolderColumnsLayout{};
     else
         return std::nullopt;
 
@@ -289,6 +296,7 @@ PanelViewLayoutsStorage::ObservationTicket PanelViewLayoutsStorage::ObserveChang
 
 void PanelViewLayoutsStorage::LoadLayoutsFromConfig()
 {
+    AddColumnsLayoutOnce(GlobalConfig(), m_ConfigPath);
     auto layouts = GlobalConfig().Get(m_ConfigPath);
     if( !layouts.IsArray() )
         return;

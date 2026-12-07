@@ -7,6 +7,7 @@
 #include "PanelDataEntriesComparator.mm"
 #include "PanelDataFilter.mm"
 #include "PanelDataSelection.mm"
+#include "PanelDataTree.mm"
 #include "PanelViewFieldEditor.mm"
 #include "PathBar.mm"
 #include "QuickSearch.mm"

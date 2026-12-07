@@ -321,6 +321,17 @@
         }
       }
     },
+    "Behaviour" : {
+      "comment" : "Settings page title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Behaviour"
+          }
+        }
+      }
+    },
     "Brief mode" : {
       "comment" : "Theme settings group title",
       "localizations" : {
@@ -339,6 +350,39 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Choose a slot to change it. Slots that are not Off are listed in View → View Mode with their shortcut; change the shortcuts in Hotkeys." : {
+      "comment" : "Layouts settings: note below the list of slots",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose a slot to change it. Slots that are not Off are listed in View → View Mode with their shortcut; change the shortcuts in Hotkeys."
+          }
+        }
+      }
+    },
+    "Columns" : {
+      "comment" : "Layout type: folders side by side",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Columns"
+          }
+        }
+      }
+    },
+    "Columns shows the enclosing folders on the left and the selected folder's contents on the right. It has no options of its own yet." : {
+      "comment" : "Layouts settings: note for a Columns slot",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Columns shows the enclosing folders on the left and the selected folder's contents on the right. It has no options of its own yet."
           }
         }
       }
@@ -461,6 +505,17 @@
         }
       }
     },
+    "File Panels" : {
+      "comment" : "Settings sidebar group",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "File Panels"
+          }
+        }
+      }
+    },
     "Filenames coloring rules" : {
       "comment" : "Theme settings entry title",
       "localizations" : {
@@ -556,6 +611,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Forward"
+          }
+        }
+      }
+    },
+    "Gallery" : {
+      "comment" : "Layout type: thumbnails",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Gallery"
           }
         }
       }
@@ -711,6 +777,17 @@
         }
       }
     },
+    "Integrations" : {
+      "comment" : "Settings sidebar group",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Integrations"
+          }
+        }
+      }
+    },
     "Interface language:" : {
       "comment" : "Language preferences tab label",
       "localizations" : {
@@ -718,6 +795,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Interface language:"
+          }
+        }
+      }
+    },
+    "Keyboard" : {
+      "comment" : "Settings sidebar group",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keyboard"
           }
         }
       }
@@ -777,6 +865,28 @@
         }
       }
     },
+    "Layout type" : {
+      "comment" : "Layouts settings: the slot's type",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Layout type"
+          }
+        }
+      }
+    },
+    "Layouts" : {
+      "comment" : "Settings page title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Layouts"
+          }
+        }
+      }
+    },
     "Level" : {
       "comment" : "Compression preferences: compression level",
       "localizations" : {
@@ -784,6 +894,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Level"
+          }
+        }
+      }
+    },
+    "List" : {
+      "comment" : "Layout type: a list with columns",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "List"
           }
         }
       }
@@ -832,6 +953,17 @@
         }
       }
     },
+    "Off" : {
+      "comment" : "Layout type: the slot is not used",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
+        }
+      }
+    },
     "OK" : {
       "comment" : "Language preferences tab button",
       "localizations" : {
@@ -839,6 +971,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "OK"
+          }
+        }
+      }
+    },
+    "Other" : {
+      "comment" : "Settings sidebar group",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Other"
           }
         }
       }
@@ -865,6 +1008,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Pictogram"
+          }
+        }
+      }
+    },
+    "Presentation" : {
+      "comment" : "Settings page title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Presentation"
+          }
+        }
+      }
+    },
+    "Quick Search" : {
+      "comment" : "Settings page title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Quick Search"
           }
         }
       }
@@ -1111,6 +1276,17 @@
         }
       }
     },
+    "Short" : {
+      "comment" : "Layout type: names in a few columns",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Short"
+          }
+        }
+      }
+    },
     "Skipped %@ entries whose format specifiers (%%, %%@, %%d …) don’t match the original text." : {
       "comment" : "Language preferences tab import result",
       "localizations" : {
@@ -1265,6 +1441,17 @@
         }
       }
     },
+    "Tags" : {
+      "comment" : "Settings page title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tags"
+          }
+        }
+      }
+    },
     "Terminal" : {
       "comment" : "General preferences tab title\nTheme settings group title",
       "extractionState" : "manual"
@@ -1302,6 +1489,17 @@
         }
       }
     },
+    "The ten slots of View → View Mode" : {
+      "comment" : "Layouts settings: what the list of slots is",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The ten slots of View → View Mode"
+          }
+        }
+      }
+    },
     "Theme title" : {
       "comment" : "Theme settings entry title",
       "localizations" : {
@@ -1328,6 +1526,17 @@
         }
       }
     },
+    "This slot is off and not listed in View → View Mode. Choose a layout type to use it." : {
+      "comment" : "Layouts settings: note for a slot that is off",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This slot is off and not listed in View → View Mode. Choose a layout type to use it."
+          }
+        }
+      }
+    },
     "This will cause Das Commander to ask you for access when necessary." : {
       "comment" : "Informative text saying that Das Commander will ask for filesystem access when need it",
       "extractionState" : "manual"
@@ -1339,6 +1548,17 @@
     "This will erase stored positions, encodings, selections, etc." : {
       "comment" : "Informative text displayed when the user is going to clear saved file state",
       "extractionState" : "manual"
+    },
+    "Title" : {
+      "comment" : "Layouts settings: the slot's name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Title"
+          }
+        }
+      }
     },
     "Tools" : {
       "comment" : "Tools preferences tab title",
@@ -1373,6 +1593,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Unable to use this file"
+          }
+        }
+      }
+    },
+    "View Modes" : {
+      "comment" : "Layouts settings: the list of slots",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "View Modes"
           }
         }
       }

@@ -1,5 +1,79 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Settings in groups.** The Settings sidebar now groups its pages under General, File Panels,
+  Viewer, Integrations and Keyboard. The Panels tabs became pages of their own (Behaviour,
+  Layouts, Presentation, Quick Search, Tags), and the Layouts page lists the ten View Mode slots
+  with their shortcuts and types, with the selected slot's settings below. Search finds the
+  settings on every page as before.
+
+- **Faster Viewer in the opposite panel.** When you stop on a file, the Viewer opens it straight
+  away instead of after a fixed 100 ms pause; it still waits while you hold an arrow key and for
+  files on remote connections or in archives. The previous file's content is cleared as soon as you
+  move, and "Loading…" only appears for files that take longer. While a preview is loading, the
+  file's thumbnail is shown when macOS can make one. Also fixed a hang when the Viewer opened a file
+  while the app was checking watched files for changes.
+
+- **UltraViewer: slow previews ready at once.** EPUB books, Word, Excel and PowerPoint files and
+  PDFs from 20 MB can take Quick Look seconds to draw; a book takes 8 to 13 seconds. The Viewer now
+  keeps the previews of such files after you move on, so stepping back to one shows it at once, and
+  a file you leave while it is still loading finishes loading and is kept. While the Viewer is
+  closed, resting the cursor on such a file for a quarter of a second starts loading its preview,
+  so opening the Viewer shows it straight away. A new **Settings → UltraViewer** page turns
+  background loading on or off (on by default), sets how many previews are kept (by default 5, 10
+  or 20 depending on the Mac's memory, up to 50, or none) and whether any of this runs in Low Power
+  Mode (off by default). Kept previews are dropped after five minutes unused, when their file
+  changes or its disk is ejected, and when the Mac runs short of memory. Books start loading in the
+  background at most every ten seconds, because Quick Look can't stop a load once it has begun.
+
+- **Viewer modes by file type.** A new **Settings → Viewer Modes** page sets how the Viewer
+  opens files. Text and source code open as Text, PDFs, images, documents and media use Quick
+  Look, and other files use automatic text or binary detection. Add extension rules such as
+  `.csv` → Hex, or let the Viewer add one when you switch modes. **Open files as** overrides all
+  of this and opens every file as Text, Hex, or Preview until you set it back to **Set by file
+  type**. The same switch is in **View → Viewer Opens Files As** (`Ctrl + Option + Cmd + T`, `H`,
+  `P`, or `F` for by file type) and applies to the file already open in the Viewer.
+
+- **Expandable folders in List view.** Turn on **View → Expandable Folders** (`Option + Cmd + E`)
+  to peek into folders in place, like Finder's list view. `Right` expands the folder under the
+  cursor, and pressing it again steps into it. `Left` collapses the folder, or steps back out to
+  the enclosing one. `Option + Right` expands a folder with all its subfolders, `Option + Left`
+  collapses the folder you are in, and a click on a triangle toggles its folder. While folders are
+  expanded, the panel still works as its own folder: copy and move targets, Paste, New Folder, the
+  header and the command line all use it, and a selected folder is copied, moved or deleted once
+  together with its contents. **Settings → File Panels → Presentation** and the View menu share one
+  application-wide setting. It applies to List layouts. Change the Option shortcuts in
+  **Settings → Hotkeys** under **File Panels**.
+- **Internal Viewer in the opposite panel.** Choose **Opposite panel** in **Settings → Viewer**.
+  The Viewer follows the focused file while you browse. Invoke **Internal Viewer** again or click
+  the close button to restore the file panel.
+- **Space for the Internal Viewer.** **Settings → Hotkeys** has a new **File Panels ▶ Internal
+  Viewer** key, unassigned by default. Take Space off **File Panels ▶ Show Preview** and give it to
+  this one to open and close the Internal Viewer with Space; F3 keeps working. On a folder, Space
+  still calculates its size, as it does with the preview, unless the Viewer is open. The menu command
+  itself still needs a modifier or a function key, so that typing a space in the command line, a
+  quick search or a rename never opens the Viewer.
+- **Next Viewer Mode.** While the Viewer is shown in the opposite panel, **Command → Next Viewer
+  Mode** (`Shift + F3`) switches it between Text, Hex and Preview without leaving the file panel,
+  and the choice is remembered for the file type as with `Cmd + 1/2/3` in the Viewer. Change the
+  shortcut in **Settings → Hotkeys**.
+- **Columns view.** Choose **View → View Mode → Columns** (`Ctrl + 6`) to browse the current
+  folder and its children side by side. Select a folder to show its contents in the next column,
+  use Right and Left to enter and leave folders, or click a neighboring column to navigate there.
+  Like Finder's column view, every column shows icons and a chevron after each folder, the
+  enclosing folders stay highlighted, and the columns no longer jump or resize as you move. Swipe
+  sideways on the trackpad (or Shift-scroll) to see earlier columns. Columns is a layout type like
+  Short, List and Gallery: any of the ten View Mode slots can use it in **Settings → File Panels →
+  Layouts**. If you changed your layouts before, slot 6 becomes Columns once, as long as it is still
+  the unused "Custom Layout VI". After Go To or a bookmark, the columns of the enclosing folders
+  appear one by one, the nearest first. On FTP, SFTP and WebDAV connections, and in archives opened
+  from them, the columns build up as you open folders: enclosing folders aren't loaded in advance and
+  the folder under the cursor isn't previewed, so the panel's own navigation isn't held up. Mounted
+  network shares, such as SMB, work like a local disk.
+- **Viewer signing prompt.** Das Commander's syntax highlighter now has its own macOS identity
+  and container.
+
 ## Version 2.4.0
 
 - **Reveal from Finder opens a new tab.** **Reveal in Das Commander** and **Open Folder in Das

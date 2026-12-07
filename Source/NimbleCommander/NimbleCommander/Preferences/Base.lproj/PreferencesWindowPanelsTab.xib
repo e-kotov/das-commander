@@ -458,6 +458,12 @@
                                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                                 </view>
                                             </tabViewItem>
+                                            <tabViewItem label="Columns" identifier="Columns" id="dca-lc-itm">
+                                                <view key="view" id="dca-lc-viw">
+                                                    <rect key="frame" x="0.0" y="0.0" width="375" height="287"/>
+                                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                                </view>
+                                            </tabViewItem>
                                             <tabViewItem label="Brief" identifier="Brief" id="Mjg-Er-F9r">
                                                 <view key="view" id="8bL-DB-GKD">
                                                     <rect key="frame" x="0.0" y="0.0" width="375" height="287"/>
@@ -993,25 +999,23 @@
                                             </tabViewItem>
                                         </tabViewItems>
                                     </tabView>
-                                    <popUpButton verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="gL4-bK-Y3o">
-                                        <rect key="frame" x="446" y="296" width="101" height="24"/>
-                                        <popUpButtonCell key="cell" type="push" title="Brief" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" tag="1" imageScaling="proportionallyDown" inset="2" selectedItem="Bs6-RN-w2G" id="p2t-XZ-gZV">
-                                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                                            <font key="font" metaFont="message"/>
-                                            <menu key="menu" id="Tcg-lA-tEp">
-                                                <items>
-                                                    <menuItem title="Brief" state="on" tag="1" id="Bs6-RN-w2G"/>
-                                                    <menuItem title="List" tag="2" id="zhB-wr-mOE"/>
-                                                    <menuItem title="Gallery" tag="3" id="4VN-F4-oO8"/>
-                                                    <menuItem title="Disabled" id="eFu-sc-5EO"/>
-                                                </items>
-                                            </menu>
-                                        </popUpButtonCell>
+                                    <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="gL4-bK-Y3o">
+                                        <rect key="frame" x="446" y="296" width="300" height="24"/>
+                                        <segmentedCell key="cell" borderStyle="border" alignment="left" style="rounded" trackingMode="selectOne" id="dca-lt-cel">
+                                            <font key="font" metaFont="system"/>
+                                            <segments>
+                                                <segment label="Short" selected="YES" tag="1"/>
+                                                <segment label="List" tag="2"/>
+                                                <segment label="Gallery" tag="3"/>
+                                                <segment label="Columns" tag="4"/>
+                                                <segment label="Off"/>
+                                            </segments>
+                                        </segmentedCell>
                                         <connections>
                                             <action selector="onLayoutTypeChanged:" target="-2" id="YzM-lA-1HX"/>
                                             <binding destination="-2" name="enabled" keyPath="self.anyLayoutSelected" id="JM5-KX-BK5"/>
                                         </connections>
-                                    </popUpButton>
+                                    </segmentedControl>
                                 </subviews>
                                 <constraints>
                                     <constraint firstItem="v76-7c-4nM" firstAttribute="top" secondItem="PZ6-4f-Tz3" secondAttribute="bottom" id="5XS-gR-39O"/>
@@ -1254,8 +1258,20 @@
                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                         </textFieldCell>
                                     </textField>
+                                    <button translatesAutoresizingMaskIntoConstraints="NO" id="dca-ef-set">
+                                        <rect key="frame" x="326" y="119" width="251" height="18"/>
+                                        <buttonCell key="cell" type="check" title="Expandable folders in List layouts" bezelStyle="regularSquare" imagePosition="left" inset="2" id="dca-ef-cel">
+                                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                            <font key="font" metaFont="system"/>
+                                        </buttonCell>
+                                        <connections>
+                                            <binding destination="-3" name="value" keyPath="self.delegate.config.filePanel.presentation.expandableFolders" id="dca-ef-bnd"/>
+                                        </connections>
+                                    </button>
                                 </subviews>
                                 <constraints>
+                                    <constraint firstItem="dca-ef-set" firstAttribute="top" secondItem="VgC-zo-Un0" secondAttribute="bottom" constant="16" id="dca-ef-top"/>
+                                    <constraint firstItem="dca-ef-set" firstAttribute="leading" secondItem="VgC-zo-Un0" secondAttribute="leading" id="dca-ef-led"/>
                                     <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="dB8-J7-xZw" secondAttribute="trailing" constant="20" symbolic="YES" id="0lE-oO-kxl"/>
                                     <constraint firstItem="dJX-fB-ocG" firstAttribute="leading" secondItem="akq-5t-0gg" secondAttribute="trailing" constant="8" symbolic="YES" id="1FR-2o-inJ"/>
                                     <constraint firstItem="lg9-3W-PJz" firstAttribute="leading" secondItem="PAI-kH-D5y" secondAttribute="trailing" constant="8" symbolic="YES" id="3Vk-8N-M8s"/>

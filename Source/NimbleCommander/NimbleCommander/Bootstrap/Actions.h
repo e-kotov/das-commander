@@ -88,6 +88,11 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"menu.view.sorting_case_sens",                     13'163},
     {"menu.view.show_tabs",                             13'179},
     {"menu.view.flat_view",                             13'181},
+    {"menu.view.expandable_folders",                    13'182},
+    {"menu.view.viewer_mode_by_type",                   13'183},
+    {"menu.view.viewer_mode_text",                      13'184},
+    {"menu.view.viewer_mode_hex",                       13'185},
+    {"menu.view.viewer_mode_preview",                   13'186},
     {"menu.view.show_toolbar",                          13'180},
     {"menu.view.show_terminal",                         13'190},
     {"menu.view.show_terminal_in_opposite_panel",       13'195},
@@ -148,6 +153,7 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"menu.command.deselect_with_extension",            15'061},
     {"menu.command.quick_look",                         15'070},
     {"menu.command.internal_viewer",                    15'080},
+    {"menu.command.next_viewer_mode",                   15'082},
     {"menu.command.external_editor",                    15'081},
     {"menu.command.eject_volume",                       15'090},
     {"menu.command.batch_rename",                       15'220},
@@ -219,6 +225,9 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"panel.focus_right_panel",                         100'171},
     {"panel.show_context_menu",                         100'180},
     {"panel.open_with_palette",                         100'190},
+    {"panel.expand_folder_and_subfolders",              100'200},
+    {"panel.collapse_enclosing_folder",                 100'201},
+    {"panel.show_internal_viewer",                      100'210},
         
     {"viewer.toggle_text",                              101'000},
     {"viewer.toggle_hex",                               101'001},
@@ -322,6 +331,11 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.view.panels_position.focusterminal",             "^⌥\t"    }, // ctrl+alt+⇥
     {"menu.view.show_tabs",                                 "⇧⌘t"     }, // shift+cmd+t
     {"menu.view.flat_view",                                 "⌥⌘b"     }, // alt+cmd+b
+    {"menu.view.expandable_folders",                        "⌥⌘e"     }, // alt+cmd+e
+    {"menu.view.viewer_mode_by_type",                       "^⌥⌘f"    }, // ctrl+alt+cmd+f
+    {"menu.view.viewer_mode_text",                          "^⌥⌘t"    }, // ctrl+alt+cmd+t
+    {"menu.view.viewer_mode_hex",                           "^⌥⌘h"    }, // ctrl+alt+cmd+h
+    {"menu.view.viewer_mode_preview",                       "^⌥⌘p"    }, // ctrl+alt+cmd+p
     {"menu.view.show_toolbar",                              "⌥⌘t"     }, // alt+cmd+t
     {"menu.view.show_terminal",                             "⇧⌥⌘o"    }, // shift+alt+cmd+o
     {"menu.view.show_terminal_in_opposite_panel",           "⌥⌘o"     }, // alt+cmd+o
@@ -374,6 +388,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.command.deselect_with_extension",                "⌥⌘-"     }, // alt+cmd+-
     {"menu.command.quick_look",                             "⌘y"      }, // cmd+y
     {"menu.command.internal_viewer",                        "\uF706"  }, // F3
+    {"menu.command.next_viewer_mode",                       "⇧\uF706" }, // shift+F3
     {"menu.command.external_editor",                        "\uF707"  }, // F4
     {"menu.command.eject_volume",                           "⌘e"      }, // cmd+e
     {"menu.command.batch_rename",                           "^m"      }, // ctrl+m
@@ -439,6 +454,9 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"panel.focus_right_panel",                             "⇧⌘\uF703"}, // shift+cmd+right
     {"panel.show_context_menu",                             "^\\r"    }, // ctrl+↵
     {"panel.open_with_palette",                             "\x1b"     }, // escape
+    {"panel.expand_folder_and_subfolders",                  "⌥\uF703" }, // alt+→
+    {"panel.collapse_enclosing_folder",                     "⌥\uF702" }, // alt+←
+    {"panel.show_internal_viewer",                          ""        },
     
     {"viewer.toggle_text",                                  "⌘1"      }, // cmd+1
     {"viewer.toggle_hex",                                   "⌘2"      }, // cmd+2

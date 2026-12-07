@@ -22,9 +22,6 @@ public:
                                std::string_view _settings,
                                std::function<void(std::expected<std::vector<Style>, std::string>)> _done,
                                dispatch_queue_t _queue = nullptr);
-
-private:
-    static constexpr const char *m_ServiceName = "com.magnumbytes.NimbleCommander.Highlighter";
 };
 
 } // namespace nc::viewer::hl

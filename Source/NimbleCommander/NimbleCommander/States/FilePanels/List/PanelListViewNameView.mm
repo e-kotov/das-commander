@@ -9,6 +9,9 @@
 #include "PanelListViewGeometry.h"
 #include "PanelListViewRowView.h"
 #include "PanelListViewTableView.h"
+#include "PanelListViewTree.h"
+#include "../PanelController.h"
+#include "../PanelTreeController.h"
 #include <Panel/PanelViewFieldEditor.h>
 #include <Panel/UI/TagsPresentation.h>
 
@@ -71,6 +74,7 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
     NSMutableAttributedString *m_AttrString;
     std::vector<nc::utility::Tags::Tag> m_Tags; // Consider a small vector of some sort
     bool m_PermitFieldRenaming;
+    bool m_DisclosureClick; // Das Commander: the mouse went down on a disclosure triangle
 }
 
 - (BOOL)isOpaque
@@ -88,6 +92,7 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
     self = [super initWithFrame:NSRect()];
     if( self ) {
         m_PermitFieldRenaming = false;
+        m_DisclosureClick = false;
     }
     return self;
 }
@@ -111,12 +116,26 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
     [self buildPresentation];
 }
 
+// Das Commander: the indentation and the disclosure triangle of expandable folders
+- (PanelListViewTreeRow)treeRow
+{
+    PanelListViewRowView *const row_view = nc::objc_cast<PanelListViewRowView>(self.superview);
+    if( !row_view || !row_view.listView )
+        return {};
+    const auto *const data = row_view.listView.data;
+    if( !data )
+        return {};
+    return PanelListViewTreeRowForItem(*data, row_view.item, row_view.listView.folderColumnsStyle);
+}
+
 - (NSRect)calculateTextSegmentFromBounds:(NSRect)bounds andGeometry:(const PanelListViewGeometry &)g
 {
-    const int origin = g.FilenameOffsetInColumn();
+    const auto tree_row = self.treeRow;
+    const int origin = g.FilenameOffsetInColumn() + static_cast<int>(tree_row.Leading());
     const auto tags_geom = TrailingTagsInplaceDisplay::Place(m_Tags);
-    const auto width = bounds.size.width - origin - nc::panel::PanelListViewGeometry::RightInset() - tags_geom.margin -
-                       tags_geom.width;
+    const auto width = std::max(0.,
+                                bounds.size.width - origin - nc::panel::PanelListViewGeometry::RightInset() -
+                                    tags_geom.margin - tags_geom.width - tree_row.Trailing());
 
     return NSMakeRect(origin, 0, width, bounds.size.height);
 }
@@ -143,7 +162,10 @@ static NSRect AspectFitRect(NSImage *image, NSRect bounds)
 
     [m_AttrString drawWithRect:text_rect options:0];
 
-    const auto icon_rect = NSMakeRect(nc::panel::PanelListViewGeometry::LeftInset(),
+    const auto tree_row = self.treeRow;
+    PanelListViewDrawDisclosure(tree_row, bounds, row_view.rowTextColor);
+
+    const auto icon_rect = NSMakeRect(nc::panel::PanelListViewGeometry::LeftInset() + tree_row.Leading(),
                                       ((bounds.size.height - geometry.IconSize()) / 2.) + 0.5,
                                       geometry.IconSize(),
                                       geometry.IconSize());
@@ -275,7 +297,19 @@ static bool HasNoModifiers(NSEvent *_event)
 
 - (void)mouseDown:(NSEvent *)event
 {
+    m_DisclosureClick = false;
     const NSPoint local_point = [self convertPoint:event.locationInWindow fromView:nil];
+    if( const auto tree_row = self.treeRow;
+        tree_row.expandable && NSPointInRect(local_point, tree_row.DisclosureRect(self.bounds)) ) {
+        // a click on the disclosure triangle toggles the folder, Option-click does it recursively
+        if( PanelController *const panel = nc::objc_cast<PanelController>(self.listView.panelView.delegate) ) {
+            m_PermitFieldRenaming = false;
+            m_DisclosureClick = true;
+            const bool all = (event.modifierFlags & NSEventModifierFlagOption) != 0;
+            [panel.tree toggleItemAtSortPosition:self.row.itemIndex all:all];
+            return;
+        }
+    }
     m_PermitFieldRenaming =
         self.row.selected && self.row.panelActive && HasNoModifiers(event) && [self filenameHitTest:local_point];
     [super mouseDown:event];
@@ -283,6 +317,12 @@ static bool HasNoModifiers(NSEvent *_event)
 
 - (void)mouseUp:(NSEvent *)event
 {
+    if( m_DisclosureClick ) {
+        // a second click on the triangle toggles the folder back rather than opening it
+        m_DisclosureClick = false;
+        return;
+    }
+
     //    used for delayed action to ensure that click was single, not double or more
     static std::atomic_ullong current_ticket = {0};
     static const std::chrono::nanoseconds delay = std::chrono::milliseconds(int(NSEvent.doubleClickInterval * 1000));

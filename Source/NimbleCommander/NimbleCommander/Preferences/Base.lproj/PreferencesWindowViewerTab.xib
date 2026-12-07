@@ -150,7 +150,7 @@
                                     </button>
                                     <button translatesAutoresizingMaskIntoConstraints="NO" id="374">
                                         <rect key="frame" x="329" y="196" width="120" height="16"/>
-                                        <buttonCell key="cell" type="check" title="Save view mode" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="375">
+                                        <buttonCell key="cell" type="check" title="Save view mode for Automatic files" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="375">
                                             <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                             <font key="font" metaFont="system"/>
                                         </buttonCell>
@@ -205,15 +205,12 @@
                                                 <items>
                                                     <menuItem title="Same window" tag="1" id="5Gm-Pq-yfz"/>
                                                     <menuItem title="Separate window" id="Mav-lu-obi"/>
+                                                    <menuItem title="Opposite panel" tag="2" id="dca-vw-opp"/>
                                                 </items>
                                             </menu>
                                         </popUpButtonCell>
                                         <connections>
-                                            <binding destination="-3" name="selectedTag" keyPath="self.delegate.config.viewer.modalMode" id="6Ke-DO-coH">
-                                                <dictionary key="options">
-                                                    <string key="NSValueTransformerName">PreferencesBoolToNumberValueTransformer</string>
-                                                </dictionary>
-                                            </binding>
+                                            <binding destination="-2" name="selectedTag" keyPath="viewerPresentation" id="6Ke-DO-coH"/>
                                         </connections>
                                     </popUpButton>
                                     <button translatesAutoresizingMaskIntoConstraints="NO" id="vXq-0Y-dWV">

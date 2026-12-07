@@ -6,6 +6,7 @@
 #include "PanelDataSortMode.h"
 #include "PanelDataStatistics.h"
 #include "PanelDataFilter.h"
+#include "PanelDataTree.h"
 
 #include <vector>
 #include <string_view>
@@ -72,6 +73,7 @@ public:
         std::vector<unsigned> entries_by_soft_filtering;
         std::vector<QuickSearchHighlight> highlights;
         Statistics statistics;
+        TreeState tree; // Das Commander: expandable folders
     };
 
     /**
@@ -103,6 +105,8 @@ public:
         HardFilter hard_filtering;
         TextualFilter soft_filtering;
         PanelType type = PanelType::Directory;
+        TreeState tree;                      // Das Commander: expandable folders
+        bool allow_mixed_uniformity = false; // Das Commander: set by ReLoadTree() only
     };
 
     /**
@@ -169,6 +173,15 @@ public:
     [[nodiscard]] static PreparedAppend
     PrepareAppend(const VFSListingPtr &_listing, unsigned _appended_count, AppendState &_state);
     [[nodiscard]] bool TryInstallPreparedAppend(PreparedAppend &&_prepared);
+
+    // Das Commander: expandable folders, see PanelDataTree.h.
+    [[nodiscard]] const TreeState &Tree() const noexcept;
+    void SetTreeEnabled(bool _enabled);
+    // Installs a listing composed with ComposeTreeListing() (or the plain root listing once nothing
+    // is expanded) like ReLoad() does, keeping the selection and the other per-entry data.
+    void ReLoadTree(const VFSListingPtr &_listing, std::vector<std::string> _expanded);
+    // True while the panel shows a composed listing of its directory and the expanded folders.
+    [[nodiscard]] bool IsTreeComposed() const noexcept;
 
     /**
      * Tells whether Model was provided with a valid listing object.
@@ -417,6 +430,10 @@ private:
     void UpdateStatictics();
     void BuildSoftFilteringIndeces();
     void FinalizeSettingCalculatedSizes();
+    // Das Commander: expandable folders, implemented in PanelDataTree.mm.
+    void InstallTree(TreeState &&_tree);
+    void KeepTreeAncestorsOfFilteredEntries();
+    bool ArrangeSortedAsTree();
 
     // m_Listing container will change every time directory change/reloads,
     // while the following sort-indeces(except for m_EntriesByRawName) will be permanent with it's
@@ -448,6 +465,7 @@ private:
     TextualFilter m_SoftFiltering;
     Statistics m_Stats;
     PanelType m_Type;
+    TreeState m_Tree;
 };
 
 } // namespace nc::panel::data

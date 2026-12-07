@@ -6,6 +6,7 @@
 #include <NimbleCommanderCommon-Swift.h>
 
 @interface PreferencesWindowPanelsTab : NSViewController <PreferencesViewControllerProtocol,
+                                                          NCSettingsPagesProvider, // Das Commander
                                                           NSTableViewDataSource,
                                                           NSTableViewDelegate,
                                                           NSTextFieldDelegate>

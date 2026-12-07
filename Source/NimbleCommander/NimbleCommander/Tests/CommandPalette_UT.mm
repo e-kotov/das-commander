@@ -6,6 +6,7 @@
 #include <NimbleCommander/States/FilePanels/Actions/ShowGoToPalette.h>
 #include <NimbleCommander/States/FilePanels/CommandPalette.h>
 #include <NimbleCommander/States/FilePanels/FinderReveal.h>
+#include <NimbleCommander/States/FilePanels/FolderSizeKey.h>
 #include <NimbleCommander/States/FilePanels/PanelAux.h>
 #include <NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
@@ -44,6 +45,10 @@ using namespace nc::panel::command_palette;
     return self;
 }
 - (NSWindow *)window
+{
+    return nil;
+}
+- (id)state
 {
     return nil;
 }
@@ -128,6 +133,84 @@ TEST_CASE(PREFIX "The palette defaults to Cmd+P and the panel alias can be reass
     REQUIRE(manager.SetShortcutOverride("panel.open_with_palette", ActionShortcut{"^⌥o"}));
     CHECK([dispatcher bidForHandlingKeyDown:escape forPanelView:nil] == priority::Skip);
     CHECK([dispatcher bidForHandlingKeyDown:custom forPanelView:nil] == priority::High);
+}
+
+namespace {
+// Stands in for the Internal Viewer action and counts how often it runs.
+struct CommandPaletteUTViewFile : nc::panel::actions::PanelAction {
+    int *performed = nullptr;
+    [[nodiscard]] bool Predicate(PanelController * /*_target*/) const override { return true; }
+    void Perform(PanelController * /*_target*/, id /*_sender*/) const override { ++*performed; }
+};
+} // namespace
+
+TEST_CASE(PREFIX "Space can open the Internal Viewer through its panel key")
+{
+    // The menu command can't take a plain key: menu shortcuts are checked before a text field gets the
+    // key. The panel key applies only while a file panel has the focus, so Space is allowed there.
+    [NSApplication sharedApplication];
+    using nc::utility::ActionShortcut;
+    namespace priority = nc::panel::view::BiddingPriority;
+    nc::config::ConfigImpl config{"{}", std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    nc::core::ActionsShortcutsManager manager{
+        nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, config};
+    const auto defaults = manager.ShortcutsFromAction("panel.show_internal_viewer");
+    REQUIRE(defaults);
+    CHECK(std::ranges::all_of(*defaults, [](const ActionShortcut &_sc) { return !static_cast<bool>(_sc); }));
+
+    int performed = 0;
+    nc::panel::PanelActionsMap actions;
+    auto view_file = std::make_unique<CommandPaletteUTViewFile>();
+    view_file->performed = &performed;
+    actions[@selector(OnFileInternalBigViewCommand:)] = std::move(view_file);
+    nc::vfs::ListingInput input;
+    input.hosts[0] = VFSHost::DummyHost();
+    input.directories[0] = "/project/";
+    input.filenames.emplace_back("notes.txt");
+    input.unix_modes.emplace_back(S_IFREG | 0644);
+    input.unix_types.emplace_back(DT_REG);
+    const VFSListingItem file{VFSListing::Build(std::move(input)), 0};
+    [[clang::objc_precise_lifetime]] NCCommandPaletteUTPanel *const panel =
+        [[NCCommandPaletteUTPanel alloc] initWithItem:file];
+    NCPanelControllerActionsDispatcher *const dispatcher = [[NCPanelControllerActionsDispatcher alloc]
+             initWithController:static_cast<PanelController *>(static_cast<id>(panel))
+                     actionsMap:actions
+        actionsShortcutsManager:manager];
+    NSEvent *const space = PaletteKey(@" ", 49, 0);
+
+    // Space taken off Show Preview, and not yet given to the Internal Viewer: nobody bids.
+    REQUIRE(manager.SetShortcutsOverride("panel.show_preview", std::span<const ActionShortcut>{}));
+    CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::Skip);
+
+    REQUIRE(manager.SetShortcutOverride("panel.show_internal_viewer", ActionShortcut{" "}));
+    CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::High);
+    [dispatcher handleKeyDown:space forPanelView:nil];
+    CHECK(performed == 1);
+}
+
+TEST_CASE(PREFIX "Space on a folder calculates its size, also when it opens the Internal Viewer")
+{
+    using nc::panel::FolderSizeKeyState;
+    using nc::panel::KeyCalculatesFolderSize;
+    const FolderSizeKeyState folder{
+        .enabled = true, .folder = true, .package = false, .showing = false, .can_calculate = true};
+    CHECK(KeyCalculatesFolderSize(folder));
+    auto off = folder;
+    off.enabled = false;
+    CHECK_FALSE(KeyCalculatesFolderSize(off));
+    auto file = folder;
+    file.folder = false;
+    CHECK_FALSE(KeyCalculatesFolderSize(file));
+    auto app = folder;
+    app.package = true;
+    CHECK_FALSE(KeyCalculatesFolderSize(app));
+    // While the preview or the Viewer is on screen, the key closes it rather than calculating.
+    auto shown = folder;
+    shown.showing = true;
+    CHECK_FALSE(KeyCalculatesFolderSize(shown));
+    auto remote = folder;
+    remote.can_calculate = false;
+    CHECK_FALSE(KeyCalculatesFolderSize(remote));
 }
 
 TEST_CASE(PREFIX "The default keys inside an open palette don't collide")

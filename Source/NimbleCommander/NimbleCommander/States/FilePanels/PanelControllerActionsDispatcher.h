@@ -92,6 +92,12 @@ using PanelActionsMap = ankerl::unordered_dense::map<SEL, std::unique_ptr<const 
 - (IBAction)OnCalculateAllSizes:(id)sender;
 - (IBAction)ToggleViewHiddenFiles:(id)sender;
 - (IBAction)onToggleFlatView:(id)sender;
+- (IBAction)onToggleExpandableFolders:(id)sender;
+- (IBAction)onSetViewerModeByType:(id)sender;
+- (IBAction)onSetViewerModeText:(id)sender;
+- (IBAction)onSetViewerModeHex:(id)sender;
+- (IBAction)onSetViewerModePreview:(id)sender;
+- (IBAction)onNextViewerMode:(id)sender;
 - (IBAction)ToggleSeparateFoldersFromFiles:(id)sender;
 - (IBAction)ToggleExtensionlessFolders:(id)sender;
 - (IBAction)onToggleNaturalCollation:(id)sender;

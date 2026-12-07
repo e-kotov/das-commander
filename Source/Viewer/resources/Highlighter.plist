@@ -5,7 +5,9 @@
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.magnumbytes.NimbleCommander.Highlighter</string>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key>
+	<string>Das Commander Syntax Highlighter</string>
 	<key>XPCService</key>
 	<dict>
 		<key>ServiceType</key>

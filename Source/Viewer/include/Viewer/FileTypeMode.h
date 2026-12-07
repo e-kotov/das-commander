@@ -1,0 +1,79 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#pragma once
+
+#include "Modes.h"
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace nc::config {
+class Config;
+}
+
+namespace nc::viewer {
+
+enum class FileTypeGroup : uint8_t {
+    Text,
+    PDFAndImage,
+    DocumentAndMedia,
+    Other
+};
+struct FileTypePreset {
+    std::string_view key;
+    int default_mode;
+};
+
+inline constexpr int AutomaticFileTypeMode = -1;
+inline constexpr std::array FileTypePresets{
+    FileTypePreset{.key = "viewer.typeDefaults.text", .default_mode = static_cast<int>(ViewMode::Text)},
+    FileTypePreset{.key = "viewer.typeDefaults.pdfAndImage", .default_mode = static_cast<int>(ViewMode::Preview)},
+    FileTypePreset{.key = "viewer.typeDefaults.documentAndMedia", .default_mode = static_cast<int>(ViewMode::Preview)},
+    FileTypePreset{.key = "viewer.typeDefaults.other", .default_mode = AutomaticFileTypeMode},
+};
+inline constexpr auto RememberFileTypeModesKey = "viewer.rememberTypeModes";
+// -1 (or no value) follows the file type defaults; 0 Text, 1 Hex or 2 Preview opens every file in that mode.
+inline constexpr auto ForcedViewerModeKey = "viewer.forceMode";
+
+[[nodiscard]] FileTypeGroup ClassifyViewerFileType(std::string_view _path);
+[[nodiscard]] int FileTypeDefaultMode(const config::Config &_config, FileTypeGroup _group);
+
+// The mode that opens every file, if one is chosen. It overrides remembered choices and presets.
+[[nodiscard]] std::optional<ViewMode> ForcedViewerMode(const config::Config &_config);
+
+// The mode chosen by the file type alone, ignoring a forced mode.
+// An extension rule wins over the preset. In Automatic, use the saved mode for the
+// individual file if available, or let the viewer distinguish text from binary bytes.
+[[nodiscard]] std::optional<ViewMode>
+FileTypeOnlyMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode);
+
+// The forced mode if one is chosen, otherwise FileTypeOnlyMode.
+[[nodiscard]] std::optional<ViewMode>
+InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::optional<ViewMode> _saved_file_mode);
+
+// Adds or updates the extension rule for the file's extension when the Viewer's mode is changed by
+// hand, if remembering is on. Does nothing while a forced mode is chosen, so turning it off restores
+// the earlier choices.
+void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewMode _mode);
+
+// The mode after _mode for Next Viewer Mode: Text, Hex, Preview, then Text again.
+[[nodiscard]] ViewMode NextViewMode(ViewMode _mode) noexcept;
+
+// Extension rules: a mode for every file with an extension, set in Settings or remembered from the
+// Viewer. The key is a lowercase extension without the dot, or "@name" for extensionless text files
+// known by name, such as "@makefile".
+struct ExtensionMode {
+    std::string key;
+    ViewMode mode;
+};
+[[nodiscard]] std::vector<ExtensionMode> ExtensionModes(const config::Config &_config);
+// "PDF", ".pdf" and "*.pdf" become "pdf". Returns an empty string for text that is not an extension.
+[[nodiscard]] std::string NormalizedExtension(std::string_view _input);
+// Sets the rule for a key, or removes it when _mode is empty.
+void SetExtensionMode(config::Config &_config, std::string_view _key, std::optional<ViewMode> _mode);
+void ClearRememberedFileTypeModes(config::Config &_config);
+// Restores the file type presets, removes the forced mode and every extension rule.
+void ResetViewerModeSettings(config::Config &_config);
+
+} // namespace nc::viewer

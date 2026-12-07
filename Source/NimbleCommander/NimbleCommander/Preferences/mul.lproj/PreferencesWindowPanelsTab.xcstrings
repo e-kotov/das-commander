@@ -73,18 +73,6 @@
         }
       }
     },
-    "4VN-F4-oO8.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Gallery\"; ObjectID = \"4VN-F4-oO8\";",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Gallery"
-          }
-        }
-      }
-    },
     "5JY-Qe-Lw7.title" : {
       "comment" : "Class = \"NSTextFieldCell\"; title = \"Show Preview as a:\"; ObjectID = \"5JY-Qe-Lw7\";",
       "extractionState" : "extracted_with_value",
@@ -301,18 +289,6 @@
         }
       }
     },
-    "Bs6-RN-w2G.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Brief\"; ObjectID = \"Bs6-RN-w2G\";",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Brief"
-          }
-        }
-      }
-    },
     "bvB-SW-l7X.title" : {
       "comment" : "Class = \"NSButtonCell\"; title = \"Choose operations...\"; ObjectID = \"bvB-SW-l7X\";",
       "extractionState" : "extracted_with_value",
@@ -409,6 +385,78 @@
         }
       }
     },
+    "dca-lc-itm.label" : {
+      "comment" : "Class = \"NSTabViewItem\"; label = \"Columns\"; ObjectID = \"dca-lc-itm\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Columns"
+          }
+        }
+      }
+    },
+    "dca-lt-cel.ibShadowedLabels[0]" : {
+      "comment" : "Class = \"NSSegmentedCell\"; dca-lt-cel.ibShadowedLabels[0] = \"Short\"; ObjectID = \"dca-lt-cel\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Short"
+          }
+        }
+      }
+    },
+    "dca-lt-cel.ibShadowedLabels[1]" : {
+      "comment" : "Class = \"NSSegmentedCell\"; dca-lt-cel.ibShadowedLabels[1] = \"List\"; ObjectID = \"dca-lt-cel\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "List"
+          }
+        }
+      }
+    },
+    "dca-lt-cel.ibShadowedLabels[2]" : {
+      "comment" : "Class = \"NSSegmentedCell\"; dca-lt-cel.ibShadowedLabels[2] = \"Gallery\"; ObjectID = \"dca-lt-cel\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Gallery"
+          }
+        }
+      }
+    },
+    "dca-lt-cel.ibShadowedLabels[3]" : {
+      "comment" : "Class = \"NSSegmentedCell\"; dca-lt-cel.ibShadowedLabels[3] = \"Columns\"; ObjectID = \"dca-lt-cel\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Columns"
+          }
+        }
+      }
+    },
+    "dca-lt-cel.ibShadowedLabels[4]" : {
+      "comment" : "Class = \"NSSegmentedCell\"; dca-lt-cel.ibShadowedLabels[4] = \"Off\"; ObjectID = \"dca-lt-cel\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
+        }
+      }
+    },
     "DmJ-72-Pie.title" : {
       "comment" : "Class = \"NSMenuItem\"; title = \"1\"; ObjectID = \"DmJ-72-Pie\";",
       "extractionState" : "extracted_with_value",
@@ -441,18 +489,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Key modifier:"
-          }
-        }
-      }
-    },
-    "eFu-sc-5EO.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Disabled\"; ObjectID = \"eFu-sc-5EO\";",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Disabled"
           }
         }
       }
@@ -1301,18 +1337,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Fixed column width"
-          }
-        }
-      }
-    },
-    "zhB-wr-mOE.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"List\"; ObjectID = \"zhB-wr-mOE\";",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "List"
           }
         }
       }

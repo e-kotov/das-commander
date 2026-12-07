@@ -489,6 +489,40 @@ DQ
                                     <action selector="onToggleFlatView:" target="-1" id="FlV-fv-a01"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Expandable Folders" tag="13182" keyEquivalent="e" id="DCx-ef-001">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="onToggleExpandableFolders:" target="-1" id="DCx-ef-a01"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Viewer Opens Files As" id="DCx-vm-001">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Viewer Opens Files As" id="DCx-vm-002">
+                                    <items>
+                                        <menuItem title="Set by File Type" tag="13183" id="DCx-vm-010">
+                                            <connections>
+                                                <action selector="onSetViewerModeByType:" target="-1" id="DCx-vm-011"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="DCx-vm-003"/>
+                                        <menuItem title="Text" tag="13184" id="DCx-vm-020">
+                                            <connections>
+                                                <action selector="onSetViewerModeText:" target="-1" id="DCx-vm-021"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Hex" tag="13185" id="DCx-vm-030">
+                                            <connections>
+                                                <action selector="onSetViewerModeHex:" target="-1" id="DCx-vm-031"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Preview" tag="13186" id="DCx-vm-040">
+                                            <connections>
+                                                <action selector="onSetViewerModePreview:" target="-1" id="DCx-vm-041"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="t5L-ik-2nt"/>
                             <menuItem title="Panels Position" id="zNZ-x6-hcs">
                                 <modifierMask key="keyEquivalentModifierMask"/>
@@ -903,6 +937,12 @@ DQ
                                 <modifierMask key="keyEquivalentModifierMask" option="YES"/>
                                 <connections>
                                     <action selector="OnFileInternalBigViewCommand:" target="-1" id="907"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Next Viewer Mode" tag="15082" id="DCc-nv-001">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="onNextViewerMode:" target="-1" id="DCc-nv-002"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="External Editor" tag="15081" id="IBo-yJ-DeD">

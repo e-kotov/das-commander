@@ -81,6 +81,9 @@ private:
 
 struct DelayedFocusing {
     std::string filename;
+    // Das Commander: the folder of the entry, with a trailing slash. Only consulted while folders
+    // are expanded, when the same name can be in several of them; empty means the panel's own.
+    std::string directory;
     std::chrono::milliseconds timeout = std::chrono::milliseconds{500};
     bool check_now = true;
 
@@ -123,6 +126,8 @@ using ContextMenuProvider =
 /**
  * PanelController is reponder to enable menu events processing
  */
+@class NCPanelTreeController;
+
 @interface PanelController : AttachedResponder <PanelViewDelegate, NCPanelViewKeystrokeSink, NCPanelQuickSearchDelegate>
 
 @property(nonatomic) MainWindowFilePanelState *state;
@@ -228,6 +233,11 @@ using ContextMenuProvider =
 - (void)reloadFlatView;
 - (std::string)flatViewRoot;
 - (const VFSHostPtr &)flatViewHost;
+
+// Das Commander: expandable folders in the List presentation, see PanelTreeController.h.
+@property(nonatomic, readonly) NCPanelTreeController *tree;
+// Installs a listing built by the tree controller, keeping the selection and the focused entry.
+- (void)installTreeListing:(const VFSListingPtr &)_listing expanded:(std::vector<std::string>)_expanded;
 
 /**
  * Delayed entry selection change - panel controller will memorize such request.

@@ -1,3 +1,4 @@
+#include "FileTypeMode_UT.cpp"
 #include "HexModeFrame_UT.cpp"
 #include "HexModeLayout_UT.cpp"
 #include "HexModeProcessing_UT.cpp"
@@ -7,6 +8,8 @@
 #include "hlHighlighter_UT.cpp"
 #include "hlLexerSettings_UT.cpp"
 #include "hlStyle_UT.cpp"
+#include "PreviewTiming_UT.cpp"
+#include "UltraViewer_UT.cpp"
 #include "TextModeFrame_UT.cpp"
 #include "TextModeWorkingSet_UT.cpp"
 #include "TextProcessing_UT.cpp"

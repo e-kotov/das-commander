@@ -37,7 +37,10 @@ class SettingsStorage;
                         theme:(std::unique_ptr<nc::viewer::Theme>)_theme
          highlightingSettings:(nc::viewer::hl::SettingsStorage &)_hl_settings;
 
-- (void)setFile:(std::shared_ptr<nc::vfs::FileWindow>)_file;
+- (void)setFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
+       encoding:(std::optional<nc::utility::Encoding>)_encoding
+           mode:(std::optional<nc::viewer::ViewMode>)_mode
+       language:(const std::optional<std::string> &)_language;
 - (void)setKnownFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
             encoding:(nc::utility::Encoding)_encoding
                 mode:(nc::viewer::ViewMode)_mode

@@ -284,6 +284,56 @@ TEST_CASE(PREFIX "ranks matches and needs a word from the item itself")
     CHECK(search(@"⌘[") == std::vector<std::string>{"<filter>"});
 }
 
+TEST_CASE(PREFIX "finds a pane by its sidebar group, and the group narrows a query for its items")
+{
+    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200)];
+    NSButton *const check = [NSButton checkboxWithTitle:@"Show column headers" target:nil action:nil];
+    [root addSubview:check];
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
+                                                                                identifier:@"PanelsLayouts"
+                                                                                     title:@"Layouts"
+                                                                                     group:@"File Panels"];
+    const auto search = [&](NSString *_query) {
+        return Titles([NCSettingsSearch resultsForQuery:_query inEntries:entries]);
+    };
+    CHECK(search(@"panels") == std::vector<std::string>{"Layouts"});
+    CHECK(search(@"file panels") == std::vector<std::string>{"Layouts"});
+    CHECK(search(@"layouts") == std::vector<std::string>{"Layouts"});
+    CHECK(search(@"headers").front() == "Show column headers");
+    CHECK([Find(entries, @"Show column headers").breadcrumb isEqualToString:@"Layouts"]);
+    // The group alone does not match the items in it, but narrows a query for them like a pane title.
+    CHECK(search(@"panels headers") == std::vector<std::string>{"Show column headers"});
+    CHECK(search(@"file panels column headers") == std::vector<std::string>{"Show column headers"});
+    CHECK(search(@"viewer headers").empty());
+}
+
+TEST_CASE(PREFIX "a query with the group and pane names finds a button on a page of the group")
+{
+    // "panels choose operations" found the button when Behaviour was a tab of the Panels pane.
+    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200)];
+    NSButton *const button = [NSButton buttonWithTitle:@"Choose operations…" target:nil action:nil];
+    [root addSubview:button];
+    NSButton *const hidden = [NSButton checkboxWithTitle:@"Show hidden files" target:nil action:nil];
+    hidden.frame = NSMakeRect(0, 40, 200, 18);
+    [root addSubview:hidden];
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:root
+                                                                                identifier:@"PanelsBehaviour"
+                                                                                     title:@"Behaviour"
+                                                                                     group:@"File Panels"];
+    const auto search = [&](NSString *_query) {
+        return Titles([NCSettingsSearch resultsForQuery:_query inEntries:entries]);
+    };
+    CHECK(search(@"panels choose operations") == std::vector<std::string>{"Choose operations…"});
+    CHECK(search(@"file panels behaviour operations") == std::vector<std::string>{"Choose operations…"});
+    CHECK(search(@"behaviour operations") == std::vector<std::string>{"Choose operations…"});
+    CHECK(search(@"panels") == std::vector<std::string>{"Behaviour"});
+    // Like a word of a pane title, a word of the group's name that is also in an item's title finds
+    // the item, after the page: "file panels" finds "Show hidden files" as "panels files" did
+    // when the Panels pane held it.
+    CHECK(search(@"file panels") == std::vector<std::string>{"Behaviour", "Show hidden files"});
+    CHECK([Find(entries, @"Choose operations…").breadcrumb isEqualToString:@"Behaviour"]);
+}
+
 TEST_CASE(PREFIX "reveals an item on another tab through the pane's segmented control")
 {
     const TestPane pane;

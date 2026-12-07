@@ -2,12 +2,57 @@
 
 import Cocoa
 
-// The Settings window: a sidebar of panes with a search field, in the style of macOS System Settings.
-// The panes are the existing preference view controllers, shown unchanged on the right. Search
+// The Settings window: a sidebar of panes in titled groups with a search field, in the style of macOS
+// System Settings. The panes are the existing preference view controllers, shown unchanged on the right;
+// a pane can also hand in several pages of its own (`SettingsPagesProvider`). Search
 // indexes their views (`NCSettingsSearch`), so it finds every label, checkbox and section, and a
 // result opens its pane, switches to its section and outlines it.
 
 private typealias Pane = NSViewController & PreferencesViewControllerProtocol
+
+/// A pane that the sidebar shows as several pages of its own, like Panels: Behaviour, Layouts and so on.
+@objc(NCSettingsPagesProvider)
+protocol SettingsPagesProvider {
+    var settingsPages: [NSViewController & PreferencesViewControllerProtocol] { get }
+}
+
+/// A titled group of panes in the sidebar.
+private struct SettingsGroup {
+    let title: String
+    let panes: [Pane]
+}
+
+/// The sidebar's groups and the panes in them, by pane identifier. A pane not listed here goes last.
+private func groupLayout() -> [(title: String, identifiers: [String])] {
+    [
+        (localized("General", "Settings sidebar group"),
+         ["PreferencesWindowGeneralTab", "PreferencesWindowThemesTab", "PreferencesWindowLanguageTab"]),
+        (localized("File Panels", "Settings sidebar group"),
+         ["PanelsBehaviour", "PanelsLayouts", "PanelsPresentation", "PanelsQuickSearch", "PanelsTags"]),
+        (localized("Viewer", "Settings sidebar group"),
+         ["PreferencesWindowViewerTab", "PreferencesWindowViewerModesTab", "PreferencesWindowUltraViewerTab"]),
+        (localized("Integrations", "Settings sidebar group"),
+         ["PreferencesWindowExternalEditorsTab", "PreferencesWindowTerminalTab", "PreferencesWindowCompressionTab",
+          "PreferencesWindowToolsTab"]),
+        (localized("Keyboard", "Settings sidebar group"), ["PreferencesWindowHotkeysTab"]),
+    ]
+}
+
+private func makeGroups(_ panes: [Pane]) -> [SettingsGroup] {
+    var remaining = panes
+    var groups: [SettingsGroup] = []
+    for (title, identifiers) in groupLayout() {
+        let members = identifiers.compactMap { identifier in remaining.first { $0.identifier == identifier } }
+        remaining.removeAll { pane in members.contains { $0 === pane } }
+        if !members.isEmpty {
+            groups.append(SettingsGroup(title: title, panes: members))
+        }
+    }
+    if !remaining.isEmpty {
+        groups.append(SettingsGroup(title: localized("Other", "Settings sidebar group"), panes: remaining))
+    }
+    return groups
+}
 
 private enum Metrics {
     static let sidebarWidth: CGFloat = 220
@@ -16,6 +61,8 @@ private enum Metrics {
     static let paneTopPadding: CGFloat = 4
     static let paneBottomPadding: CGFloat = 12
     static let paneRowHeight: CGFloat = 30
+    static let headerRowHeight: CGFloat = 30
+    static let firstHeaderRowHeight: CGFloat = 20
     static let resultRowHeight: CGFloat = 40
     static let tileSize: CGFloat = 22
     /// Where a sidebar row's text starts: after the 4 pt margin, the tile and an 8 pt gap.
@@ -30,6 +77,7 @@ private func localized(_ key: String, _ comment: String) -> String {
 @objc(NCSettingsWindowController)
 final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
     private let panes: [Pane]
+    private let groups: [SettingsGroup]
     private let sidebar = SettingsSidebarViewController()
     private let detail = SettingsDetailViewController()
     private lazy var detailItem = NSSplitViewItem(viewController: detail)
@@ -41,7 +89,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     private static let navigationItemIdentifier = NSToolbarItem.Identifier("SettingsNavigation")
 
     @objc init(controllers: [NSViewController & PreferencesViewControllerProtocol]) {
-        panes = controllers
+        let pages = controllers.flatMap { ($0 as? SettingsPagesProvider)?.settingsPages ?? [$0] }
+        groups = makeGroups(pages)
+        panes = groups.flatMap(\.panes)
         let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 520),
                                     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                     backing: .buffered,
@@ -62,7 +112,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         }
 
         sidebar.owner = self
-        sidebar.panes = panes
+        sidebar.groups = groups
 
         let split = NSSplitViewController()
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
@@ -162,6 +212,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         if detail.pane !== pane {
             detail.show(pane)
             window?.title = pane.toolbarItemLabel
+            let group = groups.first { $0.panes.contains { $0 === pane } }?.title ?? ""
+            window?.subtitle = group == pane.toolbarItemLabel ? "" : group
             if recordHistory {
                 if historyPosition + 1 < history.count {
                     history.removeSubrange((historyPosition + 1)...)
@@ -231,8 +283,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     /// Re-read the panes for every query: some show, hide or swap controls as settings change.
     fileprivate func rebuildSearchIndex() {
-        searchIndex = panes.flatMap {
-            NCSettingsSearch.entries(forPaneView: $0.view, identifier: $0.identifier, title: $0.toolbarItemLabel)
+        searchIndex = groups.flatMap { group in
+            group.panes.flatMap {
+                NCSettingsSearch.entries(forPaneView: $0.view, identifier: $0.identifier, title: $0.toolbarItemLabel,
+                                         group: group.title)
+            }
         }
     }
 
@@ -395,13 +450,24 @@ private final class SettingsDetailDocumentView: NSView {
 private final class SettingsSidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     NSSearchFieldDelegate {
     private enum Row {
+        case header(String)
         case pane(Pane)
         case result(NCSettingsSearchEntry)
+
+        var isHeader: Bool {
+            if case .header = self { return true }
+            return false
+        }
     }
 
     weak var owner: SettingsWindowController?
-    var panes: [Pane] = [] {
-        didSet { rows = panes.map { .pane($0) } }
+    var groups: [SettingsGroup] = [] {
+        didSet { rows = browsingRows }
+    }
+
+    /// The groups' headers, each followed by its panes.
+    private var browsingRows: [Row] {
+        groups.flatMap { [Row.header($0.title)] + $0.panes.map { Row.pane($0) } }
     }
 
     private let searchField = NSSearchField()
@@ -437,6 +503,9 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
         tableView.onReturn = { [weak self] in
             guard let self else { return }
             self.activate(row: self.tableView.selectedRow)
+        }
+        tableView.onMove = { [weak self] delta in
+            self?.moveSelection(by: delta)
         }
 
         scrollView.documentView = tableView
@@ -506,19 +575,17 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
         }
         query = trimmed
         if query.isEmpty {
-            rows = panes.map { .pane($0) }
+            rows = browsingRows
             emptyLabel.isHidden = true
             tableView.reloadData()
             paneDidChange()
             return
         }
         rows = (owner?.results(for: query) ?? []).map { .result($0) }
-        let hasMatches = rows.contains {
-            if case let .result(entry) = $0 { return entry.kind != .filter }
-            return false
-        }
+        // The label takes the place of the first row: with only a "Search Hotkeys for …" row it was
+        // drawn over that row.
         emptyLabel.stringValue = String(format: localized("No Results for “%@”", "Settings search, no matches"), query)
-        emptyLabel.isHidden = hasMatches
+        emptyLabel.isHidden = !rows.isEmpty
         tableView.reloadData()
         setSelection(nil)
     }
@@ -526,6 +593,8 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
     private func activate(row: Int) {
         guard row >= 0, row < rows.count else { return }
         switch rows[row] {
+        case .header:
+            break
         case let .pane(pane):
             owner?.select(paneIdentifier: pane.identifier)
         case let .result(entry):
@@ -577,7 +646,12 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
     private func moveSelection(by delta: Int) {
         guard !rows.isEmpty else { return }
         let current = tableView.selectedRow
-        let next = current < 0 ? (delta > 0 ? 0 : rows.count - 1) : min(max(current + delta, 0), rows.count - 1)
+        var next = current < 0 ? (delta > 0 ? 0 : rows.count - 1) : min(max(current + delta, 0), rows.count - 1)
+        // Group headers are skipped; at either end the selection stays where it is.
+        while rows.indices.contains(next), rows[next].isHeader {
+            next += delta > 0 ? 1 : -1
+        }
+        guard rows.indices.contains(next) else { return }
         if query.isEmpty {
             tableView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
             tableView.scrollRowToVisible(next)
@@ -601,6 +675,8 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[row] {
+        case .header:
+            return row == 0 ? Metrics.firstHeaderRowHeight : Metrics.headerRowHeight
         case .pane:
             return Metrics.paneRowHeight
         case let .result(entry):
@@ -608,10 +684,22 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
         }
     }
 
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        !rows[row].isHeader
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if case let .header(title) = rows[row] {
+            let header = (tableView.makeView(withIdentifier: SettingsSidebarHeaderCell.identifier, owner: self)
+                as? SettingsSidebarHeaderCell) ?? SettingsSidebarHeaderCell()
+            header.title.stringValue = title
+            return header
+        }
         let cell = (tableView.makeView(withIdentifier: SettingsSidebarCell.identifier, owner: self)
             as? SettingsSidebarCell) ?? SettingsSidebarCell()
         switch rows[row] {
+        case .header:
+            break
         case let .pane(pane):
             cell.configure(icon: SettingsTile.image(for: pane), title: pane.toolbarItemLabel)
         case let .result(entry):
@@ -637,13 +725,45 @@ private final class SettingsSidebarViewController: NSViewController, NSTableView
     }
 }
 
-/// Opens the highlighted search result on Return when the list has the focus.
+/// A group's title above its panes, like "File Panels".
+private final class SettingsSidebarHeaderCell: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("SettingsSidebarHeaderCell")
+    let title = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        title.textColor = .secondaryLabelColor
+        title.lineBreakMode = .byTruncatingTail
+        title.translatesAutoresizingMaskIntoConstraints = false
+        title.setAccessibilityRole(.staticText)
+        addSubview(title)
+        textField = title
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+/// Opens the highlighted search result on Return when the list has the focus, and moves with Up and Down
+/// past the group headers.
 private final class SettingsSidebarTableView: NSTableView {
     var onReturn: (() -> Void)?
+    var onMove: ((Int) -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if event.keyCode == 36 || event.keyCode == 76 {
             onReturn?()
+        } else if flags.isEmpty, event.keyCode == 125 || event.keyCode == 126, let onMove {
+            onMove(event.keyCode == 125 ? 1 : -1)
         } else {
             super.keyDown(with: event)
         }
@@ -739,8 +859,14 @@ private enum SettingsTile {
     private static let styles: [String: (symbol: String, color: NSColor)] = [
         "PreferencesWindowGeneralTab": ("gearshape.fill", .systemGray),
         "PreferencesWindowThemesTab": ("paintbrush.fill", .systemPurple),
-        "PreferencesWindowPanelsTab": ("rectangle.split.2x1.fill", .systemBlue),
+        "PanelsBehaviour": ("slider.horizontal.3", .systemBlue),
+        "PanelsLayouts": ("rectangle.split.3x1.fill", .systemBlue),
+        "PanelsPresentation": ("textformat", .systemBlue),
+        "PanelsQuickSearch": ("magnifyingglass", .systemBlue),
+        "PanelsTags": ("tag.fill", .systemBlue),
         "PreferencesWindowViewerTab": ("doc.text.magnifyingglass", .systemOrange),
+        "PreferencesWindowViewerModesTab": ("doc.viewfinder", .systemOrange),
+        "PreferencesWindowUltraViewerTab": ("bolt.fill", .systemOrange),
         "PreferencesWindowExternalEditorsTab": ("square.and.pencil", .systemGreen),
         "PreferencesWindowTerminalTab": ("apple.terminal.fill", NSColor(white: 0.25, alpha: 1)),
         "PreferencesWindowCompressionTab": ("doc.zipper", .systemBrown),

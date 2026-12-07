@@ -227,8 +227,13 @@ static NSString *ShrinkTitleForRecentlyClosedMenu(NSString *_title)
         assert(0); // something is really broken
 
     [pc copyOptionsFromController:source];
-    if( _load )
-        [pc loadListing:source.data.ListingPtr()];
+    if( _load ) {
+        if( source.data.IsTreeComposed() ) // Das Commander: the new tab shows the folder, not its expanded ones
+            [pc loadListing:nc::panel::data::TreeListingWithout(
+                                source.data.ListingPtr(), source.data.Tree().root, std::vector<std::string>{})];
+        else
+            [pc loadListing:source.data.ListingPtr()];
+    }
 
     if( _activate )
         [self ActivatePanelByController:pc];

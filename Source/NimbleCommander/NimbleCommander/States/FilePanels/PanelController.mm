@@ -14,7 +14,7 @@
 #include <NimbleCommander/Core/FlatListingBuilder.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <NimbleCommander/Bootstrap/Config.h>
-#include "PanelViewLayoutSupport.h"
+#include "ColumnsLayoutSlot.h"
 #include <Panel/PanelDataItemVolatileData.h>
 #include "PanelDataOptionsPersistence.h"
 #include <Base/CommonPaths.h>
@@ -27,6 +27,8 @@
 #include "DragReceiver.h"
 #include "ContextMenu.h"
 #include "FinderReveal.h"
+#include "PanelTreeController.h"
+#include <Panel/PanelDataTree.h>
 #include <Panel/PanelDataExternalEntryKey.h>
 #include "PanelDataPersistency.h"
 #include <NimbleCommander/Core/VFSInstanceManager.h>
@@ -460,6 +462,9 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     bool m_FlatView;
     unsigned long m_FlatViewGeneration;
 
+    // Das Commander: expandable folders
+    NCPanelTreeController *m_Tree;
+
     // Identifies the incremental directory load whose chunks are being installed; bumped by every
     // navigation so that the stale chunks of a superseded load are ignored.
     std::atomic<unsigned long> m_StreamingLoadId;
@@ -513,6 +518,8 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
          * Called when changed a cursor position
          */
         std::function<void()> done;
+
+        std::string directory; // Das Commander: see DelayedFocusing::directory
     } m_DelayedSelection;
 
     __weak MainWindowFilePanelState *m_FilePanelState;
@@ -633,6 +640,12 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
 
         [m_View addKeystrokeSink:self];
         [m_View addKeystrokeSink:m_QuickSearch];
+
+        m_Tree = [[NCPanelTreeController alloc] initWithPanel:self];
+        [m_View addKeystrokeSink:m_Tree];
+        m_ConfigObservers.emplace_back(GlobalConfig().Observe(
+            ExpandableFoldersConfigKey, objc_callback_to_main_queue(self, @selector(expandableFoldersConfigChanged))));
+        [self expandableFoldersConfigChanged];
     }
 
     return self;
@@ -644,6 +657,11 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     // to other strong pointers. in that case view will contain a dangling pointer, which can lead
     // to a crash.
     m_View.data = nullptr;
+}
+
+- (void)expandableFoldersConfigChanged
+{
+    [m_Tree setEnabled:GlobalConfig().GetBool(ExpandableFoldersConfigKey)];
 }
 
 - (void)configVFSFetchFlagsChanged
@@ -688,7 +706,8 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
 
 - (bool)isUniform
 {
-    return m_Data.Listing().IsUniform();
+    // Das Commander: with expanded folders the panel still shows its directory
+    return m_Data.Listing().IsUniform() || m_Data.IsTreeComposed();
 }
 
 - (bool)receivesUpdateNotifications
@@ -1137,6 +1156,11 @@ namespace {
         return;
     }
 
+    if( m_Data.IsTreeComposed() ) {
+        [m_Tree refreshDiscardingCaches:_force];
+        return;
+    }
+
     if( self.isUniform ) {
         const auto fetch_flags = m_VFSFetchingFlags | (_force ? VFSFlags::F_ForceRefresh : 0);
         const auto dirpath = m_Data.DirectoryPathWithTrailingSlash();
@@ -1170,6 +1194,11 @@ namespace {
                     Log::Debug(
                         "[PanelController refreshPanelDiscardingCaches]: discarding a stale request to refresh '{}'",
                         dirpath);
+                    return;
+                }
+                if( m_Data.IsTreeComposed() ) {
+                    // Das Commander: folders were expanded meanwhile - refresh them all instead
+                    [self refreshPanel];
                     return;
                 }
 
@@ -1404,6 +1433,7 @@ namespace {
 - (void)onPathChanged
 {
     Log::Trace("[PanelController onPathChanged] was called");
+    [m_Tree panelPathChanged];
     // update directory changes notification ticket
     __weak PanelController *weakself = self;
     m_UpdatesObservationTicket.reset();
@@ -1461,6 +1491,7 @@ namespace {
 - (void)onCursorChanged
 {
     [self updateAttachedQuickLook];
+    [self.state updateFileViewerForPanel:self];
 }
 
 - (void)updateAttachedQuickLook
@@ -1565,6 +1596,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                 dispatch_to_main_queue([=] {
                     DelayedFocusing req;
                     req.filename = final_fn;
+                    req.directory = _item.Directory();
                     [self scheduleDelayedFocusing:req];
                     [self refreshPanel];
                 });
@@ -1684,12 +1716,13 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
 - (void)setLayoutIndex:(int)layoutIndex
 {
-    if( m_ViewLayoutIndex != layoutIndex ) {
+    if( m_ViewLayoutIndex != layoutIndex && nc::panel::IsLayoutSlot(layoutIndex) ) {
         if( auto l = m_Layouts->GetLayout(layoutIndex) )
             if( !l->is_disabled() ) {
                 m_ViewLayoutIndex = layoutIndex;
                 m_AssignedViewLayout = l;
                 [m_View setPresentationLayout:*l];
+                [m_Tree presentationChanged];
                 [self markRestorableStateAsInvalid];
             }
     }
@@ -1704,10 +1737,12 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         if( !l->is_disabled() ) {
             m_AssignedViewLayout = l;
             [m_View setPresentationLayout:*l];
+            [m_Tree presentationChanged];
         }
         else {
             m_AssignedViewLayout = nc::panel::PanelViewLayoutsStorage::LastResortLayout();
             [m_View setPresentationLayout:*m_AssignedViewLayout];
+            [m_Tree presentationChanged];
         }
     }
 }
@@ -2237,6 +2272,41 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     return m_FlatView;
 }
 
+- (NCPanelTreeController *)tree
+{
+    return m_Tree;
+}
+
+- (void)installTreeListing:(const VFSListingPtr &)_listing expanded:(std::vector<std::string>)_expanded
+{
+    assert(dispatch_is_main_queue());
+    if( !_listing || !m_Data.Tree().enabled || m_Data.Tree().root.empty() ||
+        m_Data.Type() != data::Model::PanelType::Directory )
+        return; // the panel doesn't show an expandable directory (any more)
+    // the entry under the cursor stays focused, or the folder it disappeared into
+    std::string focus_directory;
+    std::string focus_filename;
+    if( const auto item = m_View.item ) {
+        focus_directory = item.Directory();
+        focus_filename = item.Filename();
+    }
+    const auto pers = CursorBackup{m_View.curpos, m_Data};
+
+    m_Data.ReLoadTree(_listing, std::move(_expanded));
+    [self setListingIncomplete:false];
+    m_DataGeneration++;
+    [m_View dataUpdated];
+    [m_QuickSearch dataUpdated];
+
+    if( ![self checkAgainstRequestedFocusing] ) {
+        const int position =
+            focus_filename.empty() ? -1 : data::TreeSortPositionNearPath(m_Data, focus_directory, focus_filename);
+        m_View.curpos = position >= 0 ? position : pers.RestoredCursorPosition();
+    }
+    [self onCursorChanged];
+    [m_View setNeedsDisplay];
+}
+
 - (std::string)flatViewRoot
 {
     return m_FlatViewRoot;
@@ -2473,6 +2543,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     m_DelayedSelection.request_end = nc::base::machtime() + request.timeout;
     m_DelayedSelection.filename = request.filename;
     m_DelayedSelection.done = request.done;
+    m_DelayedSelection.directory = request.directory;
 
     if( request.check_now )
         [self checkAgainstRequestedFocusing];
@@ -2497,6 +2568,13 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
     // now try to find it
     int raw_index = m_Data.RawIndexForName(m_DelayedSelection.filename);
+    if( m_Data.IsTreeComposed() ) {
+        // Das Commander: the same name can be in several expanded folders
+        const auto &directory =
+            m_DelayedSelection.directory.empty() ? m_Data.Tree().root : m_DelayedSelection.directory;
+        raw_index = m_Data.RawIndexForSortIndex(
+            nc::panel::data::TreeSortPositionForPath(m_Data, directory, m_DelayedSelection.filename));
+    }
     if( raw_index < 0 )
         return false;
     nc::panel::Log::Trace("[PanelController checkAgainstRequestedFocusing] found an entry for '{}'",
@@ -2527,6 +2605,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 {
     m_DelayedSelection.filename.clear();
     m_DelayedSelection.done = nullptr;
+    m_DelayedSelection.directory.clear();
 }
 
 - (BriefSystemOverview *)briefSystemOverview

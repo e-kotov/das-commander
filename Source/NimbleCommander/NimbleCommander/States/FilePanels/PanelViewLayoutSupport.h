@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Base/Observable.h>
+#include <Config/RapidJSON_fwd.h>
 #include "Brief/Layout.h"
 #include "Gallery/Layout.h"
 #include "List/Layout.h"
@@ -9,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <optional>
 #include <variant>
 #include <Cocoa/Cocoa.h>
 
@@ -19,18 +21,24 @@ struct PanelViewDisabledLayout {
     constexpr bool operator==(const PanelViewDisabledLayout &) const noexcept = default;
 };
 
+struct PanelViewFolderColumnsLayout {
+    constexpr bool operator==(const PanelViewFolderColumnsLayout &) const noexcept = default;
+};
+
 struct PanelViewLayout {
     enum class Type : unsigned char {
         Disabled = 0,
         Brief = 1,
         List = 2,
-        Gallery = 3
+        Gallery = 3,
+        FolderColumns = 4
     };
 
     using LayoutVariant = std::variant<PanelViewDisabledLayout,
                                        PanelBriefViewColumnsLayout,
                                        PanelListViewColumnsLayout,
-                                       PanelGalleryViewLayout>;
+                                       PanelGalleryViewLayout,
+                                       PanelViewFolderColumnsLayout>;
 
     // Returns true if this layout is disabled (PanelViewDisabledLayout).
     [[nodiscard]] bool is_disabled() const noexcept;
@@ -56,6 +64,10 @@ struct PanelViewLayout {
     // Layout configuration, specific to its type
     LayoutVariant layout;
 };
+
+// Das Commander: the config form of a layout, exposed for the tests.
+config::Value SaveLayout(const PanelViewLayout &_layout);
+std::optional<PanelViewLayout> LoadLayout(const config::Value &_from);
 
 // supposed to be thread-safe
 class PanelViewLayoutsStorage : public base::ObservableBase

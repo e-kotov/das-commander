@@ -1,12 +1,12 @@
 // Copyright (C) 2019-2024 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreviewModeView.h"
-#include <Quartz/Quartz.h>
+#include "QuickLookHost.h"
 #include <Utility/StringExtras.h>
 
 @implementation NCViewerPreviewModeView {
     std::filesystem::path m_Path;
     const nc::viewer::Theme *m_Theme;
-    QLPreviewView *m_Preview;
+    NCViewerQuickLookHost *m_Preview;
 }
 
 - (instancetype)initWithFrame:(NSRect)_frame
@@ -19,12 +19,11 @@
         m_Path = _path;
         m_Theme = &_theme;
 
-        m_Preview = [[QLPreviewView alloc] initWithFrame:NSMakeRect(0, 0, _frame.size.width, _frame.size.height)];
-        m_Preview.translatesAutoresizingMaskIntoConstraints = false;
+        m_Preview =
+            [[NCViewerQuickLookHost alloc] initWithFrame:NSMakeRect(0, 0, _frame.size.width, _frame.size.height)];
         [self addFillingSubview:m_Preview];
 
-        if( const auto url = [NSURL fileURLWithPath:[NSString stringWithUTF8StdString:m_Path]] )
-            m_Preview.previewItem = url;
+        [self attachToNewFilepath:m_Path];
     }
     return self;
 }
@@ -32,10 +31,8 @@
 - (void)attachToNewFilepath:(std::filesystem::path)_path
 {
     m_Path = _path;
-    if( const auto url = [NSURL fileURLWithPath:[NSString stringWithUTF8StdString:m_Path]] ) {
-        m_Preview.previewItem = nil;
-        m_Preview.previewItem = url;
-    }
+    NSString *const path = m_Path.empty() ? nil : [NSString stringWithUTF8StdString:m_Path];
+    m_Preview.item = path ? [NSURL fileURLWithPath:path] : nil;
 }
 
 - (void)addFillingSubview:(NSView *)_view

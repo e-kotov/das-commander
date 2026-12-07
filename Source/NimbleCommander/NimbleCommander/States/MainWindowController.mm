@@ -12,6 +12,7 @@
 #include "FilePanels/Helpers/PanelCommandLine.h"
 #include "Terminal/ExternalEditorState.h"
 #include "InternalViewer/MainWindowInternalViewerState.h"
+#include "InternalViewer/ViewerPresentation.h"
 #include <Utility/NativeFSManager.h>
 #include "MainWindow.h"
 #include "WindowRestorationPolicy.h"
@@ -34,7 +35,6 @@
 using namespace nc;
 
 static const auto g_ConfigShowToolbar = "general.showToolbar";
-static const auto g_ConfigModalInternalViewer = "viewer.modalMode";
 
 static auto g_CocoaRestorationFilePanelsStateKey = @"filePanelsState";
 static const auto g_ConfigRestoreLastWindowState = "filePanel.general.restoreLastWindowState";
@@ -360,7 +360,7 @@ static int CountMainWindows()
         return;
 
     m_BigFileViewLoadingQ.Run([=] {
-        if( GlobalConfig().GetBool(g_ConfigModalInternalViewer) ) { // as a state
+        if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a state
             if( !m_Viewer )
                 dispatch_sync(dispatch_get_main_queue(), [&] {
                     const auto rc = NSMakeRect(0, 0, 100, 100);

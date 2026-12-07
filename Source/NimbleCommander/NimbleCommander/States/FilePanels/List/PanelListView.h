@@ -29,6 +29,7 @@ class Model;
 - (void)onDataChanged;
 - (void)onVolatileDataChanged;
 - (void)setData:(nc::panel::data::Model *)_data;
+- (const nc::panel::data::Model *)data; // Das Commander: may be nullptr
 
 - (const nc::panel::PanelListViewGeometry &)geometry;
 
@@ -37,5 +38,9 @@ class Model;
 - (NSMenu *)columnsSelectionMenu;
 
 @property(nonatomic) nc::panel::PanelListViewColumnsLayout columnsLayout;
+
+// Das Commander: the current folder of the Columns view - no header, no horizontal scrolling, and a
+// chevron after each folder.
+@property(nonatomic) bool folderColumnsStyle;
 
 @end

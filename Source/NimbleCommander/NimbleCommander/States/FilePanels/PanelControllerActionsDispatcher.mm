@@ -9,6 +9,8 @@
 #include "Helpers/Pasteboard.h"
 #include "Actions/GoToFolder.h"
 #include "Actions/Enter.h"
+#include "Actions/SetViewerForcedMode.h"
+#include "FolderSizeKey.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <VFS/VFS.h>
 #include <Utility/StringExtras.h>
@@ -68,6 +70,7 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         int go_into_enclosing_folder = -1;
         int show_context_menu = -1;
         int open_with_palette = -1;
+        int show_internal_viewer = -1;
     };
     static const Tags tags = [&] {
         Tags t;
@@ -80,6 +83,7 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         t.go_into_enclosing_folder = m_ActionsShortcutsManager->TagFromAction("panel.go_into_enclosing_folder").value();
         t.show_context_menu = m_ActionsShortcutsManager->TagFromAction("panel.show_context_menu").value();
         t.open_with_palette = m_ActionsShortcutsManager->TagFromAction("panel.open_with_palette").value();
+        t.show_internal_viewer = m_ActionsShortcutsManager->TagFromAction("panel.show_internal_viewer").value();
         return t;
     }();
 
@@ -99,7 +103,7 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
 
     if( event_action_tag == tags.show_preview ) {
         // A preview of a folder shows nothing useful, so the same key calculates its size instead.
-        if( [self showPreviewShouldCalculateFolderSize] ) {
+        if( [self keyShouldCalculateFolderSizeWhileShowing:[m_PC.state quickLookForPanel:m_PC make:false] != nil] ) {
             if( _handle )
                 [self OnCalculateSizes:self];
             return view::BiddingPriority::High;
@@ -111,6 +115,22 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         else
             return [self validateActionBySelector:@selector(OnFileViewCommand:)] ? view::BiddingPriority::High
                                                                                  : view::BiddingPriority::Skip;
+    }
+
+    if( event_action_tag == tags.show_internal_viewer ) {
+        // A panel key for the Internal Viewer: unlike the menu command it may be a plain key such as Space,
+        // because it only applies while a file panel has the focus.
+        // On a folder it calculates the size, as Space does for the preview.
+        if( [self keyShouldCalculateFolderSizeWhileShowing:actions::FileViewerShown(m_PC)] ) {
+            if( _handle )
+                [self OnCalculateSizes:self];
+            return view::BiddingPriority::High;
+        }
+        if( ![self validateActionBySelector:@selector(OnFileInternalBigViewCommand:)] )
+            return view::BiddingPriority::Skip;
+        if( _handle )
+            [self OnFileInternalBigViewCommand:self];
+        return view::BiddingPriority::High;
     }
 
     if( event_action_tag == tags.go_home ) {
@@ -479,21 +499,21 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
 
 // True if the focused item is an ordinary folder - not "..", nor a package like an application bundle - and no preview
 // is shown, which the key has to close then.
-- (bool)showPreviewShouldCalculateFolderSize
+- (bool)keyShouldCalculateFolderSizeWhileShowing:(bool)_showing
 {
-    if( !GlobalConfig().GetBool(g_ConfigSpaceCalculatesFolderSize) )
-        return false;
     const auto item = m_PC.view.item;
-    if( !item || !item.IsDir() || item.IsDotDot() )
+    FolderSizeKeyState state;
+    state.folder = item && item.IsDir() && !item.IsDotDot();
+    state.showing = _showing;
+    if( !state.folder || state.showing )
         return false;
-    if( [m_PC.state quickLookForPanel:m_PC make:false] != nil )
-        return false;
+    state.enabled = GlobalConfig().GetBool(g_ConfigSpaceCalculatesFolderSize);
     if( item.Host()->IsNativeFS() ) {
         NSString *const path = [NSString stringWithUTF8StdString:item.Path()];
-        if( path == nil || [NSWorkspace.sharedWorkspace isFilePackageAtPath:path] )
-            return false;
+        state.package = path == nil || [NSWorkspace.sharedWorkspace isFilePackageAtPath:path];
     }
-    return [self validateActionBySelector:@selector(OnCalculateSizes:)];
+    state.can_calculate = [self validateActionBySelector:@selector(OnCalculateSizes:)];
+    return KeyCalculatesFolderSize(state);
 }
 - (IBAction)OnCalculateAllSizes:(id)sender
 {
@@ -504,6 +524,30 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
     PERFORM;
 }
 - (IBAction)onToggleFlatView:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onToggleExpandableFolders:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModeByType:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModeText:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModeHex:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onSetViewerModePreview:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)onNextViewerMode:(id)sender
 {
     PERFORM;
 }

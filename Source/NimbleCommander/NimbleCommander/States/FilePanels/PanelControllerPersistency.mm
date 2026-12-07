@@ -4,6 +4,7 @@
 #include <Panel/PanelData.h>
 #include "PanelDataOptionsPersistence.h"
 #include "PanelDataPersistency.h"
+#include "ColumnsLayoutSlot.h"
 #include <VFS/Native.h>
 #include <Base/CommonPaths.h>
 #include <Config/RapidJSON.h>
@@ -35,6 +36,10 @@ config::Value ControllerStateJSONEncoder::Encode(ControllerStateEncoding::Option
             const VFSHostPtr &host = m_Panel.flatViewHost;
             if( host != nullptr )
                 path = m_Persistency.EncodeVFSPath(*host, m_Panel.flatViewRoot);
+        }
+        else if( m_Panel.data.IsTreeComposed() ) {
+            // Das Commander: expanded folders aren't restored, the panel comes back as its directory
+            path = m_Persistency.EncodeVFSPath(*m_Panel.data.Host(), m_Panel.data.DirectoryPathWithTrailingSlash());
         }
         else {
             path = m_Persistency.EncodeVFSPath(m_Panel.data.Listing());
@@ -213,7 +218,7 @@ void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelContro
         }];
 
     if( auto layout_index = config::GetOptionalIntFromObject(_state, g_RestorationLayoutKey) )
-        _panel.layoutIndex = *layout_index;
+        _panel.layoutIndex = RestorableLayoutIndex(*layout_index, _panel.layoutStorage.GetAllLayouts());
 
     if( const auto it = _state.FindMember(g_RestorationDataKey); it != _state.MemberEnd() ) {
         RecoverSavedContent(it->value, _panel);

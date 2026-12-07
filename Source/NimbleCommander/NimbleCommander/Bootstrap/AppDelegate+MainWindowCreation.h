@@ -2,6 +2,8 @@
 #pragma once
 
 #include "AppDelegate.h"
+#include <VFSIcon/IconRepository.h>
+#include <memory>
 
 // this category is private to NCAppDelegate
 @interface NCAppDelegate (MainWindowCreation)
@@ -11,5 +13,8 @@
 - (NCMainWindowController *)allocateDefaultMainWindow;
 - (NCMainWindowController *)allocateMainWindowRestoredManually;
 - (NCMainWindowController *)allocateMainWindowRestoredBySystem;
+
+// Das Commander: also used by the side columns of the Columns view
+- (std::unique_ptr<nc::vfsicon::IconRepository>)allocateIconRepository;
 
 @end
