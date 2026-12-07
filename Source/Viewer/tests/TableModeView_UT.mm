@@ -10,6 +10,7 @@
 #include <Cocoa/Cocoa.h>
 #include <QuartzCore/QuartzCore.h>
 #include <mach/mach.h>
+#include <malloc/malloc.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -122,6 +123,14 @@ static NSEvent *Key(NSString *_characters, unsigned short _code)
          charactersIgnoringModifiers:_characters
                            isARepeat:false
                              keyCode:_code];
+}
+
+// The heap memory in use, without the free pages the allocator keeps after a big query.
+static double HeapInUseMB()
+{
+    malloc_statistics_t stats{};
+    malloc_zone_statistics(nullptr, &stats);
+    return static_cast<double>(stats.size_in_use) / 1048576.;
 }
 
 static double FootprintMB()
@@ -349,6 +358,23 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
                 index_ms = (CACurrentMediaTime() - started) * 1000.;
             }
             const double footprint = FootprintMB();
+            if( _wait_for_index ) {
+                // Sort by the first column, then filter, over the whole file.
+                WKWebView *const web = view.host.webView;
+                for( NSString *query : @[@"sortBy(0)", @"setFilter('1')"] ) {
+                    const double query_started = CACurrentMediaTime();
+                    Evaluate(web, [query stringByAppendingString:@"; queryBusy = 'waiting'"]);
+                    RunUntil([&] { return [Evaluate(web, @"!queryBusy") boolValue]; }, std::chrono::seconds(60));
+                    fmt::println("  {} {} {} took {:.0f} ms for {} rows, footprint {:.0f} MB, heap in use {:.0f} MB",
+                                 _path.filename().string().substr(0, 2),
+                                 query.UTF8String,
+                                 "query",
+                                 (CACurrentMediaTime() - query_started) * 1000.,
+                                 [Evaluate(web, @"viewCount") intValue],
+                                 FootprintMB(),
+                                 HeapInUseMB());
+                }
+            }
             const char *const what = view.host.lastPaintWasLayoutOnly ? "laid out" : "painted";
             [view removeFromSuperview];
             return std::tuple{*painted, wall, index_ms, footprint, what};
@@ -382,7 +408,10 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
         CHECK(painted >= 0);
     }
     RunUntil([] { return false; }, std::chrono::milliseconds(500));
-    fmt::println("footprint before the first file {:.0f} MB, after closing all {:.0f} MB", before, FootprintMB());
+    fmt::println("footprint before the first file {:.0f} MB, after closing all {:.0f} MB, heap in use {:.0f} MB",
+                 before,
+                 FootprintMB(),
+                 HeapInUseMB());
 
     // Rapid switching: a new view per step, as the opposite-panel Viewer does, every 30 ms.
     std::vector<__weak NCViewerTableModeHost *> hosts;
@@ -408,11 +437,12 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
     const auto alive = std::ranges::count_if(hosts, [](NCViewerTableModeHost *_h) { return _h != nil; });
     RunUntil([] { return false; }, std::chrono::seconds(2));
     fmt::println("rapid switching: 60 steps in {:.0f} ms, longest main-thread stall {:.0f} ms, hosts still alive {}, "
-                 "footprint afterwards {:.0f} MB",
+                 "footprint afterwards {:.0f} MB, heap in use {:.0f} MB",
                  switching_ms,
                  longest_stall * 1000.,
                  alive,
-                 FootprintMB());
+                 FootprintMB(),
+                 HeapInUseMB());
     CHECK(alive == 0);
 
     [ticker invalidate];
