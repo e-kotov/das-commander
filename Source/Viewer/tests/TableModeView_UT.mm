@@ -68,26 +68,15 @@ static void Setup()
     }
 }
 
-// Offscreen, WebKit treats the page as hidden and draws no frames. With DAS_TABLE_ONSCREEN=1 the window
-// is on screen instead, fully transparent and click-through, so the first frame can be timed.
-static bool OnScreen()
-{
-    return std::getenv("DAS_TABLE_ONSCREEN") != nullptr;
-}
-
+// WebKit treats the page in this offscreen window as hidden and draws no frames, so the page reports
+// its first rows once they are laid out. Windows on screen but fully transparent count as hidden too.
 static NSWindow *MakeWindow()
 {
-    const NSRect frame = OnScreen() ? NSMakeRect(40, 40, 900, 600) : NSMakeRect(-10000, -10000, 900, 600);
-    NSWindow *const window = [[NSWindow alloc] initWithContentRect:frame
+    NSWindow *const window = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000, -10000, 900, 600)
                                                          styleMask:NSWindowStyleMaskBorderless
                                                            backing:NSBackingStoreBuffered
                                                              defer:false];
     window.releasedWhenClosed = false;
-    if( OnScreen() ) {
-        window.alphaValue = 0.;
-        window.ignoresMouseEvents = true;
-        window.level = NSFloatingWindowLevel;
-    }
     [window orderFrontRegardless];
     return window;
 }

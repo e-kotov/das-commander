@@ -337,9 +337,12 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
                 } else {
                     rows = document.rows(start..<(start + count))
                 }
+                let status = document.indexStatus
                 DispatchQueue.main.async {
                     var result: [String: Any] = ["view": viewID, "start": start, "rows": rows]
                     if view != nil { result["ids"] = ids }
+                    // For instance, the file shrank while it was read.
+                    if status.sourceChanged { result["status"] = Self.statusObject(status) }
                     reply(result, nil)
                 }
             }
