@@ -191,7 +191,11 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
             }
             // Index the rest of the file, reporting progress to the page.
             document.buildIndex(isCancelled: { cancellation.isCancelled }) { status in
-                DispatchQueue.main.async { self?.indexDidProgress(generation: generation, status: status) }
+                DispatchQueue.main.async {
+                    // Progress queued before a newer file or a closed view must not update the page.
+                    guard !cancellation.isCancelled else { return }
+                    self?.indexDidProgress(generation: generation, status: status)
+                }
             }
         }
     }
