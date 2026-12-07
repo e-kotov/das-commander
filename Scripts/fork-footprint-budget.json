@@ -245,7 +245,7 @@
   "Source/Viewer/source/PreviewModeView.mm": 17,
   "Source/Viewer/source/ViewerFooter.mm": 15,
   "Source/Viewer/source/ViewerView.mm": 151,
-  "Source/Viewer/source/ViewerViewController.mm": 123,
+  "Source/Viewer/source/ViewerViewController.mm": 137,
   "Source/Viewer/source/_Viewer.cpp": 3,
   "Source/Viewer/source/_Viewer.mm": 3,
   "Source/Viewer/tests/Info.plist": 4,
