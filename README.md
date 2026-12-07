@@ -18,7 +18,7 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
 - **Connect to servers.** Browse FTP, SFTP, and WebDAV, or mount SMB, AFP, and NFS shares.
   The Network Share dialog accepts a custom port as `host:port`. [Remote connections](Docs/Help.md#virtual-file-systems)
 - **Keep tools close to your files.** Open a terminal in the opposite panel, below the panels,
-  or full-window. Preview with Quick Look, inspect text and hex in the viewer, or use your own
+  or full-window. Preview with Quick Look, inspect text, hex and CSV tables in the viewer, or use your own
   editors and commands. [Terminal](Docs/Help.md#integrated-terminal) · [Viewer](Docs/Help.md#integrated-viewer)
 - **Customize the workspace.** Set your own hotkeys and panel layouts, choose a theme, import a
   language pack, or bring settings over from the original Nimble Commander. The app keeps its
@@ -108,6 +108,9 @@ See [What's New](WHATS_NEW.md#version-220) for the full list of changes.
   size on `Space`, Open With picker, custom-port network shares, and saving edited archive files.
 - **[Yurii Pavlov's fork](https://github.com/yuriipavlov/nimble-commander)** contributed the
   clickable panel breadcrumbs.
+- **[CSV Quick Look](https://github.com/adamorad/csv-quick-look)** by Adam Morad (MIT licence),
+  through [our fork](https://github.com/e-kotov/csv-quick-look), provides the CSV engine and table
+  page of the Viewer's Table mode.
 
 Das Commander integrates these features and adds the unified palette, Finder reveal, detailed
 comparison, system OpenSSH SFTP, panel command line, and its own app identity.

@@ -912,11 +912,20 @@ The viewer works with both native and virtual filesystems (for example, viewing 
 For large files, it loads only a small window of data at a time to keep memory usage minimal.
 If a file changes on disk while open, the viewer refreshes automatically; when positioned at the tail of an actively growing file (such as a log), it scrolls automatically to follow new data.
 
-The built-in viewer supports three modes:
+The built-in viewer supports four modes:
 
 - **Text Mode (`Cmd + 1`)**: displays file contents as text using the selected encoding, with syntax highlighting based on the file extension.
 - **Hex Mode (`Cmd + 2`)**: displays file contents in 16-byte rows showing offsets, two 8-byte hex blocks, and decoded text.
 - **Preview Mode (`Cmd + 3`)**: renders the file using Quick Look.
+- **Table Mode (`Cmd + 4`)**: shows `.csv`, `.tsv` and `.tab` files as a table, and is their default mode.
+  It reads only the rows on screen, so even very large files open at once while the rest of the file is read in the background.
+  Click a column header to sort by that column, click it again to reverse the order.
+  Type in **Filter rows** (`Cmd + F` or `/` moves there) to show only the rows that contain the text; `Esc` clears the filter, and `Esc` again or `Return` goes back to the table.
+  The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table.
+  The delimiter (comma, tab, semicolon or `|`) is detected from the start of the file.
+
+`Settings > Viewer Modes` sets the mode each kind of file opens in, including **Tables**, and keeps the mode you last chose for an extension.
+With the viewer in the opposite panel, `Shift + F3` (`Command > Next Viewer Mode`) switches between Text, Hex and Preview, and Table for table files.
 
 The viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
 Open it with `F3` (`Command > Internal Viewer`) and close it with `Esc` or `F3`.

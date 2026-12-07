@@ -2,6 +2,20 @@
 
 ## Version 2.5.0
 
+- **CSV and TSV files as a table.** The Viewer has a new **Table** mode, the default for `.csv`,
+  `.tsv` and `.tab` files, so `F3`, or `Space` set up for the Internal Viewer, shows them as a table
+  instead of going through Apple's slow preview. The first rows appear at once, even for files of
+  hundreds of megabytes, while the rest is read in the background; the line above the table counts
+  the rows read so far. Click a column header to sort by it (again to reverse), and type in **Filter
+  rows** (or press `Cmd + F` or `/`) to show only rows containing the text; both run over the whole
+  file. The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table, and the Viewer's
+  own keys work as in the other modes. Switch modes with `Cmd + 1/2/3/4`, the mode menu at the
+  bottom or, in the opposite panel, `Shift + F3`, which goes through Table only for these files. A
+  switch is remembered for the extension as before, and **Settings → Viewer Modes** has a **Tables**
+  row to open them as Preview, Text, Hex or by detection instead. In the opposite panel, moving on
+  stops reading the previous file at once. The table engine comes from
+  [CSV Quick Look](https://github.com/adamorad/csv-quick-look) (MIT licence).
+
 - **Settings in groups.** The Settings sidebar now groups its pages under General, File Panels,
   Viewer, Integrations and Keyboard. The Panels tabs became pages of their own (Behaviour,
   Layouts, Presentation, Quick Search, Tags), and the Layouts page lists the ten View Mode slots

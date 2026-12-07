@@ -134,5 +134,12 @@
       "Source/Viewer/tests/FileTypeMode_UT.cpp"
     ],
     "manual": "In Settings > Viewer select Opposite panel. With no Viewer shown, Command > Next Viewer Mode is disabled and Shift-F3 does nothing. Open the Viewer on a PDF with F3, keep the keyboard in the file panel and press Shift-F3 three times: Preview, Text, Hex, Preview; the panel keeps the cursor and focus. Leave it in Hex, move to another PDF: it opens in Hex and Settings > Viewer Modes shows a pdf rule; switch back to Preview. With View > Viewer Opens Files As set to Hex, Shift-F3 still switches but adds no rule. Open a second window or switch tabs and check that only the Viewer on screen in the front window changes. Rebind the command in Settings > Hotkeys."
+  },
+  "Viewer Table mode for CSV and TSV": {
+    "tests": [
+      "Source/Viewer/tests/TableMode_UT.cpp",
+      "Source/Viewer/tests/TableModeView_UT.mm"
+    ],
+    "manual": "Run ViewerUT \"[.tablemode]\" (WebKit in an offscreen window: rows, keys, filter, sort, freeing) and, with DAS_TABLE_SAMPLES set to a folder of large CSV files, ViewerUT \"[.tablemode-perf]\". Open a .csv, a .tsv and a semicolon-separated .csv with F3: each opens as Table with the right columns, in light and dark appearance and with the Viewer font. Scroll with the arrows, Page Up/Down, Home and End; click a header twice and check the order reverses; type a filter (also after Cmd-F and /), clear it with Esc. Esc, F3 and Space still close the Viewer window or sheet as in Text mode. Switch with Cmd-1/2/3/4 and the footer menu: Table appears only for table files, and a switch adds a csv rule in Settings > Viewer Modes; set the Tables row to Preview and check Apple's preview opens. In Settings > Viewer select Opposite panel, step quickly through a folder of large CSV files with the arrow keys and hold a key: the panel stays responsive and the last file shows its rows; with a log stream for subsystem pro.ekotov.dascommander, category PreviewTiming, at debug level, 'table first rows painted' follows each 'open' within 0.5 s. Shift-F3 cycles Text, Hex, Preview, Table on a CSV and skips Table on a PDF. Open a CSV inside a zip archive and on an SFTP server: it opens as Table after the copy. View > Viewer Opens Files As has no Table item; forcing Hex opens a CSV in Hex."
   }
 }
