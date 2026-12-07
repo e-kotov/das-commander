@@ -278,3 +278,19 @@ html, body {
   text-align: center;
   pointer-events: none;
 }
+
+/* ─── Truncation notice ───────────────────────────────────────── */
+#truncation-notice {
+  display: none;
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg) 85%);
+  border: 0.5px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  z-index: 20;
+  pointer-events: none;
+}

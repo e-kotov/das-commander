@@ -16,6 +16,7 @@ var MAX_TEXT = 300;          // characters drawn per cell; the tooltip shows the
 
 var generation = 0;          // 0 = no file
 var colCount = 0;
+var totalCols = 0;           // columns in the file; only the first colCount are shown
 var pageSize = 200;
 var fileRows = 0;            // data rows indexed so far (all of them once complete)
 var indexComplete = false;
@@ -41,7 +42,8 @@ var container = document.getElementById('table-container');
 var searchInput = document.getElementById('search-input');
 
 // ─── Entry points called natively ────────────────────────────────
-function csvInit(cfg) {
+// `rows` are the first rows, or null after the page was reloaded (it then fetches them).
+function csvInit(cfg, rows) {
   // Text typed into the filter while the file was still opening belongs to this file.
   var typed = generation === 0 ? searchInput.value : '';
   csvClear();
@@ -54,9 +56,9 @@ function csvInit(cfg) {
     return;
   }
   colCount = cfg.headers.length;
+  totalCols = Math.max(colCount, cfg.totalColumns || 0);
   applyStatus(cfg.status);
-  // The first rows come with the file; after the page was reloaded they are fetched like the others.
-  if (cfg.rows) storePage(0, 0, cfg.rows, null, fileRows);
+  if (rows) storePage(0, 0, rows, null, fileRows);
   buildHeader(cfg.headers);
   render();
   updateStatus();
@@ -67,6 +69,7 @@ function csvInit(cfg) {
 function csvClear() {
   generation = 0;
   colCount = 0;
+  totalCols = 0;
   fileRows = 0;
   indexComplete = false;
   indexFraction = 0;
@@ -89,6 +92,7 @@ function csvClear() {
   document.getElementById('top-spacer').style.height = '0px';
   document.getElementById('bottom-spacer').style.height = '0px';
   document.getElementById('status-text').textContent = '';
+  document.getElementById('truncation-notice').style.display = 'none';
   container.scrollTop = 0;
   container.scrollLeft = 0;
   showMessage('');
@@ -183,6 +187,7 @@ function requestPage(page) {
   post({ op: 'rows', view: view, start: page * pageSize, count: pageSize }).then(function(reply) {
     if (gen !== generation) return;
     inFlight.delete(key);
+    if (typeof reply === 'string') reply = JSON.parse(reply); // pages come as JSON text
     if (!reply || reply.stale) return;
     storePage(reply.view, page, reply.rows, reply.ids || null, knownRows);
     if (reply.view === viewId) render();
@@ -399,8 +404,17 @@ function updateStatus() {
     parts.push(fmt(fileRows) + (indexComplete ? '' : '+') + ' row' + (fileRows !== 1 ? 's' : ''));
   }
   if (!indexComplete) parts.push('reading ' + Math.floor(indexFraction * 100) + '%');
-  parts.push(colCount + ' column' + (colCount !== 1 ? 's' : ''));
+  parts.push((totalCols > colCount ? fmt(colCount) + ' of ' : '') + fmt(totalCols) +
+             ' column' + (totalCols !== 1 ? 's' : ''));
   el.textContent = parts.join(' · ');
+
+  var notice = document.getElementById('truncation-notice');
+  if (totalCols > colCount) {
+    notice.textContent = 'Showing first ' + fmt(colCount) + ' of ' + fmt(totalCols) + ' columns';
+    notice.style.display = 'block';
+  } else {
+    notice.style.display = 'none';
+  }
 }
 
 // ─── Utilities ───────────────────────────────────────────────────

@@ -106,6 +106,10 @@ class SettingsStorage;
 /** Returns an object to be set as a first responder if the Viewer should have a focus. */
 @property(nonatomic, readonly) NSResponder *keyboardResponder;
 
+// The mode to keep in the history: the shown mode, or Table while a file the table could not show
+// is shown as Text instead.
+- (nc::viewer::ViewMode)modeToRemember;
+
 // In Table mode, puts the keyboard focus into the table's filter field.
 - (void)focusTableFilter;
 

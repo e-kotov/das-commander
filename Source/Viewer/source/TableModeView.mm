@@ -55,6 +55,18 @@ std::string ErrorText(const nc::Error &_error)
     return text.empty() ? _error.Description() : text;
 }
 
+// A local file opened for the table; its descriptor is closed with it.
+struct LocalFile {
+    std::mutex lock;
+    int fd = -1;
+    std::string error;
+    ~LocalFile()
+    {
+        if( fd >= 0 )
+            ::close(fd); // the descriptor belongs to this process even when the helper opened it
+    }
+};
+
 // The file the table reads, shared by the blocks that open and read it on background queues.
 struct TableFileAccess {
     std::mutex lock;
@@ -172,6 +184,23 @@ struct TableFileAccess {
 
 // A local file is opened as the Viewer opens it, through RoutedIO, so that a file readable only with
 // the admin helper turned on can be shown as well, and read with pread from several threads.
+// Hands one opening of a file to the table: its size, or -1 with the reason, and blocks that read and
+// describe errors through the state of this opening only. The state, and the file with it, is released
+// when the table no longer reads through this handle.
+template <typename State>
+static NCViewerTableFileHandle *
+MakeHandle(const std::shared_ptr<State> &_state, int64_t _size, NSInteger (^_reader)(int64_t, void *, NSInteger))
+{
+    const std::shared_ptr<State> state = _state; // a copy for the block, not the caller's reference
+    const auto error = ^NSString *() {
+      const std::lock_guard guard{state->lock};
+      return state->error.empty() ? nil : [NSString stringWithUTF8StdString:state->error];
+    };
+    return [[NCViewerTableFileHandle alloc] initWithSize:_size reader:_reader error:error];
+}
+
+// A local file is opened as the Viewer opens it, through RoutedIO, so that a file readable only with
+// the admin helper turned on can be shown as well, and read with pread from several threads.
 - (void)openPath:(const std::filesystem::path &)_path
 {
     m_Path = _path;
@@ -179,49 +208,33 @@ struct TableFileAccess {
         [m_Host close];
         return;
     }
-    struct LocalFile {
-        std::mutex lock;
-        std::atomic<int> fd{-1};
-        std::string error;
-        ~LocalFile()
-        {
-            if( fd >= 0 )
-                ::close(fd.load()); // the descriptor belongs to this process even when the helper opened it
-        }
-    };
-    const auto local = std::make_shared<LocalFile>();
     const std::string path = m_Path.native();
-    const auto opener = ^int64_t(BOOL (^_is_cancelled)()) {
+    const auto opener = ^NCViewerTableFileHandle *(BOOL (^_is_cancelled)()) {
+      const auto local = std::make_shared<LocalFile>();
+      const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
+        const ssize_t got = ::pread(local->fd, _buffer, static_cast<size_t>(_count), _offset);
+        if( got < 0 ) {
+            const std::lock_guard guard{local->lock};
+            local->error = std::strerror(errno);
+            return -1;
+        }
+        return static_cast<NSInteger>(got);
+      };
       if( _is_cancelled() )
-          return -1;
+          return MakeHandle(local, -1, reader);
       auto &io = g_LocalFileIO ? *g_LocalFileIO : nc::routedio::RoutedIO::Default;
       const int fd = io.open(path.c_str(), O_RDONLY | O_CLOEXEC);
       struct stat st = {};
-      const std::lock_guard guard{local->lock};
       if( fd < 0 || ::fstat(fd, &st) != 0 ) {
           local->error = std::strerror(errno);
           if( fd >= 0 )
               ::close(fd);
-          return -1;
+          return MakeHandle(local, -1, reader);
       }
       local->fd = fd;
-      return static_cast<int64_t>(st.st_size);
+      return MakeHandle(local, static_cast<int64_t>(st.st_size), reader);
     };
-    const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
-      const int fd = local->fd; // set once by the opener, before any read
-      const ssize_t got = ::pread(fd, _buffer, static_cast<size_t>(_count), _offset);
-      if( got < 0 ) {
-          const std::lock_guard guard{local->lock};
-          local->error = std::strerror(errno);
-          return -1;
-      }
-      return static_cast<NSInteger>(got);
-    };
-    const auto error = ^NSString *() {
-      const std::lock_guard guard{local->lock};
-      return local->error.empty() ? nil : [NSString stringWithUTF8StdString:local->error];
-    };
-    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener reader:reader error:error];
+    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener];
 }
 
 - (void)attachToFile:(VFSFilePtr)_file
@@ -238,9 +251,26 @@ struct TableFileAccess {
         return;
     }
     m_Path = path;
-    const auto access = std::make_shared<TableFileAccess>();
-    const auto opener = ^int64_t(BOOL (^_is_cancelled)()) {
+    const auto opener = ^NCViewerTableFileHandle *(BOOL (^_is_cancelled)()) {
       ++g_VFSOpens;
+      const auto access = std::make_shared<TableFileAccess>();
+      const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
+        ++g_VFSReads;
+        if( const long delay = g_VFSReadDelayMicroseconds )
+            std::this_thread::sleep_for(std::chrono::microseconds{delay});
+        const long limit = g_VFSReadLimit;
+        const auto count = static_cast<size_t>(limit > 0 ? std::min<NSInteger>(_count, limit) : _count);
+        const std::lock_guard guard{access->lock};
+        if( !access->file )
+            return -1;
+        const auto read = g_VFSReadsFail ? std::unexpected(nc::Error{nc::Error::POSIX, EIO})
+                                         : access->file->ReadAt(_offset, _buffer, count);
+        if( !read ) {
+            access->error = ErrorText(read.error());
+            return -1;
+        }
+        return static_cast<NSInteger>(*read);
+      };
       VFSFilePtr opened;
       if( staged ) {
           opened = staged->Share(); // the staged data, read without copying
@@ -249,49 +279,24 @@ struct TableFileAccess {
           // A handle of its own, so the table never reads through the Viewer's handle at the same time.
           auto created = host->CreateFile(path);
           if( !created ) {
-              const std::lock_guard guard{access->lock};
               access->error = ErrorText(created.error());
-              return -1;
+              return MakeHandle(access, -1, reader);
           }
           if( auto rc = (*created)->Open(VFSFlags::OF_Read, [_is_cancelled] { return _is_cancelled(); }); !rc ) {
-              const std::lock_guard guard{access->lock};
               access->error = ErrorText(rc.error());
-              return -1;
+              return MakeHandle(access, -1, reader);
           }
           opened = *created;
       }
       const auto size = opened ? opened->Size() : std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
       if( !size ) {
-          const std::lock_guard guard{access->lock};
           access->error = ErrorText(size.error());
-          return -1;
+          return MakeHandle(access, -1, reader);
       }
-      const std::lock_guard guard{access->lock};
       access->file = std::move(opened);
-      return static_cast<int64_t>(*size);
+      return MakeHandle(access, static_cast<int64_t>(*size), reader);
     };
-    const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
-      ++g_VFSReads;
-      if( const long delay = g_VFSReadDelayMicroseconds )
-          std::this_thread::sleep_for(std::chrono::microseconds{delay});
-      const long limit = g_VFSReadLimit;
-      const auto count = static_cast<size_t>(limit > 0 ? std::min<NSInteger>(_count, limit) : _count);
-      const std::lock_guard guard{access->lock};
-      if( !access->file )
-          return -1;
-      const auto read = g_VFSReadsFail ? std::unexpected(nc::Error{nc::Error::POSIX, EIO})
-                                       : access->file->ReadAt(_offset, _buffer, count);
-      if( !read ) {
-          access->error = ErrorText(read.error());
-          return -1;
-      }
-      return static_cast<NSInteger>(*read);
-    };
-    const auto error = ^NSString *() {
-      const std::lock_guard guard{access->lock};
-      return access->error.empty() ? nil : [NSString stringWithUTF8StdString:access->error];
-    };
-    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener reader:reader error:error];
+    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener];
 }
 
 - (NSResponder *)keyboardResponder

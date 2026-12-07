@@ -29,6 +29,9 @@
 #include <Cocoa/Cocoa.h>
 #include <QuartzCore/QuartzCore.h>
 #include <mach/mach.h>
+#include <fcntl.h>
+#include <sys/param.h>
+#include <unistd.h>
 #include <malloc/malloc.h>
 #include <algorithm>
 #include <chrono>
@@ -795,6 +798,99 @@ struct CountingIO : nc::routedio::PosixIOInterfaceNative {
     }
 };
 
+// How many of this process's file descriptors refer to _path.
+static int OpenDescriptors(const std::filesystem::path &_path)
+{
+    const auto target = std::filesystem::canonical(_path);
+    int count = 0;
+    for( int fd = 0; fd < getdtablesize(); ++fd ) {
+        char buffer[MAXPATHLEN];
+        if( fcntl(fd, F_GETPATH, buffer) == 0 && std::filesystem::path(buffer) == target )
+            ++count;
+    }
+    return count;
+}
+
+TEST_CASE("Table mode closes the file of every reading, also after reading it again", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "reread.csv";
+    WriteRows(path, 1000);
+    @autoreleasepool {
+        TableOnScreen table(path);
+        REQUIRE(RunUntil([&] { return *table.painted == 1; }, std::chrono::seconds(20)));
+        CHECK(OpenDescriptors(path) == 1);
+        [table.view.host simulateFileChangeForTests]; // read again from the start, with a new handle
+        REQUIRE(RunUntil([&] { return *table.painted == 2; }, std::chrono::seconds(20)));
+        RunUntil([&] { return OpenDescriptors(path) == 1; }, std::chrono::seconds(3));
+        CHECK(OpenDescriptors(path) == 1); // the first reading's file is closed
+        [table.view removeFromSuperview];
+    }
+    RunUntil([&] { return OpenDescriptors(path) == 0; }, std::chrono::seconds(3));
+    CHECK(OpenDescriptors(path) == 0);
+}
+
+TEST_CASE("Table mode shows the first 1,000 of 25,000 columns without stalling", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "wide.csv";
+    {
+        std::ofstream out(path);
+        for( int c = 0; c < 25000; ++c )
+            out << (c ? "," : "") << "c" << c;
+        out << '\n';
+        for( int r = 0; r < 300; ++r ) {
+            for( int c = 0; c < 25000; ++c )
+                out << (c ? "," : "") << r;
+            out << '\n';
+        }
+    }
+    // The longest gap between ticks of a 5 ms main-thread timer while the table opens.
+    __block double last_tick = CACurrentMediaTime();
+    __block double longest_stall = 0;
+    NSTimer *const ticker = [NSTimer scheduledTimerWithTimeInterval:0.005
+                                                            repeats:true
+                                                              block:^(NSTimer *) {
+                                                                const double now = CACurrentMediaTime();
+                                                                longest_stall =
+                                                                    std::max(longest_stall, now - last_tick);
+                                                                last_tick = now;
+                                                              }];
+    @autoreleasepool {
+        TableOnScreen table(path);
+        // Measured from the loaded page on: creating the process's first web view is no part of it.
+        RunUntil([&] { return table.Web() && [Evaluate(table.Web(), @"typeof csvInit === 'function'") boolValue]; },
+                 std::chrono::seconds(20));
+        longest_stall = 0;
+        last_tick = CACurrentMediaTime();
+        // The rows themselves, not the painted report: offscreen, the first web view of the process may get
+        // no animation frames.
+        REQUIRE(RunUntil([&] { return table.Web() && table.FirstRowShown(); }, std::chrono::seconds(30)));
+        WKWebView *const web = table.Web();
+        RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(10));
+        // Scroll to load the second page of 200 rows too.
+        Evaluate(web, @"csvKey('end')");
+        RunUntil(
+            [&] { return [Evaluate(web, @"!!document.querySelector('#csv-tbody tr[data-row=\"299\"]')") boolValue]; },
+            std::chrono::seconds(10));
+        [ticker invalidate];
+        fmt::println("25,000 columns: longest main-thread stall {:.0f} ms, status '{}'",
+                     longest_stall * 1000.,
+                     [Evaluate(web, @"document.getElementById('status-text').textContent") UTF8String]);
+        CHECK([Evaluate(web, @"document.querySelectorAll('#csv-thead th').length") intValue] == 1001);
+        CHECK([Evaluate(web, @"document.querySelector('#csv-tbody tr[data-row]').children.length") intValue] == 1001);
+        CHECK([Evaluate(web, @"document.getElementById('status-text').textContent")
+            isEqualToString:@"300 rows · 1,000 of 25,000 columns"]);
+        CHECK([Evaluate(web, @"document.getElementById('truncation-notice').textContent")
+            isEqualToString:@"Showing first 1,000 of 25,000 columns"]);
+        CHECK([Evaluate(web, @"getComputedStyle(document.getElementById('truncation-notice')).display")
+            isEqualToString:@"block"]);
+        CHECK(longest_stall < 0.1);
+    }
+}
+
 // The Viewer's shortcuts as the app defines them.
 struct TestShortcuts : nc::utility::ActionsShortcutsManager {
     std::vector<std::tuple<std::string, int, Shortcut>> actions{
@@ -1113,6 +1209,31 @@ TEST_CASE("Returning to Table from a forced mode closes the byte search", "[.tab
         viewer.config.Set(nc::viewer::ForcedViewerModeKey, nc::viewer::AutomaticFileTypeMode);
         REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Table; }, std::chrono::seconds(5)));
         CHECK(viewer.view.searchView.hidden);
+    }
+}
+
+TEST_CASE("A UTF-16 file shown as Text because it is too large keeps Table in the history", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto preset = nc::viewer::FileTypePresets[std::to_underlying(nc::viewer::FileTypeGroup::Table)].key;
+        viewer.config.Set(preset, nc::viewer::AutomaticFileTypeMode); // the history decides
+        viewer.config.Set(nc::viewer::RememberFileTypeModesKey, false);
+        const auto path = viewer.dir.directory / "huge.csv";
+        {
+            std::ofstream out(path, std::ios::binary);
+            out << "\xFF\xFE" << std::string("a\0,\0b\0\n\0", 8);
+        }
+        std::filesystem::resize_file(path, (256 << 20) + 4096);
+        viewer.history.AddEntry({.path = path.native(), .view_mode = nc::viewer::ViewMode::Table});
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(RunUntil([&] { return viewer.view.mode == nc::viewer::ViewMode::Text; }, std::chrono::seconds(10)));
+        [viewer.controller saveFileState];
+        const auto entry = viewer.history.EntryByPath(path.native());
+        REQUIRE(entry);
+        CHECK(entry->view_mode == nc::viewer::ViewMode::Table);
+        nc::viewer::ResetViewerModeSettings(viewer.config);
     }
 }
 

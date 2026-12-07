@@ -298,7 +298,7 @@ struct BackgroundFileOpener {
     info.path = m_GlobalFilePath;
     info.position = m_View.verticalPositionInBytes;
     info.wrapping = m_View.wordWrap;
-    info.view_mode = m_ModeBeforeMatch.value_or(m_UnforcedMode.value_or(m_View.mode));
+    info.view_mode = m_ModeBeforeMatch.value_or(m_UnforcedMode.value_or(m_View.modeToRemember));
     info.encoding = m_View.encoding;
     info.selection = m_View.selectionInFile;
     info.language = m_View.language;

@@ -6,6 +6,14 @@
 NS_ASSUME_NONNULL_BEGIN
 
 // Implemented in TableModeHost.swift.
+@interface NCViewerTableFileHandle : NSObject
+@property(nonatomic, readonly) int64_t size;
+- (instancetype)initWithSize:(int64_t)_size
+                      reader:(NSInteger (^)(int64_t _offset, void *_buffer, NSInteger _count))_reader
+                       error:(NSString *_Nullable (^)())_error NS_DESIGNATED_INITIALIZER;
+- (instancetype)init NS_UNAVAILABLE;
+@end
+
 @interface NCViewerTableModeHost : NSView
 
 @property(class, nonatomic, copy, nullable) NSURL *resourceDirectory;
@@ -23,10 +31,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithFrame:(NSRect)_frame NS_DESIGNATED_INITIALIZER;
 - (nullable instancetype)initWithCoder:(NSCoder *)_coder NS_UNAVAILABLE;
-- (void)openWithName:(NSString *)_name
-              opener:(int64_t (^)(BOOL (^_is_cancelled)()))_opener
-              reader:(NSInteger (^)(int64_t _offset, void *_buffer, NSInteger _count))_reader
-               error:(NSString *_Nullable (^)())_error;
+- (void)openWithName:(NSString *)_name opener:(NCViewerTableFileHandle * (^)(BOOL (^_is_cancelled)()))_opener;
 @property(class, nonatomic, readonly) NSInteger maxConcurrentQueries;
 + (void)resetQueryStatistics;
 - (void)close;

@@ -14,14 +14,31 @@ private let timingLog = Logger(subsystem: "pro.ekotov.dascommander", category: "
 
 private func nowMS() -> Double { CACurrentMediaTime() * 1000 }
 
-/// Opens a file of a virtual file system on a background queue and returns its size, or -1. The block
-/// it gets says whether the opening is no longer needed.
-public typealias TableFileOpener = @Sendable (@escaping @Sendable () -> Bool) -> Int64
 /// Reads up to `count` bytes at `offset` into the buffer; returns the number read, 0 at the end of
 /// the file, or -1 after an error. Called from several threads.
 public typealias TableFileReader = @Sendable (Int64, UnsafeMutableRawPointer, Int) -> Int
-/// The description of the last read error, if any.
+/// The description of the last error, if any.
 public typealias TableFileError = @Sendable () -> String?
+
+/// One opening of a file: its size (negative if it could not be opened), how to read it and why it
+/// failed. The file is closed when the handle and its blocks are released, so each reading of the
+/// table owns its own handle, and reads still under way finish on the handle they started with.
+@objc(NCViewerTableFileHandle)
+public final class TableFileHandle: NSObject, @unchecked Sendable {
+    @objc public let size: Int64
+    let reader: TableFileReader
+    let error: TableFileError
+
+    @objc public init(size: Int64, reader: @escaping TableFileReader, error: @escaping TableFileError) {
+        self.size = size
+        self.reader = reader
+        self.error = error
+    }
+}
+
+/// Opens the file on a background queue. The block it gets says whether the opening is no longer
+/// needed.
+public typealias TableFileOpener = @Sendable (@escaping @Sendable () -> Bool) -> TableFileHandle
 
 /// The bytes of a file in a virtual file system (an archive, SFTP), through the Viewer's own access.
 /// A read stops between the calls to `reader` once the table no longer needs the file.
@@ -170,8 +187,6 @@ public final class TableModeHost: NSView {
     private struct Source {
         let name: String
         let opener: TableFileOpener
-        let reader: TableFileReader
-        let error: TableFileError
         var fileName: String { (name as NSString).lastPathComponent }
     }
 
@@ -184,7 +199,7 @@ public final class TableModeHost: NSView {
         var queryCancellation = CSVCancellation()
         var document: CSVDocument?
         var byteSource: BlockByteSource?
-        var firstRows: [[String]] = []
+        var firstRowsJSON: String?
         var status: CSVDocument.IndexStatus?
         var error: String?
         var views: [Int: CSVRowView] = [:]
@@ -220,12 +235,9 @@ public final class TableModeHost: NSView {
 
     // MARK: - Public interface
 
-    /// Shows a file of a virtual file system, read through `reader` once `opener` has opened it.
-    @objc public func open(
-        name: String, opener: @escaping TableFileOpener, reader: @escaping TableFileReader,
-        error: @escaping TableFileError
-    ) {
-        source = Source(name: name, opener: opener, reader: reader, error: error)
+    /// Shows a file, opened by `opener` each time the table reads it from the start.
+    @objc public func open(name: String, opener: @escaping TableFileOpener) {
+        source = Source(name: name, opener: opener)
         reopensInARow = 0
         startSession()
     }
@@ -353,17 +365,17 @@ public final class TableModeHost: NSView {
             do {
                 let ext = (source.fileName as NSString).pathExtension.lowercased()
                 let preferred: UInt8? = ext == "tsv" || ext == "tab" ? 0x09 : nil
-                let size = source.opener(isCancelled)
+                let handle = source.opener(isCancelled)
                 if cancellation.isCancelled { return }
-                guard size >= 0 else {
-                    let message = source.error() ?? CSVDocumentError.unreadableFile.localizedDescription
+                guard handle.size >= 0 else {
+                    let message = handle.error() ?? CSVDocumentError.unreadableFile.localizedDescription
                     DispatchQueue.main.async {
                         self?.documentFailed(generation: generation, message: message, fileChanged: false)
                     }
                     return
                 }
                 let blocks = BlockByteSource(
-                    size: Int(size), reader: source.reader, errorText: source.error, isCancelled: isCancelled)
+                    size: Int(handle.size), reader: handle.reader, errorText: handle.error, isCancelled: isCancelled)
                 byteSource = blocks
                 document = try CSVDocument(source: blocks, preferredDelimiter: preferred, isCancelled: isCancelled)
             } catch CSVDocumentError.cancelled {
@@ -383,7 +395,8 @@ public final class TableModeHost: NSView {
             }
             if cancellation.isCancelled { return }
             document.indexNextChunk()
-            let firstRows = document.rows(0..<pageSize, isCancelled: isCancelled)
+            // Serialized here, not on the main thread: a page can hold 200 rows of 1,000 cells.
+            let firstRows = Self.jsonText(document.rows(0..<pageSize, isCancelled: isCancelled))
             let status = document.indexStatus
             // A newer file or a closed view supersedes this one.
             if cancellation.isCancelled { return }
@@ -409,13 +422,13 @@ public final class TableModeHost: NSView {
     }
 
     private func documentOpened(
-        generation: Int, document: CSVDocument, byteSource: BlockByteSource?, firstRows: [[String]],
+        generation: Int, document: CSVDocument, byteSource: BlockByteSource?, firstRows: String,
         status: CSVDocument.IndexStatus
     ) {
         guard let session = current(generation) else { return }
         session.document = document
         session.byteSource = byteSource
-        session.firstRows = firstRows
+        session.firstRowsJSON = firstRows
         session.status = status
         if status.sourceChanged {
             fileChangedWhileRead(session)
@@ -511,10 +524,12 @@ public final class TableModeHost: NSView {
     private func sendInitIfReady() {
         guard pageLoaded, let session, !session.initSent else { return }
         var config: [String: Any] = ["generation": session.generation, "theme": theme, "pageSize": Self.pageSize]
+        // Sent once; after a reload of the page it asks for its rows instead.
+        var rows = "null"
         if let document = session.document, let status = session.status {
             config["headers"] = document.headers
-            // Sent once; after a reload of the page it asks for its rows instead.
-            if !session.firstRows.isEmpty { config["rows"] = session.firstRows }
+            config["totalColumns"] = document.totalColumnCount
+            if let firstRows = session.firstRowsJSON { rows = firstRows }
             config["status"] = Self.statusObject(status)
         } else if let error = session.error {
             config["error"] = error
@@ -522,9 +537,9 @@ public final class TableModeHost: NSView {
             return
         }
         session.initSent = true
-        session.firstRows = []
+        session.firstRowsJSON = nil
         session.lastStatusPush = nowMS()
-        evaluate("csvInit(\(json(config)));")
+        evaluate("csvInit(\(json(config)), \(rows));")
     }
 
     private static func statusObject(_ status: CSVDocument.IndexStatus) -> [String: Any] {
@@ -555,6 +570,14 @@ public final class TableModeHost: NSView {
 
     private func evaluate(_ script: String) {
         web?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    nonisolated private static func jsonText(_ object: Any) -> String {
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: object),
+            let text = String(data: data, encoding: .utf8)
+        else { return "null" }
+        return text
     }
 
     private func json(_ object: Any) -> String {
@@ -617,10 +640,12 @@ public final class TableModeHost: NSView {
                 } else {
                     rows = document.rows(start..<(start + count), isCancelled: { cancellation.isCancelled })
                 }
+                // Serialized here, not on the main thread; the page parses the text.
+                var result: [String: Any] = ["view": viewID, "start": start, "rows": rows]
+                if view != nil { result["ids"] = ids }
+                let text = Self.jsonText(result)
                 DispatchQueue.main.async { [weak self] in
-                    var result: [String: Any] = ["view": viewID, "start": start, "rows": rows]
-                    if view != nil { result["ids"] = ids }
-                    reply(result, nil)
+                    reply(text, nil)
                     self?.reopenIfSourceChanged(document, generation: generation)
                 }
             }

@@ -61,6 +61,8 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     nc::viewer::hl::SettingsStorage *m_HighlightingSettings;
     std::unique_ptr<nc::viewer::Theme> m_Theme;
     std::array<nc::config::Token, 1> m_ConfigObservers;
+    // While a file the table could not show is shown as Text instead: Table, the mode it has.
+    std::optional<nc::viewer::ViewMode> m_ModeBeforeFallback;
 }
 
 @synthesize verticalPositionPercentage = m_VerticalPositionPercentage;
@@ -357,6 +359,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         return;
 
     const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
+    m_ModeBeforeFallback.reset(); // any other change of mode is a mode of its own
 
     [self willChangeValueForKey:@"mode"];
 
@@ -401,8 +404,10 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         __weak NCViewerView *const weak_self = self;
         view.cannotShow = ^(NSString *) {
           NCViewerView *const strong_self = weak_self;
-          if( strong_self && strong_self.mode == ViewMode::Table )
+          if( strong_self && strong_self.mode == ViewMode::Table ) {
               strong_self.mode = ViewMode::Text;
+              strong_self->m_ModeBeforeFallback = ViewMode::Table;
+          }
         };
         [self addFillingSubview:view];
         m_View = view;
@@ -757,6 +762,11 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
             return true;
     }
     return [super performKeyEquivalent:_event];
+}
+
+- (nc::viewer::ViewMode)modeToRemember
+{
+    return m_ModeBeforeFallback.value_or(self.mode);
 }
 
 - (void)focusTableFilter
