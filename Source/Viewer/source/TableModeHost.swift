@@ -134,6 +134,8 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
     /// Moves the keyboard focus into the filter field.
     @objc public func focusFilter() {
         window?.makeFirstResponder(web)
+        // Keys typed straight away belong to the field, before the page confirms its focus.
+        filterHasFocus = true
         evaluate("csvFocusFilter();")
     }
 
