@@ -79,6 +79,7 @@ function csvClear() {
   colCount = 0;
   totalCols = 0;
   fileRows = 0;
+  fitRowNumbers();
   indexComplete = false;
   indexFraction = 0;
   viewId = 0;
@@ -151,8 +152,20 @@ function csvFocusFilter() {
 
 function csvScrollTop() { return container.scrollTop; }
 
+// Widens the row-number column to fit the largest row number (11 px tabular digits are about
+// 7 px wide, plus padding). Filtered and sorted views show file row numbers, so the file's row
+// count is the bound for them too.
+var rowNumDigits = 0;
+function fitRowNumbers() {
+  var digits = String(Math.max(1, fileRows)).length;
+  if (digits === rowNumDigits) return;
+  rowNumDigits = digits;
+  document.documentElement.style.setProperty('--rownum-width', Math.max(48, digits * 7 + 24) + 'px');
+}
+
 function applyStatus(status) {
   fileRows = status.rowCount;
+  fitRowNumbers();
   indexComplete = status.complete;
   indexFraction = status.fraction;
 }
