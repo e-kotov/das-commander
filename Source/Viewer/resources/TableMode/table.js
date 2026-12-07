@@ -51,7 +51,8 @@ function csvInit(cfg) {
   }
   colCount = cfg.headers.length;
   applyStatus(cfg.status);
-  storePage(0, 0, cfg.rows, null, fileRows);
+  // The first rows come with the file; after the page was reloaded they are fetched like the others.
+  if (cfg.rows) storePage(0, 0, cfg.rows, null, fileRows);
   buildHeader(cfg.headers);
   render();
   updateStatus();
@@ -150,8 +151,9 @@ function cacheKey(view, page) { return view + ':' + page; }
 
 function storePage(view, page, rows, ids, fetchedAt) {
   var key = cacheKey(view, page);
+  var old = cache.get(key);
   cache.delete(key);
-  cache.set(key, { rows: rows, ids: ids, fetchedAt: fetchedAt });
+  cache.set(key, { rows: rows, ids: ids, fetchedAt: fetchedAt, retried: !!(old && old.retried) });
   while (cache.size > CACHE_PAGES) cache.delete(cache.keys().next().value);
 }
 
@@ -254,11 +256,16 @@ function render() {
   for (var pg = Math.floor(start / pageSize); pg * pageSize < end; pg++) {
     var entry = cache.get(cacheKey(viewId, pg));
     if (entry) {
-      storePage(viewId, pg, entry.rows, entry.ids, entry.fetchedAt); // mark as recently used
+      cache.delete(cacheKey(viewId, pg)); // mark as recently used
+      cache.set(cacheKey(viewId, pg), entry);
       // A page fetched while the index was shorter may lack rows indexed since.
       if (entry.rows.length < Math.min(pageSize, n - pg * pageSize)) {
         missing = true;
-        if (viewId === 0 && fileRows > entry.fetchedAt) requestPage(pg);
+        // Fetch again what the index has found since, and once more a page that came back empty.
+        if (viewId === 0 && (fileRows > entry.fetchedAt || (entry.rows.length === 0 && !entry.retried))) {
+          entry.retried = entry.rows.length === 0;
+          requestPage(pg);
+        }
       }
     } else {
       missing = true;
@@ -413,6 +420,8 @@ searchInput.addEventListener('input', onSearchInput);
 searchInput.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') {
     e.preventDefault();
+    // Cancel a pending debounced search too, or it would bring the cleared text back.
+    clearTimeout(searchTimer);
     if (searchInput.value) {
       searchInput.value = '';
       setFilter('');

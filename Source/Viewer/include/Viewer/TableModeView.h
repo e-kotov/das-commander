@@ -4,6 +4,7 @@
 #include "ViewerImplementationProtocol.h"
 #include "Theme.h"
 #include <Cocoa/Cocoa.h>
+#include <VFS/VFS.h>
 
 #include <filesystem>
 
@@ -13,9 +14,25 @@
 @interface NCViewerTableModeView : NSView <NCViewerImplementationProtocol>
 
 - (instancetype)initWithFrame:(NSRect)_frame NS_UNAVAILABLE;
+// Shows a local file, read directly.
 - (instancetype)initWithFrame:(NSRect)_frame
                          path:(const std::filesystem::path &)_path
                         theme:(const nc::viewer::Theme &)_theme;
+
+// Shows the Viewer's opened file. A local file is read directly. A file staged for random access (from
+// an archive or a sequential connection) is read from the staged copy the Viewer already has, and any
+// other file (e.g. on SFTP) through a second handle of its own. Nothing is copied, and leaving the file
+// or the mode stops the reading.
+- (instancetype)initWithFrame:(NSRect)_frame file:(VFSFilePtr)_file theme:(const nc::viewer::Theme &)_theme;
+
+// Shows another file, e.g. after the Viewer refreshed a changed one.
+- (void)attachToFile:(VFSFilePtr)_file;
+
+// Shows another local file.
+- (void)openPath:(const std::filesystem::path &)_path;
+
+// For tests: read local files through the virtual file system as well.
+@property(class, nonatomic) bool readsLocalFilesThroughVFS;
 
 // The responder that receives the keyboard in this mode: the table's web view.
 @property(nonatomic, readonly) NSResponder *keyboardResponder;

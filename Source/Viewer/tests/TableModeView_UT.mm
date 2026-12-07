@@ -6,7 +6,24 @@
 #include "Tests.h"
 #include "../source/TableModeHost.h"
 #include <Viewer/TableModeView.h>
+#include <Viewer/FileTypeMode.h>
+#include <Utility/ObjCpp.h>
 #include <Viewer/Theme.h>
+#include <Viewer/ViewerView.h>
+#include <Viewer/ViewerViewController.h>
+#include <Viewer/ViewerSearchView.h>
+#include <Viewer/History.h>
+#include <Viewer/Highlighting/FileSettingsStorage.h>
+#include <Config/ConfigImpl.h>
+#include <Config/NonPersistentOverwritesStorage.h>
+#include <Utility/ActionsShortcutsManager.h>
+#include <Utility/FSEventsFileUpdateImpl.h>
+#include <Utility/NativeFSManagerImpl.h>
+#include <Utility/TemporaryFileStorageImpl.h>
+#include <VFS/ArcLA.h>
+#include <VFS/Native.h>
+#include <VFS/VFSSeqToRandomWrapper.h>
+#include <VFS/FileWindow.h>
 #include <Cocoa/Cocoa.h>
 #include <QuartzCore/QuartzCore.h>
 #include <mach/mach.h>
@@ -18,6 +35,7 @@
 #include <fmt/format.h>
 #include <fstream>
 #include <functional>
+#include <tuple>
 #include <vector>
 
 @interface NCTableModeTestContainer : NSView
@@ -63,6 +81,10 @@
 {
     return true;
 }
+@end
+
+@interface NCViewerViewController (TableModeTests)
+- (IBAction)onMainMenuPerformFindNextAction:(id)_sender;
 @end
 
 namespace ViewerTableModeViewTests {
@@ -326,7 +348,7 @@ TEST_CASE("Table mode replaces a file at once and shows empty files", "[.tablemo
     };
     [window.contentView addSubview:view];
     // Replace the file before the first one is shown, as the Viewer does when a copy finishes.
-    [view attachToNewFilepath:small];
+    [view openPath:small];
     WKWebView *const web = view.host.webView;
     REQUIRE(RunUntil([&] { return *painted > 0; }, std::chrono::seconds(20)));
     RunUntil([] { return false; }, std::chrono::milliseconds(300));
@@ -334,7 +356,7 @@ TEST_CASE("Table mode replaces a file at once and shows empty files", "[.tablemo
     CHECK([Evaluate(web, @"document.querySelector('#csv-thead th:nth-child(2)').textContent") isEqualToString:@"left"]);
     CHECK([Evaluate(web, @"fileRows") intValue] == 1);
 
-    [view attachToNewFilepath:empty];
+    [view openPath:empty];
     REQUIRE(RunUntil([&] { return *painted > 1; }, std::chrono::seconds(20)));
     CHECK([Evaluate(web, @"document.getElementById('message').textContent") isEqualToString:@"No rows"]);
     CHECK([Evaluate(web, @"document.getElementById('status-text').textContent") isEqualToString:@"0 rows · 3 columns"]);
@@ -458,6 +480,488 @@ TEST_CASE("Table mode leaves the Viewer's keys to the window's own dispatch", "[
     CHECK([Evaluate(web, @"csvScrollTop()") doubleValue] > 0);
     [view removeFromSuperview];
     [window close];
+}
+
+static void WriteRows(const std::filesystem::path &_path, int _rows)
+{
+    std::ofstream out(_path);
+    out << "id,name,value\n";
+    for( int i = 1; i <= _rows; ++i )
+        out << i << ",row " << i << ',' << (i * 7) % 1000 << '\n';
+}
+
+// A Table view on a local file in an offscreen window, waiting for its first rows.
+struct TableOnScreen {
+    TestTheme theme;
+    NSWindow *window = MakeWindow();
+    NCViewerTableModeView *view = nil;
+    std::shared_ptr<int> painted = std::make_shared<int>(0);
+
+    explicit TableOnScreen(const std::filesystem::path &_path)
+    {
+        window.contentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)];
+        view = [[NCViewerTableModeView alloc] initWithFrame:window.contentView.bounds path:_path theme:theme];
+        view.translatesAutoresizingMaskIntoConstraints = true;
+        view.frame = window.contentView.bounds;
+        const auto counter = painted;
+        view.host.firstRowsPainted = ^(double) {
+          ++*counter;
+        };
+        [window.contentView addSubview:view];
+    }
+    ~TableOnScreen()
+    {
+        [view removeFromSuperview];
+        [window close];
+    }
+    [[nodiscard]] WKWebView *Web() const { return view.host.webView; }
+    [[nodiscard]] bool FirstRowShown() const
+    {
+        return [Evaluate(Web(), @"!!document.querySelector('#csv-tbody tr[data-row=\"0\"]')") boolValue];
+    }
+};
+
+TEST_CASE("Table mode fetches its rows again after the page's process ends", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    WriteRows(dir.directory / "rows.csv", 5000);
+    @autoreleasepool {
+        TableOnScreen table(dir.directory / "rows.csv");
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        REQUIRE(table.FirstRowShown());
+        // As WebKit reports it when the content process ends; the page is loaded again.
+        WKWebView *const web = table.Web();
+        Evaluate(web, @"window.beforeReload = true");
+        [web.navigationDelegate webViewWebContentProcessDidTerminate:web];
+        REQUIRE(RunUntil(
+            [&] { return [Evaluate(web, @"window.beforeReload === undefined && generation !== 0") boolValue]; },
+            std::chrono::seconds(10)));
+        RunUntil([&] { return table.FirstRowShown(); }, std::chrono::seconds(10));
+        CHECK([Evaluate(web, @"generation") intValue] != 0);
+        CHECK(table.FirstRowShown());
+        CHECK([Evaluate(web, @"document.querySelector('#csv-tbody tr[data-row] td:nth-child(3)').textContent")
+            isEqualToString:@"row 1"]);
+    }
+}
+
+TEST_CASE("Table mode puts the focus into the filter once its page has loaded", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    WriteRows(dir.directory / "rows.csv", 100);
+    [NCViewerTableModeHost dropParkedWebView]; // a new web view, whose page is still loading
+    @autoreleasepool {
+        TableOnScreen table(dir.directory / "rows.csv");
+        [table.view focusFilter];
+        CHECK_FALSE(table.view.host.filterHasFocus); // nothing to type into yet
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        RunUntil([&] { return table.view.host.filterHasFocus; }, std::chrono::seconds(5));
+        CHECK(table.view.host.filterHasFocus);
+        CHECK([Evaluate(table.Web(), @"document.activeElement === searchInput") boolValue]);
+    }
+}
+
+TEST_CASE("Table mode's Escape does not bring cleared filter text back", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    WriteRows(dir.directory / "rows.csv", 2000);
+    @autoreleasepool {
+        TableOnScreen table(dir.directory / "rows.csv");
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        WKWebView *const web = table.Web();
+        // Typing starts a debounced search; Escape right after clears the field.
+        Evaluate(web,
+                 @"searchInput.focus(); searchInput.value = 'row 12'; onSearchInput({target: searchInput});"
+                 @"searchInput.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));");
+        RunUntil([] { return false; }, std::chrono::milliseconds(600));
+        CHECK([Evaluate(web, @"searchInput.value") isEqualToString:@""]);
+        CHECK([Evaluate(web, @"filterText") isEqualToString:@""]);
+        CHECK([Evaluate(web, @"viewId") intValue] == 0);
+    }
+}
+
+TEST_CASE("Table mode runs one query at a time", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    WriteRows(dir.directory / "rows.csv", 1500000);
+    @autoreleasepool {
+        TableOnScreen table(dir.directory / "rows.csv");
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        WKWebView *const web = table.Web();
+        REQUIRE(RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(20)));
+        [NCViewerTableModeHost resetQueryStatistics];
+        // Clicking headers quickly and typing: each query replaces the previous one.
+        Evaluate(web, @"sortBy(1); sortBy(1); sortBy(2); sortBy(0); setFilter('77')");
+        REQUIRE(RunUntil([&] { return [Evaluate(web, @"!queryBusy && viewId !== 0") boolValue]; },
+                         std::chrono::seconds(30)));
+        CHECK(NCViewerTableModeHost.maxConcurrentQueries == 1);
+        CHECK([Evaluate(web, @"filterText") isEqualToString:@"77"]);
+    }
+}
+
+// The Viewer's shortcuts as the app defines them.
+struct TestShortcuts : nc::utility::ActionsShortcutsManager {
+    std::vector<std::tuple<std::string, int, Shortcut>> actions{
+        {"viewer.toggle_text", 101'000, Shortcut{"⌘1"}},
+        {"viewer.toggle_hex", 101'001, Shortcut{"⌘2"}},
+        {"viewer.toggle_preview", 101'002, Shortcut{"⌘3"}},
+        {"viewer.show_goto", 101'004, Shortcut{"⌘l"}},
+        {"viewer.refresh", 101'005, Shortcut{"⌘r"}},
+        {"viewer.toggle_table", 101'006, Shortcut{"⌘4"}},
+    };
+    [[nodiscard]] std::optional<int> TagFromAction(std::string_view _action) const noexcept override
+    {
+        for( const auto &[name, tag, sc] : actions )
+            if( name == _action )
+                return tag;
+        return std::nullopt;
+    }
+    [[nodiscard]] std::optional<std::string_view> ActionFromTag(int _tag) const noexcept override
+    {
+        for( const auto &[name, tag, sc] : actions )
+            if( tag == _tag )
+                return name;
+        return std::nullopt;
+    }
+    [[nodiscard]] std::optional<Shortcuts> ShortcutsFromAction(std::string_view _action) const noexcept override
+    {
+        const auto tag = TagFromAction(_action);
+        return tag ? ShortcutsFromTag(*tag) : std::nullopt;
+    }
+    [[nodiscard]] std::optional<Shortcuts> ShortcutsFromTag(int _tag) const noexcept override
+    {
+        for( const auto &[name, tag, sc] : actions )
+            if( tag == _tag )
+                return Shortcuts{sc};
+        return std::nullopt;
+    }
+    [[nodiscard]] std::optional<Shortcuts> DefaultShortcutsFromTag(int _tag) const noexcept override
+    {
+        return ShortcutsFromTag(_tag);
+    }
+    [[nodiscard]] std::optional<ActionTags> ActionTagsFromShortcut(Shortcut _sc,
+                                                                   std::string_view _in_domain) const noexcept override
+    {
+        ActionTags tags;
+        for( const auto &[name, tag, sc] : actions )
+            if( sc == _sc && name.starts_with(_in_domain) )
+                tags.push_back(tag);
+        return tags.empty() ? std::nullopt : std::optional{tags};
+    }
+    [[nodiscard]] std::optional<int> FirstOfActionTagsFromShortcut(std::span<const int> _of_tags,
+                                                                   Shortcut _sc,
+                                                                   std::string_view _in_domain) const noexcept override
+    {
+        if( const auto tags = ActionTagsFromShortcut(_sc, _in_domain) )
+            for( const int tag : *tags )
+                if( std::ranges::find(_of_tags, tag) != _of_tags.end() )
+                    return tag;
+        return std::nullopt;
+    }
+    [[nodiscard]] std::vector<std::pair<std::string, int>> AllShortcuts() const override { return {}; }
+    void RevertToDefaults() override {}
+    bool SetShortcutOverride(std::string_view /*_action*/, Shortcut /*_sc*/) override { return false; }
+    bool SetShortcutsOverride(std::string_view /*_action*/, std::span<const Shortcut> /*_shortcuts*/) override
+    {
+        return false;
+    }
+};
+
+constexpr auto g_ViewerDefaults = R"({"viewer":{
+    "typeDefaults":{"text":0,"pdfAndImage":2,"documentAndMedia":2,"table":3,"other":-1},
+    "rememberTypeModes":true,"rememberedTypeModes":{},"forceMode":-1,
+    "defaultEncoding":"UTF-8","autoDetectEncoding":true,"enableHighlighting":false,"fileWindowSize":0,
+    "automaticRefresh":false,"respectComAppleTextEncoding":false,"searchCaseSensitive":false,
+    "searchForWholePhrase":false,"stickToBottomOnRefresh":false,"maximumHistoryEntries":100,
+    "saveFileMode":true,"saveFilePosition":true
+}})";
+
+// The Viewer as the app builds it: a controller with its view in a window.
+struct ViewerOnScreen {
+    TempTestDir dir;
+    // One configuration for the process, as in the app: the shared preview pool keeps observing it.
+    nc::config::ConfigImpl &config = [] -> nc::config::ConfigImpl & {
+        [[clang::no_destroy]] static nc::config::ConfigImpl shared{
+            g_ViewerDefaults, std::make_shared<nc::config::NonPersistentOverwritesStorage>("{}")};
+        nc::viewer::ResetViewerModeSettings(shared);
+        return shared;
+    }();
+    nc::config::ConfigImpl state{R"({"viewer":{"history":[]}})",
+                                 std::make_shared<nc::config::NonPersistentOverwritesStorage>("{}")};
+    nc::viewer::History history{config, state, "viewer.history"};
+    std::filesystem::path temp_dir = [](const std::filesystem::path &_dir) {
+        std::filesystem::create_directories(_dir);
+        return _dir;
+    }(dir.directory / "temp");
+    nc::utility::TemporaryFileStorageImpl temp{temp_dir.native(), "viewer"};
+    std::filesystem::path highlighting_dir = [](const std::filesystem::path &_dir) {
+        std::filesystem::create_directories(_dir);
+        std::ofstream{_dir / "Main.json"} << R"({"langs": []})"; // no syntax highlighting
+        return _dir;
+    }(dir.directory / "hl");
+    nc::viewer::hl::FileSettingsStorage highlighting{highlighting_dir, dir.directory / "hl-overrides"};
+    TestShortcuts shortcuts;
+    NSWindow *window = MakeWindow();
+    NCViewerViewController *controller = nil;
+    NCViewerView *view = nil;
+
+    ~ViewerOnScreen()
+    {
+        [view removeFromSuperview];
+        [window close];
+    }
+
+    bool Open(const std::string &_path, const VFSHostPtr &_host)
+    {
+        controller = [[NCViewerViewController alloc] initWithHistory:history config:config shortcuts:shortcuts];
+        [controller setFile:_path at:_host];
+        NCViewerViewController *const opening = controller;
+        __block bool opened = false;
+        dispatch_sync(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+          opened = [opening performBackgroundOpening];
+        });
+        if( !opened )
+            return false;
+        MakeView();
+        controller.view = view;
+        [controller show];
+        return true;
+    }
+
+    void MakeView()
+    {
+        view = [[NCViewerView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)
+                                       tempStorage:temp
+                                            config:config
+                                             theme:std::make_unique<TestTheme>()
+                              highlightingSettings:highlighting];
+        window.contentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)];
+        [window.contentView addSubview:view];
+    }
+
+    [[nodiscard]] NCViewerTableModeView *Table() const
+    {
+        for( NSView *subview in view.subviews )
+            if( auto table = nc::objc_cast<NCViewerTableModeView>(subview) )
+                return table;
+        return nil;
+    }
+
+    [[nodiscard]] bool TableShowsRow(NSString *_text) const
+    {
+        NCViewerTableModeView *const table = Table();
+        if( !table || !table.host.webView )
+            return false;
+        NSString *const script = [NSString
+            stringWithFormat:
+                @"Array.from(document.querySelectorAll('#csv-tbody td')).some(td => td.textContent === '%@')", _text];
+        return [Evaluate(table.host.webView, script) boolValue];
+    }
+
+    [[nodiscard]] bool Key(NSString *_characters) const
+    {
+        NSEvent *const event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                                location:NSZeroPoint
+                                           modifierFlags:NSEventModifierFlagCommand
+                                               timestamp:0
+                                            windowNumber:window.windowNumber
+                                                 context:nil
+                                              characters:_characters
+                             charactersIgnoringModifiers:_characters
+                                               isARepeat:false
+                                                 keyCode:0];
+        return [controller performKeyEquivalent:event];
+    }
+};
+
+static std::shared_ptr<nc::vfs::NativeHost> NativeHost()
+{
+    [[clang::no_destroy]] static nc::utility::FSEventsFileUpdateImpl fsevents;
+    [[clang::no_destroy]] static nc::utility::NativeFSManagerImpl fs_man;
+    [[clang::no_destroy]] static const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
+    return host;
+}
+
+TEST_CASE("A match from Find Files opens a table file as Text, and Find Next filters a table", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "found.csv";
+        WriteRows(path, 1000);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Table);
+
+        // As Find Files does after "View" on a content match: "row 3" starts at byte 37.
+        [viewer.controller markSelection:CFRangeMake(37, 5) forSearchTerm:"row 3"];
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        CHECK(viewer.view.selectionInFile.location == 37);
+        CHECK(viewer.view.selectionInFile.length == 5);
+        CHECK(nc::viewer::ExtensionModes(viewer.config).empty()); // Text is not remembered for .csv
+    }
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "rows.csv";
+        WriteRows(path, 1000);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(RunUntil([&] { return viewer.TableShowsRow(@"row 1"); }, std::chrono::seconds(20)));
+        [viewer.controller onMainMenuPerformFindNextAction:nil];
+        RunUntil([&] { return viewer.Table().host.filterHasFocus; }, std::chrono::seconds(5));
+        CHECK(viewer.Table().host.filterHasFocus);
+        CHECK(viewer.view.searchView.hidden); // the byte search stays closed
+    }
+}
+
+TEST_CASE("Cmd-4 switches only a table file to Table and leaves the key free otherwise", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "notes.txt";
+        std::ofstream(path) << "plain text\n";
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        CHECK_FALSE(viewer.Key(@"4")); // left to Go > Volumes
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        CHECK(viewer.Key(@"2"));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Hex);
+    }
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "rows.csv";
+        WriteRows(path, 10);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        CHECK(viewer.Key(@"1"));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        CHECK(viewer.Key(@"4"));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Table);
+    }
+}
+
+TEST_CASE("Table mode reads a CSV file in an archive from the Viewer's staged data", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto csv = viewer.dir.directory / "inside.csv";
+        WriteRows(csv, 3000);
+        const auto zip = viewer.dir.directory / "data.zip";
+        const auto command =
+            fmt::format("cd '{}' && /usr/bin/zip -q data.zip inside.csv", viewer.dir.directory.native());
+        REQUIRE(std::system(command.c_str()) == 0);
+        std::filesystem::remove(csv);
+        const auto archive = std::make_shared<nc::vfs::ArchiveHost>(zip.native(), NativeHost());
+        // Staged for random access as the Viewer's opener does for archives (without its progress sheet).
+        const auto original = archive->CreateFile("/inside.csv");
+        REQUIRE(original);
+        const auto staged = std::make_shared<VFSSeqToRandomROWrapperFile>(*original);
+        REQUIRE(staged->Open(VFSFlags::OF_Read | VFSFlags::OF_ShLock, nullptr, nullptr));
+        const auto file_window = std::make_shared<nc::vfs::FileWindow>();
+        REQUIRE(file_window->Attach(staged));
+        viewer.MakeView();
+        [viewer.view setFile:file_window
+                    encoding:nc::utility::Encoding::ENCODING_UTF8
+                        mode:nc::viewer::ViewMode::Table
+                    language:std::nullopt];
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Table);
+        REQUIRE(RunUntil([&] { return viewer.TableShowsRow(@"row 1"); }, std::chrono::seconds(20)));
+        NCViewerTableModeView *const table = viewer.Table();
+        RunUntil([&] { return [Evaluate(table.host.webView, @"indexComplete") boolValue]; }, std::chrono::seconds(10));
+        CHECK([Evaluate(table.host.webView, @"fileRows") intValue] == 3000);
+        // No temporary copy was made.
+        std::size_t temporary_files = 0;
+        for( const auto &entry : std::filesystem::recursive_directory_iterator(viewer.dir.directory / "temp") )
+            temporary_files += entry.is_regular_file() ? 1 : 0;
+        CHECK(temporary_files == 0);
+    }
+}
+
+TEST_CASE("Table mode reads a file through its own handle of the virtual file system", "[.tablemode]")
+{
+    Setup();
+    NCViewerTableModeView.readsLocalFilesThroughVFS = true; // the route of SFTP and similar files
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "remote.tsv";
+        {
+            std::ofstream out(path);
+            out << "a\tb\n";
+            for( int i = 0; i < 5000; ++i )
+                out << i << "\tvalue " << i << '\n';
+        }
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(RunUntil([&] { return viewer.TableShowsRow(@"value 0"); }, std::chrono::seconds(20)));
+        NCViewerTableModeView *const table = viewer.Table();
+        RunUntil([&] { return [Evaluate(table.host.webView, @"indexComplete") boolValue]; }, std::chrono::seconds(10));
+        CHECK([Evaluate(table.host.webView, @"fileRows") intValue] == 5000);
+        CHECK([Evaluate(table.host.webView, @"colCount") intValue] == 2);
+    }
+    NCViewerTableModeView.readsLocalFilesThroughVFS = false;
+}
+
+static double PeakFootprintMB()
+{
+    task_vm_info_data_t info{};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if( task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS )
+        return 0;
+    return static_cast<double>(info.ledger_phys_footprint_peak) / 1048576.;
+}
+
+// One scenario per process, as the peak cannot be reset:
+//   DAS_TABLE_SORT_FILE=<csv> DAS_TABLE_SORT_SCENARIO=sort|reverse|leave|clicks ViewerUT "[.tablemode-sortpeak]"
+TEST_CASE("Table mode's peak memory while sorting", "[.tablemode-sortpeak]")
+{
+    Setup();
+    const char *const file = std::getenv("DAS_TABLE_SORT_FILE");
+    const std::string scenario =
+        std::getenv("DAS_TABLE_SORT_SCENARIO") ? std::getenv("DAS_TABLE_SORT_SCENARIO") : "sort";
+    REQUIRE(file);
+    @autoreleasepool {
+        TableOnScreen table{std::filesystem::path{file}};
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        WKWebView *const web = table.Web();
+        REQUIRE(RunUntil([&] { return [Evaluate(web, @"indexComplete") boolValue]; }, std::chrono::seconds(60)));
+        const double before = PeakFootprintMB();
+        const auto wait_done = [&] {
+            RunUntil([&] { return [Evaluate(web, @"!queryBusy") boolValue]; }, std::chrono::seconds(60));
+        };
+        const double started = CACurrentMediaTime();
+        if( scenario == "sort" ) {
+            Evaluate(web, @"sortBy(0)");
+            wait_done();
+        }
+        else if( scenario == "reverse" ) {
+            Evaluate(web, @"sortBy(0)");
+            wait_done();
+            Evaluate(web, @"sortBy(0)"); // the same column again: descending
+            wait_done();
+        }
+        else if( scenario == "clicks" ) {
+            Evaluate(web, @"sortBy(0); sortBy(0); sortBy(1); sortBy(2); sortBy(0)");
+            wait_done();
+        }
+        else if( scenario == "leave" ) {
+            Evaluate(web, @"sortBy(0)");
+            RunUntil([] { return false; }, std::chrono::milliseconds(100));
+            [table.view removeFromSuperview]; // the Viewer moves on mid-sort
+        }
+        const double elapsed = (CACurrentMediaTime() - started) * 1000.;
+        RunUntil([] { return false; }, std::chrono::seconds(2));
+        fmt::println("{}: {} rows, peak footprint {:.0f} MB before, {:.0f} MB after ({:.0f} ms); now {:.0f} MB, "
+                     "heap in use {:.0f} MB, at most {} queries at once",
+                     scenario,
+                     [Evaluate(web, @"fileRows") intValue],
+                     before,
+                     PeakFootprintMB(),
+                     elapsed,
+                     FootprintMB(),
+                     HeapInUseMB(),
+                     NCViewerTableModeHost.maxConcurrentQueries);
+    }
 }
 
 static std::vector<std::filesystem::path> Samples()

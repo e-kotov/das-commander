@@ -14,6 +14,71 @@ private let timingLog = Logger(subsystem: "pro.ekotov.dascommander", category: "
 
 private func nowMS() -> Double { CACurrentMediaTime() * 1000 }
 
+/// Opens a file of a virtual file system on a background queue and returns its size, or -1. The block
+/// it gets says whether the opening is no longer needed.
+public typealias TableFileOpener = @Sendable (@escaping @Sendable () -> Bool) -> Int64
+/// Reads up to `count` bytes at `offset` into the buffer; returns the number read, or -1. Called from
+/// several threads.
+public typealias TableFileReader = @Sendable (Int64, UnsafeMutableRawPointer, Int) -> Int
+
+/// The bytes of a file in a virtual file system (an archive, SFTP), through the Viewer's own access.
+private final class BlockByteSource: CSVByteSource, @unchecked Sendable {
+    let size: Int
+    private let reader: TableFileReader
+
+    init(size: Int, reader: @escaping TableFileReader) {
+        self.size = size
+        self.reader = reader
+    }
+
+    func read(offset: Int, count: Int) -> [UInt8] {
+        let wanted = max(0, min(count, size - offset))
+        guard wanted > 0 else { return [] }
+        return [UInt8](unsafeUninitializedCapacity: wanted) { buffer, initialized in
+            var done = 0
+            while done < wanted {
+                let got = reader(Int64(offset + done), buffer.baseAddress! + done, wanted - done)
+                if got <= 0 { break }
+                done += got
+            }
+            initialized = done
+        }
+    }
+}
+
+/// How many queries run at the same time; tests check that they never overlap.
+private final class QueryStatistics: @unchecked Sendable {
+    static let shared = QueryStatistics()
+    private let lock = NSLock()
+    private var running = 0
+    private(set) var maxRunning = 0
+
+    func begin() {
+        lock.lock()
+        running += 1
+        maxRunning = max(maxRunning, running)
+        lock.unlock()
+    }
+
+    func end() {
+        lock.lock()
+        running -= 1
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        maxRunning = running
+        lock.unlock()
+    }
+
+    var maximum: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return maxRunning
+    }
+}
+
 /// Shows a CSV/TSV file as a table in a web view without loading the whole file.
 ///
 /// The first rows are parsed and sent with the page. The rest of the file is indexed in the
@@ -46,7 +111,8 @@ public final class TableModeHost: NSView {
 
     private var web: TableWebView?
     private var session: Session?
-    private var path: String?
+    private var source: Source?
+    private var pendingFocusFilter = false
     private var pageLoaded: Bool { web?.isPageLoaded ?? false }
     private var theme: [String: Any] = [:]
     private var reopenPending = false
@@ -64,13 +130,31 @@ public final class TableModeHost: NSView {
         label: "pro.ekotov.dascommander.table.index", qos: .userInitiated, attributes: .concurrent)
     private static let readQueue = DispatchQueue(
         label: "pro.ekotov.dascommander.table.read", qos: .userInitiated, attributes: .concurrent)
-    private static let queryQueue = DispatchQueue(
-        label: "pro.ekotov.dascommander.table.query", qos: .userInitiated, attributes: .concurrent)
+    // Serial: a sort of millions of rows takes hundreds of megabytes, so at most one runs at a time,
+    // and a new query cancels the previous one, which then stops quickly.
+    private static let queryQueue = DispatchQueue(label: "pro.ekotov.dascommander.table.query", qos: .userInitiated)
+
+    /// The most queries that ran at the same time since `resetQueryStatistics`.
+    @objc public static var maxConcurrentQueries: Int { QueryStatistics.shared.maximum }
+    @objc public static func resetQueryStatistics() { QueryStatistics.shared.reset() }
+
+    /// Where the rows come from: a local file read directly, or a file of a virtual file system.
+    private enum Source {
+        case path(String)
+        case vfs(name: String, opener: TableFileOpener, reader: TableFileReader)
+
+        var name: String {
+            switch self {
+            case .path(let path): return (path as NSString).lastPathComponent
+            case .vfs(let name, _, _): return (name as NSString).lastPathComponent
+            }
+        }
+    }
 
     /// The state of one opened file. Its work is cancelled when it is replaced or released.
     private final class Session {
         let generation: Int
-        let url: URL
+        let name: String
         let start = nowMS()
         let indexCancellation = CSVCancellation()
         var queryCancellation = CSVCancellation()
@@ -84,9 +168,9 @@ public final class TableModeHost: NSView {
         var initSent = false
         var painted = false
 
-        init(generation: Int, url: URL) {
+        init(generation: Int, name: String) {
             self.generation = generation
-            self.url = url
+            self.name = name
         }
 
         func cancel() {
@@ -110,15 +194,21 @@ public final class TableModeHost: NSView {
 
     // MARK: - Public interface
 
-    /// Shows the file at `path`, or nothing for `nil`, cancelling the work for the previous file.
+    /// Shows the local file at `path`, or nothing for `nil`, cancelling the work for the previous file.
     @objc public func open(path: String?) {
-        self.path = path
+        source = path.flatMap { $0.isEmpty ? nil : .path($0) }
+        startSession()
+    }
+
+    /// Shows a file of a virtual file system, read through `reader` once `opener` has opened it.
+    @objc public func open(name: String, opener: @escaping TableFileOpener, reader: @escaping TableFileReader) {
+        source = .vfs(name: name, opener: opener, reader: reader)
         startSession()
     }
 
     /// Cancels all work and releases the file, keeping the view.
     @objc public func close() {
-        path = nil
+        source = nil
         stopSession()
     }
 
@@ -139,6 +229,11 @@ public final class TableModeHost: NSView {
     @objc public func focusFilter() {
         guard let web else { return }
         window?.makeFirstResponder(web)
+        guard pageLoaded else {
+            // The field exists once the page has loaded.
+            pendingFocusFilter = true
+            return
+        }
         // Keys typed straight away belong to the field, before the page confirms its focus.
         filterHasFocus = true
         evaluate("csvFocusFilter();")
@@ -152,7 +247,7 @@ public final class TableModeHost: NSView {
             parkWebView()
         } else {
             attachWebView()
-            if session == nil, path != nil { startSession() }
+            if session == nil, source != nil { startSession() }
         }
     }
 
@@ -174,6 +269,7 @@ public final class TableModeHost: NSView {
         guard let web else { return }
         self.web = nil
         filterHasFocus = false
+        pendingFocusFilter = false
         web.owner = nil
         web.bridge.owner = nil
         web.removeFromSuperview()
@@ -191,10 +287,16 @@ public final class TableModeHost: NSView {
         if let session, let document = session.document {
             reopenIfSourceChanged(document, generation: session.generation)
         }
+        if pendingFocusFilter {
+            pendingFocusFilter = false
+            focusFilter()
+        }
     }
 
+    // The page was reloaded after its process ended: send the file again; the page fetches its rows.
     fileprivate func pageDidReset() {
         session?.initSent = false
+        filterHasFocus = false
     }
 
     // MARK: - Sessions
@@ -208,23 +310,33 @@ public final class TableModeHost: NSView {
     private func startSession() {
         session?.cancel()
         session = nil
-        guard let path, !path.isEmpty, window != nil else {
+        guard let source, window != nil else {
             if pageLoaded { evaluate("csvClear();") }
             return
         }
-        let session = Session(generation: Self.nextGeneration, url: URL(fileURLWithPath: path))
+        let session = Session(generation: Self.nextGeneration, name: source.name)
         Self.nextGeneration += 1
         self.session = session
         if pageLoaded { evaluate("csvClear();") }
 
         let generation = session.generation
-        let url = session.url
         let cancellation = session.indexCancellation
         let pageSize = Self.pageSize
         Self.indexQueue.async { [weak self] in
             let document: CSVDocument
             do {
-                document = try CSVDocument(url: url)
+                switch source {
+                case .path(let path):
+                    document = try CSVDocument(url: URL(fileURLWithPath: path))
+                case .vfs(let name, let opener, let reader):
+                    let size = opener({ cancellation.isCancelled })
+                    if cancellation.isCancelled { return }
+                    guard size >= 0 else { throw CSVDocumentError.unreadableFile }
+                    let ext = (name as NSString).pathExtension.lowercased()
+                    document = try CSVDocument(
+                        source: BlockByteSource(size: Int(size), reader: reader),
+                        preferredDelimiter: ext == "tsv" || ext == "tab" ? 0x09 : nil)
+                }
             } catch {
                 let message = error.localizedDescription
                 let changed = (error as? CSVDocumentError) == .fileChanged
@@ -270,7 +382,7 @@ public final class TableModeHost: NSView {
             return
         }
         timingLog.debug(
-            "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table rows ready \(session.url.lastPathComponent, privacy: .public) after \(Int(nowMS() - session.start), privacy: .public) ms"
+            "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table rows ready \(session.name, privacy: .public) after \(Int(nowMS() - session.start), privacy: .public) ms"
         )
         sendInitIfReady()
     }
@@ -302,9 +414,9 @@ public final class TableModeHost: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
             self.reopenPending = false
-            guard self.window != nil, let path = self.path else { return }
+            guard self.window != nil, let source = self.source else { return }
             self.lastReopen = nowMS()
-            timingLog.debug("table reopens \((path as NSString).lastPathComponent, privacy: .public): the file changed")
+            timingLog.debug("table reopens \(source.name, privacy: .public): the file changed")
             self.startSession()
         }
     }
@@ -314,7 +426,8 @@ public final class TableModeHost: NSView {
         var config: [String: Any] = ["generation": session.generation, "theme": theme, "pageSize": Self.pageSize]
         if let document = session.document, let status = session.status {
             config["headers"] = document.headers
-            config["rows"] = session.firstRows
+            // Sent once; after a reload of the page it asks for its rows instead.
+            if !session.firstRows.isEmpty { config["rows"] = session.firstRows }
             config["status"] = Self.statusObject(status)
         } else if let error = session.error {
             config["error"] = error
@@ -341,7 +454,7 @@ public final class TableModeHost: NSView {
         indexProgressed?(status.rowCount, status.isComplete)
         if status.isComplete {
             timingLog.debug(
-                "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table index complete \(session.url.lastPathComponent, privacy: .public) after \(Int(nowMS() - session.start), privacy: .public) ms: \(status.rowCount, privacy: .public) rows"
+                "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table index complete \(session.name, privacy: .public) after \(Int(nowMS() - session.start), privacy: .public) ms: \(status.rowCount, privacy: .public) rows"
             )
         }
         // Throttle updates; always send the final one.
@@ -435,9 +548,14 @@ public final class TableModeHost: NSView {
             let generation = session.generation
             let started = nowMS()
             Self.queryQueue.async { [weak self] in
-                let view = document.makeView(
-                    filter: filter, sortColumn: sortColumn, ascending: ascending,
-                    isCancelled: { cancellation.isCancelled })
+                QueryStatistics.shared.begin()
+                let view =
+                    cancellation.isCancelled
+                    ? nil
+                    : document.makeView(
+                        filter: filter, sortColumn: sortColumn, ascending: ascending,
+                        isCancelled: { cancellation.isCancelled })
+                QueryStatistics.shared.end()
                 DispatchQueue.main.async { [weak self] in
                     guard let self else {
                         reply(["cancelled": true], nil)
@@ -462,7 +580,7 @@ public final class TableModeHost: NSView {
                 let elapsed = nowMS() - session.start
                 let what = (message["layoutOnly"] as? Bool) == true ? "laid out (page hidden)" : "painted"
                 timingLog.debug(
-                    "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table first rows \(what, privacy: .public) \(session.url.lastPathComponent, privacy: .public) after \(Int(elapsed), privacy: .public) ms"
+                    "t=\(nowMS(), format: .fixed(precision: 3), privacy: .public) table first rows \(what, privacy: .public) \(session.name, privacy: .public) after \(Int(elapsed), privacy: .public) ms"
                 )
                 lastPaintWasLayoutOnly = (message["layoutOnly"] as? Bool) == true
                 firstRowsPainted?(elapsed)

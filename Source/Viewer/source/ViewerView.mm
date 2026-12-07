@@ -265,7 +265,10 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     m_File = _file;
     m_Data = std::make_shared<DataBackend>(m_File, m_Data->Encoding());
     m_Footer.fileSize = m_File->FileSize();
-    if( [m_View respondsToSelector:@selector(attachToNewBackend:)] ) {
+    if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) ) {
+        [table attachToFile:m_File->File()];
+    }
+    else if( [m_View respondsToSelector:@selector(attachToNewBackend:)] ) {
         [m_View attachToNewBackend:m_Data];
 
         const uint64_t new_position =
@@ -357,6 +360,10 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
 
     [self willChangeValueForKey:@"mode"];
 
+    // A temporary copy still being made is needed by Preview only.
+    if( _mode != ViewMode::Preview )
+        [self cancelPendingPreviewCopy];
+
     if( m_View ) {
         [m_View removeFromSuperview];
     }
@@ -388,7 +395,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     }
     if( _mode == ViewMode::Table ) {
         auto view = [[NCViewerTableModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
-                                                            path:[self previewPath]
+                                                            file:m_File->File()
                                                            theme:*m_Theme];
         [self addFillingSubview:view];
         m_View = view;
@@ -422,6 +429,14 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
                                                                  options:0
                                                                  metrics:nil
                                                                    views:views]];
+}
+
+- (void)cancelPendingPreviewCopy
+{
+    if( m_PreviewCopy ) {
+        m_PreviewCopy->store(true);
+        m_PreviewCopy.reset();
+    }
 }
 
 - (void)cancelPreviewCopy

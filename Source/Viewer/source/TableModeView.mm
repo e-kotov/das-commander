@@ -2,7 +2,10 @@
 #include "TableModeView.h"
 #include "TableModeHost.h"
 #include "Internal.h"
+#include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
+#include <VFS/VFSSeqToRandomWrapper.h>
+#include <mutex>
 
 namespace {
 
@@ -27,6 +30,20 @@ bool IsDark(NSColor *_background)
     return luminance < 0.5;
 }
 
+bool g_ReadsLocalFilesThroughVFS = false;
+
+// The file the table reads, shared by the blocks that open and read it on background queues.
+struct TableFileAccess {
+    std::mutex lock;
+    VFSFilePtr file;
+    ~TableFileAccess()
+    {
+        // Closing may talk to a server; never on the main queue.
+        if( file )
+            dispatch_to_background([file = std::move(file)] {});
+    }
+};
+
 } // namespace
 
 @implementation NCViewerTableModeView {
@@ -40,6 +57,32 @@ bool IsDark(NSColor *_background)
 - (instancetype)initWithFrame:(NSRect)_frame
                          path:(const std::filesystem::path &)_path
                         theme:(const nc::viewer::Theme &)_theme
+{
+    self = [self initWithFrame:_frame theme:_theme];
+    if( self )
+        [self openPath:_path];
+    return self;
+}
+
+- (instancetype)initWithFrame:(NSRect)_frame file:(VFSFilePtr)_file theme:(const nc::viewer::Theme &)_theme
+{
+    self = [self initWithFrame:_frame theme:_theme];
+    if( self )
+        [self attachToFile:std::move(_file)];
+    return self;
+}
+
++ (bool)readsLocalFilesThroughVFS
+{
+    return g_ReadsLocalFilesThroughVFS;
+}
+
++ (void)setReadsLocalFilesThroughVFS:(bool)_value
+{
+    g_ReadsLocalFilesThroughVFS = _value;
+}
+
+- (instancetype)initWithFrame:(NSRect)_frame theme:(const nc::viewer::Theme &)_theme
 {
     self = [super initWithFrame:_frame];
     if( self ) {
@@ -62,7 +105,6 @@ bool IsDark(NSColor *_background)
                                                                      metrics:nil
                                                                        views:views]];
         [self themeHasChanged];
-        [self attachToNewFilepath:_path];
     }
     return self;
 }
@@ -72,10 +114,54 @@ bool IsDark(NSColor *_background)
     [m_Host close];
 }
 
-- (void)attachToNewFilepath:(std::filesystem::path)_path
+- (void)openPath:(const std::filesystem::path &)_path
 {
-    m_Path = std::move(_path);
+    m_Path = _path;
     [m_Host openWithPath:m_Path.empty() ? nil : [NSString stringWithUTF8StdString:m_Path.native()]];
+}
+
+- (void)attachToFile:(VFSFilePtr)_file
+{
+    if( !_file ) {
+        [self openPath:{}];
+        return;
+    }
+    const auto host = _file->Host();
+    const std::string path = _file->Path();
+    const auto staged = std::dynamic_pointer_cast<VFSSeqToRandomROWrapperFile>(_file);
+    if( !staged && host->IsNativeFS() && !g_ReadsLocalFilesThroughVFS ) {
+        [self openPath:path];
+        return;
+    }
+    m_Path = path;
+    const auto access = std::make_shared<TableFileAccess>();
+    const auto opener = ^int64_t(BOOL (^_is_cancelled)(void)) {
+      VFSFilePtr opened;
+      if( staged ) {
+          opened = staged->Share(); // the staged data, read without copying
+      }
+      else {
+          // A handle of its own, so the table never reads through the Viewer's handle at the same time.
+          auto created = host->CreateFile(path);
+          if( !created || !(*created)->Open(VFSFlags::OF_Read, [_is_cancelled] { return _is_cancelled(); }) )
+              return -1;
+          opened = *created;
+      }
+      const auto size = opened ? opened->Size() : std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+      if( !size )
+          return -1;
+      const std::lock_guard guard{access->lock};
+      access->file = std::move(opened);
+      return static_cast<int64_t>(*size);
+    };
+    const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
+      const std::lock_guard guard{access->lock};
+      if( !access->file )
+          return -1;
+      const auto read = access->file->ReadAt(_offset, _buffer, static_cast<size_t>(_count));
+      return read ? static_cast<NSInteger>(*read) : -1;
+    };
+    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener reader:reader];
 }
 
 - (NSResponder *)keyboardResponder

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DC7AB1E02026120800000003 /* ViewerResources.bundle in CopyFiles */ = {isa = PBXBuildFile; fileRef = CF5C1D1D255ED68200ADE703 /* ViewerResources.bundle */; };
 		DC7AB1E02026120700000002 /* CSVScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E02026120700000001 /* CSVScanner.swift */; };
 		DC7AB1E02026120700000004 /* CSVDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E02026120700000003 /* CSVDocument.swift */; };
 		DC7AB1E02026120700000007 /* TableModeHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7AB1E02026120700000006 /* TableModeHost.swift */; };
@@ -37,6 +38,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		DC7AB1E02026120800000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CFD79A5921F65A000043A26D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CF5C1D1C255ED68200ADE703;
+			remoteInfo = ViewerResources;
+		};
 		CF2F110025680BCB00622405 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CFD79A5921F65A000043A26D /* Project object */;
@@ -61,6 +69,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		DC7AB1E02026120800000004 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = ../Resources;
+			dstSubfolderSpec = 16;
+			files = (
+				DC7AB1E02026120800000003 /* ViewerResources.bundle in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CF5BF7B52BFE8A630057C92E /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -531,11 +549,13 @@
 				CFD79B4D22106E010043A26D /* Frameworks */,
 				CFD79B4E22106E010043A26D /* CopyFiles */,
 				CF5BF7B52BFE8A630057C92E /* CopyFiles */,
+				DC7AB1E02026120800000004 /* CopyFiles */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				CF5BF7B22BFE8A100057C92E /* PBXTargetDependency */,
+				DC7AB1E02026120800000002 /* PBXTargetDependency */,
 			);
 			name = ViewerUT;
 			productName = ViewerUT;
@@ -659,6 +679,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		DC7AB1E02026120800000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CF5C1D1C255ED68200ADE703 /* ViewerResources */;
+			targetProxy = DC7AB1E02026120800000001 /* PBXContainerItemProxy */;
+		};
 		CF2F110125680BCB00622405 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = CF5C1D1C255ED68200ADE703 /* ViewerResources */;

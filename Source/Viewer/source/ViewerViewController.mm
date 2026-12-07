@@ -417,6 +417,10 @@ struct BackgroundFileOpener {
 
 - (IBAction)onMainMenuPerformFindNextAction:(id) [[maybe_unused]] _sender
 {
+    if( m_View.mode == nc::viewer::ViewMode::Table ) {
+        [m_View focusTableFilter];
+        return;
+    }
     self.view.searchView.hidden = false;
     [self onSearchFieldAction:self];
 }
@@ -566,6 +570,10 @@ struct BackgroundFileOpener {
     dispatch_assert_main_queue();
 
     m_SearchInFileQueue.Stop(); // we should stop current search if any
+
+    // A table shows no byte selection: show the match as text, without remembering Text for the type.
+    if( m_View.mode == nc::viewer::ViewMode::Table )
+        m_View.mode = nc::viewer::ViewMode::Text;
 
     self.view.selectionInFile = _selection;
     [self.view scrollToSelection];
