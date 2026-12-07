@@ -135,7 +135,7 @@ struct TableFileAccess {
     }
     m_Path = path;
     const auto access = std::make_shared<TableFileAccess>();
-    const auto opener = ^int64_t(BOOL (^_is_cancelled)(void)) {
+    const auto opener = ^int64_t(BOOL (^_is_cancelled)()) {
       VFSFilePtr opened;
       if( staged ) {
           opened = staged->Share(); // the staged data, read without copying
