@@ -5,7 +5,10 @@
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
 #include <VFS/VFSSeqToRandomWrapper.h>
+#include <atomic>
+#include <chrono>
 #include <mutex>
+#include <thread>
 
 namespace {
 
@@ -32,10 +35,24 @@ bool IsDark(NSColor *_background)
 
 bool g_ReadsLocalFilesThroughVFS = false;
 
+// Test hooks: counters, and slow, small or failing reads as on a server.
+std::atomic<long> g_VFSOpens{0};
+std::atomic<long> g_VFSReads{0};
+std::atomic<long> g_VFSReadLimit{0};
+std::atomic<long> g_VFSReadDelayMicroseconds{0};
+std::atomic<bool> g_VFSReadsFail{false};
+
+std::string ErrorText(const nc::Error &_error)
+{
+    auto text = _error.LocalizedFailureReason();
+    return text.empty() ? _error.Description() : text;
+}
+
 // The file the table reads, shared by the blocks that open and read it on background queues.
 struct TableFileAccess {
     std::mutex lock;
     VFSFilePtr file;
+    std::string error; // the last error, to show instead of rows
     ~TableFileAccess()
     {
         // Closing may talk to a server; never on the main queue.
@@ -80,6 +97,23 @@ struct TableFileAccess {
 + (void)setReadsLocalFilesThroughVFS:(bool)_value
 {
     g_ReadsLocalFilesThroughVFS = _value;
+}
+
++ (long)vfsOpens
+{
+    return g_VFSOpens;
+}
+
++ (long)vfsReads
+{
+    return g_VFSReads;
+}
+
++ (void)setVFSReadLimit:(long)_bytes delay:(std::chrono::microseconds)_delay failing:(bool)_failing
+{
+    g_VFSReadLimit = _bytes;
+    g_VFSReadDelayMicroseconds = static_cast<long>(_delay.count());
+    g_VFSReadsFail = _failing;
 }
 
 - (instancetype)initWithFrame:(NSRect)_frame theme:(const nc::viewer::Theme &)_theme
@@ -136,6 +170,7 @@ struct TableFileAccess {
     m_Path = path;
     const auto access = std::make_shared<TableFileAccess>();
     const auto opener = ^int64_t(BOOL (^_is_cancelled)()) {
+      ++g_VFSOpens;
       VFSFilePtr opened;
       if( staged ) {
           opened = staged->Share(); // the staged data, read without copying
@@ -143,25 +178,50 @@ struct TableFileAccess {
       else {
           // A handle of its own, so the table never reads through the Viewer's handle at the same time.
           auto created = host->CreateFile(path);
-          if( !created || !(*created)->Open(VFSFlags::OF_Read, [_is_cancelled] { return _is_cancelled(); }) )
+          if( !created ) {
+              const std::lock_guard guard{access->lock};
+              access->error = ErrorText(created.error());
               return -1;
+          }
+          if( auto rc = (*created)->Open(VFSFlags::OF_Read, [_is_cancelled] { return _is_cancelled(); }); !rc ) {
+              const std::lock_guard guard{access->lock};
+              access->error = ErrorText(rc.error());
+              return -1;
+          }
           opened = *created;
       }
       const auto size = opened ? opened->Size() : std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
-      if( !size )
+      if( !size ) {
+          const std::lock_guard guard{access->lock};
+          access->error = ErrorText(size.error());
           return -1;
+      }
       const std::lock_guard guard{access->lock};
       access->file = std::move(opened);
       return static_cast<int64_t>(*size);
     };
     const auto reader = ^NSInteger(int64_t _offset, void *_buffer, NSInteger _count) {
+      ++g_VFSReads;
+      if( const long delay = g_VFSReadDelayMicroseconds )
+          std::this_thread::sleep_for(std::chrono::microseconds{delay});
+      const long limit = g_VFSReadLimit;
+      const auto count = static_cast<size_t>(limit > 0 ? std::min<NSInteger>(_count, limit) : _count);
       const std::lock_guard guard{access->lock};
       if( !access->file )
           return -1;
-      const auto read = access->file->ReadAt(_offset, _buffer, static_cast<size_t>(_count));
-      return read ? static_cast<NSInteger>(*read) : -1;
+      const auto read = g_VFSReadsFail ? std::unexpected(nc::Error{nc::Error::POSIX, EIO})
+                                       : access->file->ReadAt(_offset, _buffer, count);
+      if( !read ) {
+          access->error = ErrorText(read.error());
+          return -1;
+      }
+      return static_cast<NSInteger>(*read);
     };
-    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener reader:reader];
+    const auto error = ^NSString *() {
+      const std::lock_guard guard{access->lock};
+      return access->error.empty() ? nil : [NSString stringWithUTF8StdString:access->error];
+    };
+    [m_Host openWithName:[NSString stringWithUTF8StdString:path] opener:opener reader:reader error:error];
 }
 
 - (NSResponder *)keyboardResponder

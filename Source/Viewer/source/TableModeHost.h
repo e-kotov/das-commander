@@ -24,7 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)openWithPath:(nullable NSString *)_path;
 - (void)openWithName:(NSString *)_name
               opener:(int64_t (^)(BOOL (^_is_cancelled)()))_opener
-              reader:(NSInteger (^)(int64_t _offset, void *_buffer, NSInteger _count))_reader;
+              reader:(NSInteger (^)(int64_t _offset, void *_buffer, NSInteger _count))_reader
+               error:(NSString *_Nullable (^)())_error;
 @property(class, nonatomic, readonly) NSInteger maxConcurrentQueries;
 + (void)resetQueryStatistics;
 - (void)close;

@@ -12,6 +12,7 @@
 #include <Viewer/ViewerView.h>
 #include <Viewer/ViewerViewController.h>
 #include <Viewer/ViewerSearchView.h>
+#include <Viewer/ViewerFooter.h>
 #include <Viewer/History.h>
 #include <Viewer/Highlighting/FileSettingsStorage.h>
 #include <Config/ConfigImpl.h>
@@ -35,6 +36,7 @@
 #include <fmt/format.h>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -85,6 +87,7 @@
 
 @interface NCViewerViewController (TableModeTests)
 - (IBAction)onMainMenuPerformFindNextAction:(id)_sender;
+- (IBAction)onMainMenuPerformFindAction:(id)_sender;
 @end
 
 namespace ViewerTableModeViewTests {
@@ -482,6 +485,14 @@ TEST_CASE("Table mode leaves the Viewer's keys to the window's own dispatch", "[
     [window close];
 }
 
+static std::shared_ptr<nc::vfs::NativeHost> NativeHost()
+{
+    [[clang::no_destroy]] static nc::utility::FSEventsFileUpdateImpl fsevents;
+    [[clang::no_destroy]] static nc::utility::NativeFSManagerImpl fs_man;
+    [[clang::no_destroy]] static const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
+    return host;
+}
+
 static void WriteRows(const std::filesystem::path &_path, int _rows)
 {
     std::ofstream out(_path);
@@ -602,6 +613,109 @@ TEST_CASE("Table mode runs one query at a time", "[.tablemode]")
     }
 }
 
+// A Table view reading a local file through the virtual file system, as for SFTP.
+struct VFSTableOnScreen {
+    TestTheme theme;
+    NSWindow *window = MakeWindow();
+    NCViewerTableModeView *view = nil;
+    std::shared_ptr<int> painted = std::make_shared<int>(0);
+
+    explicit VFSTableOnScreen(const std::filesystem::path &_path)
+    {
+        auto file = NativeHost()->CreateFile(_path.native());
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        NCViewerTableModeView.readsLocalFilesThroughVFS = true;
+        window.contentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)];
+        view = [[NCViewerTableModeView alloc] initWithFrame:window.contentView.bounds file:*file theme:theme];
+        view.translatesAutoresizingMaskIntoConstraints = true;
+        view.frame = window.contentView.bounds;
+        const auto counter = painted;
+        view.host.firstRowsPainted = ^(double) {
+          ++*counter;
+        };
+        [window.contentView addSubview:view];
+    }
+    ~VFSTableOnScreen()
+    {
+        [view removeFromSuperview];
+        [window close];
+        NCViewerTableModeView.readsLocalFilesThroughVFS = false;
+        [NCViewerTableModeView setVFSReadLimit:0 delay:std::chrono::microseconds{0} failing:false];
+    }
+    [[nodiscard]] WKWebView *Web() const { return view.host.webView; }
+};
+
+TEST_CASE("Closing Table mode stops its reads of a file on a server", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "big.csv";
+    WriteRows(path, 2000000); // about 40 MiB, read for over a second here
+    // Small, slow reads as over SFTP: 64 KiB, 2 ms each.
+    [NCViewerTableModeView setVFSReadLimit:64 << 10 delay:std::chrono::microseconds{2000} failing:false];
+    @autoreleasepool {
+        VFSTableOnScreen table(path);
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        const long at_paint = NCViewerTableModeView.vfsReads;
+        RunUntil([&] { return NCViewerTableModeView.vfsReads > at_paint + 8; }, std::chrono::seconds(5));
+        REQUIRE_FALSE([Evaluate(table.Web(), @"indexComplete") boolValue]); // still reading
+        [table.view removeFromSuperview];
+        const long at_close = NCViewerTableModeView.vfsReads;
+        // Still with small, slow reads: count what happens after the view is gone.
+        RunUntil([] { return false; }, std::chrono::seconds(1));
+        const long after_close = NCViewerTableModeView.vfsReads - at_close;
+        fmt::println("reads after closing: {}", after_close);
+        CHECK(after_close <= 2); // at most the reads already under way
+    }
+}
+
+TEST_CASE("Table mode shows a read error instead of reading the file again and again", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    const auto path = dir.directory / "unreadable.csv";
+    WriteRows(path, 1000);
+    // The file opens, but every read fails.
+    [NCViewerTableModeView setVFSReadLimit:0 delay:std::chrono::microseconds{0} failing:true];
+    @autoreleasepool {
+        const long opens_before = NCViewerTableModeView.vfsOpens;
+        VFSTableOnScreen table(path);
+        const auto message = [&] {
+            return std::string{
+                [Evaluate(table.Web(), @"document.getElementById('message').textContent") ?: @"" UTF8String]};
+        };
+        RunUntil([&] { return !message().empty(); }, std::chrono::seconds(10));
+        RunUntil([] { return false; }, std::chrono::milliseconds(2500)); // time for several reopens
+        fmt::println("message: '{}', opens: {}", message(), NCViewerTableModeView.vfsOpens - opens_before);
+        CHECK_FALSE(message().empty());
+        CHECK(message().find("changing") == std::string::npos);
+        CHECK(NCViewerTableModeView.vfsOpens - opens_before == 1);
+    }
+}
+
+TEST_CASE("Table mode's Escape clears a filter whose text was deleted", "[.tablemode]")
+{
+    Setup();
+    TempTestDir dir;
+    WriteRows(dir.directory / "rows.csv", 2000);
+    @autoreleasepool {
+        TableOnScreen table(dir.directory / "rows.csv");
+        REQUIRE(RunUntil([&] { return *table.painted > 0; }, std::chrono::seconds(20)));
+        WKWebView *const web = table.Web();
+        Evaluate(web, @"searchInput.focus(); setFilter('row 12')");
+        REQUIRE(RunUntil([&] { return [Evaluate(web, @"viewId !== 0 && !queryBusy") boolValue]; },
+                         std::chrono::seconds(10)));
+        // Delete the text and press Escape before the debounced update.
+        Evaluate(web,
+                 @"searchInput.value = ''; onSearchInput({target: searchInput});"
+                 @"searchInput.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));");
+        RunUntil([] { return false; }, std::chrono::milliseconds(600));
+        CHECK([Evaluate(web, @"filterText") isEqualToString:@""]);
+        CHECK([Evaluate(web, @"viewId") intValue] == 0);
+    }
+}
+
 // The Viewer's shortcuts as the app defines them.
 struct TestShortcuts : nc::utility::ActionsShortcutsManager {
     std::vector<std::tuple<std::string, int, Shortcut>> actions{
@@ -718,12 +832,16 @@ struct ViewerOnScreen {
     {
         controller = [[NCViewerViewController alloc] initWithHistory:history config:config shortcuts:shortcuts];
         [controller setFile:_path at:_host];
+        // On a background queue, as the app does; dispatch_sync could run it on the main thread.
         NCViewerViewController *const opening = controller;
-        __block bool opened = false;
-        dispatch_sync(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-          opened = [opening performBackgroundOpening];
+        const auto opened = std::make_shared<std::optional<bool>>();
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+          const bool result = [opening performBackgroundOpening];
+          dispatch_async(dispatch_get_main_queue(), ^{
+            *opened = result;
+          });
         });
-        if( !opened )
+        if( !RunUntil([&] { return opened->has_value(); }, std::chrono::seconds(20)) || !**opened )
             return false;
         MakeView();
         controller.view = view;
@@ -777,14 +895,6 @@ struct ViewerOnScreen {
     }
 };
 
-static std::shared_ptr<nc::vfs::NativeHost> NativeHost()
-{
-    [[clang::no_destroy]] static nc::utility::FSEventsFileUpdateImpl fsevents;
-    [[clang::no_destroy]] static nc::utility::NativeFSManagerImpl fs_man;
-    [[clang::no_destroy]] static const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
-    return host;
-}
-
 TEST_CASE("A match from Find Files opens a table file as Text, and Find Next filters a table", "[.tablemode]")
 {
     Setup();
@@ -812,6 +922,64 @@ TEST_CASE("A match from Find Files opens a table file as Text, and Find Next fil
         RunUntil([&] { return viewer.Table().host.filterHasFocus; }, std::chrono::seconds(5));
         CHECK(viewer.Table().host.filterHasFocus);
         CHECK(viewer.view.searchView.hidden); // the byte search stays closed
+    }
+}
+
+TEST_CASE("A match from Find Files shows a table file as Text also when it opens in Preview", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto preset = nc::viewer::FileTypePresets[std::to_underlying(nc::viewer::FileTypeGroup::Table)].key;
+        viewer.config.Set(preset, static_cast<int>(nc::viewer::ViewMode::Preview));
+        const auto path = viewer.dir.directory / "found.csv";
+        WriteRows(path, 1000);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Preview);
+        [viewer.controller markSelection:CFRangeMake(37, 5) forSearchTerm:"row 3"];
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        CHECK(viewer.view.selectionInFile.location == 37);
+        CHECK(nc::viewer::ExtensionModes(viewer.config).empty());
+        nc::viewer::ResetViewerModeSettings(viewer.config);
+    }
+}
+
+TEST_CASE("Showing a Find Files match as Text keeps the file's own mode in the history", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto preset = nc::viewer::FileTypePresets[std::to_underlying(nc::viewer::FileTypeGroup::Table)].key;
+        viewer.config.Set(preset, nc::viewer::AutomaticFileTypeMode); // the history decides
+        const auto path = viewer.dir.directory / "kept.csv";
+        WriteRows(path, 1000);
+        viewer.history.AddEntry({.path = path.native(), .view_mode = nc::viewer::ViewMode::Table});
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        REQUIRE(viewer.view.mode == nc::viewer::ViewMode::Table);
+        [viewer.controller markSelection:CFRangeMake(37, 5) forSearchTerm:"row 3"];
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+        [viewer.controller saveFileState];
+        const auto entry = viewer.history.EntryByPath(path.native());
+        REQUIRE(entry);
+        CHECK(entry->view_mode == nc::viewer::ViewMode::Table);
+        nc::viewer::ResetViewerModeSettings(viewer.config);
+    }
+}
+
+TEST_CASE("Entering Table mode closes the byte search", "[.tablemode]")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto path = viewer.dir.directory / "rows.csv";
+        WriteRows(path, 100);
+        REQUIRE(viewer.Open(path.native(), NativeHost()));
+        CHECK(viewer.Key(@"1"));
+        [viewer.controller onMainMenuPerformFindAction:nil];
+        REQUIRE_FALSE(viewer.view.searchView.hidden);
+        viewer.view.footer.mode = nc::viewer::ViewMode::Table; // picked in the footer's mode menu
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Table);
+        CHECK(viewer.view.searchView.hidden);
     }
 }
 

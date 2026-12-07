@@ -422,7 +422,8 @@ searchInput.addEventListener('keydown', function(e) {
     e.preventDefault();
     // Cancel a pending debounced search too, or it would bring the cleared text back.
     clearTimeout(searchTimer);
-    if (searchInput.value) {
+    // Also when the text was deleted but the filter not yet updated: clear the applied filter.
+    if (searchInput.value || filterText.trim()) {
       searchInput.value = '';
       setFilter('');
     } else {

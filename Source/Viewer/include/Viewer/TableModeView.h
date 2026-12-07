@@ -6,6 +6,7 @@
 #include <Cocoa/Cocoa.h>
 #include <VFS/VFS.h>
 
+#include <chrono>
 #include <filesystem>
 
 @class NCViewerTableModeHost;
@@ -31,8 +32,12 @@
 // Shows another local file.
 - (void)openPath:(const std::filesystem::path &)_path;
 
-// For tests: read local files through the virtual file system as well.
+// For tests: read local files through the virtual file system as well, count the opens and reads
+// there, and make the reads small, slow or failing as they can be on a server.
 @property(class, nonatomic) bool readsLocalFilesThroughVFS;
+@property(class, nonatomic, readonly) long vfsOpens;
+@property(class, nonatomic, readonly) long vfsReads;
++ (void)setVFSReadLimit:(long)_bytes delay:(std::chrono::microseconds)_delay failing:(bool)_failing;
 
 // The responder that receives the keyboard in this mode: the table's web view.
 @property(nonatomic, readonly) NSResponder *keyboardResponder;

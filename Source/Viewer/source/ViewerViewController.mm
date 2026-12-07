@@ -102,6 +102,8 @@ struct BackgroundFileOpener {
     const nc::utility::ActionsShortcutsManager *m_Shortcuts;
     // While a forced mode is chosen, history keeps the mode the file would otherwise open in.
     std::optional<nc::viewer::ViewMode> m_UnforcedMode;
+    // While a content match is shown as Text in a table file, the mode the file had before.
+    std::optional<nc::viewer::ViewMode> m_ModeBeforeMatch;
     nc::config::Token m_ForcedModeObservation;
 
     // UI
@@ -173,6 +175,7 @@ struct BackgroundFileOpener {
     m_GlobalFilePath.clear();
     m_FileObservationToken.reset();
     m_UnforcedMode.reset();
+    m_ModeBeforeMatch.reset();
     m_ForcedModeObservation = nc::config::Token{};
 }
 
@@ -295,7 +298,7 @@ struct BackgroundFileOpener {
     info.path = m_GlobalFilePath;
     info.position = m_View.verticalPositionInBytes;
     info.wrapping = m_View.wordWrap;
-    info.view_mode = m_UnforcedMode.value_or(m_View.mode);
+    info.view_mode = m_ModeBeforeMatch.value_or(m_UnforcedMode.value_or(m_View.mode));
     info.encoding = m_View.encoding;
     info.selection = m_View.selectionInFile;
     info.language = m_View.language;
@@ -571,9 +574,14 @@ struct BackgroundFileOpener {
 
     m_SearchInFileQueue.Stop(); // we should stop current search if any
 
-    // A table shows no byte selection: show the match as text, without remembering Text for the type.
-    if( m_View.mode == nc::viewer::ViewMode::Table )
+    // Table and Preview show no byte selection: show the match in a table file as Text for now, without
+    // remembering Text for the type or for the file.
+    if( nc::viewer::IsTableFile(m_Path) &&
+        (m_View.mode == nc::viewer::ViewMode::Table || m_View.mode == nc::viewer::ViewMode::Preview) ) {
+        if( !m_ModeBeforeMatch )
+            m_ModeBeforeMatch = m_UnforcedMode.value_or(m_View.mode);
         m_View.mode = nc::viewer::ViewMode::Text;
+    }
 
     self.view.selectionInFile = _selection;
     [self.view scrollToSelection];
@@ -653,6 +661,12 @@ struct BackgroundFileOpener {
 {
     if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
+    m_ModeBeforeMatch.reset(); // a choice of the user's own
+    if( _mode == nc::viewer::ViewMode::Table ) {
+        // The table has its own filter; the byte search does not apply to it.
+        m_SearchInFileQueue.Stop();
+        m_View.searchView.hidden = true;
+    }
     m_View.mode = _mode;
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
