@@ -50,7 +50,8 @@
   the close button to restore the file panel.
 - **Space for the Internal Viewer.** **Settings → Hotkeys** has a new **File Panels ▶ Internal
   Viewer** key, unassigned by default. Take Space off **File Panels ▶ Show Preview** and give it to
-  this one to open and close the Internal Viewer with Space; F3 keeps working. The menu command
+  this one to open and close the Internal Viewer with Space; F3 keeps working. On a folder, Space
+  still calculates its size, as it does with the preview, unless the Viewer is open. The menu command
   itself still needs a modifier or a function key, so that typing a space in the command line, a
   quick search or a rename never opens the Viewer.
 - **Next Viewer Mode.** While the Viewer is shown in the opposite panel, **Command → Next Viewer

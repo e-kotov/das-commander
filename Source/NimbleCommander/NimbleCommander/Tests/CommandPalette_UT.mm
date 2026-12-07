@@ -6,6 +6,7 @@
 #include <NimbleCommander/States/FilePanels/Actions/ShowGoToPalette.h>
 #include <NimbleCommander/States/FilePanels/CommandPalette.h>
 #include <NimbleCommander/States/FilePanels/FinderReveal.h>
+#include <NimbleCommander/States/FilePanels/FolderSizeKey.h>
 #include <NimbleCommander/States/FilePanels/PanelAux.h>
 #include <NimbleCommander/States/FilePanels/PanelControllerActionsDispatcher.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
@@ -44,6 +45,10 @@ using namespace nc::panel::command_palette;
     return self;
 }
 - (NSWindow *)window
+{
+    return nil;
+}
+- (id)state
 {
     return nil;
 }
@@ -181,6 +186,31 @@ TEST_CASE(PREFIX "Space can open the Internal Viewer through its panel key")
     CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::High);
     [dispatcher handleKeyDown:space forPanelView:nil];
     CHECK(performed == 1);
+}
+
+TEST_CASE(PREFIX "Space on a folder calculates its size, also when it opens the Internal Viewer")
+{
+    using nc::panel::FolderSizeKeyState;
+    using nc::panel::KeyCalculatesFolderSize;
+    const FolderSizeKeyState folder{
+        .enabled = true, .folder = true, .package = false, .showing = false, .can_calculate = true};
+    CHECK(KeyCalculatesFolderSize(folder));
+    auto off = folder;
+    off.enabled = false;
+    CHECK_FALSE(KeyCalculatesFolderSize(off));
+    auto file = folder;
+    file.folder = false;
+    CHECK_FALSE(KeyCalculatesFolderSize(file));
+    auto app = folder;
+    app.package = true;
+    CHECK_FALSE(KeyCalculatesFolderSize(app));
+    // While the preview or the Viewer is on screen, the key closes it rather than calculating.
+    auto shown = folder;
+    shown.showing = true;
+    CHECK_FALSE(KeyCalculatesFolderSize(shown));
+    auto remote = folder;
+    remote.can_calculate = false;
+    CHECK_FALSE(KeyCalculatesFolderSize(remote));
 }
 
 TEST_CASE(PREFIX "The default keys inside an open palette don't collide")

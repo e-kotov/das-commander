@@ -47,6 +47,19 @@ static NCFileViewerOverlay *VisibleFileViewer(PanelController *_target)
     return visible;
 }
 
+bool FileViewerShown(PanelController *_target)
+{
+    FilePanelMainSplitView *const split = _target.state.splitView;
+    if( !split )
+        return false;
+    for( NSView *view : {split.leftOverlay, split.rightOverlay} ) {
+        NCFileViewerOverlay *const overlay = objc_cast<NCFileViewerOverlay>(view);
+        if( overlay && overlay.window && !overlay.hiddenOrHasHiddenAncestor )
+            return true;
+    }
+    return false;
+}
+
 bool NextViewerMode::Predicate(PanelController *_target) const
 {
     return VisibleFileViewer(_target) != nil;

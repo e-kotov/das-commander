@@ -24,4 +24,7 @@ struct NextViewerMode final : PanelAction {
     void Perform(PanelController *_target, id _sender) const override;
 };
 
+// Whether a Viewer is on screen in the opposite panel of this window, whatever it shows.
+[[nodiscard]] bool FileViewerShown(PanelController *_target);
+
 } // namespace nc::panel::actions
