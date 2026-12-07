@@ -227,6 +227,7 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"panel.open_with_palette",                         100'190},
     {"panel.expand_folder_and_subfolders",              100'200},
     {"panel.collapse_enclosing_folder",                 100'201},
+    {"panel.show_internal_viewer",                      100'210},
         
     {"viewer.toggle_text",                              101'000},
     {"viewer.toggle_hex",                               101'001},
@@ -455,6 +456,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"panel.open_with_palette",                             "\x1b"     }, // escape
     {"panel.expand_folder_and_subfolders",                  "⌥\uF703" }, // alt+→
     {"panel.collapse_enclosing_folder",                     "⌥\uF702" }, // alt+←
+    {"panel.show_internal_viewer",                          ""        },
     
     {"viewer.toggle_text",                                  "⌘1"      }, // cmd+1
     {"viewer.toggle_hex",                                   "⌘2"      }, // cmd+2

@@ -68,6 +68,7 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         int go_into_enclosing_folder = -1;
         int show_context_menu = -1;
         int open_with_palette = -1;
+        int show_internal_viewer = -1;
     };
     static const Tags tags = [&] {
         Tags t;
@@ -80,6 +81,7 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         t.go_into_enclosing_folder = m_ActionsShortcutsManager->TagFromAction("panel.go_into_enclosing_folder").value();
         t.show_context_menu = m_ActionsShortcutsManager->TagFromAction("panel.show_context_menu").value();
         t.open_with_palette = m_ActionsShortcutsManager->TagFromAction("panel.open_with_palette").value();
+        t.show_internal_viewer = m_ActionsShortcutsManager->TagFromAction("panel.show_internal_viewer").value();
         return t;
     }();
 
@@ -111,6 +113,16 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
         else
             return [self validateActionBySelector:@selector(OnFileViewCommand:)] ? view::BiddingPriority::High
                                                                                  : view::BiddingPriority::Skip;
+    }
+
+    if( event_action_tag == tags.show_internal_viewer ) {
+        // A panel key for the Internal Viewer: unlike the menu command it may be a plain key such as Space,
+        // because it only applies while a file panel has the focus.
+        if( ![self validateActionBySelector:@selector(OnFileInternalBigViewCommand:)] )
+            return view::BiddingPriority::Skip;
+        if( _handle )
+            [self OnFileInternalBigViewCommand:self];
+        return view::BiddingPriority::High;
     }
 
     if( event_action_tag == tags.go_home ) {

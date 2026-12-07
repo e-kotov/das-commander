@@ -130,6 +130,59 @@ TEST_CASE(PREFIX "The palette defaults to Cmd+P and the panel alias can be reass
     CHECK([dispatcher bidForHandlingKeyDown:custom forPanelView:nil] == priority::High);
 }
 
+namespace {
+// Stands in for the Internal Viewer action and counts how often it runs.
+struct CommandPaletteUTViewFile : nc::panel::actions::PanelAction {
+    int *performed = nullptr;
+    [[nodiscard]] bool Predicate(PanelController * /*_target*/) const override { return true; }
+    void Perform(PanelController * /*_target*/, id /*_sender*/) const override { ++*performed; }
+};
+} // namespace
+
+TEST_CASE(PREFIX "Space can open the Internal Viewer through its panel key")
+{
+    // The menu command can't take a plain key: menu shortcuts are checked before a text field gets the
+    // key. The panel key applies only while a file panel has the focus, so Space is allowed there.
+    [NSApplication sharedApplication];
+    using nc::utility::ActionShortcut;
+    namespace priority = nc::panel::view::BiddingPriority;
+    nc::config::ConfigImpl config{"{}", std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    nc::core::ActionsShortcutsManager manager{
+        nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, config};
+    const auto defaults = manager.ShortcutsFromAction("panel.show_internal_viewer");
+    REQUIRE(defaults);
+    CHECK(std::ranges::all_of(*defaults, [](const ActionShortcut &_sc) { return !static_cast<bool>(_sc); }));
+
+    int performed = 0;
+    nc::panel::PanelActionsMap actions;
+    auto view_file = std::make_unique<CommandPaletteUTViewFile>();
+    view_file->performed = &performed;
+    actions[@selector(OnFileInternalBigViewCommand:)] = std::move(view_file);
+    nc::vfs::ListingInput input;
+    input.hosts[0] = VFSHost::DummyHost();
+    input.directories[0] = "/project/";
+    input.filenames.emplace_back("notes.txt");
+    input.unix_modes.emplace_back(S_IFREG | 0644);
+    input.unix_types.emplace_back(DT_REG);
+    const VFSListingItem file{VFSListing::Build(std::move(input)), 0};
+    [[clang::objc_precise_lifetime]] NCCommandPaletteUTPanel *const panel =
+        [[NCCommandPaletteUTPanel alloc] initWithItem:file];
+    NCPanelControllerActionsDispatcher *const dispatcher = [[NCPanelControllerActionsDispatcher alloc]
+             initWithController:static_cast<PanelController *>(static_cast<id>(panel))
+                     actionsMap:actions
+        actionsShortcutsManager:manager];
+    NSEvent *const space = PaletteKey(@" ", 49, 0);
+
+    // Space taken off Show Preview, and not yet given to the Internal Viewer: nobody bids.
+    REQUIRE(manager.SetShortcutsOverride("panel.show_preview", std::span<const ActionShortcut>{}));
+    CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::Skip);
+
+    REQUIRE(manager.SetShortcutOverride("panel.show_internal_viewer", ActionShortcut{" "}));
+    CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::High);
+    [dispatcher handleKeyDown:space forPanelView:nil];
+    CHECK(performed == 1);
+}
+
 TEST_CASE(PREFIX "The default keys inside an open palette don't collide")
 {
     nc::config::ConfigImpl config{"{}", std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};

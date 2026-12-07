@@ -637,6 +637,7 @@ static NSString *ComposeVerboseNonMenuActionTitle(const std::string &_action)
         {"panel.go_root", NSLocalizedString(@"File Panels ▶ Go to Root / Directory", "")},
         {"panel.go_home", NSLocalizedString(@"File Panels ▶ Go to Home ~ Directory", "")},
         {"panel.show_preview", NSLocalizedString(@"File Panels ▶ Show Preview", "")},
+        {"panel.show_internal_viewer", NSLocalizedString(@"File Panels ▶ Internal Viewer", "")},
         {"panel.go_into_enclosing_folder", NSLocalizedString(@"File Panels ▶ Go to Enclosing Folder", "")},
         {"panel.go_into_folder", NSLocalizedString(@"File Panels ▶ Go Into Folder", "")},
         {"panel.show_previous_tab", NSLocalizedString(@"File Panels ▶ Show Previous Tab", "")},
