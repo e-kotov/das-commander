@@ -962,7 +962,7 @@ TEST_CASE("Table mode keeps pages of a dense file small and shows all its rows i
     }
 }
 
-TEST_CASE("Table mode fetches the rest of pages cut short by long rows", "[.tablemode]")
+TEST_CASE("Table mode fetches the rest of rows cut short by long rows", "[.tablemode]")
 {
     Setup();
     TempTestDir dir;
@@ -1002,9 +1002,7 @@ TEST_CASE("Table mode fetches the rest of pages cut short by long rows", "[.tabl
             std::string shown;
             RunUntil(
                 [&] {
-                    any_partial = any_partial ||
-                                  [Evaluate(web, @"Array.from(cache.values()).some(function(e) { return e.partial; })")
-                                      boolValue];
+                    any_partial = any_partial || [Evaluate(web, @"shortReplies > 0") boolValue];
                     shown = [Evaluate(web, scroll) ?: @"" UTF8String];
                     return shown.starts_with(expected);
                 },
@@ -1014,7 +1012,7 @@ TEST_CASE("Table mode fetches the rest of pages cut short by long rows", "[.tabl
             if( !shown.starts_with(expected) )
                 break; // the rows after it would only wait in vain
         }
-        CHECK(any_partial); // some pages did come back cut
+        CHECK(any_partial); // some replies came back with fewer rows than asked for
         CHECK([Evaluate(web, @"largestReply") doubleValue] <= (4 << 20) + 1e6);
     }
 }
@@ -1064,6 +1062,23 @@ TEST_CASE("Table mode's peak memory with a dense file", "[.tablemode-pagepeak]")
                 },
                 std::chrono::seconds(60));
         }
+        // The web content process while the middle of the file is shown (a private WKWebView property,
+        // used by this measurement only).
+        Evaluate(web, [NSString stringWithFormat:@"container.scrollTop = %d * ROW_H; render();", rows / 2]);
+        RunUntil(
+            [&] {
+                return
+                    [Evaluate(web,
+                              [NSString stringWithFormat:@"!!document.querySelector('#csv-tbody tr[data-row=\"%d\"]')",
+                                                         rows / 2]) boolValue];
+            },
+            std::chrono::seconds(60));
+        const int web_pid = [[web valueForKey:@"_webProcessIdentifier"] intValue];
+        fmt::println("web content process {} with the middle rows shown:", web_pid);
+        std::fflush(stdout);
+        const auto footprint =
+            fmt::format("/usr/bin/footprint -p {} 2>/dev/null | grep -E 'Footprint|phys_footprint'", web_pid);
+        std::system(footprint.c_str());
         fmt::println(
             "dense {}: {} rows, {} rows per page, peak footprint {:.0f} MB, now {:.0f} MB, heap in use {:.0f} MB",
             std::filesystem::path{file}.filename().string(),

@@ -102,6 +102,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DC7AB1E02026120800000011 /* TableModePage_UT.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = TableModePage_UT.cpp; path = tests/TableModePage_UT.cpp; sourceTree = "<group>"; };
+		DC7AB1E02026120800000012 /* table.test.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = table.test.js; path = tests/js/table.test.js; sourceTree = "<group>"; };
 		DC7AB1E02026120700000001 /* CSVScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CSVScanner.swift; path = source/CSVCore/CSVScanner.swift; sourceTree = "<group>"; };
 		DC7AB1E02026120700000003 /* CSVDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CSVDocument.swift; path = source/CSVCore/CSVDocument.swift; sourceTree = "<group>"; };
 		DC7AB1E02026120700000005 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = README.md; path = source/CSVCore/README.md; sourceTree = "<group>"; };
@@ -263,6 +265,8 @@
 		DC7AB1E02026120700000010 /* Table Mode */ = {
 			isa = PBXGroup;
 			children = (
+				DC7AB1E02026120800000011 /* TableModePage_UT.cpp */,
+				DC7AB1E02026120800000012 /* table.test.js */,
 				DC7AB1E02026120700000001 /* CSVScanner.swift */,
 				DC7AB1E02026120700000003 /* CSVDocument.swift */,
 				DC7AB1E02026120700000005 /* README.md */,

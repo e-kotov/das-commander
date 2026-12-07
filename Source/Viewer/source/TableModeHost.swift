@@ -200,9 +200,6 @@ public final class TableModeHost: NSView {
         var document: CSVDocument?
         var byteSource: BlockByteSource?
         var firstRowsJSON: String?
-        var firstPageCut = false
-        // Data rows indexed when the first page was read; the status may have moved on by the time it is sent.
-        var firstPageRowsKnown = 0
         // Rows per page: fewer than 200 when long rows would make a page large.
         var pageSize = TableModeHost.pageSize
         var status: CSVDocument.IndexStatus?
@@ -404,7 +401,6 @@ public final class TableModeHost: NSView {
             // so that each page stays about the same size. Serialized here, not on the main thread.
             let firstPage = document.pageRows(0..<pageSize, isCancelled: isCancelled)
             let firstRows = Self.jsonText(firstPage.rows)
-            let firstPageCut = firstPage.cut
             let rowsPerPage = Self.rowsPerPage(firstPage, pageSize: pageSize)
             let status = document.indexStatus
             // A newer file or a closed view supersedes this one.
@@ -412,7 +408,7 @@ public final class TableModeHost: NSView {
             DispatchQueue.main.async { [byteSource] in
                 self?.documentOpened(
                     generation: generation, document: document, byteSource: byteSource, firstRows: firstRows,
-                    firstPageCut: firstPageCut, pageSize: rowsPerPage, status: status)
+                    pageSize: rowsPerPage, status: status)
             }
             // Index the rest of the file, reporting progress to the page.
             document.buildIndex(isCancelled: { cancellation.isCancelled }) { status in
@@ -432,14 +428,12 @@ public final class TableModeHost: NSView {
 
     private func documentOpened(
         generation: Int, document: CSVDocument, byteSource: BlockByteSource?, firstRows: String,
-        firstPageCut: Bool, pageSize: Int, status: CSVDocument.IndexStatus
+        pageSize: Int, status: CSVDocument.IndexStatus
     ) {
         guard let session = current(generation) else { return }
         session.document = document
         session.byteSource = byteSource
         session.firstRowsJSON = firstRows
-        session.firstPageCut = firstPageCut
-        session.firstPageRowsKnown = status.rowCount
         session.pageSize = pageSize
         session.status = status
         if status.sourceChanged {
@@ -540,7 +534,6 @@ public final class TableModeHost: NSView {
         guard pageLoaded, let session, !session.initSent else { return }
         var config: [String: Any] = [
             "generation": session.generation, "theme": theme, "pageSize": session.pageSize,
-            "firstPageCut": session.firstPageCut, "firstPageRowsKnown": session.firstPageRowsKnown,
         ]
         // Sent once; after a reload of the page it asks for its rows instead.
         var rows = "null"
@@ -654,7 +647,7 @@ public final class TableModeHost: NSView {
                     DispatchQueue.main.async { reply(["stale": true], nil) }
                     return
                 }
-                // A page of long rows can come back cut (`more`); the page asks for the rest.
+                // Long rows can make fewer rows come back; the page asks for the rest.
                 let page: (rows: [[String]], cut: Bool)
                 var ids: [Int] = []
                 if let view {
@@ -665,7 +658,7 @@ public final class TableModeHost: NSView {
                     page = document.pageRows(start..<(start + count), isCancelled: { cancellation.isCancelled })
                 }
                 // Serialized here, not on the main thread; the page parses the text.
-                var result: [String: Any] = ["view": viewID, "start": start, "rows": page.rows, "more": page.cut]
+                var result: [String: Any] = ["view": viewID, "start": start, "rows": page.rows]
                 if view != nil { result["ids"] = ids }
                 let text = Self.jsonText(result)
                 DispatchQueue.main.async { [weak self] in
