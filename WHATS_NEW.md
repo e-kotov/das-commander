@@ -13,7 +13,9 @@
   bottom or, in the opposite panel, `Shift + F3`, which goes through Table only for these files. A
   switch is remembered for the extension as before, and **Settings → Viewer Modes** has a **Tables**
   row to open them as Preview, Text, Hex or by detection instead. In the opposite panel, moving on
-  stops reading the previous file at once. A file that changes while it is shown is read again. The table engine comes from
+  stops reading the previous file at once. A file that changes while it is shown is read again.
+  Files in archives and on servers are read where the Viewer already has them, without another
+  copy. **View** on a content match from Find Files opens a table file as Text, to show the match. The table engine comes from
   [CSV Quick Look](https://github.com/adamorad/csv-quick-look) (MIT licence).
 
 ## Version 2.5.0
