@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.5.0
 
 - **Settings in groups.** The Settings sidebar now groups its pages under General, File Panels,
   Viewer, Integrations and Keyboard. The Panels tabs became pages of their own (Behaviour,
