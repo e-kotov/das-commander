@@ -20,9 +20,14 @@ private func nowMS() -> Double { CACurrentMediaTime() * 1000 }
 /// background, and the page asks for rows as it scrolls (`op: "rows"`). Filter and sort run
 /// natively over the whole file (`op: "query"`) and produce a row view that the page then reads
 /// in the same way. Leaving the window, or opening another file, cancels the work at once.
+///
+/// The opposite-panel Viewer makes a new host for every file. Starting a web view each time means
+/// starting a WebKit content process each time, which occasionally blocked the main thread for
+/// seconds while stepping quickly through files. So a host that leaves its window parks its web
+/// view, with the page loaded and cleared, and the next host takes it over.
 @objc(NCViewerTableModeHost)
 @MainActor
-public final class TableModeHost: NSView, WKNavigationDelegate {
+public final class TableModeHost: NSView {
     private static let pageSize = 200
 
     /// The folder with table.html, table.js and table.css.
@@ -36,15 +41,22 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
     /// Called whenever the indexing of the current file progresses: rows found, and whether done.
     @objc public var indexProgressed: ((Int, Bool) -> Void)?
 
-    @objc public var webView: WKWebView { web }
+    @objc public var webView: WKWebView? { web }
     @objc public private(set) var filterHasFocus = false
 
-    private let web: TableWebView
+    private var web: TableWebView?
     private var session: Session?
     private var path: String?
-    private var pageLoaded = false
+    private var pageLoaded: Bool { web?.isPageLoaded ?? false }
     private var theme: [String: Any] = [:]
-    private var nextGeneration = 1
+    // Unique across hosts, as a web view moves from host to host.
+    private static var nextGeneration = 1
+
+    // The web view parked by the last host that left its window, kept for a minute.
+    private static var parked: TableWebView?
+    private static var parkToken = 0
+    @objc public static var hasParkedWebView: Bool { parked != nil }
+    @objc public static func dropParkedWebView() { parked = nil }
 
     private static let indexQueue = DispatchQueue(
         label: "pro.ekotov.dascommander.table.index", qos: .userInitiated, attributes: .concurrent)
@@ -87,18 +99,8 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
     }
 
     @objc public override init(frame: NSRect) {
-        let config = WKWebViewConfiguration()
-        config.suppressesIncrementalRendering = false
-        web = TableWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: config)
         super.init(frame: frame)
-        config.userContentController.addScriptMessageHandler(
-            ScriptBridge(owner: self), contentWorld: .page, name: "csv")
-        web.navigationDelegate = self
-        web.owner = self
-        web.setValue(false, forKey: "drawsBackground")
-        web.autoresizingMask = [.width, .height]
-        addSubview(web)
-        loadPage()
+        attachWebView()
     }
 
     @available(*, unavailable)
@@ -133,6 +135,7 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
 
     /// Moves the keyboard focus into the filter field.
     @objc public func focusFilter() {
+        guard let web else { return }
         window?.makeFirstResponder(web)
         // Keys typed straight away belong to the field, before the page confirms its focus.
         filterHasFocus = true
@@ -144,9 +147,49 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
         if window == nil {
             // The Viewer moved on (another file, another mode, closed): stop reading this one now.
             stopSession()
-        } else if session == nil, path != nil {
-            startSession()
+            parkWebView()
+        } else {
+            attachWebView()
+            if session == nil, path != nil { startSession() }
         }
+    }
+
+    // MARK: - Web view
+
+    private func attachWebView() {
+        guard web == nil else { return }
+        let web = Self.parked ?? TableWebView.make()
+        Self.parked = nil
+        web.owner = self
+        web.bridge.owner = self
+        web.frame = bounds
+        addSubview(web)
+        self.web = web
+        filterHasFocus = false
+    }
+
+    private func parkWebView() {
+        guard let web else { return }
+        self.web = nil
+        filterHasFocus = false
+        web.owner = nil
+        web.bridge.owner = nil
+        web.removeFromSuperview()
+        web.evaluateJavaScript("csvClear(); searchInput.blur();", completionHandler: nil)
+        Self.parked = web // a web view parked before is released
+        Self.parkToken += 1
+        let token = Self.parkToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+            if Self.parkToken == token { Self.parked = nil }
+        }
+    }
+
+    fileprivate func pageDidLoad() {
+        sendInitIfReady()
+    }
+
+    fileprivate func pageDidReset() {
+        session?.initSent = false
     }
 
     // MARK: - Sessions
@@ -164,8 +207,8 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
             if pageLoaded { evaluate("csvClear();") }
             return
         }
-        let session = Session(generation: nextGeneration, url: URL(fileURLWithPath: path))
-        nextGeneration += 1
+        let session = Session(generation: Self.nextGeneration, url: URL(fileURLWithPath: path))
+        Self.nextGeneration += 1
         self.session = session
         if pageLoaded { evaluate("csvClear();") }
 
@@ -268,21 +311,8 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
 
     // MARK: - Page
 
-    private func loadPage() {
-        let directory = Self.resourceDirectory
-        guard let directory else { return }
-        let html = directory.appendingPathComponent("table.html")
-        pageLoaded = false
-        web.loadFileURL(html, allowingReadAccessTo: directory)
-    }
-
-    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        pageLoaded = true
-        sendInitIfReady()
-    }
-
     private func evaluate(_ script: String) {
-        web.evaluateJavaScript(script, completionHandler: nil)
+        web?.evaluateJavaScript(script, completionHandler: nil)
     }
 
     private func json(_ object: Any) -> String {
@@ -434,6 +464,25 @@ public final class TableModeHost: NSView, WKNavigationDelegate {
 /// keys keep working.
 private final class TableWebView: WKWebView {
     weak var owner: TableModeHost?
+    let bridge = ScriptBridge()
+    var isPageLoaded = false
+
+    static func make() -> TableWebView {
+        let config = WKWebViewConfiguration()
+        let web = TableWebView(frame: .zero, configuration: config)
+        config.userContentController.addScriptMessageHandler(web.bridge, contentWorld: .page, name: "csv")
+        web.navigationDelegate = PageTracker.shared
+        web.setValue(false, forKey: "drawsBackground")
+        web.autoresizingMask = [.width, .height]
+        web.loadPage()
+        return web
+    }
+
+    func loadPage() {
+        isPageLoaded = false
+        guard let directory = TableModeHost.resourceDirectory else { return }
+        loadFileURL(directory.appendingPathComponent("table.html"), allowingReadAccessTo: directory)
+    }
 
     // WebKit claims key equivalents such as F3, Shift-F3 and Space while it is the first responder,
     // which would keep them from the menu and the Viewer. Outside the filter field only Command
@@ -472,12 +521,28 @@ private final class TableWebView: WKWebView {
     }
 }
 
-/// Forwards page messages without the content controller retaining the host.
+/// Tells the web view's host when its page has loaded, and reloads the page if its process ends.
+@MainActor
+private final class PageTracker: NSObject, WKNavigationDelegate {
+    static let shared = PageTracker()
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let web = webView as? TableWebView else { return }
+        web.isPageLoaded = true
+        web.owner?.pageDidLoad()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard let web = webView as? TableWebView else { return }
+        web.owner?.pageDidReset()
+        web.loadPage()
+    }
+}
+
+/// Forwards page messages to the web view's current host without retaining it.
 @MainActor
 private final class ScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var owner: TableModeHost?
-
-    init(owner: TableModeHost) { self.owner = owner }
 
     func userContentController(
         _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,

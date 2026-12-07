@@ -80,7 +80,7 @@ bool IsDark(NSColor *_background)
 
 - (NSResponder *)keyboardResponder
 {
-    return m_Host.webView;
+    return m_Host.webView ?: static_cast<NSResponder *>(self);
 }
 
 - (void)focusFilter

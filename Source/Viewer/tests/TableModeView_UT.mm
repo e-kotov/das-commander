@@ -277,9 +277,19 @@ TEST_CASE("Table mode shows rows, scrolls with keys, passes the Viewer's keys on
 
         [view removeFromSuperview];
     }
-    RunUntil([&] { return weak_view == nil && weak_host == nil && weak_web == nil; }, std::chrono::seconds(5));
+    // The view and its host are freed; the web view waits, cleared, for the next file.
+    RunUntil([&] { return weak_view == nil && weak_host == nil; }, std::chrono::seconds(5));
     CHECK(weak_view == nil);
     CHECK(weak_host == nil);
+    CHECK(NCViewerTableModeHost.hasParkedWebView);
+    REQUIRE(weak_web != nil);
+    @autoreleasepool {
+        WKWebView *const parked = weak_web;
+        CHECK([Evaluate(parked, @"generation") intValue] == 0);
+        CHECK([Evaluate(parked, @"document.querySelectorAll('#csv-tbody tr').length") intValue] == 0);
+    }
+    [NCViewerTableModeHost dropParkedWebView];
+    RunUntil([&] { return weak_web == nil; }, std::chrono::seconds(5));
     CHECK(weak_web == nil);
     [window close];
 }
@@ -527,17 +537,30 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
     last_tick = CACurrentMediaTime();
     const double started = CACurrentMediaTime();
     for( int step = 0; step < 60; ++step ) {
+        double t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0;
         @autoreleasepool {
+            t0 = CACurrentMediaTime();
             NCViewerTableModeView *const view = [[NCViewerTableModeView alloc] initWithFrame:container.bounds
                                                                                         path:files[step % files.size()]
                                                                                        theme:theme];
             view.translatesAutoresizingMaskIntoConstraints = true;
             view.frame = container.bounds;
+            t1 = CACurrentMediaTime();
             [container addSubview:view];
             hosts.push_back(view.host);
+            t2 = CACurrentMediaTime();
             RunUntil([] { return false; }, std::chrono::milliseconds(30));
+            t3 = CACurrentMediaTime();
             [view removeFromSuperview];
         }
+        t4 = CACurrentMediaTime();
+        if( t4 - t0 > 0.2 )
+            fmt::println("  slow step {}: create {:.0f} ms, add {:.0f} ms, run {:.0f} ms, remove and release {:.0f} ms",
+                         step,
+                         (t1 - t0) * 1000.,
+                         (t2 - t1) * 1000.,
+                         (t3 - t2) * 1000.,
+                         (t4 - t3) * 1000.);
     }
     const double switching_ms = (CACurrentMediaTime() - started) * 1000.;
     RunUntil([&] { return std::ranges::all_of(hosts, [](NCViewerTableModeHost *_h) { return _h == nil; }); },

@@ -11,7 +11,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property(class, nonatomic, copy, nullable) NSURL *resourceDirectory;
 @property(nonatomic, copy, nullable) void (^firstRowsPainted)(double _milliseconds);
 @property(nonatomic, copy, nullable) void (^indexProgressed)(NSInteger _rows, BOOL _complete);
-@property(nonatomic, readonly) WKWebView *webView;
+// The table's web view while the host is in a window. Hosts that leave their window park it for
+// the next host.
+@property(nonatomic, readonly, nullable) WKWebView *webView;
+@property(class, nonatomic, readonly) BOOL hasParkedWebView;
++ (void)dropParkedWebView;
 @property(nonatomic, readonly) BOOL filterHasFocus;
 @property(nonatomic, readonly) BOOL lastPaintWasLayoutOnly;
 
