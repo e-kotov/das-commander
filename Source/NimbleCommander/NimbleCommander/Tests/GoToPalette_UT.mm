@@ -1,5 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Base/CommonPaths.h>
+#include <Base/algo.h>
 #include <NimbleCommander/Core/VFSInstanceManager.h>
 #include <NimbleCommander/States/FilePanels/GoToPalette.h>
 #include <Utility/ObjCpp.h>
@@ -9,6 +11,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <filesystem>
+#include <unistd.h>
 
 #define PREFIX "nc::panel::go_to_palette "
 
@@ -495,102 +499,175 @@ TEST_CASE(PREFIX "Spotlight search uses the local computer scope")
     CHECK_FALSE([scopes containsObject:NSMetadataQueryIndexedLocalComputerScope]);
 }
 
-TEST_CASE(PREFIX "Spotlight splits multi-word queries and ranks contiguous matches ahead of split matches")
+TEST_CASE(PREFIX "Spotlight stages exact, contiguous substring, and all-words queries")
 {
-    NSPredicate *const multi = IndexedFolderPredicate(@"  phds   academy  ", IndexedMatch::Substring);
-    REQUIRE(multi != nil);
-    CHECK([multi evaluateWithObject:@{
+    CHECK(NextIndexedMatch(IndexedMatch::Exact, @"phds") == IndexedMatch::Substring);
+    CHECK(NextIndexedMatch(IndexedMatch::Substring, @"phds") == std::nullopt);
+    CHECK(IndexedFolderPredicate(@"phds", IndexedMatch::AllWords) == nil);
+
+    CHECK(NextIndexedMatch(IndexedMatch::Exact, @"phds academy") == IndexedMatch::Substring);
+    CHECK(NextIndexedMatch(IndexedMatch::Substring, @"phds academy") == IndexedMatch::AllWords);
+    CHECK(NextIndexedMatch(IndexedMatch::AllWords, @"phds academy") == std::nullopt);
+
+    NSPredicate *const exact = IndexedFolderPredicate(@"phds academy", IndexedMatch::Exact);
+    REQUIRE(exact != nil);
+    CHECK([exact
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"PHDS Academy"}]);
+    CHECK_FALSE([exact
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"PHDS Academy 2026"}]);
+
+    NSPredicate *const contiguous = IndexedFolderPredicate(@"phds academy", IndexedMatch::Substring);
+    REQUIRE(contiguous != nil);
+    CHECK([contiguous
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"PHDS Academy 2026"}]);
+    CHECK([contiguous evaluateWithObject:@{
         @"kMDItemContentType": @"public.folder",
         NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
     }]);
-    CHECK([multi evaluateWithObject:@{
+    CHECK_FALSE([contiguous evaluateWithObject:@{
         @"kMDItemContentType": @"public.folder",
         NSMetadataItemFSNameKey: @"2025-12-PHDS-Academy"
     }]);
-    CHECK([multi
+    CHECK_FALSE([contiguous
         evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"Academy of PHDS"}]);
-    CHECK_FALSE([multi
+
+    NSPredicate *const all_words = IndexedFolderPredicate(@"  phds   academy  ", IndexedMatch::AllWords);
+    REQUIRE(all_words != nil);
+    CHECK([all_words evaluateWithObject:@{
+        @"kMDItemContentType": @"public.folder",
+        NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
+    }]);
+    CHECK([all_words evaluateWithObject:@{
+        @"kMDItemContentType": @"public.folder",
+        NSMetadataItemFSNameKey: @"2025-12-PHDS-Academy"
+    }]);
+    CHECK([all_words
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"Academy of PHDS"}]);
+    CHECK_FALSE([all_words
         evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"2026-12 PHDS"}]);
-    CHECK_FALSE([multi evaluateWithObject:@{
+    CHECK_FALSE([all_words evaluateWithObject:@{
         @"kMDItemContentType": @"com.apple.application-bundle",
         NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
     }]);
 
-    NSPredicate *const wild = IndexedFolderPredicate(@"café* reports", IndexedMatch::Substring);
+    NSPredicate *const wild = IndexedFolderPredicate(@"café* reports", IndexedMatch::AllWords);
     REQUIRE(wild != nil);
     CHECK([wild
         evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE* 2026 reports"}]);
     CHECK_FALSE([wild
         evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE 2026 reports"}]);
 
-    NSPredicate *const exact = IndexedFolderPredicate(@"phds academy", IndexedMatch::Exact);
-    REQUIRE(exact != nil);
-    CHECK([exact
-        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"PHDS Academy"}]);
-    CHECK_FALSE([exact evaluateWithObject:@{
-        @"kMDItemContentType": @"public.folder",
-        NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
-    }]);
-
-    NSPredicate *const many_tokens = IndexedFolderPredicate(@"a b c d e f g h i", IndexedMatch::Substring);
-    REQUIRE(many_tokens != nil);
-    CHECK([many_tokens evaluateWithObject:@{
+    NSPredicate *const many_contiguous = IndexedFolderPredicate(@"a b c d e f g h i", IndexedMatch::Substring);
+    REQUIRE(many_contiguous != nil);
+    CHECK([many_contiguous evaluateWithObject:@{
         @"kMDItemContentType": @"public.folder",
         NSMetadataItemFSNameKey: @"x a b c d e f g h i y"
     }]);
-    CHECK_FALSE([many_tokens
-        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"i h g f e d c b a"}]);
+    CHECK(IndexedFolderPredicate(@"a b c d e f g h i", IndexedMatch::AllWords) == nil);
+    CHECK(NextIndexedMatch(IndexedMatch::Substring, @"a b c d e f g h i") == std::nullopt);
 
     const auto host = std::make_shared<CountingHost>(VFSNativeHost::UniqueTag);
-    NSArray<NSURL *> *const urls = @[
-        [NSURL fileURLWithPath:@"/a/2025-12-PHDS-Academy" isDirectory:YES],
-        [NSURL fileURLWithPath:@"/b/2026-12 PHDS Academy" isDirectory:YES],
-        [NSURL fileURLWithPath:@"/c/PHDS Academy 2026" isDirectory:YES],
-        [NSURL fileURLWithPath:@"/d/PHDS Academy" isDirectory:YES]
-    ];
+    NSMutableArray<NSURL *> *const urls = [NSMutableArray array];
+    for( NSUInteger i = 0; i < g_MaxIndexedResults * 5; ++i ) {
+        NSString *const path = [NSString stringWithFormat:@"/loose/2025-12-PHDS-Academy-%03lu", i];
+        [urls addObject:[NSURL fileURLWithPath:path isDirectory:YES]];
+    }
+    [urls addObject:[NSURL fileURLWithPath:@"/b/2026-12 PHDS Academy" isDirectory:YES]];
+    [urls addObject:[NSURL fileURLWithPath:@"/c/PHDS Academy 2026" isDirectory:YES]];
+    [urls addObject:[NSURL fileURLWithPath:@"/d/PHDS Academy" isDirectory:YES]];
+
     const auto entries = IndexedFolders(urls, @"phds academy", host, {});
-    REQUIRE(entries.size() == 4);
+    REQUIRE(entries.size() == g_MaxIndexedResults);
     CHECK([entries[0].title isEqualToString:@"PHDS Academy"]);
     CHECK([entries[1].title isEqualToString:@"PHDS Academy 2026"]);
     CHECK([entries[2].title isEqualToString:@"2026-12 PHDS Academy"]);
-    CHECK([entries[3].title isEqualToString:@"2025-12-PHDS-Academy"]);
+    CHECK([entries[3].title hasPrefix:@"2025-12-PHDS-Academy-"]);
 }
 
-TEST_CASE(PREFIX "Spotlight query returns indexed local folders", "[.spotlight]")
+TEST_CASE(PREFIX "Spotlight query returns indexed local folders for exact, substring, and all-words queries",
+          "[.spotlight]")
 {
-    NSMetadataQuery *const query = [NSMetadataQuery new];
-    query.searchScopes = IndexedFolderSearchScopes();
-    query.predicate = IndexedFolderPredicate(@"Applications", IndexedMatch::Exact);
-    REQUIRE(query.predicate != nil);
+    const auto run_query = [](NSPredicate *_predicate) -> std::vector<std::string> {
+        REQUIRE(_predicate != nil);
+        NSMetadataQuery *const query = [NSMetadataQuery new];
+        query.searchScopes = IndexedFolderSearchScopes();
+        query.predicate = _predicate;
 
-    __block bool finished = false;
-    const id<NSObject> observer =
-        [NSNotificationCenter.defaultCenter addObserverForName:NSMetadataQueryDidFinishGatheringNotification
-                                                        object:query
-                                                         queue:nil
-                                                    usingBlock:^(NSNotification *) {
-                                                      finished = true;
-                                                    }];
-    REQUIRE([query startQuery]);
-    NSDate *const deadline = [NSDate dateWithTimeIntervalSinceNow:5.];
-    while( !finished && [NSDate.date compare:deadline] == NSOrderedAscending )
-        [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-    [query disableUpdates];
+        __block bool finished = false;
+        const id<NSObject> observer =
+            [NSNotificationCenter.defaultCenter addObserverForName:NSMetadataQueryDidFinishGatheringNotification
+                                                            object:query
+                                                             queue:nil
+                                                        usingBlock:^(NSNotification *) {
+                                                          finished = true;
+                                                        }];
+        REQUIRE([query startQuery]);
+        NSDate *const deadline = [NSDate dateWithTimeIntervalSinceNow:5.];
+        while( !finished && [NSDate.date compare:deadline] == NSOrderedAscending )
+            [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode
+                                   beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        [query disableUpdates];
 
-    bool found_applications = false;
-    for( NSUInteger i = 0; i < query.resultCount; ++i ) {
-        const auto item = nc::objc_cast<NSMetadataItem>([query resultAtIndex:i]);
-        NSString *const path = nc::objc_cast<NSString>([item valueForAttribute:NSMetadataItemPathKey]);
-        if( [path isEqualToString:@"/Applications"] || [path isEqualToString:@"/System/Applications"] ) {
-            found_applications = true;
+        std::vector<std::string> paths;
+        for( NSUInteger i = 0; i < query.resultCount; ++i ) {
+            const auto item = nc::objc_cast<NSMetadataItem>([query resultAtIndex:i]);
+            if( NSString *const path = nc::objc_cast<NSString>([item valueForAttribute:NSMetadataItemPathKey]) )
+                paths.emplace_back(path.fileSystemRepresentation);
+        }
+        [query stopQuery];
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
+        CHECK(finished);
+        return paths;
+    };
+
+    const auto exact_paths = run_query(IndexedFolderPredicate(@"Applications", IndexedMatch::Exact));
+    const bool found_applications = std::ranges::any_of(exact_paths, [](const std::string &_path) {
+        return _path == "/Applications" || _path == "/System/Applications";
+    });
+    CHECK(found_applications);
+
+    // Place a temporary hyphenated folder in a Spotlight-indexed location (like Tags_UT).
+    const pid_t pid = getpid();
+    const std::filesystem::path root = std::filesystem::path{nc::base::CommonPaths::Library()} /
+                                       ("__nc_testing_goto_palette_ut_" + std::to_string(pid));
+    const std::string folder_name = "2026-12-ncpal-" + std::to_string(pid) + "-academy";
+    const std::filesystem::path folder = root / folder_name;
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    REQUIRE_FALSE(ec);
+    const auto cleanup = at_scope_end([root] {
+        std::error_code remove_ec;
+        std::filesystem::remove_all(root, remove_ec);
+    });
+
+    NSTask *const mdimport = [[NSTask alloc] init];
+    mdimport.executableURL = [NSURL fileURLWithPath:@"/usr/bin/mdimport"];
+    mdimport.arguments = @[[NSString stringWithUTF8StdString:folder.native()]];
+    REQUIRE([mdimport launchAndReturnError:nil]);
+    [mdimport waitUntilExit];
+    REQUIRE(mdimport.terminationStatus == 0);
+
+    const std::string canonical_folder = std::filesystem::weakly_canonical(folder, ec).native();
+    const auto contains_folder = [&](const std::vector<std::string> &_paths) {
+        return std::ranges::any_of(
+            _paths, [&](const std::string &_path) { return _path == folder.native() || _path == canonical_folder; });
+    };
+
+    NSString *const token = [NSString stringWithFormat:@"ncpal-%d", pid];
+    NSString *const multi_word = [NSString stringWithFormat:@"ncpal-%d academy", pid];
+
+    bool indexed_for_substring = false;
+    for( int attempt = 0; attempt < 20; ++attempt ) {
+        if( contains_folder(run_query(IndexedFolderPredicate(token, IndexedMatch::Substring))) ) {
+            indexed_for_substring = true;
             break;
         }
+        [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.25]];
     }
-    [query stopQuery];
-    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    REQUIRE(indexed_for_substring);
 
-    CHECK(finished);
-    CHECK(found_applications);
+    CHECK_FALSE(contains_folder(run_query(IndexedFolderPredicate(multi_word, IndexedMatch::Substring))));
+    CHECK(contains_folder(run_query(IndexedFolderPredicate(multi_word, IndexedMatch::AllWords))));
 }
 
 TEST_CASE(PREFIX "indexed results are native, deduplicated and require no VFS calls")

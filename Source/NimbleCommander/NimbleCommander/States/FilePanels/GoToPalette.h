@@ -59,16 +59,19 @@ std::optional<std::string> TypedPathBytes(NSString *_query, bool _native);
 enum class IndexedMatch : std::uint8_t {
     Exact,
     Substring,
+    AllWords,
 };
 
 // Local Spotlight scope. Uses NSMetadataQueryLocalComputerScope rather than
 // NSMetadataQueryIndexedLocalComputerScope, which returns zero results on macOS.
 NSArray<NSString *> *IndexedFolderSearchScopes();
 
-// Parameterized literal filename predicates. Search exact names separately before taking a bounded
-// sample of substring matches, so a common substring cannot crowd out an exact hit. Multi-word
-// substring queries match every whitespace-separated token in any order.
+// Parameterized literal filename predicates. Exact, contiguous substring, and multi-word
+// all-words stages run in order so loose matches cannot crowd out exact or contiguous hits
+// within the Spotlight candidate limit. AllWords returns nil unless the query has
+// 2..g_MaxIndexedTokens whitespace-separated tokens.
 NSPredicate *IndexedFolderPredicate(NSString *_query, IndexedMatch _match);
+std::optional<IndexedMatch> NextIndexedMatch(IndexedMatch _match, NSString *_query);
 std::vector<Entry>
 IndexedFolders(NSArray<NSURL *> *_urls, NSString *_query, const VFSHostPtr &_host, const Snapshot &_known);
 

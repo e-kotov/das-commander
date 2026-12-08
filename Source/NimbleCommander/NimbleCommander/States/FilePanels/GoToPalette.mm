@@ -211,24 +211,40 @@ NSPredicate *IndexedFolderPredicate(NSString *_query, IndexedMatch _match)
                                                 @"public.folder",
                                                 NSMetadataItemFSNameKey,
                                                 trimmed];
+    if( _match == IndexedMatch::Substring )
+        return [NSPredicate predicateWithFormat:@"kMDItemContentType == %@ AND %K CONTAINS[cd] %@",
+                                                @"public.folder",
+                                                NSMetadataItemFSNameKey,
+                                                trimmed];
     NSArray<NSString *> *const parts =
         [trimmed componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSMutableArray<NSString *> *const tokens = [NSMutableArray arrayWithCapacity:parts.count];
     for( NSString *part in parts )
         if( part.length != 0 )
             [tokens addObject:part];
-    if( tokens.count >= 2 && tokens.count <= g_MaxIndexedTokens ) {
-        NSMutableArray<NSPredicate *> *const predicates = [NSMutableArray arrayWithCapacity:tokens.count + 1];
-        [predicates addObject:[NSPredicate predicateWithFormat:@"kMDItemContentType == %@", @"public.folder"]];
-        for( NSString *token in tokens )
-            [predicates
-                addObject:[NSPredicate predicateWithFormat:@"%K CONTAINS[cd] %@", NSMetadataItemFSNameKey, token]];
-        return [NSCompoundPredicate andPredicateWithSubpredicates:predicates];
+    if( tokens.count < 2 || tokens.count > g_MaxIndexedTokens )
+        return nil;
+    NSMutableArray<NSPredicate *> *const predicates = [NSMutableArray arrayWithCapacity:tokens.count + 1];
+    [predicates addObject:[NSPredicate predicateWithFormat:@"kMDItemContentType == %@", @"public.folder"]];
+    for( NSString *token in tokens )
+        [predicates addObject:[NSPredicate predicateWithFormat:@"%K CONTAINS[cd] %@", NSMetadataItemFSNameKey, token]];
+    return [NSCompoundPredicate andPredicateWithSubpredicates:predicates];
+}
+
+std::optional<IndexedMatch> NextIndexedMatch(IndexedMatch _match, NSString *_query)
+{
+    switch( _match ) {
+        case IndexedMatch::Exact:
+            return IndexedFolderPredicate(_query, IndexedMatch::Substring) != nil
+                       ? std::optional{IndexedMatch::Substring}
+                       : std::nullopt;
+        case IndexedMatch::Substring:
+            return IndexedFolderPredicate(_query, IndexedMatch::AllWords) != nil ? std::optional{IndexedMatch::AllWords}
+                                                                                 : std::nullopt;
+        case IndexedMatch::AllWords:
+            return std::nullopt;
     }
-    return [NSPredicate predicateWithFormat:@"kMDItemContentType == %@ AND %K CONTAINS[cd] %@",
-                                            @"public.folder",
-                                            NSMetadataItemFSNameKey,
-                                            trimmed];
+    return std::nullopt;
 }
 
 std::vector<Entry>
