@@ -23,7 +23,7 @@ NSString *FooterModeHexTitle()
 
 NSString *FooterModePreviewTitle()
 {
-    return NSLocalizedString(@"Preview", "Tooltip for menu element");
+    return NSLocalizedString(@"Quick Look", "Tooltip for menu element");
 }
 
 NSString *FooterModeTableTitle()

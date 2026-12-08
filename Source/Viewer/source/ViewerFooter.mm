@@ -3,17 +3,23 @@
 #include "Highlighting/SettingsStorage.h"
 #include "Internal.h"
 #include <Viewer/Localizable.h>
+#include <Utility/ActionsShortcutsManager.h>
 #include <Utility/ByteCountFormatter.h>
 #include <Utility/ColoredSeparatorLine.h>
 #include <Utility/Encodings.h>
+#include <Utility/NSMenu+ActionsShortcutsManager.h>
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <Utility/VerticallyCenteredTextFieldCell.h>
 #include <algorithm>
 #include <utility>
 
+@interface NCViewerFooter () <NSMenuDelegate>
+@end
+
 @implementation NCViewerFooter {
     nc::viewer::hl::SettingsStorage *m_SettingsStorage;
+    const nc::utility::ActionsShortcutsManager *m_Shortcuts;
 
     nc::viewer::ViewMode m_Mode;
     nc::utility::Encoding m_Encoding;
@@ -91,6 +97,7 @@
     [self addSubview:m_VSep5];
 
     NSMenu *mode_menu = [[NSMenu alloc] init];
+    mode_menu.delegate = self;
     [mode_menu addItemWithTitle:localizable::FooterModeTextTitle() action:nullptr keyEquivalent:@""].tag =
         static_cast<int>(ViewMode::Text);
     [mode_menu addItemWithTitle:localizable::FooterModeHexTitle() action:nullptr keyEquivalent:@""].tag =
@@ -102,6 +109,7 @@
                                                  keyEquivalent:@""];
     table_item.tag = static_cast<int>(ViewMode::Table);
     table_item.hidden = true;
+    table_item.enabled = false;
 
     m_ModeButton = [[NSPopUpButton alloc] initWithFrame:NSRect() pullsDown:false];
     m_ModeButton.imagePosition = NSNoImage;
@@ -256,7 +264,49 @@
 
 - (void)setTableModeAvailable:(bool)_available
 {
-    [m_ModeButton.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Table)].hidden = !_available;
+    NSMenuItem *const item = [m_ModeButton.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Table)];
+    item.hidden = !_available;
+    item.enabled = _available;
+    [self refreshModeMenuShortcuts];
+}
+
+- (void)setShortcutsManager:(const nc::utility::ActionsShortcutsManager *)_shortcuts
+{
+    m_Shortcuts = _shortcuts;
+    [self refreshModeMenuShortcuts];
+}
+
+- (void)menuNeedsUpdate:(NSMenu *)_menu
+{
+    if( _menu == m_ModeButton.menu )
+        [self refreshModeMenuShortcuts];
+}
+
+- (void)refreshModeMenuShortcuts
+{
+    using namespace nc::viewer;
+    using nc::utility::ActionShortcut;
+    NSMenu *const menu = m_ModeButton.menu;
+    if( !menu )
+        return;
+
+    const auto apply = [&](ViewMode _mode, std::string_view _action) {
+        NSMenuItem *const item = [menu itemWithTag:static_cast<int>(_mode)];
+        if( !item )
+            return;
+        if( item.hidden || !m_Shortcuts ) {
+            [item nc_setKeyEquivalentWithShortcut:ActionShortcut{}];
+            return;
+        }
+        const auto shortcuts = m_Shortcuts->ShortcutsFromAction(_action);
+        const ActionShortcut sc = (shortcuts && !shortcuts->empty()) ? shortcuts->front() : ActionShortcut{};
+        [item nc_setKeyEquivalentWithShortcut:sc];
+    };
+
+    apply(ViewMode::Text, "viewer.toggle_text");
+    apply(ViewMode::Hex, "viewer.toggle_hex");
+    apply(ViewMode::Preview, "viewer.toggle_preview");
+    apply(ViewMode::Table, "viewer.toggle_table");
 }
 
 - (void)setMode:(nc::viewer::ViewMode)_mode

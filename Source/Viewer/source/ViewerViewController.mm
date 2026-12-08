@@ -153,6 +153,7 @@ struct BackgroundFileOpener {
     [m_View.footer removeObserver:self forKeyPath:@"encoding"];
     [m_View.footer removeObserver:self forKeyPath:@"wrapLines"];
     [m_View.footer removeObserver:self forKeyPath:@"highlightingLanguage"];
+    [m_View.footer setShortcutsManager:nullptr];
     [self clear];
 }
 
@@ -328,6 +329,7 @@ struct BackgroundFileOpener {
     [m_View.footer addObserver:self forKeyPath:@"highlightingLanguage" options:0 context:nullptr];
     m_View.footer.filePositionClickTarget = self;
     m_View.footer.filePositionClickAction = @selector(onPositionButtonClicked:);
+    [m_View.footer setShortcutsManager:m_Shortcuts];
 
     [self setSearchField:m_View.searchView.searchField];
     [self setSearchProgressIndicator:m_View.searchView.progressIndicator];
@@ -671,9 +673,25 @@ struct BackgroundFileOpener {
     [self selectViewerMode:nc::viewer::NextViewMode(m_View.mode, m_Path)];
 }
 
+- (bool)viewerHasKeyboardFocus
+{
+    NSWindow *const window = m_View.window;
+    if( !window )
+        return true; // Headless controller tests without a window
+    NSResponder *const responder = window.firstResponder;
+    if( responder == m_View )
+        return true;
+    if( NSView *const view = nc::objc_cast<NSView>(responder) )
+        return [view isDescendantOf:m_View];
+    return false;
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)_event
 {
     using namespace nc::viewer;
+    if( !m_View || m_View.hiddenOrHasHiddenAncestor )
+        return false;
+
     struct Tags {
         int toggle_text;
         int toggle_hex;
@@ -709,18 +727,22 @@ struct BackgroundFileOpener {
         [self selectViewerMode:ViewMode::Preview];
         return true;
     }
-    // Only table files take the shortcut, so it stays free for the file panel otherwise.
+    // Only table files take the shortcut, so non-table files stay unaffected.
     if( event_action_tag == tags.toggle_table && IsTableFile(m_Path) ) {
         [self selectViewerMode:ViewMode::Table];
         return true;
     }
-    if( event_action_tag == tags.show_goto ) {
-        [m_View.footer performFilePositionClick:self];
-        return true;
-    }
-    if( event_action_tag == tags.refresh ) {
-        [self onRefresh];
-        return true;
+    // Focus-scoped viewer shortcuts (Cmd-L, Cmd-R) must not steal panel shortcuts while an
+    // opposite-panel Viewer is open and keyboard focus remains in the file panel.
+    if( [self viewerHasKeyboardFocus] ) {
+        if( event_action_tag == tags.show_goto ) {
+            [m_View.footer performFilePositionClick:self];
+            return true;
+        }
+        if( event_action_tag == tags.refresh ) {
+            [self onRefresh];
+            return true;
+        }
     }
     return false;
 }

@@ -438,7 +438,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"panel.go_into_folder",                                ""        },
     {"panel.go_root",                                       "/"       }, // slash
     {"panel.go_home",                                       "⇧~"      }, // shift+tilde
-    {"panel.show_preview",                                  " "       }, // space
+    {"panel.show_preview",                                  ""        }, // unbound by default; Cmd+Y opens Quick Look
     {"panel.show_previous_tab",                             "⇧⌘{"     }, // shift+cmd+{
     {"panel.show_next_tab",                                 "⇧⌘}"     }, // shift+cmd+}
     {"panel.show_tab_no_1",                                 ""        },
@@ -457,15 +457,15 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"panel.open_with_palette",                             "\x1b"     }, // escape
     {"panel.expand_folder_and_subfolders",                  "⌥\uF703" }, // alt+→
     {"panel.collapse_enclosing_folder",                     "⌥\uF702" }, // alt+←
-    {"panel.show_internal_viewer",                          ""        },
+    {"panel.show_internal_viewer",                          " "       }, // space
     
-    {"viewer.toggle_text",                                  "⌘1"      }, // cmd+1
-    {"viewer.toggle_hex",                                   "⌘2"      }, // cmd+2
-    {"viewer.toggle_preview",                               "⌘3"      }, // cmd+3
+    {"viewer.toggle_text",                                  "⌥⌘1"     }, // opt+cmd+1
+    {"viewer.toggle_hex",                                   "⌥⌘2"     }, // opt+cmd+2
+    {"viewer.toggle_preview",                               "⌥⌘3"     }, // opt+cmd+3
 //  {"viewer.show_settings",                                "⌘0"      }, // cmd+0, no longer used
     {"viewer.show_goto",                                    "⌘l"      }, // cmd+l
     {"viewer.refresh",                                      "⌘r"      }, // cmd+r
-    {"viewer.toggle_table",                                 "⌘4"      }, // cmd+4
+    {"viewer.toggle_table",                                 "⌥⌘4"     }, // opt+cmd+4
 
     {"palette.previous_section",                            "⌘\uF700" }, // cmd+up
     {"palette.next_section",                                "⌘\uF701" }, // cmd+down

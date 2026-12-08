@@ -2,17 +2,34 @@
 
 ## Unreleased
 
+- **Cleaner Viewer & Quick Look naming, shortcuts, and hotkey scopes.**
+  - Simplified **Internal Viewer** to **Viewer** across menus, Hotkeys, and docs, and renamed both
+    standalone macOS preview (`Cmd + Y`) and the Viewer's 3rd mode to **Quick Look**.
+  - **Space** now opens and closes the built-in **Viewer** by default (calculating folder size on
+    regular folders as before); standalone macOS Quick Look stays on `Cmd + Y`.
+  - Moved Viewer mode shortcuts to **`Opt + Cmd + 1/2/3/4`** (`Text`, `Hex`, `Quick Look`, `Table`)
+    so they no longer collide with **Go → Quick Lists** (`Cmd + 1–6`), work whenever a Viewer is
+    open (including opposite-panel mode from the file panel), and appear directly in the Viewer's
+    mode menu. Focus-only Viewer keys (`Cmd + L` Go To, `Cmd + R` Refresh) no longer steal panel
+    shortcuts while focus stays in the file panel.
+  - Folded **Quick Look caching** (formerly UltraViewer) directly into **Settings → Viewer** and
+    removed the separate UltraViewer pane.
+  - **Settings → Hotkeys** now displays each action's execution **Scope** (`Global`, `Viewer Open`,
+    `Viewer Focus`, `Command Palette`), checks conflicts accurately across overlapping scopes with
+    descriptive tooltips, and prompts to **Replace** or **Cancel** when recording a conflicting
+    shortcut.
+
 - **CSV and TSV files as a table.** The Viewer has a new **Table** mode, the default for `.csv`,
-  `.tsv` and `.tab` files, so `F3`, or `Space` set up for the Internal Viewer, shows them as a table
+  `.tsv` and `.tab` files, so `Space` or `F3` shows them as a table
   instead of going through Apple's slow preview. The first rows appear at once, even for files of
   hundreds of megabytes, while the rest is read in the background; the line above the table counts
   the rows read so far. Click a column header to sort by it (again to reverse), and type in **Filter
   rows** (or press `Cmd + F` or `/`) to show only rows containing the text; both run over the whole
   file. The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table, and the Viewer's
-  own keys work as in the other modes. Switch modes with `Cmd + 1/2/3/4`, the mode menu at the
+  own keys work as in the other modes. Switch modes with `Opt + Cmd + 1/2/3/4`, the mode menu at the
   bottom or, in the opposite panel, `Shift + F3`, which goes through Table only for these files. A
   switch is remembered for the extension as before, and **Settings → Viewer Modes** has a **Tables**
-  row to open them as Preview, Text, Hex or by detection instead. In the opposite panel, moving on
+  row to open them as Quick Look, Text, Hex or by detection instead. In the opposite panel, moving on
   stops reading the previous file at once. A file that changes while it is shown is read again.
   Files in archives and on servers are read where the Viewer already has them, without another
   copy, and files that need the admin helper open as they do in Text. **View** on a content match

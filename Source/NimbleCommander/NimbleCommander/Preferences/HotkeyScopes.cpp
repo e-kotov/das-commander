@@ -1,0 +1,114 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#include "HotkeyScopes.h"
+#include <algorithm>
+
+namespace nc::preferences {
+
+HotkeyScope ScopeForAction(const std::string_view _action_name) noexcept
+{
+    if( _action_name.starts_with("palette.") )
+        return HotkeyScope::CommandPalette;
+
+    if( _action_name == "viewer.toggle_text" || _action_name == "viewer.toggle_hex" ||
+        _action_name == "viewer.toggle_preview" || _action_name == "viewer.toggle_table" ||
+        _action_name == "menu.command.next_viewer_mode" ) {
+        return HotkeyScope::ViewerVisible;
+    }
+
+    if( _action_name.starts_with("viewer.") )
+        return HotkeyScope::ViewerFocused;
+
+    return HotkeyScope::Global;
+}
+
+std::string_view ScopeDisplayName(const HotkeyScope _scope) noexcept
+{
+    switch( _scope ) {
+        case HotkeyScope::Global:
+            return "Global";
+        case HotkeyScope::ViewerVisible:
+            return "Viewer Open";
+        case HotkeyScope::ViewerFocused:
+            return "Viewer Focus";
+        case HotkeyScope::CommandPalette:
+            return "Command Palette";
+    }
+    return "Global";
+}
+
+std::string_view ScopeDescription(const HotkeyScope _scope) noexcept
+{
+    switch( _scope ) {
+        case HotkeyScope::Global:
+            return "Active in main windows and file panels.";
+        case HotkeyScope::ViewerVisible:
+            return "Active whenever a Viewer is open (opposite panel, same window, or separate window).";
+        case HotkeyScope::ViewerFocused:
+            return "Active only when keyboard focus is inside a Viewer.";
+        case HotkeyScope::CommandPalette:
+            return "Active only while the Command Palette is open.";
+    }
+    return "";
+}
+
+bool ScopesOverlap(const HotkeyScope _a, const HotkeyScope _b) noexcept
+{
+    if( _a == HotkeyScope::CommandPalette || _b == HotkeyScope::CommandPalette )
+        return _a == _b;
+
+    if( _a == HotkeyScope::ViewerVisible || _b == HotkeyScope::ViewerVisible )
+        return true;
+
+    return _a == _b;
+}
+
+std::vector<HotkeyConflict> FindConflictingEntries(const std::vector<HotkeyEntry> &_entries,
+                                                   const std::string_view _candidate_id,
+                                                   const HotkeyScope _candidate_scope,
+                                                   const nc::utility::ActionShortcut _shortcut)
+{
+    std::vector<HotkeyConflict> conflicts;
+    if( !_shortcut )
+        return conflicts;
+
+    for( const auto &entry : _entries ) {
+        if( entry.id == _candidate_id )
+            continue;
+        if( !ScopesOverlap(_candidate_scope, entry.scope) )
+            continue;
+        if( std::ranges::find(entry.shortcuts, _shortcut) != entry.shortcuts.end() ) {
+            conflicts.push_back(HotkeyConflict{
+                .id = entry.id,
+                .label = entry.label,
+                .scope = entry.scope,
+                .shortcut = _shortcut,
+            });
+        }
+    }
+    return conflicts;
+}
+
+std::vector<HotkeyConflict> FindAllConflictsForEntry(const std::vector<HotkeyEntry> &_entries,
+                                                     const HotkeyEntry &_entry)
+{
+    std::vector<HotkeyConflict> conflicts;
+    for( const auto &sc : _entry.shortcuts ) {
+        if( !sc )
+            continue;
+        auto matches = FindConflictingEntries(_entries, _entry.id, _entry.scope, sc);
+        conflicts.insert(
+            conflicts.end(), std::make_move_iterator(matches.begin()), std::make_move_iterator(matches.end()));
+    }
+    return conflicts;
+}
+
+bool RemoveShortcut(std::vector<nc::utility::ActionShortcut> &_shortcuts, const nc::utility::ActionShortcut _shortcut)
+{
+    if( !_shortcut )
+        return false;
+    const size_t before = _shortcuts.size();
+    std::erase(_shortcuts, _shortcut);
+    return _shortcuts.size() != before;
+}
+
+} // namespace nc::preferences

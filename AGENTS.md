@@ -22,6 +22,25 @@ at once. The script starts the app the way the Dock does; quit a running copy fi
 activates it and it keeps the environment it started with. Running the binary directly (as the
 `Scripts/perf` benchmarks do) leaks the same way, so keep such instances to throwaway measurement runs.
 
+## Unattended GUI test builds (macOS TCC)
+
+Launching a local test build of Das Commander on a maintainer's Mac can stall on modal macOS TCC
+folder-access prompts if `~/Library/Application Support/Das Commander/State/State.json` restores panel
+tabs pointing into protected folders (`~/Desktop`, `~/Documents`, `~/Downloads`, `~/Movies`, etc.) or
+if test fixtures symlink into them. Never bypass or modify macOS TCC; instead, keep unattended GUI
+runs isolated to `/tmp`:
+
+1. Confirm no live `Das Commander` instance is running, then back up
+   `~/Library/Application Support/Das Commander/State/State.json` (and
+   `~/Library/Preferences/pro.ekotov.dascommander.plist` if the run changes preferences).
+2. Replace `State.json` temporarily with a minimal state pointing both panels at a `/tmp/...`
+   directory containing self-contained fixtures (no symlinks into protected user folders).
+3. Prefer signing local GUI test builds with the local `Apple Development` identity (the default
+   `NimbleCommander-NonMAS` signing) rather than `CODE_SIGNING_ALLOWED=NO`, and launch via
+   `Scripts/launch_app.sh <path/to/App.app>`.
+4. Quit the test app cleanly, restore the backed-up `State.json` (and plist if backed up), and
+   verify the restore with `diff`.
+
 ## Source layout
 
 Source directories, targets and schemes keep their upstream `NimbleCommander` names, so changes from

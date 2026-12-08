@@ -233,9 +233,10 @@ The `Shift + Return` hotkey opens an item in macOS using its default association
 
 To open an item outside of Das Commander using a specific application, select the application from the `Open With` menu, which is available in the context menu or the `File` menu.
 
-The `Space` key shows a preview of the focused item.
-On a regular folder, where a preview isn't useful, it calculates the size of the folder instead, the same as `Shift + Opt + Return` does: of the selected folders if there are any, otherwise of the focused one.
-Packages, such as applications, and files, such as archives, are still previewed.
+The `Space` key opens and closes the built-in **Viewer** for the focused item.
+On a regular folder, where viewing isn't useful, it calculates the size of the folder instead, the same as `Shift + Opt + Return` does: of the selected folders if there are any, otherwise of the focused one.
+Packages, such as applications, and files, such as archives, are still opened in the Viewer.
+Standalone macOS **Quick Look** stays available via `Cmd + Y` (`Command > Quick Look`).
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
 
 ### Open With in the Command Palette
@@ -903,21 +904,21 @@ Supported parameter placeholders:
   - `%-`: switches between source/target panels and left/right panels.
   - `%xT`: limits the total number of files passed to the tool to **x**.
 
-# Integrated Viewer
-Das Commander features a built-in viewer that lets you examine files without leaving the application:
+# Viewer
+Das Commander features a built-in Viewer that lets you examine files without leaving the application:
 
-![Integrated Viewer](Help-intergrated-viewer.png)
+![Viewer](Help-intergrated-viewer.png)
 
-The viewer works with both native and virtual filesystems (for example, viewing files inside archives without unpacking them first).
+The Viewer works with both native and virtual filesystems (for example, viewing files inside archives without unpacking them first).
 For large files, it loads only a small window of data at a time to keep memory usage minimal.
-If a file changes on disk while open, the viewer refreshes automatically; when positioned at the tail of an actively growing file (such as a log), it scrolls automatically to follow new data.
+If a file changes on disk while open, the Viewer refreshes automatically; when positioned at the tail of an actively growing file (such as a log), it scrolls automatically to follow new data.
 
-The built-in viewer supports four modes:
+The built-in Viewer supports four modes (shortcuts work whenever a Viewer is open, including in the opposite panel):
 
-- **Text Mode (`Cmd + 1`)**: displays file contents as text using the selected encoding, with syntax highlighting based on the file extension.
-- **Hex Mode (`Cmd + 2`)**: displays file contents in 16-byte rows showing offsets, two 8-byte hex blocks, and decoded text.
-- **Preview Mode (`Cmd + 3`)**: renders the file using Quick Look.
-- **Table Mode (`Cmd + 4`)**: shows `.csv`, `.tsv` and `.tab` files as a table, and is their default mode.
+- **Text Mode (`Opt + Cmd + 1`)**: displays file contents as text using the selected encoding, with syntax highlighting based on the file extension.
+- **Hex Mode (`Opt + Cmd + 2`)**: displays file contents in 16-byte rows showing offsets, two 8-byte hex blocks, and decoded text.
+- **Quick Look Mode (`Opt + Cmd + 3`)**: renders the file using macOS Quick Look.
+- **Table Mode (`Opt + Cmd + 4`)**: shows `.csv`, `.tsv` and `.tab` files as a table, and is their default mode.
   It reads only the rows on screen, so even very large files open at once while the rest of the file is read in the background.
   Click a column header to sort by that column, click it again to reverse the order.
   Type in **Filter rows** (`Cmd + F` or `/` moves there) to show only the rows that contain the text; `Esc` clears the filter, and `Esc` again or `Return` goes back to the table.
@@ -926,7 +927,7 @@ The built-in viewer supports four modes:
   **View** on a content match from Find Files opens the file as Text instead, with the match selected.
 
 `Settings > Viewer Modes` sets the mode each kind of file opens in, including **Tables**, and keeps the mode you last chose for an extension.
-With the viewer in the opposite panel, `Shift + F3` (`Command > Next Viewer Mode`) switches between Text, Hex and Preview, and Table for table files.
+With the Viewer in the opposite panel, `Opt + Cmd + 1/2/3/4` switch directly to a mode and `Shift + F3` (`Command > Next Viewer Mode`) cycles between Text, Hex, Quick Look, and Table (for table files).
 
 Known limitations of Table mode:
 
@@ -937,13 +938,13 @@ Known limitations of Table mode:
 - **Very dense files cost memory.** Rows are fetched about 4 MB at a time and the table keeps about 64 MB of rows besides those on screen, but every column of the rows on screen is drawn: with 1,000 columns of long text, the web view behind the table took 220 to 550 MB in our measurements, against about 80 MB for an ordinary file.
 - **Rows deep in a stretch of very long rows** are read from the nearest indexed row (every 32nd), so reaching them can take a moment.
 
-The viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
-Open it with `F3` (`Command > Internal Viewer`) and close it with `Esc` or `F3`.
+The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
+Open and close it with `Space` or `F3` (`Command > Viewer`), or close with `Esc`.
 
-- **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Cmd + 1/2/3` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
-- **Next Viewer Mode (`Shift + F3`).** While the Viewer is shown in the opposite panel, switches it between Text, Hex and Preview without leaving the file panel.
-- **Space for the Viewer.** In `Settings > Hotkeys`, take Space off `File Panels ▶ Show Preview` and give it to `File Panels ▶ Internal Viewer` to open and close the Viewer with Space. Space on a folder still calculates its size.
-- **UltraViewer.** Previews that are slow to draw (EPUB books, Word, Excel and PowerPoint files, PDFs from 20 MB) are kept after you move on and loaded in the background while the cursor rests on such a file. `Settings > UltraViewer` turns this off, sets how many previews are kept, and whether it runs in Low Power Mode.
+- **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
+- **Next Viewer Mode (`Shift + F3`).** While the Viewer is shown in the opposite panel, cycles between Text, Hex, Quick Look, and Table without leaving the file panel.
+- **Quick Look (`Cmd + Y`).** Opens standalone macOS Quick Look (configured as a panel overlay or floating window under `Settings > Presentation`). You can also assign a panel hotkey to `File Panels ▶ Quick Look` in `Settings > Hotkeys`.
+- **Quick Look caching.** Slow Quick Look previews (EPUB books, Word, Excel and PowerPoint files, PDFs from 20 MB) are kept ready after you move on and preloaded in the background while the cursor rests on such a file. Configure this under **Quick Look caching** in `Settings > Viewer`.
 
 # Integrated Terminal
 Das Commander includes a built-in terminal emulator supporting most VT100 sequences, 256 colors, and mouse input:
@@ -1134,8 +1135,8 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; Select by Extension                   | Opt + Cmd + =             |
 | &nbsp; Deselect by Mask...                   | Cmd + -                   |
 | &nbsp; Deselect by Extension                 | Opt + Cmd + -             |
-| &nbsp; Preview                               | Cmd + Y                   |
-| &nbsp; Internal Viewer                       | F3                        |
+| &nbsp; Quick Look                            | Cmd + Y                   |
+| &nbsp; Viewer                                | F3                        |
 | &nbsp; External Editor                       | F4                        |
 | &nbsp; Eject Volume                          | Cmd + E                   |
 | &nbsp; Batch Rename...                       | Ctrl + M                  |
@@ -1186,7 +1187,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Go into Folder                 |                           |
 | &nbsp; &nbsp; Go to Home Folder              | Shift + ~                 |
 | &nbsp; &nbsp; Go to Root Folder              | /                         |
-| &nbsp; &nbsp; Show Preview / Folder Size     | Space                     |
+| &nbsp; &nbsp; Viewer / Folder Size           | Space                     |
 | &nbsp; &nbsp; Command Palette                | Esc                       |
 | &nbsp; &nbsp; Show Tab №1..№10               |                           |
 | &nbsp; &nbsp; Focus Left Panel               | Shift + Cmd + Left        |
@@ -1198,10 +1199,11 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; Act on Selection               | Cmd + Left                |
 | &nbsp; &nbsp; Act on Panel Folder            | Cmd + Right               |
 | &nbsp; _**Viewer**_                          |                           |
-| &nbsp; &nbsp; Toggle Text                    | Cmd + 1                   |
-| &nbsp; &nbsp; Toggle Hex                     | Cmd + 2                   |
-| &nbsp; &nbsp; Toggle Preview                 | Cmd + 3                   |
-| &nbsp; &nbsp; Show GoTo                      | Cmd + L                   |
+| &nbsp; &nbsp; Text                           | Opt + Cmd + 1             |
+| &nbsp; &nbsp; Hex                            | Opt + Cmd + 2             |
+| &nbsp; &nbsp; Quick Look                     | Opt + Cmd + 3             |
+| &nbsp; &nbsp; Table                          | Opt + Cmd + 4             |
+| &nbsp; &nbsp; Go To                          | Cmd + L                   |
 | &nbsp; &nbsp; Refresh                        | Cmd + R                   |
 
 # Frequently Asked Questions
