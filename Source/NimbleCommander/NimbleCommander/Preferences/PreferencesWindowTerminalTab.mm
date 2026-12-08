@@ -1,5 +1,6 @@
 // Copyright (C) 2014-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowTerminalTab.h"
+#include "SettingsModernPanes.h"
 #include <Utility/FontExtras.h>
 #include <Config/ObjCBridge.h>
 #include "../Bootstrap/Config.h"
@@ -40,7 +41,7 @@
 {
     [super loadView];
     m_BackendHelper = [NCTerminalBackendPreferencesHelper attachToPreferencesView:self.view];
-    [self.view layoutSubtreeIfNeeded];
+    self.view = NCModernizeTerminalPaneView(self.view);
 }
 
 - (NSToolbarItem *)toolbarItem

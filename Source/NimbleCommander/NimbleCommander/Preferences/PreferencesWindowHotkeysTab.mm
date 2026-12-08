@@ -1,6 +1,7 @@
 // Copyright (C) 2014-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowHotkeysTab.h"
 #include "HotkeyScopes.h"
+#include "SettingsModernPanes.h"
 #include <Utility/ActionsShortcutsManager.h>
 #include <Base/debug.h>
 #include <Base/dispatch_cpp.h>
@@ -372,6 +373,7 @@ static NSString *ConflictTooltip(const std::vector<HotkeyConflict> &_conflicts)
 
     [self buildData];
     m_SourceNodes = m_FilteredNodes = m_AllNodes;
+    self.view = NCModernizeMasterDetailPaneView(self.view, 580., 380.);
 }
 
 - (NSString *)identifier

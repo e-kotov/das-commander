@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "PreferencesWindowViewerModesTab.h"
+#include "SettingsModernUI.h"
 #include "../Bootstrap/Config.h"
 #include <Config/Config.h>
 #include <Viewer/FileTypeMode.h>
@@ -116,7 +117,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     std::vector<nc::config::Token> m_Observations;
     NSPopUpButton *m_ForcePopUp;
     NSTextField *m_ForceNote;
-    NSButton *m_Remember;
+    NSSwitch *m_Remember;
     NSTableView *m_Table;
     NSTextField *m_NewExtension;
     NSPopUpButton *m_NewExtensionMode;
@@ -145,31 +146,45 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
 
 - (void)loadView
 {
-    NSView *const view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 640, 470)];
+    NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:620.];
 
-    NSTextField *const force_label =
-        [NSTextField labelWithString:NSLocalizedString(@"Open files as:", "Viewer Modes setting")];
     m_ForcePopUp = MakeModePopUp(true, NSLocalizedString(@"Set by file type", "Viewer forced mode is off"));
     m_ForcePopUp.target = self;
     m_ForcePopUp.action = @selector(forceModeChanged:);
-    m_ForceNote = SecondaryLabel(NSLocalizedString(@"Every file opens in this mode. The table below is ignored "
-                                                   @"until you choose Set by file type again.",
-                                                   "Viewer Modes note while a mode is forced"));
 
-    m_Remember = [NSButton checkboxWithTitle:NSLocalizedString(@"When I switch mode in the Viewer, use it for all "
-                                                               @"files with that extension",
-                                                               "Viewer Modes setting")
-                                      target:self
-                                      action:@selector(rememberChanged:)];
+    m_Remember = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+    m_Remember.controlSize = NSControlSizeSmall;
+    m_Remember.target = self;
+    m_Remember.action = @selector(rememberChanged:);
+
+    NCSettingsCard *const behaviour_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    NCSettingsRow *const force_row =
+        [NCSettingsRow rowWithTitle:NSLocalizedString(@"Open files as", "Viewer Modes setting")
+                           subtitle:NSLocalizedString(@"Every file opens in this mode. The table below is ignored "
+                                                      @"until you choose Set by file type again.",
+                                                      "Viewer Modes note while a mode is forced")
+                       trailingView:m_ForcePopUp];
+    m_ForceNote = force_row.subtitleLabel;
+    [behaviour_card addRow:force_row];
+    [behaviour_card
+        addRow:[NCSettingsRow rowWithTitle:NSLocalizedString(@"Remember mode per extension", "Viewer Modes setting")
+                                  subtitle:NSLocalizedString(@"When I switch mode in the Viewer, use it for all files "
+                                                             @"with that extension.",
+                                                             "Viewer Modes setting")
+                              trailingView:m_Remember]];
+    [form addSectionWithTitle:NSLocalizedString(@"Default Behaviour", "Viewer Modes section")
+                         card:behaviour_card
+                       footer:nil];
+
     m_Table = [[NSTableView alloc] initWithFrame:NSZeroRect];
-    m_Table.style = NSTableViewStyleFullWidth;
+    m_Table.style = NSTableViewStylePlain;
     m_Table.usesAlternatingRowBackgroundColors = true;
     m_Table.rowHeight = 26;
     m_Table.allowsEmptySelection = true;
     m_Table.allowsColumnReordering = false;
     NSTableColumn *const type_column = [[NSTableColumn alloc] initWithIdentifier:@"type"];
     type_column.title = NSLocalizedString(@"File type", "Viewer Modes table column");
-    type_column.width = 400;
+    type_column.width = 360;
     type_column.resizingMask = NSTableColumnAutoresizingMask;
     NSTableColumn *const mode_column = [[NSTableColumn alloc] initWithIdentifier:@"mode"];
     mode_column.title = NSLocalizedString(@"Opens as", "Viewer Modes table column");
@@ -183,14 +198,21 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     NSScrollView *const scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
     scroll.documentView = m_Table;
     scroll.hasVerticalScroller = true;
-    scroll.borderType = NSBezelBorder;
+    scroll.borderType = NSNoBorder;
+    scroll.drawsBackground = false;
+    scroll.translatesAutoresizingMaskIntoConstraints = false;
+    NSLayoutConstraint *const table_height = [scroll.heightAnchor constraintEqualToConstant:230.];
+    table_height.active = true;
 
     m_NewExtension = [NSTextField textFieldWithString:@""];
     m_NewExtension.placeholderString = NSLocalizedString(@"Extension, e.g. csv", "Viewer Modes new rule field");
     m_NewExtension.target = self;
     m_NewExtension.action = @selector(addExtension:);
+    m_NewExtension.translatesAutoresizingMaskIntoConstraints = false;
+    [m_NewExtension.widthAnchor constraintEqualToConstant:130.].active = true;
     m_NewExtensionMode = MakeModePopUp(false);
     [m_NewExtensionMode selectItemWithTag:std::to_underlying(ViewMode::Text)];
+    m_NewExtensionMode.translatesAutoresizingMaskIntoConstraints = false;
     NSButton *const add = [NSButton buttonWithTitle:NSLocalizedString(@"Add Rule", "Viewer Modes button")
                                              target:self
                                              action:@selector(addExtension:)];
@@ -201,60 +223,43 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
                                                   target:self
                                                   action:@selector(resetToDefaults:)];
     NSTextField *const opens_as = [NSTextField labelWithString:NSLocalizedString(@"opens as", "Viewer Modes")];
-    NSTextField *const help = SecondaryLabel(
-        NSLocalizedString(@"An extension rule wins over its file type. Automatic shows text files as Text "
-                          @"and other files as Hex, or the mode last used for that file.",
-                          "Viewer Modes help"));
 
-    for( NSView *const subview : @[
-             force_label,
-             m_ForcePopUp,
-             m_ForceNote,
-             m_Remember,
-             scroll,
-             m_NewExtension,
-             opens_as,
-             m_NewExtensionMode,
-             add,
-             m_Remove,
-             defaults,
-             help
-         ] ) {
-        subview.translatesAutoresizingMaskIntoConstraints = false;
-        [view addSubview:subview];
+    NSView *const bar = [[NSView alloc] initWithFrame:NSZeroRect];
+    bar.translatesAutoresizingMaskIntoConstraints = false;
+    for( NSView *v in @[m_NewExtension, opens_as, m_NewExtensionMode, add, m_Remove, defaults] ) {
+        v.translatesAutoresizingMaskIntoConstraints = false;
+        [bar addSubview:v];
     }
     [NSLayoutConstraint activateConstraints:@[
-        [force_label.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
-        [force_label.firstBaselineAnchor constraintEqualToAnchor:m_ForcePopUp.firstBaselineAnchor],
-        [m_ForcePopUp.topAnchor constraintEqualToAnchor:view.topAnchor constant:16],
-        [m_ForcePopUp.leadingAnchor constraintEqualToAnchor:force_label.trailingAnchor constant:8],
-        [m_ForceNote.topAnchor constraintEqualToAnchor:m_ForcePopUp.bottomAnchor constant:4],
-        [m_ForceNote.leadingAnchor constraintEqualToAnchor:m_ForcePopUp.leadingAnchor constant:3],
-        [m_ForceNote.trailingAnchor constraintLessThanOrEqualToAnchor:view.trailingAnchor constant:-20],
-        [m_Remember.topAnchor constraintEqualToAnchor:m_ForceNote.bottomAnchor constant:10],
-        [m_Remember.leadingAnchor constraintEqualToAnchor:force_label.leadingAnchor],
-        [scroll.topAnchor constraintEqualToAnchor:m_Remember.bottomAnchor constant:14],
-        [scroll.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
-        [scroll.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-20],
-        [m_NewExtension.topAnchor constraintEqualToAnchor:scroll.bottomAnchor constant:10],
-        [m_NewExtension.leadingAnchor constraintEqualToAnchor:scroll.leadingAnchor],
-        [m_NewExtension.widthAnchor constraintEqualToConstant:140],
-        [opens_as.leadingAnchor constraintEqualToAnchor:m_NewExtension.trailingAnchor constant:8],
+        [bar.heightAnchor constraintEqualToConstant:38.],
+        [m_NewExtension.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:12.],
+        [m_NewExtension.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [opens_as.leadingAnchor constraintEqualToAnchor:m_NewExtension.trailingAnchor constant:6.],
         [opens_as.firstBaselineAnchor constraintEqualToAnchor:m_NewExtension.firstBaselineAnchor],
-        [m_NewExtensionMode.leadingAnchor constraintEqualToAnchor:opens_as.trailingAnchor constant:8],
-        [m_NewExtensionMode.firstBaselineAnchor constraintEqualToAnchor:m_NewExtension.firstBaselineAnchor],
-        [add.leadingAnchor constraintEqualToAnchor:m_NewExtensionMode.trailingAnchor constant:8],
-        [add.firstBaselineAnchor constraintEqualToAnchor:m_NewExtension.firstBaselineAnchor],
-        [m_Remove.leadingAnchor constraintEqualToAnchor:add.trailingAnchor constant:4],
-        [m_Remove.firstBaselineAnchor constraintEqualToAnchor:m_NewExtension.firstBaselineAnchor],
-        [defaults.trailingAnchor constraintEqualToAnchor:scroll.trailingAnchor],
-        [defaults.firstBaselineAnchor constraintEqualToAnchor:m_NewExtension.firstBaselineAnchor],
-        [help.topAnchor constraintEqualToAnchor:m_NewExtension.bottomAnchor constant:12],
-        [help.leadingAnchor constraintEqualToAnchor:scroll.leadingAnchor],
-        [help.trailingAnchor constraintEqualToAnchor:scroll.trailingAnchor],
-        [help.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16],
+        [m_NewExtensionMode.leadingAnchor constraintEqualToAnchor:opens_as.trailingAnchor constant:6.],
+        [m_NewExtensionMode.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [add.leadingAnchor constraintEqualToAnchor:m_NewExtensionMode.trailingAnchor constant:6.],
+        [add.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [m_Remove.leadingAnchor constraintEqualToAnchor:add.trailingAnchor constant:4.],
+        [m_Remove.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [defaults.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-12.],
+        [defaults.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [defaults.leadingAnchor constraintGreaterThanOrEqualToAnchor:m_Remove.trailingAnchor constant:8.],
     ]];
-    self.view = view;
+
+    NCSettingsCard *const rules_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [rules_card addRow:scroll];
+    [rules_card addRow:bar];
+
+    [form addSectionWithTitle:NSLocalizedString(@"File Type & Extension Rules", "Viewer Modes section")
+                         card:rules_card
+                       footer:NSLocalizedString(@"An extension rule wins over its file type. Automatic shows text "
+                                                @"files as Text and other files as Hex, or the mode last used for "
+                                                @"that file.",
+                                                "Viewer Modes help")];
+    [form setFlexibleHeightConstraint:table_height minimumHeight:220.];
+    [form settingsLayoutForWidth:620. minimumHeight:0.];
+    self.view = form;
 
     // Reflect changes made elsewhere, such as a mode remembered by the Viewer while Settings is open.
     __weak PreferencesWindowViewerModesTab *const weak_self = self;
@@ -409,7 +414,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     GlobalConfig().Set(nc::viewer::ForcedViewerModeKey, static_cast<int>(_sender.selectedTag));
 }
 
-- (void)rememberChanged:(NSButton *)_sender
+- (void)rememberChanged:(NSSwitch *)_sender
 {
     GlobalConfig().Set(nc::viewer::RememberFileTypeModesKey, _sender.state == NSControlStateValueOn);
 }

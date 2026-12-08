@@ -1,5 +1,6 @@
 // Copyright (C) 2013-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowGeneralTab.h"
+#include "SettingsModernPanes.h"
 #include "../Core/SandboxManager.h"
 #include "../Core/UpstreamSettingsImport.h"
 #include "../Bootstrap/AppDelegate.h"
@@ -35,7 +36,7 @@ using namespace std::literals;
     if( !nc::base::AmISandboxed() ) {
         self.FSAccessResetButton.enabled = false;
     }
-    [self.view layoutSubtreeIfNeeded];
+    self.view = NCModernizeGeneralPaneView(self.view);
 }
 
 - (NSString *)identifier

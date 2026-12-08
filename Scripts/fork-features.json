@@ -148,5 +148,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/HotkeyScopes_UT.cpp"
     ],
     "manual": "Check Command > Quick Look (Cmd-Y) and Command > Viewer (F3), Space opens/closes Viewer on files and calculates folder size on folders. Open Viewer in opposite panel: Opt-Cmd-1/2/3/4 switch modes while focus stays in the panel, Cmd-1..6 still open Go > Quick Lists, Cmd-R refreshes the panel rather than the Viewer, and clicking inside the Viewer enables Cmd-R/Cmd-L. Open the Viewer footer mode menu and confirm Text/Hex/Quick Look/Table show live shortcuts. Open Settings > Viewer and confirm Quick Look caching controls appear inline and UltraViewer is no longer in the sidebar. Open Settings > Hotkeys: verify Scope column, scope filtering, conflict tooltips, and that recording an overlapping hotkey prompts Replace / Cancel."
+  },
+  "Modern grouped-card Settings UI": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ModernSettings_UT.mm"
+    ],
+    "manual": "Open Settings (Cmd-,) and step through all 15 panes in both light and dark appearance: General, Themes, Language, Behaviour, Layouts, Presentation, Quick Search, Tags, Viewer, Viewer Modes, Editors, Terminal, Compression, Tools, and Hotkeys. Verify grouped cards fill the detail width cleanly without dead center-column margins, resize the Settings window narrower and wider to verify responsive reflow and vertical growth of list/table panes, toggle switches and verify changes persist, open modal sheets (Choose operations, Themes automatic switching/import, Editors new editor), and test Settings search for items across cards, popup values, and subtitles."
   }
 }

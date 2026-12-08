@@ -1,5 +1,6 @@
 // Copyright (C) 2016-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowToolsTab.h"
+#include "SettingsModernPanes.h"
 #include <Panel/ExternalTools.h>
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
@@ -110,6 +111,7 @@ static bool AskUserToDeleteTool()
     });
 
     [self.toolsTable registerForDraggedTypes:@[g_MyPrivateTableViewDataType]];
+    self.view = NCModernizeMasterDetailPaneView(self.view, 560., 330.);
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *) [[maybe_unused]] tableView

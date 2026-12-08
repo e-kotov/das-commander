@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowThemesTab.h"
+#include "SettingsModernPanes.h"
 #include "PreferencesWindowThemesControls.h"
 #include "PreferencesWindowThemesTabAutomaticSwitchingSheet.h"
 #include "PreferencesWindowThemesTabImportSheet.h"
@@ -126,6 +127,12 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     if( it != std::end(m_ThemeNames) )
         m_SelectedTheme = static_cast<size_t>(std::distance(std::begin(m_ThemeNames), it));
     [self.themesTable selectRowIndexes:[NSIndexSet indexSetWithIndex:m_SelectedTheme] byExtendingSelection:false];
+}
+
+- (void)loadView
+{
+    [super loadView];
+    self.view = NCModernizeMasterDetailPaneView(self.view, 560., 360.);
 }
 
 - (void)viewDidLoad

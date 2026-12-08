@@ -55,9 +55,12 @@ private func makeGroups(_ panes: [Pane]) -> [SettingsGroup] {
 }
 
 private enum Metrics {
-    static let sidebarWidth: CGFloat = 220
-    static let detailMinimumWidth: CGFloat = 420
-    static let minimumHeight: CGFloat = 320
+    static let sidebarWidth: CGFloat = 212
+    static let detailMinimumWidth: CGFloat = 520
+    static let detailDefaultWidth: CGFloat = 620
+    static let detailMaximumFormWidth: CGFloat = 860
+    static let defaultHeight: CGFloat = 560
+    static let minimumHeight: CGFloat = 380
     static let paneTopPadding: CGFloat = 4
     static let paneBottomPadding: CGFloat = 12
     static let paneRowHeight: CGFloat = 30
@@ -148,11 +151,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     // MARK: - Sizes
 
-    /// The largest pane.
-    private var paneSize: NSSize {
-        panes.reduce(NSSize.zero) { size, pane in
-            let frame = pane.view.frame.size
-            return NSSize(width: max(size.width, frame.width), height: max(size.height, frame.height))
+    /// Largest fixed (non-responsive) pane width, so legacy panes never clip horizontally.
+    private var fixedPaneMinimumWidth: CGFloat {
+        panes.reduce(Metrics.detailMinimumWidth) { width, pane in
+            let view = pane.view
+            if view is NCSettingsResponsiveView {
+                return width
+            }
+            return max(width, view.frame.size.width)
         }
     }
 
@@ -164,20 +170,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
             : 0
     }
 
-    /// Big enough for every pane, so switching panes never scrolls or resizes on a normal screen.
+    /// Compact System Settings window size: fits the sidebar cleanly and fills the detail area
+    /// without leaving large empty margins around shorter panes.
     private var idealContentSize: NSSize {
         guard let window else { return .zero }
         let toolbarHeight = max(0, window.frame.height - window.contentLayoutRect.height)
-        let size = paneSize
-        return NSSize(width: Metrics.sidebarWidth + size.width + scrollerGutter,
-                      height: size.height + toolbarHeight + Metrics.paneTopPadding + Metrics.paneBottomPadding)
+        let detailWidth = max(Metrics.detailDefaultWidth, fixedPaneMinimumWidth)
+        return NSSize(width: Metrics.sidebarWidth + detailWidth + scrollerGutter,
+                      height: Metrics.defaultHeight + toolbarHeight)
     }
 
-    /// As wide as the widest pane and a vertical scroller, so that panes scroll only vertically,
-    /// but never wider than the screen leaves next to the sidebar.
+    /// Wide enough for responsive panes and any non-responsive pane plus a vertical scroller,
+    /// without exceeding the screen next to the sidebar.
     private var detailMinimumWidth: CGFloat {
         let screenWidth = (window?.screen ?? NSScreen.main)?.visibleFrame.width ?? .greatestFiniteMagnitude
-        let wanted = max(Metrics.detailMinimumWidth, paneSize.width + scrollerGutter)
+        let wanted = max(Metrics.detailMinimumWidth, fixedPaneMinimumWidth + scrollerGutter)
         return max(0, min(wanted, screenWidth - Metrics.sidebarWidth))
     }
 
@@ -428,10 +435,15 @@ private final class SettingsDetailViewController: NSViewController {
 
     private func layoutPane() {
         guard let paneView = pane?.view else { return }
-        let size = paneView.frame.size
         let insets = scrollView.contentInsets
-        let visible = NSSize(width: scrollView.contentView.bounds.width - insets.left - insets.right,
-                             height: scrollView.contentView.bounds.height - insets.top - insets.bottom)
+        let visible = NSSize(width: max(0, scrollView.contentView.bounds.width - insets.left - insets.right),
+                             height: max(0, scrollView.contentView.bounds.height - insets.top - insets.bottom))
+        if let responsive = paneView as? NCSettingsResponsiveView {
+            let targetWidth = min(max(visible.width, Metrics.detailMinimumWidth), Metrics.detailMaximumFormWidth)
+            let targetMinHeight = max(0, visible.height - Metrics.paneTopPadding - Metrics.paneBottomPadding)
+            responsive.settingsLayout(forWidth: targetWidth, minimumHeight: targetMinHeight)
+        }
+        let size = paneView.frame.size
         let width = max(visible.width, size.width)
         let height = max(visible.height, size.height + Metrics.paneTopPadding + Metrics.paneBottomPadding)
         if document.frame.size != NSSize(width: width, height: height) {

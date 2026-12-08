@@ -1,5 +1,6 @@
 // Copyright (C) 2026 cfanmaoli. Subject to GNU General Public License version 3.
 #include "PreferencesWindowLanguageTab.h"
+#include "SettingsModernUI.h"
 #include "../Core/LanguagePack.h"
 
 #include <cstdint>
@@ -42,130 +43,80 @@ struct Entry {
 
 - (void)loadView
 {
-    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 580, 350)];
+    NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:620.];
 
-    NSTextField *const title =
-        [NSTextField labelWithString:NSLocalizedStringFromTable(
-                                         @"Language Packs", @"Preferences", "Language preferences tab title")];
-    title.font = [NSFont boldSystemFontOfSize:13];
-    title.frame = NSMakeRect(20, 314, 540, 18);
-    title.autoresizingMask = NSViewMaxYMargin;
-    [root addSubview:title];
-
-    NSTextField *const description = [NSTextField
-        wrappingLabelWithString:NSLocalizedStringFromTable(
-                                    @"You can translate the interface of Das Commander into another language, or "
-                                    @"use a translation made by someone else. Export the current language, replace the "
-                                    @"text with your own translation, then import the file back and restart the app.",
-                                    @"Preferences",
-                                    "Language preferences tab description")];
-    description.font = [NSFont systemFontOfSize:11];
-    description.textColor = NSColor.secondaryLabelColor;
-    description.frame = NSMakeRect(20, 234, 540, 72);
-    description.autoresizingMask = NSViewMaxYMargin;
-    [root addSubview:description];
-
-    NSBox *const separator = [[NSBox alloc] initWithFrame:NSMakeRect(20, 220, 540, 1)];
-    separator.boxType = NSBoxSeparator;
-    separator.autoresizingMask = NSViewMaxYMargin;
-    [root addSubview:separator];
-
-    NSTextField *const language_label =
-        [NSTextField labelWithString:NSLocalizedStringFromTable(
-                                         @"Interface language:", @"Preferences", "Language preferences tab label")];
-    language_label.frame = NSMakeRect(20, 186, 110, 17);
-    [root addSubview:language_label];
-
-    m_LanguagePopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(132, 180, 300, 26)];
+    m_LanguagePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     m_LanguagePopup.target = self;
     m_LanguagePopup.action = @selector(onLanguageChanged:);
-    [root addSubview:m_LanguagePopup];
+    [m_LanguagePopup.widthAnchor constraintGreaterThanOrEqualToConstant:190.].active = true;
 
-    // One click to apply a language change - no "are you sure?" in between.
     m_RestartButton =
         [NSButton buttonWithTitle:NSLocalizedStringFromTable(
                                       @"Restart to Apply", @"Preferences", "Language preferences tab button")
                            target:self
                            action:@selector(onRestart:)];
-    m_RestartButton.frame = NSMakeRect(440, 179, 120, 28);
-    m_RestartButton.autoresizingMask = NSViewMinXMargin;
-    [root addSubview:m_RestartButton];
 
-    NSTextField *const pack_label =
-        [NSTextField labelWithString:NSLocalizedStringFromTable(
-                                         @"Language pack:", @"Preferences", "Language preferences tab label")];
-    pack_label.frame = NSMakeRect(20, 148, 110, 17);
-    [root addSubview:pack_label];
+    NCSettingsCard *const lang_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [lang_card
+        addRow:[NCSettingsRow rowWithTitle:NSLocalizedStringFromTable(
+                                               @"Interface language", @"Preferences", "Language preferences tab label")
+                                  subtitle:NSLocalizedStringFromTable(
+                                               @"A restart is required for a language change to take effect.",
+                                               @"Preferences",
+                                               "Language preferences tab hint")
+                              trailingView:NCSettingsTrailingCluster(@[m_LanguagePopup, m_RestartButton], 8.)]];
+    [form
+        addSectionWithTitle:NSLocalizedStringFromTable(@"Interface Language", @"Preferences", "Language section title")
+                       card:lang_card
+                     footer:nil];
 
-    m_PackPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(132, 142, 320, 26)];
+    m_PackPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     m_PackPopup.target = self;
     m_PackPopup.action = @selector(onPackSelectionChanged:);
-    [root addSubview:m_PackPopup];
-
-    m_PackValue = [NSTextField labelWithString:@""];
-    m_PackValue.font = [NSFont systemFontOfSize:11];
-    m_PackValue.textColor = NSColor.secondaryLabelColor;
-    m_PackValue.frame = NSMakeRect(134, 120, 420, 16);
-    m_PackValue.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    [root addSubview:m_PackValue];
+    [m_PackPopup.widthAnchor constraintGreaterThanOrEqualToConstant:210.].active = true;
 
     m_RemoveButton = [NSButton
         buttonWithTitle:NSLocalizedStringFromTable(@"Remove", @"Preferences", "Language preferences tab button")
                  target:self
                  action:@selector(onRemove:)];
-    m_RemoveButton.frame = NSMakeRect(480, 138, 80, 30);
-    m_RemoveButton.autoresizingMask = NSViewMinXMargin;
-    [root addSubview:m_RemoveButton];
 
     NSButton *const export_button =
         [NSButton buttonWithTitle:NSLocalizedStringFromTable(
                                       @"Export Current Language…", @"Preferences", "Language preferences tab button")
                            target:self
                            action:@selector(onExport:)];
-    export_button.frame = NSMakeRect(18, 78, 190, 32);
-    [root addSubview:export_button];
-
     NSButton *const import_button =
         [NSButton buttonWithTitle:NSLocalizedStringFromTable(
                                       @"Import Language File…", @"Preferences", "Language preferences tab button")
                            target:self
                            action:@selector(onImport:)];
-    import_button.frame = NSMakeRect(216, 78, 190, 32);
-    [root addSubview:import_button];
 
-    NSTextField *const hint =
-        [NSTextField wrappingLabelWithString:NSLocalizedStringFromTable(
-                                                 @"A restart is required for a language change to take effect.",
-                                                 @"Preferences",
-                                                 "Language preferences tab hint")];
-    hint.font = [NSFont systemFontOfSize:11];
-    hint.textColor = NSColor.secondaryLabelColor;
-    hint.frame = NSMakeRect(20, 50, 540, 17);
-    [root addSubview:hint];
+    NCSettingsCard *const packs_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    NCSettingsRow *const pack_row = [NCSettingsRow
+        rowWithTitle:NSLocalizedStringFromTable(@"Language pack", @"Preferences", "Language preferences tab label")
+            subtitle:@" "
+        trailingView:NCSettingsTrailingCluster(@[m_PackPopup, m_RemoveButton], 8.)];
+    m_PackValue = pack_row.subtitleLabel;
+    [packs_card addRow:pack_row];
+    [packs_card
+        addRow:[NCSettingsRow
+                   rowWithTitle:NSLocalizedStringFromTable(
+                                    @"Custom translations", @"Preferences", "Language preferences export/import label")
+                       subtitle:NSLocalizedStringFromTable(
+                                    @"Export the current language, edit translations, and import the file back.",
+                                    @"Preferences",
+                                    "Language preferences tab description")
+                   trailingView:NCSettingsTrailingCluster(@[export_button, import_button], 8.)]];
+    [form addSectionWithTitle:NSLocalizedStringFromTable(
+                                  @"Language Packs", @"Preferences", "Language preferences tab title")
+                         card:packs_card
+                       footer:nil];
 
-    m_Status = [NSTextField wrappingLabelWithString:@""];
-    m_Status.font = [NSFont systemFontOfSize:11];
-    m_Status.textColor = NSColor.secondaryLabelColor;
-    m_Status.frame = NSMakeRect(20, 8, 540, 38);
-    [root addSubview:m_Status];
+    m_Status = [NCSettingsCaptionLabel captionWithText:@""];
+    [form addFullWidthView:m_Status topSpacing:10.];
 
-    // All xib-based preference tabs are 730 points wide. Keep this programmatic content at its
-    // natural width but centre it in a root of the same width, so that selecting this tab does not
-    // shrink the preferences window.
-    NSView *const content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 580, 350)];
-    for( NSView *const view in root.subviews.copy )
-        [content addSubview:view];
-    content.translatesAutoresizingMaskIntoConstraints = NO;
-    [root addSubview:content];
-    [NSLayoutConstraint activateConstraints:@[
-        [content.centerXAnchor constraintEqualToAnchor:root.centerXAnchor],
-        [content.topAnchor constraintEqualToAnchor:root.topAnchor],
-        [content.widthAnchor constraintEqualToConstant:580],
-        [content.heightAnchor constraintEqualToConstant:350],
-    ]];
-    root.frame = NSMakeRect(0, 0, 730, 350);
-
-    self.view = root;
+    [form settingsLayoutForWidth:620. minimumHeight:0.];
+    self.view = form;
     [self refresh];
 }
 

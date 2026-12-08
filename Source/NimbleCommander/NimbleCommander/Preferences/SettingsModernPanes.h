@@ -1,0 +1,28 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#pragma once
+
+#include <Cocoa/Cocoa.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Modernizes legacy XIB-backed Settings pane views into full-width macOS System Settings grouped
+// cards while preserving every Cocoa binding, outlet, action, and modal sheet from the XIB.
+NSView *NCModernizeGeneralPaneView(NSView *_legacy_view);
+NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
+                                  NSPopUpButton *_default_encoding,
+                                  NSSwitch *_prepare_ql_switch,
+                                  NSPopUpButton *_kept_ql_popup,
+                                  NSSwitch *_low_power_ql_switch);
+NSView *NCModernizeTerminalPaneView(NSView *_legacy_view);
+
+// Panels sub-pages (Behaviour, Presentation, Quick Search, Tags).
+NSView *NCModernizePanelsBehaviourPaneView(NSView *_legacy_view);
+NSView *NCModernizePanelsPresentationPaneView(NSView *_legacy_view);
+NSView *NCModernizePanelsQuickSearchPaneView(NSView *_legacy_view);
+NSView *NCModernizePanelsTagsPaneView(NSView *_legacy_view);
+
+// Wraps master-detail / table-heavy panes (Themes, Editors, Tools, Hotkeys) in a responsive
+// full-bleed container so they expand cleanly with the Settings window.
+NSView *NCModernizeMasterDetailPaneView(NSView *_legacy_view, CGFloat _min_width, CGFloat _min_height);
+
+NS_ASSUME_NONNULL_END

@@ -2,6 +2,7 @@
 #include <NimbleCommander/States/FilePanels/ExternalEditorInfo.h>
 #include "PreferencesWindowExternalEditorsTabNewEditorSheet.h"
 #include "PreferencesWindowExternalEditorsTab.h"
+#include "SettingsModernPanes.h"
 #include <Utility/StringExtras.h>
 #include <Base/debug.h>
 
@@ -72,7 +73,7 @@ static bool AskUserToDeleteEditor()
     self.TableView.doubleAction = @selector(OnTableDoubleClick:);
     self.TableView.dataSource = self;
     [self.TableView registerForDraggedTypes:@[g_TableViewDataType]];
-    [self.view layoutSubtreeIfNeeded];
+    self.view = NCModernizeMasterDetailPaneView(self.view, 540., 320.);
 }
 
 - (NSString *)identifier

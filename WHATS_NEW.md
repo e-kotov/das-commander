@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Modern macOS System Settings layout across all Settings panes.** Replaced the narrow centered
+  forms with full-width, responsive grouped cards, section headers, concise subtitles, native toggle
+  switches, and adaptive master-detail panes across General, Themes, Language, File Panels
+  (Behaviour, Layouts, Presentation, Quick Search, Tags), Viewer, Viewer Modes, Editors, Terminal,
+  Compression, Tools, and Hotkeys. Settings search indexes section breadcrumbs, row subtitles, and
+  right-aligned controls, highlighting the full row on reveal.
+
 - **Cleaner Viewer & Quick Look naming, shortcuts, and hotkey scopes.**
   - Simplified **Internal Viewer** to **Viewer** across menus, Hotkeys, and docs, and renamed both
     standalone macOS preview (`Cmd + Y`) and the Viewer's 3rd mode to **Quick Look**.
