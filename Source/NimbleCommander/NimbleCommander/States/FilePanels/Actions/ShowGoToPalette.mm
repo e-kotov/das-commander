@@ -290,7 +290,7 @@ static constexpr NSUInteger g_MaxIndexedCandidates = go_to_palette::g_MaxIndexed
 
     m_Match = _match;
     m_MetadataQuery = [NSMetadataQuery new];
-    m_MetadataQuery.searchScopes = @[NSMetadataQueryIndexedLocalComputerScope];
+    m_MetadataQuery.searchScopes = go_to_palette::IndexedFolderSearchScopes();
     m_MetadataQuery.predicate = go_to_palette::IndexedFolderPredicate(m_Search, _match);
     for( NSString *name in
          @[NSMetadataQueryDidFinishGatheringNotification, NSMetadataQueryGatheringProgressNotification] )

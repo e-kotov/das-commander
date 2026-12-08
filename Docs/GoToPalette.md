@@ -7,7 +7,8 @@ The typed path opens on the active panel's filesystem. Spotlight results always 
 
 Das Commander asks Spotlight for folder names and file URLs. It issues the query after a short pause in
 typing and shows history matches immediately. It looks up exact folder names separately so they survive
-the result limit, then ranks prefix matches ahead of other substring matches. It stops the old query
+the result limit, splits multi-word queries so each word can match anywhere in a folder name, and ranks
+exact, prefix, contiguous substring, and multi-word matches in that order. It stops the old query
 when the input changes or the palette closes. The palette reads only indexed metadata. Unindexed and
 excluded folders remain reachable by path. macOS may ask for access after you choose a destination.
 

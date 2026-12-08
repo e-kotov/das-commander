@@ -2,6 +2,7 @@
 #include "Tests.h"
 #include <NimbleCommander/Core/VFSInstanceManager.h>
 #include <NimbleCommander/States/FilePanels/GoToPalette.h>
+#include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <VFS/Native.h>
 #include <VFS/VFSListingInput.h>
@@ -485,6 +486,111 @@ TEST_CASE(PREFIX "Spotlight matches literal folder names and excludes packages")
     }]);
     CHECK(IndexedFolderPredicate(@"~/unvisited/", IndexedMatch::Substring) == nil);
     CHECK(IndexedFolderPredicate(@" ", IndexedMatch::Substring) == nil);
+}
+
+TEST_CASE(PREFIX "Spotlight search uses the local computer scope")
+{
+    NSArray<NSString *> *const scopes = IndexedFolderSearchScopes();
+    CHECK([scopes isEqualToArray:@[NSMetadataQueryLocalComputerScope]]);
+    CHECK_FALSE([scopes containsObject:NSMetadataQueryIndexedLocalComputerScope]);
+}
+
+TEST_CASE(PREFIX "Spotlight splits multi-word queries and ranks contiguous matches ahead of split matches")
+{
+    NSPredicate *const multi = IndexedFolderPredicate(@"  phds   academy  ", IndexedMatch::Substring);
+    REQUIRE(multi != nil);
+    CHECK([multi evaluateWithObject:@{
+        @"kMDItemContentType": @"public.folder",
+        NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
+    }]);
+    CHECK([multi evaluateWithObject:@{
+        @"kMDItemContentType": @"public.folder",
+        NSMetadataItemFSNameKey: @"2025-12-PHDS-Academy"
+    }]);
+    CHECK([multi
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"Academy of PHDS"}]);
+    CHECK_FALSE([multi
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"2026-12 PHDS"}]);
+    CHECK_FALSE([multi evaluateWithObject:@{
+        @"kMDItemContentType": @"com.apple.application-bundle",
+        NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
+    }]);
+
+    NSPredicate *const wild = IndexedFolderPredicate(@"café* reports", IndexedMatch::Substring);
+    REQUIRE(wild != nil);
+    CHECK([wild
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE* 2026 reports"}]);
+    CHECK_FALSE([wild
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"CAFE 2026 reports"}]);
+
+    NSPredicate *const exact = IndexedFolderPredicate(@"phds academy", IndexedMatch::Exact);
+    REQUIRE(exact != nil);
+    CHECK([exact
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"PHDS Academy"}]);
+    CHECK_FALSE([exact evaluateWithObject:@{
+        @"kMDItemContentType": @"public.folder",
+        NSMetadataItemFSNameKey: @"2026-12 PHDS Academy"
+    }]);
+
+    NSPredicate *const many_tokens = IndexedFolderPredicate(@"a b c d e f g h i", IndexedMatch::Substring);
+    REQUIRE(many_tokens != nil);
+    CHECK([many_tokens evaluateWithObject:@{
+        @"kMDItemContentType": @"public.folder",
+        NSMetadataItemFSNameKey: @"x a b c d e f g h i y"
+    }]);
+    CHECK_FALSE([many_tokens
+        evaluateWithObject:@{@"kMDItemContentType": @"public.folder", NSMetadataItemFSNameKey: @"i h g f e d c b a"}]);
+
+    const auto host = std::make_shared<CountingHost>(VFSNativeHost::UniqueTag);
+    NSArray<NSURL *> *const urls = @[
+        [NSURL fileURLWithPath:@"/a/2025-12-PHDS-Academy" isDirectory:YES],
+        [NSURL fileURLWithPath:@"/b/2026-12 PHDS Academy" isDirectory:YES],
+        [NSURL fileURLWithPath:@"/c/PHDS Academy 2026" isDirectory:YES],
+        [NSURL fileURLWithPath:@"/d/PHDS Academy" isDirectory:YES]
+    ];
+    const auto entries = IndexedFolders(urls, @"phds academy", host, {});
+    REQUIRE(entries.size() == 4);
+    CHECK([entries[0].title isEqualToString:@"PHDS Academy"]);
+    CHECK([entries[1].title isEqualToString:@"PHDS Academy 2026"]);
+    CHECK([entries[2].title isEqualToString:@"2026-12 PHDS Academy"]);
+    CHECK([entries[3].title isEqualToString:@"2025-12-PHDS-Academy"]);
+}
+
+TEST_CASE(PREFIX "Spotlight query returns indexed local folders", "[.spotlight]")
+{
+    NSMetadataQuery *const query = [NSMetadataQuery new];
+    query.searchScopes = IndexedFolderSearchScopes();
+    query.predicate = IndexedFolderPredicate(@"Applications", IndexedMatch::Exact);
+    REQUIRE(query.predicate != nil);
+
+    __block bool finished = false;
+    const id<NSObject> observer =
+        [NSNotificationCenter.defaultCenter addObserverForName:NSMetadataQueryDidFinishGatheringNotification
+                                                        object:query
+                                                         queue:nil
+                                                    usingBlock:^(NSNotification *) {
+                                                      finished = true;
+                                                    }];
+    REQUIRE([query startQuery]);
+    NSDate *const deadline = [NSDate dateWithTimeIntervalSinceNow:5.];
+    while( !finished && [NSDate.date compare:deadline] == NSOrderedAscending )
+        [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    [query disableUpdates];
+
+    bool found_applications = false;
+    for( NSUInteger i = 0; i < query.resultCount; ++i ) {
+        const auto item = nc::objc_cast<NSMetadataItem>([query resultAtIndex:i]);
+        NSString *const path = nc::objc_cast<NSString>([item valueForAttribute:NSMetadataItemPathKey]);
+        if( [path isEqualToString:@"/Applications"] || [path isEqualToString:@"/System/Applications"] ) {
+            found_applications = true;
+            break;
+        }
+    }
+    [query stopQuery];
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+
+    CHECK(finished);
+    CHECK(found_applications);
 }
 
 TEST_CASE(PREFIX "indexed results are native, deduplicated and require no VFS calls")
