@@ -19,7 +19,7 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   The Network Share dialog accepts a custom port as `host:port`. [Remote connections](Docs/Help.md#virtual-file-systems)
 - **Keep tools close to your files.** Open a terminal in the opposite panel, below the panels,
   or full-window. Preview with Quick Look, inspect text, hex and CSV tables in the viewer, or use your own
-  editors and commands. [Terminal](Docs/Help.md#integrated-terminal) · [Viewer](Docs/Help.md#integrated-viewer)
+  editors and commands. [Terminal](Docs/Help.md#integrated-terminal) · [Viewer](Docs/Help.md#viewer)
 - **Customize the workspace.** Set your own hotkeys and panel layouts, choose a theme, import a
   language pack, or bring settings over from the original Nimble Commander. The app keeps its
   settings, updates, and signed Admin Mode helper under its own identity.
@@ -29,7 +29,7 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
 
 See [What's New](WHATS_NEW.md#version-250) for the full list of changes.
 
-- **[A faster Viewer and UltraViewer](Docs/Help.md#integrated-viewer)**: the Viewer in the
+- **[A faster Viewer and Quick Look caching](Docs/Help.md#viewer)**: the Viewer in the
   opposite panel opens files at once, keeps slow previews such as EPUB and Office files ready, and
   opens each kind of file in its own mode.
 - **[Columns view](Docs/Help.md#view-modes)**: a Finder-like column view, available as a layout

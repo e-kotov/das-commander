@@ -14,6 +14,17 @@
 #include <algorithm>
 #include <utility>
 
+@interface NCViewerDisplayOnlyPopUpButton : NSPopUpButton
+@end
+
+@implementation NCViewerDisplayOnlyPopUpButton
+- (BOOL)performKeyEquivalent:(NSEvent *) [[maybe_unused]] _event
+{
+    // Mode menu key equivalents are display-only; NCViewerViewController owns shortcut dispatch.
+    return false;
+}
+@end
+
 @interface NCViewerFooter () <NSMenuDelegate>
 @end
 
@@ -111,7 +122,7 @@
     table_item.hidden = true;
     table_item.enabled = false;
 
-    m_ModeButton = [[NSPopUpButton alloc] initWithFrame:NSRect() pullsDown:false];
+    m_ModeButton = [[NCViewerDisplayOnlyPopUpButton alloc] initWithFrame:NSRect() pullsDown:false];
     m_ModeButton.imagePosition = NSNoImage;
     m_ModeButton.bordered = false;
     m_ModeButton.menu = mode_menu;

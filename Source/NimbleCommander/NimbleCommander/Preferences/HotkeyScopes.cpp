@@ -62,6 +62,26 @@ bool ScopesOverlap(const HotkeyScope _a, const HotkeyScope _b) noexcept
     return _a == _b;
 }
 
+static bool IsPaletteToggleAction(const std::string_view _id) noexcept
+{
+    return _id == "menu.command.command_palette" || _id == "menu.command.panel_folder_palette" ||
+           _id == "menu.go.go_to_palette";
+}
+
+bool ActionsCanConflict(const std::string_view _a_id,
+                        const HotkeyScope _a_scope,
+                        const std::string_view _b_id,
+                        const HotkeyScope _b_scope) noexcept
+{
+    if( ScopesOverlap(_a_scope, _b_scope) )
+        return true;
+    if( (_a_scope == HotkeyScope::CommandPalette && IsPaletteToggleAction(_b_id)) ||
+        (_b_scope == HotkeyScope::CommandPalette && IsPaletteToggleAction(_a_id)) ) {
+        return true;
+    }
+    return false;
+}
+
 std::vector<HotkeyConflict> FindConflictingEntries(const std::vector<HotkeyEntry> &_entries,
                                                    const std::string_view _candidate_id,
                                                    const HotkeyScope _candidate_scope,
@@ -74,7 +94,7 @@ std::vector<HotkeyConflict> FindConflictingEntries(const std::vector<HotkeyEntry
     for( const auto &entry : _entries ) {
         if( entry.id == _candidate_id )
             continue;
-        if( !ScopesOverlap(_candidate_scope, entry.scope) )
+        if( !ActionsCanConflict(_candidate_id, _candidate_scope, entry.id, entry.scope) )
             continue;
         if( std::ranges::find(entry.shortcuts, _shortcut) != entry.shortcuts.end() ) {
             conflicts.push_back(HotkeyConflict{

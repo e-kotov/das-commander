@@ -51,6 +51,11 @@ struct HotkeyConflict {
 // True iff shortcuts in _a and _b can be active simultaneously and therefore conflict.
 [[nodiscard]] bool ScopesOverlap(HotkeyScope _a, HotkeyScope _b) noexcept;
 
+// True iff two specific actions can conflict (includes Command Palette toggle actions such as
+// Cmd-P / Ctrl-Cmd-P / Ctrl-Cmd-G which are matched inside an open Command Palette).
+[[nodiscard]] bool
+ActionsCanConflict(std::string_view _a_id, HotkeyScope _a_scope, std::string_view _b_id, HotkeyScope _b_scope) noexcept;
+
 // Finds every entry in _entries (other than _candidate_id) whose scope overlaps _candidate_scope
 // and that currently holds _shortcut. Empty shortcuts never conflict.
 [[nodiscard]] std::vector<HotkeyConflict> FindConflictingEntries(const std::vector<HotkeyEntry> &_entries,

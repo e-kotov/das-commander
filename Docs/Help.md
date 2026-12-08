@@ -17,7 +17,7 @@ This guide covers Das Commander 2.5.0. See
 | Find files in a large folder or tree | [Quick Search](#quick-search) and [Find Files](#searching-for-files) |
 | Compare and organize | [Folder comparison](#comparing-folders), [batch rename](#batch-rename), [folder size on Space](#opening-items), and [Trash](#delete--trash) |
 | Work inside archives | [Save edited files](#saving-changes-into-archives), [edit the archive itself](#editing-archive-contents-experimental), or [create an archive](#compress) |
-| Use remote files and tools | [Network connections](#virtual-file-systems), [terminal](#integrated-terminal), [viewer](#integrated-viewer), and [external tools](#tools) |
+| Use remote files and tools | [Network connections](#virtual-file-systems), [terminal](#integrated-terminal), [viewer](#viewer), and [external tools](#tools) |
 | Customize the app | [Themes, language, and settings import](#language--importing-settings) and [hotkeys](#hotkeys) |
 | Try the latest keyboard workflows | [Unified palette and Finder reveal](#command-palette), [breadcrumbs](#header-path-bar), [detailed comparison](#comparing-folders-in-detail), [OpenSSH SFTP](#sftp-connections), and [panel command line](#command-line) |
 
@@ -939,7 +939,7 @@ Known limitations of Table mode:
 - **Rows deep in a stretch of very long rows** are read from the nearest indexed row (every 32nd), so reaching them can take a moment.
 
 The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
-Open and close it with `Space` or `F3` (`Command > Viewer`), or close with `Esc`.
+Open it with `Space` or `F3` (`Command > Viewer`), and close it with `Esc`, `F3`, or `Space` (in opposite-panel mode).
 
 - **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
 - **Next Viewer Mode (`Shift + F3`).** While the Viewer is shown in the opposite panel, cycles between Text, Hex, Quick Look, and Table without leaving the file panel.

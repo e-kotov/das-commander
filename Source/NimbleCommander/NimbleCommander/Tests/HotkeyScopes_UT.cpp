@@ -106,6 +106,49 @@ TEST_CASE(PREFIX "detects cross-scope conflicts for ViewerVisible against Global
     CHECK(FindConflictingEntries(entries, "viewer.toggle_text", HotkeyScope::ViewerVisible, ActionShortcut{}).empty());
 }
 
+TEST_CASE(PREFIX "Command Palette toggle actions conflict with palette.* actions")
+{
+    const std::vector<HotkeyEntry> entries = {
+        {.id = "menu.command.command_palette",
+         .label = "Command ▶ Command Palette",
+         .scope = HotkeyScope::Global,
+         .shortcuts = {ActionShortcut{"⌘p"}}},
+        {.id = "menu.command.panel_folder_palette",
+         .label = "Command ▶ Panel Folder Actions",
+         .scope = HotkeyScope::Global,
+         .shortcuts = {ActionShortcut{"^⌘p"}}},
+        {.id = "menu.go.go_to_palette",
+         .label = "Go ▶ Go To…",
+         .scope = HotkeyScope::Global,
+         .shortcuts = {ActionShortcut{"^⌘g"}}},
+        {.id = "palette.next_section",
+         .label = "Command Palette ▶ Next Section",
+         .scope = HotkeyScope::CommandPalette,
+         .shortcuts = {ActionShortcut{"⌘\uF701"}}},
+    };
+
+    const auto cmdp =
+        FindConflictingEntries(entries, "palette.next_section", HotkeyScope::CommandPalette, ActionShortcut{"⌘p"});
+    REQUIRE(cmdp.size() == 1);
+    CHECK(cmdp[0].id == "menu.command.command_palette");
+
+    const auto ctrl_cmdp =
+        FindConflictingEntries(entries, "palette.next_section", HotkeyScope::CommandPalette, ActionShortcut{"^⌘p"});
+    REQUIRE(ctrl_cmdp.size() == 1);
+    CHECK(ctrl_cmdp[0].id == "menu.command.panel_folder_palette");
+
+    const auto ctrl_cmdg =
+        FindConflictingEntries(entries, "palette.next_section", HotkeyScope::CommandPalette, ActionShortcut{"^⌘g"});
+    REQUIRE(ctrl_cmdg.size() == 1);
+    CHECK(ctrl_cmdg[0].id == "menu.go.go_to_palette");
+
+    // Symmetric: assigning a palette key to Command Palette toggle is also detected.
+    const auto reverse =
+        FindConflictingEntries(entries, "menu.command.command_palette", HotkeyScope::Global, ActionShortcut{"⌘\uF701"});
+    REQUIRE(reverse.size() == 1);
+    CHECK(reverse[0].id == "palette.next_section");
+}
+
 TEST_CASE(PREFIX "RemoveShortcut strips matching shortcut without disturbing others")
 {
     std::vector<ActionShortcut> shortcuts = {ActionShortcut{"⌘1"}, ActionShortcut{"⌥⌘1"}};

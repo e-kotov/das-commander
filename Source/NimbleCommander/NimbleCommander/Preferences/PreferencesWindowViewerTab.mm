@@ -197,6 +197,10 @@ NSString *QuickLookKeptTitle(int _count)
 
     constexpr CGFloat margin = 20;
     constexpr CGFloat note_indent = 20;
+    intro.preferredMaxLayoutWidth = legacy_size.width - (margin * 2);
+    for( NSTextField *const note : @[prepare_note, kept_note, low_power_note] )
+        note.preferredMaxLayoutWidth = legacy_size.width - (margin * 2) - note_indent;
+
     [NSLayoutConstraint activateConstraints:@[
         [legacy.topAnchor constraintEqualToAnchor:container.topAnchor],
         [legacy.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
@@ -233,7 +237,7 @@ NSString *QuickLookKeptTitle(int _count)
         [low_power_note.topAnchor constraintEqualToAnchor:m_QuickLookLowPower.bottomAnchor constant:3],
         [low_power_note.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:margin + note_indent],
         [low_power_note.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-margin],
-        [low_power_note.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-16],
+        [low_power_note.bottomAnchor constraintLessThanOrEqualToAnchor:container.bottomAnchor constant:-16],
     ]];
 
     self.view = container;
@@ -248,6 +252,14 @@ NSString *QuickLookKeptTitle(int _count)
     for( const char *const key : {PreparePreviewsKey, KeptPreviewsKey, InLowPowerModeKey} )
         m_QuickLookObservations.push_back(config.Observe(key, reload));
     [self reloadQuickLookCaching];
+
+    NSLayoutConstraint *const width_pin = [container.widthAnchor constraintEqualToConstant:legacy_size.width];
+    width_pin.active = true;
+    const NSSize fitting = container.fittingSize;
+    width_pin.active = false;
+    container.frame =
+        NSMakeRect(0, 0, legacy_size.width, std::max(legacy_size.height + 245.0, std::ceil(fitting.height)));
+    [container layoutSubtreeIfNeeded];
 }
 
 - (void)reloadQuickLookCaching

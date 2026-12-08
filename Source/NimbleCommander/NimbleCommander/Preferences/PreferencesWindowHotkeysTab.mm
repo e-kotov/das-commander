@@ -230,6 +230,8 @@ static NSString *ConflictTooltip(const std::vector<HotkeyConflict> &_conflicts)
     if( [alert runModal] != NSAlertFirstButtonReturn )
         return false;
 
+    bool tools_changed = false;
+    bool actions_changed = false;
     for( const auto &conflict : conflicts ) {
         if( conflict.id.starts_with("tool:") ) {
             const int tool_idx = std::atoi(conflict.id.c_str() + 5);
@@ -238,16 +240,23 @@ static NSString *ConflictTooltip(const std::vector<HotkeyConflict> &_conflicts)
                 if( updated_tool.m_Shorcut == _shortcut ) {
                     updated_tool.m_Shorcut = ActionShortcut{};
                     m_ToolsStorage().ReplaceTool(updated_tool, tool_idx);
+                    tools_changed = true;
                 }
             }
             continue;
         }
         if( const auto current = m_ActionsShortcutsManager->ShortcutsFromAction(conflict.id) ) {
             std::vector<ActionShortcut> remaining(current->begin(), current->end());
-            if( nc::preferences::RemoveShortcut(remaining, _shortcut) )
-                m_ActionsShortcutsManager->SetShortcutsOverride(conflict.id, remaining);
+            if( nc::preferences::RemoveShortcut(remaining, _shortcut) &&
+                m_ActionsShortcutsManager->SetShortcutsOverride(conflict.id, remaining) ) {
+                actions_changed = true;
+            }
         }
     }
+    if( tools_changed )
+        m_Tools = m_ToolsStorage().GetAllTools();
+    if( actions_changed )
+        [NSApp.mainMenu nc_setMenuItemShortcutsWithActionsShortcutsManager:*m_ActionsShortcutsManager];
     return true;
 }
 
@@ -557,8 +566,8 @@ static NSTextField *SpawnScopeLabel(HotkeyScope _scope)
         if( auto gtm_hk = nc::objc_cast<GTMHotKeyTextFieldCell>(tf.cell).hotKey ) {
             const auto tool_index = tf.tag;
             const auto hk = [self shortcutFromGTMHotKey:gtm_hk];
-            if( tool_index < static_cast<long>(m_Tools.size()) ) {
-                auto &tool = m_Tools[tool_index];
+            if( tool_index >= 0 && tool_index < static_cast<long>(m_Tools.size()) ) {
+                const auto tool = m_Tools[tool_index];
                 if( hk != tool->m_Shorcut ) {
                     if( ![self confirmAndResolveConflictsForId:ToolEntryId(static_cast<int>(tool_index)).UTF8String
                                                          scope:HotkeyScope::Global
@@ -566,9 +575,14 @@ static NSTextField *SpawnScopeLabel(HotkeyScope _scope)
                         [self rebuildAll];
                         return;
                     }
-                    ExternalTool changed_tool = *tool;
+                    if( tool_index >= static_cast<long>(m_Tools.size()) ) {
+                        [self rebuildAll];
+                        return;
+                    }
+                    ExternalTool changed_tool = *m_Tools[tool_index];
                     changed_tool.m_Shorcut = hk;
                     m_ToolsStorage().ReplaceTool(changed_tool, tool_index);
+                    m_Tools = m_ToolsStorage().GetAllTools();
                     [NSApp.mainMenu nc_setMenuItemShortcutsWithActionsShortcutsManager:*m_ActionsShortcutsManager];
                 }
             }
@@ -703,6 +717,11 @@ static bool ValidateNodeForFilter(const std::any &_node, NSString *_filter)
 
         const auto prettry_hotkey = node->tool->m_Shorcut.PrettyString();
         if( [prettry_hotkey rangeOfString:_filter options:NSCaseInsensitiveSearch].length != 0 )
+            return true;
+
+        const auto scope_name =
+            [NSString stringWithUTF8StdStringView:nc::preferences::ScopeDisplayName(HotkeyScope::Global)];
+        if( [scope_name rangeOfString:_filter options:NSCaseInsensitiveSearch].length != 0 )
             return true;
 
         const auto app_path = [NSString stringWithUTF8StdString:node->tool->m_ExecutablePath];

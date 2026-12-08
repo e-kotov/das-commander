@@ -1947,6 +1947,16 @@ TEST_CASE("Viewer footer displays live mode shortcuts and focus-scoped keys igno
         CHECK_FALSE(viewer.Key(@"r", NSEventModifierFlagCommand));
         CHECK_FALSE(viewer.Key(@"l", NSEventModifierFlagCommand));
 
+        // When window itself is firstResponder (e.g. Quick Look mode or newly opened floating Viewer),
+        // dedicated Viewer hosts set window.nextResponder = controller so Cmd-R still works, while
+        // opposite-panel windows do not.
+        [viewer.window makeFirstResponder:viewer.window];
+        CHECK_FALSE(viewer.Key(@"r", NSEventModifierFlagCommand));
+        NSResponder *const prev_next = viewer.window.nextResponder;
+        viewer.window.nextResponder = viewer.controller;
+        CHECK(viewer.Key(@"r", NSEventModifierFlagCommand));
+        viewer.window.nextResponder = prev_next;
+
         // When focus is inside the Viewer, Cmd-R is handled.
         [viewer.window makeFirstResponder:viewer.view.keyboardResponder];
         CHECK(viewer.Key(@"r", NSEventModifierFlagCommand));

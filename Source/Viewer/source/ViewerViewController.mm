@@ -681,6 +681,10 @@ struct BackgroundFileOpener {
     NSResponder *const responder = window.firstResponder;
     if( responder == m_View )
         return true;
+    // Dedicated Viewer hosts (Same window, Separate window, Sheet) set window.nextResponder = self;
+    // in Quick Look mode the preview view declines first responder and leaves firstResponder on window.
+    if( responder == window && window.nextResponder == self )
+        return true;
     if( NSView *const view = nc::objc_cast<NSView>(responder) )
         return [view isDescendantOf:m_View];
     return false;
