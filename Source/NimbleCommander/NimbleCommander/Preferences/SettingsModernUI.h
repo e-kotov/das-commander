@@ -72,6 +72,10 @@ NS_ASSUME_NONNULL_BEGIN
 // Lays out the form at _width and sizes its frame height cleanly without unsatisfiable constraints.
 - (void)settingsLayoutForWidth:(CGFloat)_width minimumHeight:(CGFloat)_minimum_height;
 
+// Re-runs layout at the current width and last requested minimum height (e.g. after dynamic text or
+// visibility changes inside a row or footer).
+- (void)relayout;
+
 @end
 
 // Wraps an existing full-bleed / master-detail pane view (such as Themes, Hotkeys, Editors, Tools)
@@ -97,11 +101,11 @@ NSControl *_Nullable NCSettingsFindControlByBinding(NSView *_root,
                                                     NSBindingName _binding_name,
                                                     NSString *_keypath_substring);
 
-// Finds the first descendant NSButton whose title contains _title_substring (case-insensitive).
-NSButton *_Nullable NCSettingsFindButtonByTitle(NSView *_root, NSString *_title_substring);
+// Finds the first descendant NSButton whose action equals _action.
+NSButton *_Nullable NCSettingsFindButtonByAction(NSView *_root, SEL _action);
 
-// Finds the first descendant NSTextField whose stringValue contains _substring (case-insensitive).
-NSTextField *_Nullable NCSettingsFindTextFieldByTitle(NSView *_root, NSString *_substring);
+// Finds the first descendant checkbox (non-popup NSButton) that has neither NSValueBinding nor an action.
+NSButton *_Nullable NCSettingsFindUnboundActionlessCheckbox(NSView *_root);
 
 // Builds a compact horizontal stack of trailing controls (e.g. popup + button, or field + label).
 NSStackView *NCSettingsTrailingCluster(NSArray<NSView *> *_views, CGFloat _spacing);

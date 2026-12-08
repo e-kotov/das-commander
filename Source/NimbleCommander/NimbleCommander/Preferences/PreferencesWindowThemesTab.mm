@@ -170,10 +170,10 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     [self.outlineView removeTableColumn:self.outlineView.tableColumns.firstObject]; // remove original dummy
 
     col = [[NSTableColumn alloc] initWithIdentifier:@"value"];
-    col.width = 300;
-    col.minWidth = 300;
-    col.maxWidth = 300;
-    col.resizingMask = NSTableColumnNoResizing;
+    col.width = 240;
+    col.minWidth = 180;
+    col.maxWidth = 1000;
+    col.resizingMask = NSTableColumnAutoresizingMask;
     col.editable = false;
     [self.outlineView addTableColumn:col];
 

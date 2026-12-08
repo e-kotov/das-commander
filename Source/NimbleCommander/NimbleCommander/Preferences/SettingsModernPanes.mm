@@ -89,45 +89,28 @@ NSView *NCModernizeGeneralPaneView(NSView *_legacy_view)
 
     // Data & Reset
     NCSettingsCard *const data_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
-    if( NSButton *const import_btn = NCSettingsFindButtonByTitle(_legacy_view, @"Import") ) {
+    if( NSButton *const import_btn =
+            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"ImportUpstreamSettings:")) ) {
         AddControlRow(data_card,
                       import_btn,
                       NSLocalizedStringFromTable(@"Import Settings", @"Preferences", ""),
                       NSLocalizedStringFromTable(
                           @"Import configuration from the original Nimble Commander app.", @"Preferences", ""));
     }
-    if( NSButton *const fs_reset = NCSettingsFindButtonByTitle(_legacy_view, @"Reset") ) {
-        // Distinguish "Reset" (sandbox filesystem access) from "Reset to defaults".
-        NSButton *access_btn = nil;
-        NSButton *defaults_btn = nil;
-        if( [fs_reset.title rangeOfString:@"defaults" options:NSCaseInsensitiveSearch].location == NSNotFound ) {
-            access_btn = fs_reset;
-            defaults_btn = NCSettingsFindButtonByTitle(_legacy_view, @"Reset to defaults");
-        }
-        else {
-            defaults_btn = fs_reset;
-            // Find the shorter "Reset" button separately if order differed.
-            for( NSView *sub in _legacy_view.subviews ) {
-                if( NSButton *const b = nc::objc_cast<NSButton>(sub);
-                    b && b != defaults_btn && [b.title isEqualToString:@"Reset"] ) {
-                    access_btn = b;
-                    break;
-                }
-            }
-        }
-        if( access_btn ) {
-            AddControlRow(data_card,
-                          access_btn,
-                          NSLocalizedStringFromTable(@"Granted filesystem access", @"Preferences", ""),
-                          NSLocalizedStringFromTable(@"Revoke sandboxed folder access bookmarks.", @"Preferences", ""));
-        }
-        if( defaults_btn ) {
-            AddControlRow(
-                data_card,
-                defaults_btn,
-                NSLocalizedStringFromTable(@"Reset all settings", @"Preferences", ""),
-                NSLocalizedStringFromTable(@"Restore every preference to its default value.", @"Preferences", ""));
-        }
+    if( NSButton *const access_btn =
+            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"OnFSAccessReset:")) ) {
+        AddControlRow(data_card,
+                      access_btn,
+                      NSLocalizedStringFromTable(@"Granted filesystem access", @"Preferences", ""),
+                      NSLocalizedStringFromTable(@"Revoke sandboxed folder access bookmarks.", @"Preferences", ""));
+    }
+    if( NSButton *const defaults_btn =
+            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"ResetToDefaults:")) ) {
+        AddControlRow(
+            data_card,
+            defaults_btn,
+            NSLocalizedStringFromTable(@"Reset all settings", @"Preferences", ""),
+            NSLocalizedStringFromTable(@"Restore every preference to its default value.", @"Preferences", ""));
     }
     [form addSectionWithTitle:NSLocalizedStringFromTable(@"Data & Reset", @"Preferences", "General settings section")
                          card:data_card
@@ -224,7 +207,8 @@ NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
         history,
         nc::objc_cast<NSButton>(NCSettingsFindControlByBinding(_legacy_view, NSValueBinding, @"saveFileLanguage")),
         NSLocalizedStringFromTable(@"Save language", @"Preferences", ""));
-    if( NSButton *const clear_btn = NCSettingsFindButtonByTitle(_legacy_view, @"Clear history") ) {
+    if( NSButton *const clear_btn =
+            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"ClearHistory:")) ) {
         AddControlRow(
             history,
             clear_btn,
@@ -314,7 +298,8 @@ NSView *NCModernizeTerminalPaneView(NSView *_legacy_view)
                  nc::objc_cast<NSButton>(
                      NCSettingsFindControlByBinding(_legacy_view, NSValueBinding, @"oppositePanelFollowsFolder")),
                  NSLocalizedStringFromTable(@"Opposite-panel terminal follows panel folder", @"Preferences", ""));
-    if( NSButton *const ghostty_btn = NCSettingsFindButtonByTitle(_legacy_view, @"Ghostty") ) {
+    if( NSButton *const ghostty_btn =
+            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"onToggleGhosttyBackend:")) ) {
         AddSwitchRow(appearance,
                      ghostty_btn,
                      NSLocalizedStringFromTable(@"Use Ghostty terminal backend", @"Preferences", ""),
@@ -331,6 +316,9 @@ NSView *NCModernizeTerminalPaneView(NSView *_legacy_view)
 
 NSView *NCModernizePanelsBehaviourPaneView(NSView *_legacy_view)
 {
+    // Locate the unbound, actionless notifications checkbox before AddSwitchRow unbinds other checkboxes.
+    NSButton *const show_active = NCSettingsFindUnboundActionlessCheckbox(_legacy_view);
+
     NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:g_DefaultFormWidth];
 
     // 1. Startup
@@ -371,7 +359,8 @@ NSView *NCModernizePanelsBehaviourPaneView(NSView *_legacy_view)
     if( NSControl *const concurrency =
             NCSettingsFindControlByBinding(_legacy_view, NSSelectedTagBinding, @"concurrencyPerWindow") ) {
         NCSettingsDetach(concurrency);
-        NSButton *const choose_ops = NCSettingsFindButtonByTitle(_legacy_view, @"Choose operations");
+        NSButton *const choose_ops =
+            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"onChooseOperationsConcurrency:"));
         if( choose_ops ) {
             NCSettingsDetach(choose_ops);
             [ops addRow:[NCSettingsRow rowWithTitle:NSLocalizedStringFromTable(
@@ -414,7 +403,7 @@ NSView *NCModernizePanelsBehaviourPaneView(NSView *_legacy_view)
 
     // 4. Notifications
     NCSettingsCard *const notifications = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
-    if( NSButton *const show_active = NCSettingsFindButtonByTitle(_legacy_view, @"Show when") ) {
+    if( show_active ) {
         AddSwitchRow(
             notifications,
             show_active,

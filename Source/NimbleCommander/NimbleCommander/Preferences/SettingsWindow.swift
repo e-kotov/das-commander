@@ -407,6 +407,11 @@ private final class SettingsDetailViewController: NSViewController {
     private(set) var pane: Pane?
     private let scrollView = NSScrollView()
     private let document = SettingsDetailDocumentView()
+    private var isLayingOutPane = false
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
 
     override func loadView() {
         scrollView.drawsBackground = false
@@ -425,24 +430,48 @@ private final class SettingsDetailViewController: NSViewController {
 
     func show(_ newPane: Pane) {
         _ = view
-        pane?.view.removeFromSuperview()
+        if let oldView = pane?.view {
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: oldView)
+            oldView.removeFromSuperview()
+        }
         pane = newPane
         newPane.view.autoresizingMask = []
+        newPane.view.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(paneFrameDidChange),
+                                               name: NSView.frameDidChangeNotification, object: newPane.view)
         document.addSubview(newPane.view)
         layoutPane()
         document.scroll(.zero)
     }
 
+    @objc private func paneFrameDidChange() {
+        guard !isLayingOutPane else { return }
+        isLayingOutPane = true
+        defer { isLayingOutPane = false }
+        syncDocumentToPaneSize()
+    }
+
     private func layoutPane() {
         guard let paneView = pane?.view else { return }
+        isLayingOutPane = true
+        defer { isLayingOutPane = false }
         let insets = scrollView.contentInsets
         let visible = NSSize(width: max(0, scrollView.contentView.bounds.width - insets.left - insets.right),
                              height: max(0, scrollView.contentView.bounds.height - insets.top - insets.bottom))
         if let responsive = paneView as? NCSettingsResponsiveView {
-            let targetWidth = min(max(visible.width, Metrics.detailMinimumWidth), Metrics.detailMaximumFormWidth)
+            let maxWidth = (paneView is NCSettingsFormView) ? Metrics.detailMaximumFormWidth : visible.width
+            let targetWidth = min(max(visible.width, Metrics.detailMinimumWidth), max(Metrics.detailMinimumWidth, maxWidth))
             let targetMinHeight = max(0, visible.height - Metrics.paneTopPadding - Metrics.paneBottomPadding)
             responsive.settingsLayout(forWidth: targetWidth, minimumHeight: targetMinHeight)
         }
+        syncDocumentToPaneSize()
+    }
+
+    private func syncDocumentToPaneSize() {
+        guard let paneView = pane?.view else { return }
+        let insets = scrollView.contentInsets
+        let visible = NSSize(width: max(0, scrollView.contentView.bounds.width - insets.left - insets.right),
+                             height: max(0, scrollView.contentView.bounds.height - insets.top - insets.bottom))
         let size = paneView.frame.size
         let width = max(visible.width, size.width)
         let height = max(visible.height, size.height + Metrics.paneTopPadding + Metrics.paneBottomPadding)

@@ -215,38 +215,53 @@ bool IsFilterField(NSTextField *_field)
 
 NSView *ControlRightOfLabel(NSTextField *_label);
 
-// What a label's control says about it without showing it: its tooltip, and a pop-up's choices.
+NCSettingsRow *OwningSettingsRow(NSTextField *_label)
+{
+    NSView *view = _label.superview;
+    while( view ) {
+        if( NCSettingsRow *const row = objc_cast<NCSettingsRow>(view) )
+            return row.titleLabel == _label ? row : nil;
+        view = view.superview;
+    }
+    return nil;
+}
+
+void AppendControlKeywords(NSView *_control, NSMutableArray<NSString *> *_words)
+{
+    if( !_control || _control.isHidden )
+        return;
+    if( _control.toolTip.length )
+        [_words addObject:_control.toolTip];
+    if( auto popup = objc_cast<NSPopUpButton>(_control) ) {
+        for( NSMenuItem *item in popup.itemArray )
+            if( !item.isSeparatorItem && item.title.length )
+                [_words addObject:item.title];
+    }
+    else if( auto matrix = objc_cast<NSMatrix>(_control) ) {
+        for( NSCell *cell in matrix.cells )
+            if( cell.title.length )
+                [_words addObject:cell.title];
+    }
+}
+
+// What a label's control says about it without showing it: its tooltip, pop-up choices, or radio cells.
 NSString *KeywordsForLabel(NSTextField *_label)
 {
     NSMutableArray<NSString *> *const words = [NSMutableArray array];
     if( _label.toolTip.length )
         [words addObject:_label.toolTip];
-    if( NCSettingsRow *const row = objc_cast<NCSettingsRow>(_label.superview) ) {
-        if( row.subtitleLabel.stringValue.length )
+    if( NCSettingsRow *const row = OwningSettingsRow(_label) ) {
+        if( row.subtitleLabel && !row.subtitleLabel.isHidden && row.subtitleLabel.stringValue.length )
             [words addObject:row.subtitleLabel.stringValue];
-        if( row.trailingView.toolTip.length )
-            [words addObject:row.trailingView.toolTip];
         if( row.trailingView && ![row.trailingView isKindOfClass:NSControl.class] ) {
-            for( NSView *sub in row.trailingView.subviews ) {
-                if( sub.isHidden )
-                    continue;
-                if( sub.toolTip.length )
-                    [words addObject:sub.toolTip];
-                if( auto popup = objc_cast<NSPopUpButton>(sub) )
-                    for( NSMenuItem *item in popup.itemArray )
-                        if( !item.isSeparatorItem && item.title.length )
-                            [words addObject:item.title];
-            }
+            if( row.trailingView.toolTip.length )
+                [words addObject:row.trailingView.toolTip];
+            for( NSView *sub in row.trailingView.subviews )
+                AppendControlKeywords(sub, words);
         }
     }
-    if( NSView *const control = ControlRightOfLabel(_label) ) {
-        if( control.toolTip.length )
-            [words addObject:control.toolTip];
-        if( auto popup = objc_cast<NSPopUpButton>(control) )
-            for( NSMenuItem *item in popup.itemArray )
-                if( !item.isSeparatorItem && item.title.length )
-                    [words addObject:item.title];
-    }
+    if( NSView *const control = ControlRightOfLabel(_label) )
+        AppendControlKeywords(control, words);
     return [words componentsJoinedByString:@" "];
 }
 
@@ -533,7 +548,7 @@ NSView *ControlRightOfLabel(NSTextField *_label)
     NSView *const superview = _label.superview;
     if( superview == nil )
         return nil;
-    if( NCSettingsRow *const row = objc_cast<NCSettingsRow>(superview); row && row.titleLabel == _label ) {
+    if( NCSettingsRow *const row = OwningSettingsRow(_label) ) {
         NSView *const trailing = row.trailingView;
         if( trailing && !trailing.isHidden ) {
             if( [trailing isKindOfClass:NSControl.class] )
@@ -577,8 +592,9 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
     if( target == nil || ![target isDescendantOf:_pane_view] )
         return NSZeroRect;
 
-    if( NCSettingsRow *const row = objc_cast<NCSettingsRow>(target.superview); row && row.titleLabel == target )
-        return [_pane_view convertRect:row.bounds fromView:row];
+    if( auto label = objc_cast<NSTextField>(target) )
+        if( NCSettingsRow *const row = OwningSettingsRow(label) )
+            return [_pane_view convertRect:row.bounds fromView:row];
 
     if( auto outline = objc_cast<NSOutlineView>(target); outline && _entry.outlineItem ) {
         const NSInteger row = [outline rowForItem:_entry.outlineItem];

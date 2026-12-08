@@ -165,6 +165,8 @@ void SelectValue(NSPopUpButton *_popup, id _value)
                            subtitle:@" "
                        trailingView:self.rarSupportCheckbox];
     self.helperStatusLabel = rar_row.subtitleLabel;
+    self.helperStatusLabel.stringValue = @"";
+    self.helperStatusLabel.hidden = true;
     [rar_card addRow:rar_row];
     [form addSectionWithTitle:NSLocalizedStringFromTable(
                                   @"RAR Support", @"Preferences", "Compression preferences: RAR section title")
@@ -245,37 +247,37 @@ void SelectValue(NSPopUpButton *_popup, id _value)
 
 - (void)updateHelperStatus
 {
+    NSString *status = @"";
     if( !nc::vfs::rar::IsHelperEnabled() ) {
-        self.helperStatusLabel.stringValue =
-            NSLocalizedStringFromTable(@"Disabled", @"Preferences", "Compression preferences: RAR helper status");
-        return;
+        status = NSLocalizedStringFromTable(@"Disabled", @"Preferences", "Compression preferences: RAR helper status");
     }
-
-    const std::optional<std::string> path = nc::vfs::rar::HelperPath();
-    if( !path ) {
-        self.helperStatusLabel.stringValue =
-            NSLocalizedStringFromTable(@"Not installed - the built-in RAR reader is used",
-                                       @"Preferences",
-                                       "Compression preferences: RAR helper status");
-        return;
-    }
-
-    NSString *const executable = [NSString stringWithUTF8String:path->c_str()];
-    NSString *const bundle_path = [[[executable stringByDeletingLastPathComponent] stringByDeletingLastPathComponent]
-        stringByDeletingLastPathComponent];
-    NSString *const version =
-        [[NSBundle bundleWithPath:bundle_path] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    if( version.length ) {
-        self.helperStatusLabel.stringValue =
-            [NSString stringWithFormat:NSLocalizedStringFromTable(@"Installed · version %@",
-                                                                  @"Preferences",
-                                                                  "Compression preferences: RAR helper status"),
-                                       version];
+    else if( const std::optional<std::string> path = nc::vfs::rar::HelperPath(); !path ) {
+        status = NSLocalizedStringFromTable(@"Not installed - the built-in RAR reader is used",
+                                            @"Preferences",
+                                            "Compression preferences: RAR helper status");
     }
     else {
-        self.helperStatusLabel.stringValue =
-            NSLocalizedStringFromTable(@"Installed", @"Preferences", "Compression preferences: RAR helper status");
+        NSString *const executable = [NSString stringWithUTF8String:path->c_str()];
+        NSString *const bundle_path = [[[executable stringByDeletingLastPathComponent]
+            stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
+        NSString *const version =
+            [[NSBundle bundleWithPath:bundle_path] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+        if( version.length ) {
+            status =
+                [NSString stringWithFormat:NSLocalizedStringFromTable(@"Installed · version %@",
+                                                                      @"Preferences",
+                                                                      "Compression preferences: RAR helper status"),
+                                           version];
+        }
+        else {
+            status =
+                NSLocalizedStringFromTable(@"Installed", @"Preferences", "Compression preferences: RAR helper status");
+        }
     }
+    self.helperStatusLabel.stringValue = status;
+    self.helperStatusLabel.hidden = (status.length == 0);
+    if( NCSettingsFormView *const form = nc::objc_cast<NCSettingsFormView>(self.view) )
+        [form relayout];
 }
 
 - (NSToolbarItem *)toolbarItem

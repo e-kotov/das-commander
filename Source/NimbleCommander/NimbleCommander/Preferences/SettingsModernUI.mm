@@ -4,6 +4,39 @@
 #include <algorithm>
 #include <cmath>
 
+@interface NCSettingsSwitchBoolValueTransformer : NSValueTransformer
+@end
+
+@implementation NCSettingsSwitchBoolValueTransformer
+
++ (Class)transformedValueClass
+{
+    return NSNumber.class;
+}
+
++ (BOOL)allowsReverseTransformation
+{
+    return true;
+}
+
+- (id)transformedValue:(id)_value
+{
+    if( NSNumber *const n = nc::objc_cast<NSNumber>(_value) )
+        return @(n.boolValue ? NSControlStateValueOn : NSControlStateValueOff);
+    return @(NSControlStateValueOff);
+}
+
+- (id)reverseTransformedValue:(id)_value
+{
+    // NSSwitch pushes an integer NSNumber ('q') via NSValueBinding, whereas NCConfigObjCBridge
+    // requires an explicit __NSCFBoolean ('c') to write a JSON boolean instead of a JSON integer.
+    if( NSNumber *const n = nc::objc_cast<NSNumber>(_value) )
+        return [NSNumber numberWithBool:n.integerValue != NSControlStateValueOff];
+    return [NSNumber numberWithBool:false];
+}
+
+@end
+
 namespace {
 
 constexpr CGFloat g_HorizontalMargin = 20.;
@@ -15,14 +48,28 @@ constexpr CGFloat g_RowInsetY = 9.;
 constexpr CGFloat g_RowMinHeight = 36.;
 constexpr CGFloat g_TitleTrailingGap = 16.;
 
-void MigrateBinding(NSControl *_from, NSControl *_to, NSBindingName _binding)
+bool HasRealBindingOption(NSDictionary<NSBindingOption, id> *_options, NSBindingOption _key)
+{
+    const id value = _options[_key];
+    return value != nil && value != NSNull.null;
+}
+
+void MigrateBinding(NSControl *_from, NSControl *_to, NSBindingName _binding, bool _ensure_bool_transformer = false)
 {
     NSDictionary<NSBindingInfoKey, id> *const info = [_from infoForBinding:_binding];
     if( !info )
         return;
     const id observed = info[NSObservedObjectKey];
     NSString *const key_path = info[NSObservedKeyPathKey];
-    NSDictionary<NSBindingOption, id> *const options = info[NSOptionsKey];
+    NSDictionary<NSBindingOption, id> *options = info[NSOptionsKey];
+    if( _ensure_bool_transformer && !HasRealBindingOption(options, NSValueTransformerBindingOption) &&
+        !HasRealBindingOption(options, NSValueTransformerNameBindingOption) ) {
+        NSMutableDictionary<NSBindingOption, id> *const mutable_opts =
+            options ? [options mutableCopy] : [NSMutableDictionary dictionary];
+        [mutable_opts removeObjectForKey:NSValueTransformerNameBindingOption];
+        mutable_opts[NSValueTransformerBindingOption] = [NCSettingsSwitchBoolValueTransformer new];
+        options = mutable_opts;
+    }
     if( observed && key_path ) {
         [_to bind:_binding toObject:observed withKeyPath:key_path options:options];
     }
@@ -109,37 +156,35 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
                                            forOrientation:NSLayoutConstraintOrientationHorizontal];
     [m_TitleLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow
                              forOrientation:NSLayoutConstraintOrientationHorizontal];
-    [self addSubview:m_TitleLabel];
 
+    NSMutableArray<NSView *> *const text_views = [NSMutableArray arrayWithObject:m_TitleLabel];
     if( _subtitle.length > 0 ) {
         m_SubtitleLabel = [NCSettingsCaptionLabel captionWithText:_subtitle];
         [m_SubtitleLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
                                                   forOrientation:NSLayoutConstraintOrientationHorizontal];
         [m_SubtitleLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow
                                     forOrientation:NSLayoutConstraintOrientationHorizontal];
-        [self addSubview:m_SubtitleLabel];
+        [text_views addObject:m_SubtitleLabel];
     }
+
+    // Host title and optional subtitle in a collapsing vertical stack so hiding subtitleLabel
+    // removes its height cleanly and re-centers the title.
+    NSStackView *const text_stack = [NSStackView stackViewWithViews:text_views];
+    text_stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    text_stack.alignment = NSLayoutAttributeLeading;
+    text_stack.spacing = 2.;
+    text_stack.detachesHiddenViews = true;
+    text_stack.translatesAutoresizingMaskIntoConstraints = false;
+    [self addSubview:text_stack];
 
     NSMutableArray<NSLayoutConstraint *> *const constraints = [NSMutableArray array];
     [constraints addObject:[self.heightAnchor constraintGreaterThanOrEqualToConstant:g_RowMinHeight]];
-    [constraints addObject:[m_TitleLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor
-                                                                      constant:g_RowInsetX]];
-
-    if( m_SubtitleLabel ) {
-        [constraints addObject:[m_TitleLabel.topAnchor constraintEqualToAnchor:self.topAnchor constant:g_RowInsetY]];
-        [constraints addObject:[m_SubtitleLabel.leadingAnchor constraintEqualToAnchor:m_TitleLabel.leadingAnchor]];
-        [constraints addObject:[m_SubtitleLabel.topAnchor constraintEqualToAnchor:m_TitleLabel.bottomAnchor
-                                                                         constant:2.]];
-        [constraints addObject:[m_SubtitleLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor
-                                                                                      constant:-g_RowInsetY]];
-    }
-    else {
-        [constraints addObject:[m_TitleLabel.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor
-                                                                                   constant:g_RowInsetY]];
-        [constraints addObject:[m_TitleLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor
-                                                                                   constant:-g_RowInsetY]];
-        [constraints addObject:[m_TitleLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]];
-    }
+    [constraints addObject:[text_stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:g_RowInsetX]];
+    [constraints addObject:[text_stack.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]];
+    [constraints addObject:[text_stack.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor
+                                                                             constant:g_RowInsetY]];
+    [constraints addObject:[text_stack.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor
+                                                                             constant:-g_RowInsetY]];
 
     if( _trailing_view ) {
         m_TrailingView = _trailing_view;
@@ -157,22 +202,12 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
                                                                                      constant:6.]];
         [constraints addObject:[m_TrailingView.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor
                                                                                      constant:-6.]];
-        [constraints
-            addObject:[m_TitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:m_TrailingView.leadingAnchor
-                                                                            constant:-g_TitleTrailingGap]];
-        if( m_SubtitleLabel ) {
-            [constraints
-                addObject:[m_SubtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:m_TrailingView.leadingAnchor
+        [constraints addObject:[text_stack.trailingAnchor constraintLessThanOrEqualToAnchor:m_TrailingView.leadingAnchor
                                                                                    constant:-g_TitleTrailingGap]];
-        }
     }
     else {
-        [constraints addObject:[m_TitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor
-                                                                                     constant:-g_RowInsetX]];
-        if( m_SubtitleLabel ) {
-            [constraints addObject:[m_SubtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor
-                                                                                            constant:-g_RowInsetX]];
-        }
+        [constraints addObject:[text_stack.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor
+                                                                                   constant:-g_RowInsetX]];
     }
 
     [NSLayoutConstraint activateConstraints:constraints];
@@ -184,9 +219,10 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
     CGFloat trailing_width = 0.;
     if( m_TrailingView ) {
         const CGFloat fitting = m_TrailingView.fittingSize.width;
-        trailing_width = std::max<CGFloat>(fitting, m_TrailingView.frame.size.width) + g_TitleTrailingGap;
+        const CGFloat effective = fitting > 0. ? fitting : m_TrailingView.frame.size.width;
+        trailing_width = effective + g_TitleTrailingGap;
     }
-    const CGFloat available = std::max<CGFloat>(140., _row_width - (g_RowInsetX * 2.) - trailing_width);
+    const CGFloat available = std::max<CGFloat>(80., _row_width - (g_RowInsetX * 2.) - trailing_width);
     m_TitleLabel.preferredMaxLayoutWidth = available;
     if( m_SubtitleLabel )
         m_SubtitleLabel.preferredMaxLayoutWidth = available;
@@ -295,6 +331,7 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
     NSLayoutConstraint *m_WidthConstraint;
     NSLayoutConstraint *m_FlexibleConstraint;
     CGFloat m_FlexibleMinHeight;
+    CGFloat m_LastMinHeight;
     bool m_HasSection;
 }
 
@@ -305,12 +342,14 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
         m_Cards = [NSMutableArray array];
         m_Footers = [NSMutableArray array];
         m_FlexibleMinHeight = 0.;
+        m_LastMinHeight = 0.;
         m_HasSection = false;
 
         m_Stack = [NSStackView stackViewWithViews:@[]];
         m_Stack.orientation = NSUserInterfaceLayoutOrientationVertical;
         m_Stack.alignment = NSLayoutAttributeLeading;
         m_Stack.spacing = 6.;
+        m_Stack.detachesHiddenViews = true;
         m_Stack.translatesAutoresizingMaskIntoConstraints = false;
         [self addSubview:m_Stack];
         [NSLayoutConstraint activateConstraints:@[
@@ -358,6 +397,10 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
         [m_Stack setCustomSpacing:_top_spacing afterView:m_Stack.arrangedSubviews.lastObject];
     m_HasSection = true;
     _view.translatesAutoresizingMaskIntoConstraints = false;
+    if( NCSettingsCard *const card = nc::objc_cast<NCSettingsCard>(_view) )
+        [m_Cards addObject:card];
+    else if( NCSettingsCaptionLabel *const caption = nc::objc_cast<NCSettingsCaptionLabel>(_view) )
+        [m_Footers addObject:caption];
     [m_Stack addArrangedSubview:_view];
     [_view.widthAnchor constraintEqualToAnchor:m_Stack.widthAnchor].active = true;
 }
@@ -370,6 +413,7 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
 
 - (void)settingsLayoutForWidth:(CGFloat)_width minimumHeight:(CGFloat)_minimum_height
 {
+    m_LastMinHeight = _minimum_height;
     const CGFloat clamped_width = std::max<CGFloat>(360., std::floor(_width));
     const CGFloat content_width = std::max<CGFloat>(300., clamped_width - (g_HorizontalMargin * 2.));
 
@@ -403,6 +447,12 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
     if( !NSEqualSizes(self.frame.size, target) )
         [self setFrameSize:target];
     [self layoutSubtreeIfNeeded];
+}
+
+- (void)relayout
+{
+    if( self.frame.size.width > 0. )
+        [self settingsLayoutForWidth:self.frame.size.width minimumHeight:m_LastMinHeight];
 }
 
 @end
@@ -473,7 +523,7 @@ NSSwitch *NCSettingsSwitchFromCheckbox(NSButton *_checkbox)
     sw.enabled = _checkbox.enabled;
     sw.toolTip = _checkbox.toolTip;
 
-    MigrateBinding(_checkbox, sw, NSValueBinding);
+    MigrateBinding(_checkbox, sw, NSValueBinding, /*_ensure_bool_transformer=*/true);
     MigrateBinding(_checkbox, sw, NSEnabledBinding);
     MigrateBinding(_checkbox, sw, NSHiddenBinding);
 
@@ -505,7 +555,24 @@ NSControl *_Nullable NCSettingsFindControlByBinding(NSView *_root,
     return found;
 }
 
-NSButton *_Nullable NCSettingsFindButtonByTitle(NSView *_root, NSString *_title_substring)
+NSButton *_Nullable NCSettingsFindButtonByAction(NSView *_root, SEL _action)
+{
+    if( !_action )
+        return nil;
+    __block NSButton *found = nil;
+    VisitDescendants(_root, ^(NSView *_view) {
+      if( found )
+          return;
+      NSButton *const btn = nc::objc_cast<NSButton>(_view);
+      if( !btn || [btn isKindOfClass:NSPopUpButton.class] )
+          return;
+      if( btn.action == _action )
+          found = btn;
+    });
+    return found;
+}
+
+NSButton *_Nullable NCSettingsFindUnboundActionlessCheckbox(NSView *_root)
 {
     __block NSButton *found = nil;
     VisitDescendants(_root, ^(NSView *_view) {
@@ -514,26 +581,8 @@ NSButton *_Nullable NCSettingsFindButtonByTitle(NSView *_root, NSString *_title_
       NSButton *const btn = nc::objc_cast<NSButton>(_view);
       if( !btn || [btn isKindOfClass:NSPopUpButton.class] )
           return;
-      if( btn.title &&
-          [btn.title rangeOfString:_title_substring options:NSCaseInsensitiveSearch].location != NSNotFound )
+      if( btn.action == nil && [btn infoForBinding:NSValueBinding] == nil )
           found = btn;
-    });
-    return found;
-}
-
-NSTextField *_Nullable NCSettingsFindTextFieldByTitle(NSView *_root, NSString *_substring)
-{
-    __block NSTextField *found = nil;
-    VisitDescendants(_root, ^(NSView *_view) {
-      if( found )
-          return;
-      NSTextField *const tf = nc::objc_cast<NSTextField>(_view);
-      if( !tf )
-          return;
-      if( tf.stringValue &&
-          [tf.stringValue rangeOfString:_substring options:NSCaseInsensitiveSearch].location != NSNotFound ) {
-          found = tf;
-      }
     });
     return found;
 }

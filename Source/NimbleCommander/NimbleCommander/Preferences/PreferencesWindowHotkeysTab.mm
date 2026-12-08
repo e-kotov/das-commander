@@ -470,8 +470,13 @@ static NSTextField *SpawnScopeLabel(HotkeyScope _scope)
     const NSInteger added_idx = [self.Table columnWithIdentifier:@"scope"];
     if( added_idx > 1 )
         [self.Table moveColumn:added_idx toColumn:1];
-    if( NSTableColumn *const action_col = [self.Table tableColumnWithIdentifier:@"action"] )
-        action_col.width = std::max<CGFloat>(240.0, action_col.width - 105.0);
+    if( NSTableColumn *const action_col = [self.Table tableColumnWithIdentifier:@"action"] ) {
+        action_col.minWidth = 180.;
+        action_col.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+        action_col.width = std::max<CGFloat>(200., action_col.width - 105.);
+    }
+    self.Table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
+    [self.Table sizeToFit];
 }
 
 - (NSView *)tableView:(NSTableView *) [[maybe_unused]] _table_view

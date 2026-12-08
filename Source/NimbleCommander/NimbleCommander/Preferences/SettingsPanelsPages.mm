@@ -54,16 +54,6 @@ NSString *TypeName(PanelViewLayout::Type _type)
     return @"";
 }
 
-NSTextField *Caption(NSString *_text)
-{
-    NSTextField *const label = [NSTextField wrappingLabelWithString:_text];
-    label.translatesAutoresizingMaskIntoConstraints = false;
-    label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    label.textColor = NSColor.secondaryLabelColor;
-    label.selectable = false;
-    return label;
-}
-
 } // namespace
 
 @interface NCSettingsPage : NSViewController <PreferencesViewControllerProtocol>
@@ -223,7 +213,7 @@ NSTextField *Caption(NSString *_text)
 
     NSView *const details_wrap = [[NSView alloc] initWithFrame:NSZeroRect];
     details_wrap.translatesAutoresizingMaskIntoConstraints = false;
-    m_TypeNote = Caption(@"");
+    m_TypeNote = [NCSettingsCaptionLabel captionWithText:@""];
     m_DetailsHeight = [details.heightAnchor constraintEqualToConstant:g_DetailsHeight];
     [details_wrap addSubview:details];
     [details_wrap addSubview:m_TypeNote];
@@ -237,6 +227,7 @@ NSTextField *Caption(NSString *_text)
         [m_TypeNote.topAnchor constraintEqualToAnchor:details_wrap.topAnchor constant:10.],
         [m_TypeNote.leadingAnchor constraintEqualToAnchor:details_wrap.leadingAnchor constant:g_CardInset],
         [m_TypeNote.trailingAnchor constraintEqualToAnchor:details_wrap.trailingAnchor constant:-g_CardInset],
+        [m_TypeNote.bottomAnchor constraintLessThanOrEqualToAnchor:details_wrap.bottomAnchor constant:-10.],
     ]];
     [slot_card addRow:details_wrap];
     [form addFullWidthView:slot_card topSpacing:6.];
@@ -337,7 +328,14 @@ NSTextField *Caption(NSString *_text)
     }
     if( [self.view isKindOfClass:NCSettingsFormView.class] ) {
         auto *const form = static_cast<NCSettingsFormView *>(self.view);
-        [form settingsLayoutForWidth:std::max<CGFloat>(g_PageWidth, form.frame.size.width) minimumHeight:0.];
+        const CGFloat width = form.frame.size.width > 0. ? form.frame.size.width : g_PageWidth;
+        if( !has_options ) {
+            const CGFloat note_width = std::max<CGFloat>(240., width - 40. - (g_CardInset * 2.));
+            m_TypeNote.preferredMaxLayoutWidth = note_width;
+            m_DetailsHeight.constant =
+                std::max<CGFloat>(g_NoOptionsHeight, std::ceil(m_TypeNote.fittingSize.height) + 20.);
+        }
+        [form settingsLayoutForWidth:width minimumHeight:0.];
     }
 }
 

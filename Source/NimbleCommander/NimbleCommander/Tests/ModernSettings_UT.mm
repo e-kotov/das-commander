@@ -1,9 +1,13 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Config/ConfigImpl.h>
+#include <Config/NonPersistentOverwritesStorage.h>
+#include <Config/ObjCBridge.h>
 #include <NimbleCommander/Preferences/SettingsModernPanes.h>
 #include <NimbleCommander/Preferences/SettingsModernUI.h>
 #include <NimbleCommander/Preferences/SettingsSearch.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -81,6 +85,35 @@ TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and targe
     [action_sw sendAction:action_sw.action to:action_sw.target];
     CHECK(model.actionCount == 1);
     CHECK(model.lastState == NSControlStateValueOff);
+
+    // 3. Round-trip through NCConfigObjCBridge: toggling an NSSwitch must write a JSON boolean,
+    // not a JSON integer, so Config::GetBool() observes the toggle.
+    nc::config::ConfigImpl config{R"({"viewer":{"autoRefresh":true}})",
+                                  std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    NCConfigObjCBridge *const bridge = [[NCConfigObjCBridge alloc] initWithConfig:config];
+    NSButton *const cfg_cb = [NSButton checkboxWithTitle:@"Reload" target:nil action:nil];
+    [cfg_cb bind:NSValueBinding toObject:bridge withKeyPath:@"viewer.autoRefresh" options:nil];
+
+    NSSwitch *const cfg_sw = NCSettingsSwitchFromCheckbox(cfg_cb);
+    CHECK(cfg_sw.state == NSControlStateValueOn);
+    [cfg_sw performClick:nil];
+    CHECK(cfg_sw.state == NSControlStateValueOff);
+    CHECK(config.Get("viewer.autoRefresh").GetType() == rapidjson::kFalseType);
+    CHECK(config.GetBool("viewer.autoRefresh") == false);
+    [cfg_sw performClick:nil];
+    CHECK(cfg_sw.state == NSControlStateValueOn);
+    CHECK(config.Get("viewer.autoRefresh").GetType() == rapidjson::kTrueType);
+    CHECK(config.GetBool("viewer.autoRefresh") == true);
+    [cfg_sw unbind:NSValueBinding];
+
+    // 4. Locale-independent button discovery helpers (by action and unbound/actionless checkbox).
+    NSView *const host = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 200., 100.)];
+    NSButton *const localized_btn = [NSButton buttonWithTitle:@"Zurücksetzen" target:model action:@selector(onToggle:)];
+    NSButton *const unbound_cb = [NSButton checkboxWithTitle:@"Bei Aktivität anzeigen" target:nil action:nil];
+    [host addSubview:localized_btn];
+    [host addSubview:unbound_cb];
+    CHECK(NCSettingsFindButtonByAction(host, @selector(onToggle:)) == localized_btn);
+    CHECK(NCSettingsFindUnboundActionlessCheckbox(host) == unbound_cb);
 }
 
 TEST_CASE(PREFIX "NCSettingsFormView reflows cleanly across widths and integrates with NCSettingsSearch")
@@ -150,6 +183,42 @@ TEST_CASE(PREFIX "NCSettingsFormView reflows cleanly across widths and integrate
     NCSettingsSearchEntry *const section_entry = FindEntry(entries, @"Display");
     REQUIRE(section_entry != nil);
     CHECK(!NSIsEmptyRect([NCSettingsSearch highlightRectForEntry:section_entry inPaneView:form]));
+
+    // Hiding a row subtitle collapses its height on relayout and excludes it from search indexing.
+    const CGFloat height_with_subtitle = form.frame.size.height;
+    reload_row.subtitleLabel.hidden = true;
+    [form relayout];
+    CHECK(form.frame.size.height < height_with_subtitle);
+    NSArray<NCSettingsSearchEntry *> *const after_hide =
+        [NCSettingsSearch entriesForPaneView:form
+                                  identifier:@"PreferencesWindowViewerTab"
+                                       title:@"Viewer"
+                                       group:@"Viewer"];
+    CHECK([NCSettingsSearch resultsForQuery:@"modified on disk" inEntries:after_hide].count == 0);
+
+    // Radio button cell titles inside an NSMatrix trailing view are indexed as keywords.
+    NSButtonCell *const proto = [[NSButtonCell alloc] init];
+    [proto setButtonType:NSButtonTypeRadio];
+    NSMatrix *const matrix = [[NSMatrix alloc] initWithFrame:NSMakeRect(0., 0., 180., 40.)
+                                                        mode:NSRadioModeMatrix
+                                                   prototype:proto
+                                                numberOfRows:2
+                                             numberOfColumns:1];
+    [[matrix cellAtRow:0 column:0] setTitle:@"Hollow block"];
+    [[matrix cellAtRow:1 column:0] setTitle:@"Vertical bar"];
+    [matrix sizeToCells];
+    NCSettingsCard *const radio_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [radio_card addRow:[NCSettingsRow rowWithTitle:@"Cursor style" subtitle:nil trailingView:matrix]];
+    [form addSectionWithTitle:@"Appearance" card:radio_card footer:nil];
+    [form relayout];
+    NSArray<NCSettingsSearchEntry *> *const with_radio =
+        [NCSettingsSearch entriesForPaneView:form
+                                  identifier:@"PreferencesWindowTerminalTab"
+                                       title:@"Terminal"
+                                       group:@"Integrations"];
+    const auto by_radio = EntryTitles([NCSettingsSearch resultsForQuery:@"hollow block" inEntries:with_radio]);
+    REQUIRE(!by_radio.empty());
+    CHECK(by_radio.front() == "Cursor style");
 }
 
 TEST_CASE(PREFIX "NCSettingsResponsiveContainerView expands to fill available detail width and height")

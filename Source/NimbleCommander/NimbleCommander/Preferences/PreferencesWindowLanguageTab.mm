@@ -2,6 +2,7 @@
 #include "PreferencesWindowLanguageTab.h"
 #include "SettingsModernUI.h"
 #include "../Core/LanguagePack.h"
+#include <Utility/ObjCpp.h>
 
 #include <cstdint>
 #include <limits>
@@ -48,7 +49,8 @@ struct Entry {
     m_LanguagePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     m_LanguagePopup.target = self;
     m_LanguagePopup.action = @selector(onLanguageChanged:);
-    [m_LanguagePopup.widthAnchor constraintGreaterThanOrEqualToConstant:190.].active = true;
+    [m_LanguagePopup.widthAnchor constraintGreaterThanOrEqualToConstant:150.].active = true;
+    [m_LanguagePopup.widthAnchor constraintLessThanOrEqualToConstant:190.].active = true;
 
     m_RestartButton =
         [NSButton buttonWithTitle:NSLocalizedStringFromTable(
@@ -73,7 +75,8 @@ struct Entry {
     m_PackPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     m_PackPopup.target = self;
     m_PackPopup.action = @selector(onPackSelectionChanged:);
-    [m_PackPopup.widthAnchor constraintGreaterThanOrEqualToConstant:210.].active = true;
+    [m_PackPopup.widthAnchor constraintGreaterThanOrEqualToConstant:150.].active = true;
+    [m_PackPopup.widthAnchor constraintLessThanOrEqualToConstant:190.].active = true;
 
     m_RemoveButton = [NSButton
         buttonWithTitle:NSLocalizedStringFromTable(@"Remove", @"Preferences", "Language preferences tab button")
@@ -97,22 +100,32 @@ struct Entry {
             subtitle:@" "
         trailingView:NCSettingsTrailingCluster(@[m_PackPopup, m_RemoveButton], 8.)];
     m_PackValue = pack_row.subtitleLabel;
+    m_PackValue.stringValue = @"";
+    m_PackValue.hidden = true;
     [packs_card addRow:pack_row];
+    [packs_card addRow:[NCSettingsRow rowWithTitle:NSLocalizedStringFromTable(@"Export current language",
+                                                                              @"Preferences",
+                                                                              "Language preferences export label")
+                                          subtitle:NSLocalizedStringFromTable(
+                                                       @"Save the current localization as JSON to edit translations.",
+                                                       @"Preferences",
+                                                       "Language preferences export description")
+                                      trailingView:export_button]];
     [packs_card
         addRow:[NCSettingsRow
                    rowWithTitle:NSLocalizedStringFromTable(
-                                    @"Custom translations", @"Preferences", "Language preferences export/import label")
-                       subtitle:NSLocalizedStringFromTable(
-                                    @"Export the current language, edit translations, and import the file back.",
-                                    @"Preferences",
-                                    "Language preferences tab description")
-                   trailingView:NCSettingsTrailingCluster(@[export_button, import_button], 8.)]];
+                                    @"Import language file", @"Preferences", "Language preferences import label")
+                       subtitle:NSLocalizedStringFromTable(@"Install a translated JSON file as a custom language pack.",
+                                                           @"Preferences",
+                                                           "Language preferences import description")
+                   trailingView:import_button]];
     [form addSectionWithTitle:NSLocalizedStringFromTable(
                                   @"Language Packs", @"Preferences", "Language preferences tab title")
                          card:packs_card
                        footer:nil];
 
     m_Status = [NCSettingsCaptionLabel captionWithText:@""];
+    m_Status.hidden = true;
     [form addFullWidthView:m_Status topSpacing:10.];
 
     [form settingsLayoutForWidth:620. minimumHeight:0.];
@@ -188,6 +201,9 @@ struct Entry {
         m_PackPopup.enabled = NO;
         m_RemoveButton.enabled = NO;
         m_PackValue.stringValue = @"";
+        m_PackValue.hidden = true;
+        if( NCSettingsFormView *const form = nc::objc_cast<NCSettingsFormView>(self.view) )
+            [form relayout];
     }
     else {
         m_PackPopup.enabled = YES;
@@ -202,6 +218,9 @@ struct Entry {
     const NSInteger index = m_PackPopup.indexOfSelectedItem;
     if( index < 0 || index >= static_cast<NSInteger>(m_Packs.size()) ) {
         m_PackValue.stringValue = @"";
+        m_PackValue.hidden = true;
+        if( NCSettingsFormView *const form = nc::objc_cast<NCSettingsFormView>(self.view) )
+            [form relayout];
         return;
     }
     const nc::lang::PackInfo &pack = m_Packs[static_cast<std::size_t>(index)];
@@ -230,11 +249,18 @@ struct Entry {
                                              NSLocalizedStringFromTable(
                                                  @"in use", @"Preferences", "Language preferences tab status")];
     m_PackValue.stringValue = info;
+    m_PackValue.hidden = (info.length == 0);
+    if( NCSettingsFormView *const form = nc::objc_cast<NCSettingsFormView>(self.view) )
+        [form relayout];
 }
 
 - (void)setStatus:(NSString *)_status
 {
-    m_Status.stringValue = _status ?: @"";
+    NSString *const text = _status ?: @"";
+    m_Status.stringValue = text;
+    m_Status.hidden = (text.length == 0);
+    if( NCSettingsFormView *const form = nc::objc_cast<NCSettingsFormView>(self.view) )
+        [form relayout];
 }
 
 - (void)offerRestart

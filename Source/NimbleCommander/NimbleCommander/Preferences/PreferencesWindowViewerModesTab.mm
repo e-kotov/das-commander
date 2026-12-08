@@ -5,6 +5,7 @@
 #include <Config/Config.h>
 #include <Viewer/FileTypeMode.h>
 #include <Viewer/Localizable.h>
+#include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <utility>
 #include <variant>
@@ -209,7 +210,9 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     m_NewExtension.target = self;
     m_NewExtension.action = @selector(addExtension:);
     m_NewExtension.translatesAutoresizingMaskIntoConstraints = false;
-    [m_NewExtension.widthAnchor constraintEqualToConstant:130.].active = true;
+    [m_NewExtension.widthAnchor constraintGreaterThanOrEqualToConstant:110.].active = true;
+    [m_NewExtension setContentHuggingPriority:NSLayoutPriorityDefaultLow
+                               forOrientation:NSLayoutConstraintOrientationHorizontal];
     m_NewExtensionMode = MakeModePopUp(false);
     [m_NewExtensionMode selectItemWithTag:std::to_underlying(ViewMode::Text)];
     m_NewExtensionMode.translatesAutoresizingMaskIntoConstraints = false;
@@ -224,32 +227,44 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
                                                   action:@selector(resetToDefaults:)];
     NSTextField *const opens_as = [NSTextField labelWithString:NSLocalizedString(@"opens as", "Viewer Modes")];
 
-    NSView *const bar = [[NSView alloc] initWithFrame:NSZeroRect];
-    bar.translatesAutoresizingMaskIntoConstraints = false;
-    for( NSView *v in @[m_NewExtension, opens_as, m_NewExtensionMode, add, m_Remove, defaults] ) {
+    NSView *const add_bar = [[NSView alloc] initWithFrame:NSZeroRect];
+    add_bar.translatesAutoresizingMaskIntoConstraints = false;
+    for( NSView *v in @[m_NewExtension, opens_as, m_NewExtensionMode, add] ) {
         v.translatesAutoresizingMaskIntoConstraints = false;
-        [bar addSubview:v];
+        [add_bar addSubview:v];
     }
     [NSLayoutConstraint activateConstraints:@[
-        [bar.heightAnchor constraintEqualToConstant:38.],
-        [m_NewExtension.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:12.],
-        [m_NewExtension.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
-        [opens_as.leadingAnchor constraintEqualToAnchor:m_NewExtension.trailingAnchor constant:6.],
+        [add_bar.heightAnchor constraintEqualToConstant:38.],
+        [m_NewExtension.leadingAnchor constraintEqualToAnchor:add_bar.leadingAnchor constant:14.],
+        [m_NewExtension.centerYAnchor constraintEqualToAnchor:add_bar.centerYAnchor],
+        [opens_as.leadingAnchor constraintEqualToAnchor:m_NewExtension.trailingAnchor constant:8.],
         [opens_as.firstBaselineAnchor constraintEqualToAnchor:m_NewExtension.firstBaselineAnchor],
-        [m_NewExtensionMode.leadingAnchor constraintEqualToAnchor:opens_as.trailingAnchor constant:6.],
-        [m_NewExtensionMode.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
-        [add.leadingAnchor constraintEqualToAnchor:m_NewExtensionMode.trailingAnchor constant:6.],
-        [add.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
-        [m_Remove.leadingAnchor constraintEqualToAnchor:add.trailingAnchor constant:4.],
-        [m_Remove.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
-        [defaults.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-12.],
-        [defaults.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [m_NewExtensionMode.leadingAnchor constraintEqualToAnchor:opens_as.trailingAnchor constant:8.],
+        [m_NewExtensionMode.centerYAnchor constraintEqualToAnchor:add_bar.centerYAnchor],
+        [add.leadingAnchor constraintEqualToAnchor:m_NewExtensionMode.trailingAnchor constant:8.],
+        [add.trailingAnchor constraintEqualToAnchor:add_bar.trailingAnchor constant:-14.],
+        [add.centerYAnchor constraintEqualToAnchor:add_bar.centerYAnchor],
+    ]];
+
+    NSView *const actions_bar = [[NSView alloc] initWithFrame:NSZeroRect];
+    actions_bar.translatesAutoresizingMaskIntoConstraints = false;
+    for( NSView *v in @[m_Remove, defaults] ) {
+        v.translatesAutoresizingMaskIntoConstraints = false;
+        [actions_bar addSubview:v];
+    }
+    [NSLayoutConstraint activateConstraints:@[
+        [actions_bar.heightAnchor constraintEqualToConstant:36.],
+        [m_Remove.leadingAnchor constraintEqualToAnchor:actions_bar.leadingAnchor constant:14.],
+        [m_Remove.centerYAnchor constraintEqualToAnchor:actions_bar.centerYAnchor],
+        [defaults.trailingAnchor constraintEqualToAnchor:actions_bar.trailingAnchor constant:-14.],
+        [defaults.centerYAnchor constraintEqualToAnchor:actions_bar.centerYAnchor],
         [defaults.leadingAnchor constraintGreaterThanOrEqualToAnchor:m_Remove.trailingAnchor constant:8.],
     ]];
 
     NCSettingsCard *const rules_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
     [rules_card addRow:scroll];
-    [rules_card addRow:bar];
+    [rules_card addRow:add_bar];
+    [rules_card addRow:actions_bar];
 
     [form addSectionWithTitle:NSLocalizedString(@"File Type & Extension Rules", "Viewer Modes section")
                          card:rules_card
@@ -283,7 +298,9 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     const auto &config = GlobalConfig();
     const auto forced = ForcedViewerMode(config);
     [m_ForcePopUp selectItemWithTag:forced ? std::to_underlying(*forced) : AutomaticFileTypeMode];
-    m_ForceNote.hidden = !forced;
+    const bool note_hidden = !forced;
+    const bool note_changed = (m_ForceNote.hidden != note_hidden);
+    m_ForceNote.hidden = note_hidden;
     m_Remember.state = config.GetBool(RememberFileTypeModesKey) ? NSControlStateValueOn : NSControlStateValueOff;
 
     m_Rows.clear();
@@ -304,6 +321,10 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
         std::holds_alternative<ExtensionMode>(m_Rows[selected]) )
         [m_Table selectRowIndexes:[NSIndexSet indexSetWithIndex:selected] byExtendingSelection:false];
     [self updateRemoveButton];
+    if( note_changed ) {
+        if( NCSettingsFormView *const form = nc::objc_cast<NCSettingsFormView>(self.view) )
+            [form relayout];
+    }
 }
 
 - (void)updateRemoveButton

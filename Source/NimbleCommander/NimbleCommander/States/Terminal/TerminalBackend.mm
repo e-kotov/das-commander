@@ -44,7 +44,7 @@ TerminalBackend SelectedTerminalBackend()
 #if defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY
 
 @interface NCTerminalBackendPreferencesHelper ()
-- (void)onToggleGhosttyBackend:(NSButton *)_sender;
+- (void)onToggleGhosttyBackend:(id)_sender;
 @end
 
 @implementation NCTerminalBackendPreferencesHelper
@@ -98,9 +98,14 @@ TerminalBackend SelectedTerminalBackend()
     return helper;
 }
 
-- (void)onToggleGhosttyBackend:(NSButton *)_sender
+- (void)onToggleGhosttyBackend:(id)_sender
 {
-    const bool enable_ghostty = (_sender.state == NSControlStateValueOn);
+    NSControlStateValue state = NSControlStateValueOff;
+    if( [_sender isKindOfClass:NSSwitch.class] )
+        state = static_cast<NSSwitch *>(_sender).state;
+    else if( [_sender isKindOfClass:NSButton.class] )
+        state = static_cast<NSButton *>(_sender).state;
+    const bool enable_ghostty = (state == NSControlStateValueOn);
     GlobalConfig().Set(nc::term::kConfigTerminalBackend, enable_ghostty ? "ghostty" : "legacy");
 }
 
