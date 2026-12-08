@@ -28,9 +28,14 @@ var viewId = 0;              // 0 = file order
 var viewCount = 0;           // rows in the current non-zero view
 var sortColIndex = -1;
 var sortAsc = true;
+var appliedSortCol = -1;
+var appliedSortAsc = true;
 var filterText = '';
 var queryBusy = '';          // '', 'Filtering…' or 'Sorting…'
+var queryError = '';
 var querySeq = 0;
+var logicalPos = 0;          // unscaled top-of-viewport offset in logical pixels
+var lastScrollTop = 0;       // last physical container.scrollTop written or synced
 
 var chunks = [];             // cached row ranges: { view, start, rows, ids, chars, used }
 var pending = [];            // requested row ranges: { view, start, end }
@@ -86,9 +91,14 @@ function csvClear() {
   viewCount = 0;
   sortColIndex = -1;
   sortAsc = true;
+  appliedSortCol = -1;
+  appliedSortAsc = true;
   filterText = '';
   queryBusy = '';
+  queryError = '';
   querySeq++;
+  logicalPos = 0;
+  lastScrollTop = 0;
   chunks = [];
   pending = [];
   emptyReplies = [];
@@ -129,20 +139,55 @@ function csvApplyTheme(theme) {
   if (theme.fontSize) body.style.setProperty('--cell-font-size', theme.fontSize + 'px');
 }
 
-// Keyboard scrolling, sent while the filter field does not have the focus.
-function csvKey(key) {
-  var page = Math.max(ROW_H, container.clientHeight - HEADER_H - ROW_H);
-  switch (key) {
-    case 'up': container.scrollTop -= ROW_H; break;
-    case 'down': container.scrollTop += ROW_H; break;
-    case 'left': container.scrollLeft -= 60; break;
-    case 'right': container.scrollLeft += 60; break;
-    case 'pageUp': container.scrollTop -= page; break;
-    case 'pageDown': container.scrollTop += page; break;
-    case 'home': container.scrollTop = 0; break;
-    case 'end': container.scrollTop = container.scrollHeight; break;
+function scrollMetrics() {
+  var n = rowCount();
+  var fullHeight = n * ROW_H;
+  var height = Math.min(fullHeight, MAX_SCROLL_PX);
+  var viewport = Math.max(0, container.clientHeight - HEADER_H);
+  var maxScroll = Math.max(0, height - viewport);
+  var fullMax = Math.max(0, fullHeight - viewport);
+  return { n: n, fullHeight: fullHeight, height: height, viewport: viewport, maxScroll: maxScroll, fullMax: fullMax };
+}
+
+function syncLogicalFromScrollTop(m) {
+  var s = container.scrollTop;
+  if (Math.abs(s - lastScrollTop) > 0.5) {
+    logicalPos = (m.fullHeight > m.height && m.maxScroll > 0)
+      ? Math.min(m.fullMax, s * m.fullMax / m.maxScroll)
+      : Math.min(m.fullMax, s);
+    lastScrollTop = s;
+  } else {
+    logicalPos = Math.max(0, Math.min(m.fullMax, logicalPos));
   }
+}
+
+function scrollToLogical(target) {
+  var m = scrollMetrics();
+  logicalPos = Math.max(0, Math.min(m.fullMax, target));
+  var s = (m.fullHeight > m.height && m.fullMax > 0) ? (logicalPos * m.maxScroll / m.fullMax) : logicalPos;
+  container.scrollTop = s;
+  lastScrollTop = container.scrollTop;
   render();
+}
+
+// Keyboard scrolling, sent while the filter field does not have the focus.
+// Moves in logical rows rather than physical scroll pixels, so Arrow and Page keys step accurately
+// even when fullHeight exceeds MAX_SCROLL_PX.
+function csvKey(key) {
+  var m = scrollMetrics();
+  syncLogicalFromScrollTop(m);
+  var visibleRows = Math.max(1, Math.floor(m.viewport / ROW_H));
+  var page = Math.max(ROW_H, (visibleRows - 1) * ROW_H);
+  switch (key) {
+    case 'up': scrollToLogical(logicalPos - ROW_H); return;
+    case 'down': scrollToLogical(logicalPos + ROW_H); return;
+    case 'left': container.scrollLeft -= 60; render(); return;
+    case 'right': container.scrollLeft += 60; render(); return;
+    case 'pageUp': scrollToLogical(logicalPos - page); return;
+    case 'pageDown': scrollToLogical(logicalPos + page); return;
+    case 'home': scrollToLogical(0); return;
+    case 'end': scrollToLogical(m.fullMax); return;
+  }
 }
 
 function csvFocusFilter() {
@@ -376,23 +421,19 @@ function scheduleRender() {
 
 function render() {
   if (!generation || errorText) return;
-  var n = rowCount();
-  var fullHeight = n * ROW_H;
-  var height = Math.min(fullHeight, MAX_SCROLL_PX);
-  var viewport = Math.max(0, container.clientHeight - HEADER_H);
+  var m = scrollMetrics();
+  var n = m.n;
+  var height = m.height;
+  var viewport = m.viewport;
+  syncLogicalFromScrollTop(m);
   var s = container.scrollTop;
+  var p = logicalPos;
 
-  // Position within the full (unscaled) table that is at the top of the viewport.
-  var p = s;
-  if (fullHeight > height) {
-    var maxScroll = height - viewport;
-    var fullMax = fullHeight - viewport;
-    p = maxScroll > 0 ? Math.min(fullMax, s * fullMax / maxScroll) : 0;
-  }
   var first = Math.min(Math.floor(p / ROW_H), Math.max(0, n - 1));
   var sub = p - first * ROW_H;
   var visible = Math.ceil(viewport / ROW_H) + 1;
-  var start = Math.max(0, first - BUFFER_ROWS);
+  var above = Math.min(BUFFER_ROWS, Math.floor(Math.max(0, s - sub) / ROW_H));
+  var start = Math.max(0, first - above);
   var end = Math.min(n, first + visible + BUFFER_ROWS);
 
   var top = Math.max(0, s - sub - (first - start) * ROW_H);
@@ -510,14 +551,28 @@ function setFilter(query) {
 function runQuery(label) {
   var seq = ++querySeq;
   queryBusy = label;
+  queryError = '';
   updateStatus();
   post({ op: 'query', filter: filterText, sortColumn: sortColIndex, ascending: sortAsc }).then(function(reply) {
     if (seq !== querySeq || !reply || reply.cancelled || reply.stale) return;
     queryBusy = '';
+    if (reply.error) {
+      queryError = reply.error;
+      sortColIndex = appliedSortCol;
+      sortAsc = appliedSortAsc;
+      updateSortIndicators();
+      updateStatus();
+      return;
+    }
+    queryError = '';
+    appliedSortCol = sortColIndex;
+    appliedSortAsc = sortAsc;
     viewId = reply.view;
     viewCount = reply.count || 0;
     renderKey = '';
+    logicalPos = 0;
     container.scrollTop = 0;
+    lastScrollTop = 0;
     render();
     updateStatus();
   }, function() {
@@ -543,7 +598,10 @@ function updateStatus() {
   el.textContent = parts.join(' · ');
 
   var notice = document.getElementById('truncation-notice');
-  if (totalCols > colCount) {
+  if (queryError) {
+    notice.textContent = queryError;
+    notice.style.display = 'block';
+  } else if (totalCols > colCount) {
     notice.textContent = 'Showing first ' + fmt(colCount) + ' of ' + fmt(totalCols) + ' columns';
     notice.style.display = 'block';
   } else {

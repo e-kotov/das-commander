@@ -721,12 +721,14 @@ public final class TableModeHost: NSView {
             let started = nowMS()
             Self.queryQueue.async { [weak self] in
                 QueryStatistics.shared.begin()
+                var memoryLimitReached = false
                 let view =
                     cancellation.isCancelled
                     ? nil
                     : document.makeView(
                         filter: filter, sortColumn: sortColumn, ascending: ascending,
-                        isCancelled: { cancellation.isCancelled })
+                        isCancelled: { cancellation.isCancelled },
+                        onMemoryLimitReached: { memoryLimitReached = true })
                 QueryStatistics.shared.end()
                 DispatchQueue.main.async { [weak self] in
                     guard let self else {
@@ -734,7 +736,18 @@ public final class TableModeHost: NSView {
                         return
                     }
                     defer { self.reopenIfSourceChanged(document, generation: generation) }
-                    guard let view, !cancellation.isCancelled, let session = self.current(generation) else {
+                    guard !cancellation.isCancelled, let session = self.current(generation) else {
+                        reply(["cancelled": true], nil)
+                        return
+                    }
+                    if memoryLimitReached {
+                        let action = sortColumn != nil ? "sort" : "filter"
+                        reply([
+                            "error": "Too much data to \(action) within the memory limit. Narrow the filter and try again."
+                        ], nil)
+                        return
+                    }
+                    guard let view else {
                         reply(["cancelled": true], nil)
                         return
                     }

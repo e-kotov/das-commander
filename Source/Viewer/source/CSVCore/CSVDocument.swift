@@ -178,6 +178,14 @@ final class CSVDocument {
     /// Default limit on the file bytes behind one page of rows (see `pageRows`).
     static let maxPageBytes = 4 << 20
 
+    /// Default memory budget for a filter/sort query (`rowIDs`, `byteRanges`, sort keys and
+    /// scratch arrays), so sorting or filtering large files cannot exhaust memory.
+    static let maxQueryMemoryBytes = 128 << 20
+
+    /// Maximum size of a single row buffered during a filter/sort scan; larger rows stop the
+    /// query with `onMemoryLimitReached` instead of growing an unfinished-row buffer without bound.
+    static let maxQueryRowBytes = 16 << 20
+
     /// Bytes read at a time while converting a UTF-16 file, between cancellation checks.
     static let openChunkSize = 4 << 20
 
@@ -352,10 +360,14 @@ final class CSVDocument {
     }
 
     /// Opens a file; a `.tsv` or `.tab` file prefers tab when the delimiter is detected.
-    convenience init(url: URL, delimiter: UInt8? = nil) throws {
+    convenience init(
+        url: URL, delimiter: UInt8? = nil, isCancelled: () -> Bool = { false }
+    ) throws {
         let ext = url.pathExtension.lowercased()
         let preferred: UInt8? = (ext == "tsv" || ext == "tab") ? 0x09 : nil
-        try self.init(source: CSVFileSource(url: url), delimiter: delimiter, preferredDelimiter: preferred)
+        try self.init(
+            source: CSVFileSource(url: url), delimiter: delimiter, preferredDelimiter: preferred,
+            isCancelled: isCancelled)
     }
 
     // MARK: Index
@@ -602,13 +614,16 @@ final class CSVDocument {
     }
 
     /// The field as text, cut to `maxLength` characters plus "…". Only a bounded prefix of a
-    /// long field is decoded.
+    /// long field is decoded, using the same encoding decision as filtering and sorting.
     static func displayText(_ field: UnsafeBufferPointer<UInt8>, maxLength: Int) -> String {
+        let encoding = CSVTextDecoder.encoding(of: field)
         // Byte count bounds character count, so only long fields need cutting.
-        guard field.count > maxLength else { return CSVTextDecoder.string(field) }
+        guard field.count > maxLength else { return CSVTextDecoder.string(field, encoding: encoding) }
         let maxBytes = maxLength > Int.max / 4 ? Int.max : maxLength * 4
-        let head = CSVTextDecoder.prefix(field, maxBytes: maxBytes)
-        let s = CSVTextDecoder.string(head)
+        let head = encoding == .utf8
+            ? CSVTextDecoder.prefix(field, maxBytes: maxBytes)
+            : UnsafeBufferPointer(rebasing: field[0..<min(field.count, maxBytes)])
+        let s = CSVTextDecoder.string(head, encoding: encoding)
         if s.count > maxLength { return String(s.prefix(maxLength)) + "…" }
         return head.count < field.count ? s + "…" : s
     }
@@ -689,10 +704,15 @@ final class CSVDocument {
     ///
     /// - Parameters:
     ///   - limit: consider only the first `limit` data rows.
-    /// - Returns: `nil` if cancelled.
+    ///   - maxMemoryBytes: approximate memory ceiling for matching rows, sort keys, and sort
+    ///     scratch space; if exceeded, stops immediately, calls `onMemoryLimitReached`, and
+    ///     returns `nil`.
+    /// - Returns: `nil` if cancelled or if `maxMemoryBytes` is exceeded.
     func makeView(
         filter: String, sortColumn: Int?, ascending: Bool, limit: Int = .max,
-        isCancelled: () -> Bool = { false }
+        maxMemoryBytes: Int = CSVDocument.maxQueryMemoryBytes,
+        isCancelled: () -> Bool = { false },
+        onMemoryLimitReached: () -> Void = {}
     ) -> CSVRowView? {
         if isCancelled() { return nil }
         let needle = filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -702,12 +722,28 @@ final class CSVDocument {
         let shown = columnCount
         let sortCol = sortColumn.flatMap { $0 >= 0 && $0 < shown ? $0 : nil }
         let delim = delimiter
+        let cellLimit = maxCellLength
         var cancelled = false
+        var memoryLimitReached = false
+        var usedMemory = 0
+        let fixedRowCost =
+            MemoryLayout<Int32>.stride + MemoryLayout<Range<Int>>.stride
+            + (sortCol != nil
+                ? MemoryLayout<CSVSortKey>.stride + MemoryLayout<Int>.stride
+                    + MemoryLayout<Int32>.stride + MemoryLayout<Range<Int>>.stride
+                : 0)
         var matcher = CSVTextMatcher(needle)
 
+        let queryRowLimit = min(maxMemoryBytes, Self.maxQueryRowBytes)
         Self.forEachRow(
-            in: source, delimiter: delim, from: dataStart, isCancelled: isCancelled,
-            onShortRead: { noteSourceChanged() }
+            in: source, delimiter: delim, from: dataStart, maxRowBytes: queryRowLimit,
+            isCancelled: isCancelled, onShortRead: { noteSourceChanged() },
+            onRowLimitReached: {
+                memoryLimitReached = true
+                ids.removeAll()
+                ranges.removeAll()
+                keys.removeAll()
+            }
         ) { fileRow, range, bytes in
             if fileRow == 0 { return true } // header
             let dataRow = fileRow - 1
@@ -738,27 +774,59 @@ final class CSVDocument {
                 }
                 guard matched else { return true }
             }
+            var rowCost = fixedRowCost
+            var sortKey: CSVSortKey?
             if let col = sortCol {
                 var index = 0
                 var value = ""
                 CSVRowParser.parseRow(bytes, delimiter: delim) { field in
-                    if index == col { value = CSVTextDecoder.string(field) }
+                    if index == col { value = Self.sortText(field, maxLength: cellLimit) }
                     index += 1
                 }
-                keys.append(CSVSortKey(value))
+                let key = CSVSortKey(value)
+                let textBytes = key.text.utf8.count
+                if textBytes > 0 { rowCost += textBytes + (textBytes > 15 ? 16 : 0) }
+                sortKey = key
             }
+            if usedMemory > maxMemoryBytes - rowCost {
+                memoryLimitReached = true
+                ids.removeAll()
+                ranges.removeAll()
+                keys.removeAll()
+                return false
+            }
+            usedMemory += rowCost
+            if let sortKey { keys.append(sortKey) }
             ids.append(Int32(truncatingIfNeeded: dataRow))
             ranges.append(range)
             return true
+        }
+        if memoryLimitReached {
+            onMemoryLimitReached()
+            return nil
         }
         if cancelled || isCancelled() { return nil }
 
         if sortCol != nil {
             guard let order = Self.sortedOrder(keys, ascending: ascending, isCancelled: isCancelled) else { return nil }
+            keys.removeAll()
             ids = order.map { ids[$0] }
             ranges = order.map { ranges[$0] }
         }
         return CSVRowView(rowIDs: ids, byteRanges: ranges)
+    }
+
+    /// Decodes a field for sorting with the same encoding decision and length bound as display,
+    /// without adding a trailing ellipsis.
+    private static func sortText(_ field: UnsafeBufferPointer<UInt8>, maxLength: Int) -> String {
+        let encoding = CSVTextDecoder.encoding(of: field)
+        guard field.count > maxLength else { return CSVTextDecoder.string(field, encoding: encoding) }
+        let maxBytes = maxLength > Int.max / 4 ? Int.max : maxLength * 4
+        let head = encoding == .utf8
+            ? CSVTextDecoder.prefix(field, maxBytes: maxBytes)
+            : UnsafeBufferPointer(rebasing: field[0..<min(field.count, maxBytes)])
+        let s = CSVTextDecoder.string(head, encoding: encoding)
+        return s.count > maxLength ? String(s.prefix(maxLength)) : s
     }
 
     /// The order of `keys`: blanks last in both directions, ties in their original order.
@@ -787,19 +855,39 @@ final class CSVDocument {
     }
 
     /// Reads the file sequentially and calls `body` with each non-blank row's number
-    /// (0 = header), byte range and bytes. Return `false` from `body` to stop. Reading also
-    /// stops, between chunks, once `isCancelled` returns true.
+    /// (0 = header), byte range and bytes (bounded by `maxRowBytes` so a huge unfinished row
+    /// cannot grow memory without bound). If `onRowLimitReached` is provided, a row longer than
+    /// `maxRowBytes` stops the scan immediately and invokes it; otherwise the delivered bytes
+    /// are capped at `maxRowBytes`. Return `false` from `body` to stop. Reading also stops,
+    /// between chunks, once `isCancelled` returns true.
     static func forEachRow(
         in source: CSVByteSource, delimiter: UInt8, from offset: Int, chunkSize: Int = 8 << 20,
+        maxRowBytes: Int = CSVDocument.maxQueryRowBytes,
         isCancelled: () -> Bool = { false }, onShortRead: () -> Void = {},
+        onRowLimitReached: (() -> Void)? = nil,
         _ body: (Int, Range<Int>, UnsafeBufferPointer<UInt8>) -> Bool
     ) {
         var scanner = CSVRowBoundaryScanner(delimiter: delimiter, startOffset: offset)
-        var buffer: [UInt8] = []   // bytes from `bufferStart` on
-        var bufferStart = offset
+        let cap = max(0, maxRowBytes)
+        let keepLimit = cap >= Int.max - 3 ? Int.max : cap + 3
+        var pending: [UInt8] = []   // bounded prefix of a row started in an earlier chunk
+        var pendingCapped = false
         var position = offset
         var rowNumber = 0
         var stopped = false
+
+        func deliver(_ row: Int, _ range: Range<Int>, _ slice: UnsafeBufferPointer<UInt8>) -> Bool {
+            if let onRowLimitReached, range.count > cap {
+                onRowLimitReached()
+                return false
+            }
+            if range.count <= cap || slice.count <= cap {
+                return body(row, range, slice)
+            }
+            let end = CSVTextDecoder.cutPoint(slice, at: cap)
+            return body(row, range, UnsafeBufferPointer(rebasing: slice[0..<end]))
+        }
+
         while !stopped, !isCancelled() {
             let expected = min(chunkSize, max(0, source.size - position))
             let chunk = source.read(offset: position, count: chunkSize)
@@ -808,28 +896,57 @@ final class CSVDocument {
             // dropped, as the indexer does.
             let shortRead = chunk.count < expected
             if shortRead { onShortRead() }
-            buffer.append(contentsOf: chunk)
             let chunkStart = position
             position += chunk.count
-            let start = bufferStart
-            buffer.withUnsafeBufferPointer { buf in
+            chunk.withUnsafeBufferPointer { fresh in
                 // Rows are handed to `body` as soon as they are found, so no list of rows builds up.
                 let onRow: (Range<Int>) -> Bool = { r in
-                    let slice = UnsafeBufferPointer(rebasing: buf[(r.lowerBound - start)..<(r.upperBound - start)])
-                    let goOn = body(rowNumber, r, slice)
+                    let goOn: Bool
+                    if r.lowerBound >= chunkStart {
+                        let lo = r.lowerBound - chunkStart
+                        let hi = min(r.upperBound - chunkStart, lo + min(r.count, keepLimit))
+                        goOn = deliver(rowNumber, r, UnsafeBufferPointer(rebasing: fresh[lo..<hi]))
+                    } else {
+                        if !pendingCapped, pending.count < keepLimit {
+                            let take = min(r.upperBound - chunkStart, keepLimit - pending.count)
+                            if take > 0 { pending.append(contentsOf: fresh[0..<take]) }
+                        }
+                        goOn = pending.withUnsafeBufferPointer { buf in deliver(rowNumber, r, buf) }
+                        pending.removeAll(keepingCapacity: true)
+                        pendingCapped = false
+                    }
                     rowNumber += 1
                     if !goOn { stopped = true }
                     return goOn
                 }
-                let fresh = UnsafeBufferPointer(rebasing: buf[(chunkStart - start)...])
                 scanner.feed(fresh, base: chunkStart, onRow: onRow)
                 if atEnd, !shortRead, !stopped { scanner.finish(at: position, onRow: onRow) }
+                if !atEnd, !stopped {
+                    // Keep only the bounded start of an unfinished row for the next round.
+                    let unfinishedStart = scanner.rowStart
+                    if unfinishedStart >= position {
+                        pending.removeAll(keepingCapacity: true)
+                        pendingCapped = false
+                    } else if let onRowLimitReached, position - unfinishedStart > cap {
+                        pending.removeAll()
+                        pendingCapped = false
+                        onRowLimitReached()
+                        stopped = true
+                    } else if unfinishedStart >= chunkStart {
+                        pending.removeAll(keepingCapacity: true)
+                        let lo = unfinishedStart - chunkStart
+                        let avail = fresh.count - lo
+                        let take = min(avail, keepLimit)
+                        if take > 0 { pending.append(contentsOf: fresh[lo..<(lo + take)]) }
+                        pendingCapped = avail >= keepLimit
+                    } else if !pendingCapped, pending.count < keepLimit {
+                        let take = min(fresh.count, keepLimit - pending.count)
+                        if take > 0 { pending.append(contentsOf: fresh[0..<take]) }
+                        if pending.count >= keepLimit { pendingCapped = true }
+                    }
+                }
             }
             if atEnd { break }
-            // Keep only the unfinished row for the next round.
-            let keepFrom = scanner.rowStart
-            buffer.removeFirst(keepFrom - bufferStart)
-            bufferStart = keepFrom
         }
     }
 }
@@ -976,19 +1093,79 @@ struct CSVRowView {
     var count: Int { rowIDs.count }
 }
 
-/// Sort key. Ascending order puts numbers (by value) before text; text sorts ignoring case
-/// and accents. Descending order is the exact reverse (text first), as in spreadsheets.
-/// Blank cells are placed last by `CSVDocument.makeView` whatever the direction.
+/// Sort key. Ascending order puts numbers (by exact 64-bit integer value, or finite Double)
+/// before text; text sorts ignoring case and accents. Descending order is the exact reverse
+/// (text first), as in spreadsheets. Blank cells are placed last by `CSVDocument.makeView`
+/// whatever the direction.
 struct CSVSortKey {
-    let number: Double?
+    enum Number: Equatable {
+        case int(Int64)
+        case uint(UInt64) // integers strictly greater than Int64.max
+        case double(Double)
+
+        func compare(_ other: Number) -> Int {
+            switch (self, other) {
+            case let (.int(a), .int(b)):
+                return a < b ? -1 : (a > b ? 1 : 0)
+            case let (.uint(a), .uint(b)):
+                return a < b ? -1 : (a > b ? 1 : 0)
+            case (.int, .uint):
+                return -1
+            case (.uint, .int):
+                return 1
+            case let (.double(a), .double(b)):
+                return a < b ? -1 : (a > b ? 1 : 0)
+            case let (.int(a), .double(b)):
+                return Self.compareInt64ToDouble(a, b)
+            case let (.double(a), .int(b)):
+                return -Self.compareInt64ToDouble(b, a)
+            case let (.uint(a), .double(b)):
+                return Self.compareUInt64ToDouble(a, b)
+            case let (.double(a), .uint(b)):
+                return -Self.compareUInt64ToDouble(b, a)
+            }
+        }
+
+        /// Exact real-number comparison between an `Int64` and a finite `Double`, preserving
+        /// strict weak ordering even beyond 2^53.
+        private static func compareInt64ToDouble(_ a: Int64, _ b: Double) -> Int {
+            // -2^63 and +2^63 are both exact in IEEE 754 binary64.
+            if b < -9_223_372_036_854_775_808.0 { return 1 }
+            if b >= 9_223_372_036_854_775_808.0 { return -1 }
+            let floored = b.rounded(.down)
+            let bi = Int64(floored)
+            if a < bi { return -1 }
+            if a > bi { return 1 }
+            return b > floored ? -1 : 0
+        }
+
+        private static func compareUInt64ToDouble(_ a: UInt64, _ b: Double) -> Int {
+            if b < 0.0 { return 1 }
+            // 2^64 is exact in IEEE 754 binary64.
+            if b >= 18_446_744_073_709_551_616.0 { return -1 }
+            let floored = b.rounded(.down)
+            let bu = UInt64(floored)
+            if a < bu { return -1 }
+            if a > bu { return 1 }
+            return b > floored ? -1 : 0
+        }
+    }
+
+    let number: Number?
     let text: String
     let isEmpty: Bool
 
     init(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
         isEmpty = trimmed.isEmpty
-        if !trimmed.isEmpty, let d = Double(trimmed), d.isFinite {
-            number = d
+        if !trimmed.isEmpty, let i = Int64(trimmed) {
+            number = .int(i)
+            text = ""
+        } else if !trimmed.isEmpty, let u = UInt64(trimmed) {
+            number = .uint(u)
+            text = ""
+        } else if !trimmed.isEmpty, let d = Double(trimmed), d.isFinite {
+            number = .double(d)
             text = ""
         } else {
             number = nil
@@ -998,7 +1175,7 @@ struct CSVSortKey {
 
     func compare(_ other: CSVSortKey) -> Int {
         switch (number, other.number) {
-        case let (a?, b?): return a < b ? -1 : (a > b ? 1 : 0)
+        case let (a?, b?): return a.compare(b)
         case (.some, .none): return -1
         case (.none, .some): return 1
         case (.none, .none): return text < other.text ? -1 : (text > other.text ? 1 : 0)

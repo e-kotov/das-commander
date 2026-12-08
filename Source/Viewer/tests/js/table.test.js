@@ -32,7 +32,11 @@ function makePage(opts) {
   const host = {
     postMessage(m) {
       return new Promise(resolve => {
-        if (m.op === 'query') { resolve({ view: ++lastView, count: opts.total }); return; }
+        if (m.op === 'query') {
+          if (opts.queryError) { resolve({ error: opts.queryError }); return; }
+          resolve({ view: ++lastView, count: opts.total });
+          return;
+        }
         if (m.op === 'cell') { cellRequests.push(m); resolve({ text: 'full text of ' + m.row + ':' + m.column }); return; }
         if (m.op !== 'rows') { resolve(null); return; }
         requests.push({ start: m.start, count: m.count });
@@ -84,7 +88,7 @@ function makePage(opts) {
   const rowH = vm.runInContext('ROW_H', ctx);
   const visible = Math.ceil((VIEWPORT_PX - vm.runInContext('HEADER_H', ctx)) / rowH) + 1;
   return {
-    ctx, requests, cellRequests, cssVars,
+    ctx, els, requests, cellRequests, cssVars,
     // Delivers replies (all, or the first `n`) and lets the page react.
     // At most 2,000 replies per call, so that a page that keeps asking cannot hang the test.
     async deliver(n) {
@@ -235,6 +239,49 @@ const tests = {
     const p = makePage({ total: 300, pageSize: 200, pageBytes: 3_000, rowText: i => 'y'.repeat(1000 + i) });
     for (let r = 0; r < 300; r += 20) { p.scrollToRow(r); await p.settle(); }
     for (let i = 270; i < 300; i++) assert.strictEqual(p.row(i), String(i));
+  },
+
+  async 'arrow and page keys step by logical rows on a 2.1M-row table'() {
+    const p = makePage({ total: 2_100_000, pageSize: 200, pageBytes: 1e9, rowText: i => 'r' + i });
+    // Simulate WebKit integer-pixel rounding on scrollTop.
+    const container = p.els['table-container'];
+    let rawScrollTop = 0;
+    Object.defineProperty(container, 'scrollTop', {
+      get() { return rawScrollTop; },
+      set(v) { rawScrollTop = Math.max(0, Math.round(v)); },
+    });
+    const rowH = vm.runInContext('ROW_H', p.ctx);
+    const headerH = vm.runInContext('HEADER_H', p.ctx);
+    const pageRows = Math.floor((VIEWPORT_PX - headerH) / rowH) - 1;
+
+    for (let step = 1; step <= 5; step++) {
+      p.ctx.csvKey('down');
+      assert.strictEqual(Math.round(vm.runInContext('logicalPos', p.ctx) / rowH), step);
+      assert.strictEqual(vm.runInContext('shownRows.lo', p.ctx), step);
+    }
+    p.ctx.csvKey('pageDown');
+    assert.strictEqual(Math.round(vm.runInContext('logicalPos', p.ctx) / rowH), 5 + pageRows);
+    p.ctx.csvKey('up');
+    assert.strictEqual(Math.round(vm.runInContext('logicalPos', p.ctx) / rowH), 4 + pageRows);
+    p.ctx.csvKey('pageUp');
+    assert.strictEqual(Math.round(vm.runInContext('logicalPos', p.ctx) / rowH), 4);
+    p.ctx.csvKey('end');
+    assert.strictEqual(vm.runInContext('shownRows.hi', p.ctx), 2_100_000);
+    p.ctx.csvKey('home');
+    assert.strictEqual(vm.runInContext('logicalPos', p.ctx), 0);
+  },
+
+  async 'query memory limit error is shown and preserves active view'() {
+    const p = makePage({
+      total: 100, pageSize: 50, pageBytes: 1e9, rowText: () => 'x',
+      queryError: 'Too much data to sort within the memory limit. Narrow the filter and try again.',
+    });
+    p.ctx.sortBy(1);
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(p.els['truncation-notice'].style.display, 'block');
+    assert.ok(p.els['truncation-notice'].textContent.includes('memory limit'));
+    assert.strictEqual(vm.runInContext('viewId', p.ctx), 0);
+    assert.strictEqual(vm.runInContext('sortColIndex', p.ctx), -1);
   },
 };
 

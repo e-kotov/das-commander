@@ -226,18 +226,37 @@ enum CSVTextDecoder {
     /// The encoding a field is shown in.
     enum FieldEncoding { case utf8, windows1252, latin1 }
 
+    /// Maximum prefix of a field inspected to pick its encoding, so display and filtering
+    /// always make the same encoding choice on long fields without scanning megabytes per cell.
+    static let encodingSampleBytes = 8 << 10
+
     static func string(_ bytes: UnsafeBufferPointer<UInt8>) -> String {
+        string(bytes, encoding: encoding(of: bytes))
+    }
+
+    static func string(_ bytes: UnsafeBufferPointer<UInt8>, encoding: FieldEncoding) -> String {
         if bytes.isEmpty { return "" }
         if isASCII(bytes) { return String(decoding: bytes, as: UTF8.self) }
-        if let s = String(bytes: bytes, encoding: .utf8) { return s }
-        if let s = String(bytes: bytes, encoding: .windowsCP1252) { return s }
-        return String(bytes: bytes, encoding: .isoLatin1) ?? String(decoding: bytes, as: UTF8.self)
+        switch encoding {
+        case .utf8:
+            return String(decoding: bytes, as: UTF8.self)
+        case .windows1252:
+            return String(bytes: bytes, encoding: .windowsCP1252)
+                ?? String(bytes: bytes, encoding: .isoLatin1)
+                ?? String(decoding: bytes, as: UTF8.self)
+        case .latin1:
+            return String(bytes: bytes, encoding: .isoLatin1)
+                ?? String(decoding: bytes, as: UTF8.self)
+        }
     }
 
     /// The encoding `string(_:)` uses for these bytes (ASCII counts as UTF-8).
+    /// Inspects at most `encodingSampleBytes` bytes (cut at a UTF-8 boundary) so display,
+    /// sorting, and filtering always agree on the encoding of a long field.
     static func encoding(of bytes: UnsafeBufferPointer<UInt8>) -> FieldEncoding {
-        if isASCII(bytes) || String(bytes: bytes, encoding: .utf8) != nil { return .utf8 }
-        return String(bytes: bytes, encoding: .windowsCP1252) != nil ? .windows1252 : .latin1
+        let sample = prefix(bytes, maxBytes: encodingSampleBytes)
+        if isASCII(sample) || String(bytes: sample, encoding: .utf8) != nil { return .utf8 }
+        return String(bytes: sample, encoding: .windowsCP1252) != nil ? .windows1252 : .latin1
     }
 
     static func isASCII(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
