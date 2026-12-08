@@ -559,6 +559,21 @@ NSControl *_Nullable NCSettingsFindControlByBinding(NSView *_root,
     return found;
 }
 
+NSControl *_Nullable NCSettingsFindControlByAction(NSView *_root, SEL _action)
+{
+    if( !_action )
+        return nil;
+    __block NSControl *found = nil;
+    VisitDescendants(_root, ^(NSView *_view) {
+      if( found )
+          return;
+      NSControl *const control = nc::objc_cast<NSControl>(_view);
+      if( control && control.action == _action )
+          found = control;
+    });
+    return found;
+}
+
 NSButton *_Nullable NCSettingsFindButtonByAction(NSView *_root, SEL _action)
 {
     if( !_action )

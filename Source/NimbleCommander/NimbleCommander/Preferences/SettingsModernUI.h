@@ -101,7 +101,10 @@ NSControl *_Nullable NCSettingsFindControlByBinding(NSView *_root,
                                                     NSBindingName _binding_name,
                                                     NSString *_keypath_substring);
 
-// Finds the first descendant NSButton whose action equals _action.
+// Finds the first descendant NSControl whose action equals _action.
+NSControl *_Nullable NCSettingsFindControlByAction(NSView *_root, SEL _action);
+
+// Finds the first descendant NSButton (excluding NSPopUpButton) whose action equals _action.
 NSButton *_Nullable NCSettingsFindButtonByAction(NSView *_root, SEL _action);
 
 // Finds the first descendant checkbox (non-popup NSButton) that has neither NSValueBinding nor an action.

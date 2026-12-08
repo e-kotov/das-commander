@@ -298,12 +298,12 @@ NSView *NCModernizeTerminalPaneView(NSView *_legacy_view)
                  nc::objc_cast<NSButton>(
                      NCSettingsFindControlByBinding(_legacy_view, NSValueBinding, @"oppositePanelFollowsFolder")),
                  NSLocalizedStringFromTable(@"Opposite-panel terminal follows panel folder", @"Preferences", ""));
-    if( NSButton *const ghostty_btn =
-            NCSettingsFindButtonByAction(_legacy_view, NSSelectorFromString(@"onToggleGhosttyBackend:")) ) {
-        AddSwitchRow(appearance,
-                     ghostty_btn,
-                     NSLocalizedStringFromTable(@"Use Ghostty terminal backend", @"Preferences", ""),
-                     NSLocalizedStringFromTable(@"Applies to new windows and terminal sessions.", @"Preferences", ""));
+    if( NSControl *const backend_popup =
+            NCSettingsFindControlByAction(_legacy_view, NSSelectorFromString(@"onSelectTerminalBackend:")) ) {
+        AddControlRow(appearance,
+                      backend_popup,
+                      NSLocalizedStringFromTable(@"Terminal backend", @"Preferences", ""),
+                      NSLocalizedStringFromTable(@"Applies to new windows and terminal sessions.", @"Preferences", ""));
     }
     [form addSectionWithTitle:NSLocalizedStringFromTable(
                                   @"Appearance & Behaviour", @"Preferences", "Terminal settings section")
