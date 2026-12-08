@@ -241,3 +241,60 @@ TEST_CASE(PREFIX "NCSettingsResponsiveContainerView expands to fill available de
     CHECK(container.frame.size.width == 556.);
     CHECK(container.frame.size.height == 336.);
 }
+
+TEST_CASE(PREFIX "NCSettingsDetach preserves intrinsic content size after prior legacy layout")
+{
+    // Simulate a legacy XIB view that has already run layoutSubtreeIfNeeded (generating internal
+    // NSContentSizeLayoutConstraint objects) before its controls are migrated into modern rows.
+    NSView *const legacy = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 600., 200.)];
+
+    NSTextField *const path_field = [NSTextField textFieldWithString:@""];
+    path_field.editable = true;
+    path_field.bezeled = true;
+    path_field.usesSingleLineMode = true;
+    path_field.translatesAutoresizingMaskIntoConstraints = false;
+    [path_field.widthAnchor constraintEqualToConstant:300.].active = true;
+
+    NSPopUpButton *const count_popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
+    [count_popup addItemsWithTitles:@[@"1", @"2", @"3", @"4", @"5"]];
+    count_popup.translatesAutoresizingMaskIntoConstraints = false;
+
+    NSButton *const choose_btn = [NSButton buttonWithTitle:@"Choose operations..." target:nil action:nil];
+    choose_btn.translatesAutoresizingMaskIntoConstraints = false;
+    [choose_btn.widthAnchor constraintGreaterThanOrEqualToConstant:80.].active = true;
+
+    [legacy addSubview:path_field];
+    [legacy addSubview:count_popup];
+    [legacy addSubview:choose_btn];
+    [NSLayoutConstraint activateConstraints:@[
+        [path_field.topAnchor constraintEqualToAnchor:legacy.topAnchor constant:10.],
+        [path_field.leadingAnchor constraintEqualToAnchor:legacy.leadingAnchor constant:10.],
+        [count_popup.topAnchor constraintEqualToAnchor:path_field.bottomAnchor constant:10.],
+        [count_popup.leadingAnchor constraintEqualToAnchor:legacy.leadingAnchor constant:10.],
+        [choose_btn.centerYAnchor constraintEqualToAnchor:count_popup.centerYAnchor],
+        [choose_btn.leadingAnchor constraintEqualToAnchor:count_popup.trailingAnchor constant:8.],
+    ]];
+    [legacy layoutSubtreeIfNeeded];
+
+    NCSettingsDetach(path_field);
+    [path_field.widthAnchor constraintEqualToConstant:220.].active = true;
+    NCSettingsDetach(count_popup);
+    NCSettingsDetach(choose_btn);
+
+    NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:620.];
+    NCSettingsCard *const card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [card addRow:[NCSettingsRow rowWithTitle:@"Default left panel path" subtitle:nil trailingView:path_field]];
+    [card addRow:[NCSettingsRow rowWithTitle:@"Simultaneous operations per window"
+                                    subtitle:nil
+                                trailingView:NCSettingsTrailingCluster(@[count_popup, choose_btn], 8.)]];
+    [form addSectionWithTitle:@"Startup" card:card footer:nil];
+
+    [form settingsLayoutForWidth:620. minimumHeight:0.];
+    CHECK(path_field.frame.size.width == 220.);
+    CHECK(path_field.frame.size.height >= 20.);
+    CHECK(count_popup.frame.size.width >= 40.);
+    CHECK(count_popup.frame.size.width <= 120.);
+    CHECK(count_popup.frame.size.height >= 20.);
+    CHECK(choose_btn.frame.size.width >= 100.);
+    CHECK(choose_btn.frame.size.height >= 20.);
+}

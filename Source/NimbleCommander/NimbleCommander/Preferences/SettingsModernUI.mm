@@ -504,7 +504,10 @@ void NCSettingsDetach(NSView *_view)
     [_view removeFromSuperview];
     NSMutableArray<NSLayoutConstraint *> *const own = [NSMutableArray array];
     for( NSLayoutConstraint *constraint in _view.constraints ) {
-        if( constraint.firstItem == _view && constraint.secondItem == nil &&
+        // Only remove explicit XIB/user constraints, never AppKit's internal NSContentSizeLayoutConstraint
+        // or NSAutoresizingMaskLayoutConstraint subclasses created during prior layout passes.
+        if( [constraint isMemberOfClass:NSLayoutConstraint.class] && constraint.firstItem == _view &&
+            constraint.secondItem == nil &&
             (constraint.firstAttribute == NSLayoutAttributeWidth ||
              constraint.firstAttribute == NSLayoutAttributeHeight) ) {
             [own addObject:constraint];
@@ -512,6 +515,7 @@ void NCSettingsDetach(NSView *_view)
     }
     [NSLayoutConstraint deactivateConstraints:own];
     _view.translatesAutoresizingMaskIntoConstraints = false;
+    [_view invalidateIntrinsicContentSize];
 }
 
 NSSwitch *NCSettingsSwitchFromCheckbox(NSButton *_checkbox)
@@ -589,12 +593,17 @@ NSButton *_Nullable NCSettingsFindUnboundActionlessCheckbox(NSView *_root)
 
 NSStackView *NCSettingsTrailingCluster(NSArray<NSView *> *_views, CGFloat _spacing)
 {
-    for( NSView *v in _views )
+    for( NSView *v in _views ) {
         v.translatesAutoresizingMaskIntoConstraints = false;
+        [v setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+        [v setContentCompressionResistancePriority:NSLayoutPriorityRequired
+                                    forOrientation:NSLayoutConstraintOrientationHorizontal];
+    }
     NSStackView *const stack = [NSStackView stackViewWithViews:_views];
     stack.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     stack.alignment = NSLayoutAttributeCenterY;
     stack.spacing = _spacing;
+    [stack setHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
     stack.translatesAutoresizingMaskIntoConstraints = false;
     return stack;
 }
