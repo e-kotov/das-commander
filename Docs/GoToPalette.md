@@ -6,8 +6,10 @@ on Spotlight-indexed volumes, or enter an explicit path beginning with `/`, `~/`
 The typed path opens on the active panel's filesystem. Spotlight results always open on the local filesystem.
 
 Das Commander asks Spotlight for folder names and file URLs. It issues the query after a short pause in
-typing and shows history matches immediately. It looks up exact folder names separately so they survive
-the result limit, then ranks prefix matches ahead of other substring matches. It stops the old query
+typing and shows history matches immediately. It looks up exact folder names first, then contiguous
+substring matches, and for multi-word queries fills any remaining slots with all-words matches so loose
+hits cannot crowd out exact or contiguous names within the result limit. Results are ranked as exact,
+prefix, contiguous substring, and multi-word matches in that order. It stops the old query
 when the input changes or the palette closes. The palette reads only indexed metadata. Unindexed and
 excluded folders remain reachable by path. macOS may ask for access after you choose a destination.
 

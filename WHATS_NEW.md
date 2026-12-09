@@ -1,5 +1,12 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Spotlight folder search in the command palette.** Fixed the Spotlight query scope so **Indexed
+  Folders** returns folders on macOS instead of empty results, and split multi-word queries so
+  searches such as `2026 phds` or `phds academy` match folder names whose words are separated by
+  spaces, hyphens or underscores.
+
 ## Version 2.5.0
 
 - **Settings in groups.** The Settings sidebar now groups its pages under General, File Panels,
