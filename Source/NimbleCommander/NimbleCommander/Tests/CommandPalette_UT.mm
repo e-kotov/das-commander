@@ -156,7 +156,10 @@ TEST_CASE(PREFIX "Space can open the Internal Viewer through its panel key")
         nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, config};
     const auto defaults = manager.ShortcutsFromAction("panel.show_internal_viewer");
     REQUIRE(defaults);
-    CHECK(std::ranges::all_of(*defaults, [](const ActionShortcut &_sc) { return !static_cast<bool>(_sc); }));
+    CHECK(*defaults == nc::utility::ActionsShortcutsManager::Shortcuts{ActionShortcut{" "}});
+    const auto ql_defaults = manager.ShortcutsFromAction("panel.show_preview");
+    REQUIRE(ql_defaults);
+    CHECK(std::ranges::all_of(*ql_defaults, [](const ActionShortcut &_sc) { return !static_cast<bool>(_sc); }));
 
     int performed = 0;
     nc::panel::PanelActionsMap actions;
@@ -178,14 +181,14 @@ TEST_CASE(PREFIX "Space can open the Internal Viewer through its panel key")
         actionsShortcutsManager:manager];
     NSEvent *const space = PaletteKey(@" ", 49, 0);
 
-    // Space taken off Show Preview, and not yet given to the Internal Viewer: nobody bids.
-    REQUIRE(manager.SetShortcutsOverride("panel.show_preview", std::span<const ActionShortcut>{}));
-    CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::Skip);
-
-    REQUIRE(manager.SetShortcutOverride("panel.show_internal_viewer", ActionShortcut{" "}));
+    // Default Space binding opens the Viewer.
     CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::High);
     [dispatcher handleKeyDown:space forPanelView:nil];
     CHECK(performed == 1);
+
+    // Clearing the panel Viewer key leaves Space unbound.
+    REQUIRE(manager.SetShortcutsOverride("panel.show_internal_viewer", std::span<const ActionShortcut>{}));
+    CHECK([dispatcher bidForHandlingKeyDown:space forPanelView:nil] == priority::Skip);
 }
 
 TEST_CASE(PREFIX "Space on a folder calculates its size, also when it opens the Internal Viewer")

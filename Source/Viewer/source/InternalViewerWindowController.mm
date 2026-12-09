@@ -85,6 +85,7 @@
             [delegate viewerWindowWillShow:self];
 
     [self showWindow:self];
+    [self.window makeFirstResponder:self.viewerView.keyboardResponder];
 }
 
 - (void)windowWillClose:(NSNotification *) [[maybe_unused]] _notification

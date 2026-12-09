@@ -938,13 +938,13 @@
       }
     },
     "894.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Preview\"; ObjectID = \"894\";",
+      "comment" : "Class = \"NSMenuItem\"; title = \"Quick Look\"; ObjectID = \"894\";",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Preview"
+            "value" : "Quick Look"
           }
         }
       }
@@ -986,13 +986,13 @@
       }
     },
     "905.title" : {
-      "comment" : "Class = \"NSMenuItem\"; title = \"Internal Viewer\"; ObjectID = \"905\";",
+      "comment" : "Class = \"NSMenuItem\"; title = \"Viewer\"; ObjectID = \"905\";",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Internal Viewer"
+            "value" : "Viewer"
           }
         }
       }

@@ -82,7 +82,6 @@
 		CF0A480F2BDD9F9900833160 /* PreferencesWindowToolsTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFB791821D1CFD8D0018CAC3 /* PreferencesWindowToolsTab.mm */; };
 		CF0A48102BDD9F9D00833160 /* PreferencesWindowViewerTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF4E563D1D5064FE00452912 /* PreferencesWindowViewerTab.mm */; };
 		DAC0F04B0000000000000F03 /* PreferencesWindowViewerModesTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000F02 /* PreferencesWindowViewerModesTab.mm */; };
-		DAC0F04B0000000000000F13 /* PreferencesWindowUltraViewerTab.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000F12 /* PreferencesWindowUltraViewerTab.mm */; };
 		CF0A48112BDD9FA300833160 /* MainWindow.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2441DFBEE340039A104 /* MainWindow.mm */; };
 		CF0A48122BDD9FA700833160 /* MainWindowController.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2461DFBEE340039A104 /* MainWindowController.mm */; };
 		CF0A48132BDD9FAC00833160 /* MainWindowInternalViewerState.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF1E3D191D5AD3C600609ADB /* MainWindowInternalViewerState.mm */; };
@@ -443,6 +442,8 @@
 		DA5E77500000000000000003 /* SettingsSearch.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000002 /* SettingsSearch.mm */; };
 		DA5E77500000000000000005 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000004 /* SettingsWindow.swift */; };
 		DA5E77500000000000000007 /* SettingsSearch_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000006 /* SettingsSearch_UT.mm */; };
+		DA5E77700000000000000003 /* HotkeyScopes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77700000000000000002 /* HotkeyScopes.cpp */; };
+		DA5E77700000000000000005 /* HotkeyScopes_UT.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77700000000000000004 /* HotkeyScopes_UT.cpp */; };
 		DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000102 /* CompareFolders.mm */; };
 		DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000202 /* OpenWithPicker.mm */; };
 		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
@@ -1117,10 +1118,8 @@
 		CD5E7A110000000000000002 /* PreferencesWindowCompressionTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowCompressionTab.mm; path = NimbleCommander/Preferences/PreferencesWindowCompressionTab.mm; sourceTree = SOURCE_ROOT; };
 		CF4E563C1D5064FE00452912 /* PreferencesWindowViewerTab.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PreferencesWindowViewerTab.h; path = NimbleCommander/Preferences/PreferencesWindowViewerTab.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000F01 /* PreferencesWindowViewerModesTab.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PreferencesWindowViewerModesTab.h; path = NimbleCommander/Preferences/PreferencesWindowViewerModesTab.h; sourceTree = SOURCE_ROOT; };
-		DAC0F04B0000000000000F11 /* PreferencesWindowUltraViewerTab.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PreferencesWindowUltraViewerTab.h; path = NimbleCommander/Preferences/PreferencesWindowUltraViewerTab.h; sourceTree = SOURCE_ROOT; };
 		CF4E563D1D5064FE00452912 /* PreferencesWindowViewerTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowViewerTab.mm; path = NimbleCommander/Preferences/PreferencesWindowViewerTab.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000F02 /* PreferencesWindowViewerModesTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowViewerModesTab.mm; path = NimbleCommander/Preferences/PreferencesWindowViewerModesTab.mm; sourceTree = SOURCE_ROOT; };
-		DAC0F04B0000000000000F12 /* PreferencesWindowUltraViewerTab.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PreferencesWindowUltraViewerTab.mm; path = NimbleCommander/Preferences/PreferencesWindowUltraViewerTab.mm; sourceTree = SOURCE_ROOT; };
 		CF4E56711D50667300452912 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowExternalEditorsTab.xib; sourceTree = "<group>"; };
 		CF4E56761D50668A00452912 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowExternalEditorsTabNewEditorSheet.xib; sourceTree = "<group>"; };
 		CF4E56791D50668E00452912 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PreferencesWindowGeneralTab.xib; sourceTree = "<group>"; };
@@ -1550,6 +1549,9 @@
 		DA5E77500000000000000002 /* SettingsSearch.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsSearch.mm; path = NimbleCommander/Preferences/SettingsSearch.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77500000000000000004 /* SettingsWindow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SettingsWindow.swift; path = NimbleCommander/Preferences/SettingsWindow.swift; sourceTree = SOURCE_ROOT; };
 		DA5E77500000000000000006 /* SettingsSearch_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsSearch_UT.mm; path = NimbleCommander/Tests/SettingsSearch_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77700000000000000001 /* HotkeyScopes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = HotkeyScopes.h; path = NimbleCommander/Preferences/HotkeyScopes.h; sourceTree = SOURCE_ROOT; };
+		DA5E77700000000000000002 /* HotkeyScopes.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = HotkeyScopes.cpp; path = NimbleCommander/Preferences/HotkeyScopes.cpp; sourceTree = SOURCE_ROOT; };
+		DA5E77700000000000000004 /* HotkeyScopes_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = HotkeyScopes_UT.cpp; path = NimbleCommander/Tests/HotkeyScopes_UT.cpp; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000101 /* CompareFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CompareFolders.h; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000102 /* CompareFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CompareFolders.mm; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000201 /* OpenWithPicker.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenWithPicker.h; path = NimbleCommander/States/FilePanels/Actions/OpenWithPicker.h; sourceTree = SOURCE_ROOT; };
@@ -1720,10 +1722,8 @@
 				CF45CA2C1D3E3A6F0074F04C /* PreferencesWindowToolsTab.xib */,
 				CF4E563C1D5064FE00452912 /* PreferencesWindowViewerTab.h */,
 				DAC0F04B0000000000000F01 /* PreferencesWindowViewerModesTab.h */,
-				DAC0F04B0000000000000F11 /* PreferencesWindowUltraViewerTab.h */,
 				CF4E563D1D5064FE00452912 /* PreferencesWindowViewerTab.mm */,
 				DAC0F04B0000000000000F02 /* PreferencesWindowViewerModesTab.mm */,
-				DAC0F04B0000000000000F12 /* PreferencesWindowUltraViewerTab.mm */,
 				CF4E568C1D5066A400452912 /* PreferencesWindowViewerTab.xib */,
 			);
 			name = Preferences;
@@ -1941,6 +1941,7 @@
 				DA5C0B2E0000000000000009 /* CommandPopoverInput_UT.mm */,
 				DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */,
 				DA5E77500000000000000006 /* SettingsSearch_UT.mm */,
+				DA5E77700000000000000004 /* HotkeyScopes_UT.cpp */,
 				DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */,
 				DAC0F04B0000000000000C11 /* GhosttyShellViewHost_UT.mm */,
 				CF5DE0C02584157B00604DEE /* Tests.h */,
@@ -2544,6 +2545,8 @@
 				DAC0F04B0000000000000C02 /* GhosttyShellViewHost.mm */,
 				DA5E77500000000000000001 /* SettingsSearch.h */,
 				DA5E77500000000000000002 /* SettingsSearch.mm */,
+				DA5E77700000000000000001 /* HotkeyScopes.h */,
+				DA5E77700000000000000002 /* HotkeyScopes.cpp */,
 				DA5E77500000000000000004 /* SettingsWindow.swift */,
 				DA5E77600000000000000006 /* SettingsPanelsPages.h */,
 				DA5E77600000000000000007 /* SettingsPanelsPages.mm */,
@@ -3382,7 +3385,6 @@
 				CF0A48652BDDA3E200833160 /* PanelListViewGeometry.mm in Sources */,
 				CF0A48102BDD9F9D00833160 /* PreferencesWindowViewerTab.mm in Sources */,
 				DAC0F04B0000000000000F03 /* PreferencesWindowViewerModesTab.mm in Sources */,
-				DAC0F04B0000000000000F13 /* PreferencesWindowUltraViewerTab.mm in Sources */,
 				CF0A47FC2BDD9EA500833160 /* Interactions.mm in Sources */,
 				CF0A484C2BDDA29F00833160 /* ShowSystemOverview.mm in Sources */,
 				CF0A486D2BDDA40E00833160 /* PanelViewDummyPresentation.mm in Sources */,
@@ -3458,6 +3460,7 @@
 				DA5C0B2E0000000000000003 /* GoToPalette.mm in Sources */,
 				DA5C0B2E0000000000000006 /* ShowGoToPalette.mm in Sources */,
 				DA5E77500000000000000003 /* SettingsSearch.mm in Sources */,
+				DA5E77700000000000000003 /* HotkeyScopes.cpp in Sources */,
 				DA5E77500000000000000005 /* SettingsWindow.swift in Sources */,
 				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
 				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
@@ -3575,6 +3578,7 @@
 				DA5C0B2E000000000000000A /* CommandPopoverInput_UT.mm in Sources */,
 				DA5C0B2E000000000000000C /* GoToPaletteNavigation_UT.mm in Sources */,
 				DA5E77500000000000000007 /* SettingsSearch_UT.mm in Sources */,
+				DA5E77700000000000000005 /* HotkeyScopes_UT.cpp in Sources */,
 				DAC0F04B0000000000000C12 /* GhosttyShellViewHost_UT.mm in Sources */,
 				CF764CE72587661300D7ED17 /* DragSender_UT.mm in Sources */,
 				CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */,

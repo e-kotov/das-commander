@@ -515,7 +515,7 @@ DQ
                                                 <action selector="onSetViewerModeHex:" target="-1" id="DCx-vm-031"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem title="Preview" tag="13186" id="DCx-vm-040">
+                                        <menuItem title="Quick Look" tag="13186" id="DCx-vm-040">
                                             <connections>
                                                 <action selector="onSetViewerModePreview:" target="-1" id="DCx-vm-041"/>
                                             </connections>
@@ -927,13 +927,13 @@ DQ
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="Rx8-BQ-PzO"/>
-                            <menuItem title="Preview" tag="15070" keyEquivalent="" id="894">
+                            <menuItem title="Quick Look" tag="15070" keyEquivalent="" id="894">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="OnFileViewCommand:" target="-1" id="895"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Internal Viewer" tag="15080" keyEquivalent="" id="905">
+                            <menuItem title="Viewer" tag="15080" keyEquivalent="" id="905">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES"/>
                                 <connections>
                                     <action selector="OnFileInternalBigViewCommand:" target="-1" id="907"/>

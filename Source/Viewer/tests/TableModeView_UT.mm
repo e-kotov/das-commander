@@ -1175,12 +1175,12 @@ TEST_CASE("Table mode's peak memory with a dense file", "[.tablemode-pagepeak]")
 // The Viewer's shortcuts as the app defines them.
 struct TestShortcuts : nc::utility::ActionsShortcutsManager {
     std::vector<std::tuple<std::string, int, Shortcut>> actions{
-        {"viewer.toggle_text", 101'000, Shortcut{"⌘1"}},
-        {"viewer.toggle_hex", 101'001, Shortcut{"⌘2"}},
-        {"viewer.toggle_preview", 101'002, Shortcut{"⌘3"}},
+        {"viewer.toggle_text", 101'000, Shortcut{"⌥⌘1"}},
+        {"viewer.toggle_hex", 101'001, Shortcut{"⌥⌘2"}},
+        {"viewer.toggle_preview", 101'002, Shortcut{"⌥⌘3"}},
         {"viewer.show_goto", 101'004, Shortcut{"⌘l"}},
         {"viewer.refresh", 101'005, Shortcut{"⌘r"}},
-        {"viewer.toggle_table", 101'006, Shortcut{"⌘4"}},
+        {"viewer.toggle_table", 101'006, Shortcut{"⌥⌘4"}},
     };
     [[nodiscard]] std::optional<int> TagFromAction(std::string_view _action) const noexcept override
     {
@@ -1335,11 +1335,12 @@ struct ViewerOnScreen {
         return [Evaluate(table.host.webView, script) boolValue];
     }
 
-    [[nodiscard]] bool Key(NSString *_characters) const
+    [[nodiscard]] bool Key(NSString *_characters,
+                           NSEventModifierFlags _flags = NSEventModifierFlagOption | NSEventModifierFlagCommand) const
     {
         NSEvent *const event = [NSEvent keyEventWithType:NSEventTypeKeyDown
                                                 location:NSZeroPoint
-                                           modifierFlags:NSEventModifierFlagCommand
+                                           modifierFlags:_flags
                                                timestamp:0
                                             windowNumber:window.windowNumber
                                                  context:nil
@@ -1886,6 +1887,86 @@ TEST_CASE("Table mode timing, memory and rapid switching on large files", "[.tab
 
     [ticker invalidate];
     [window close];
+}
+
+TEST_CASE("Viewer footer displays live mode shortcuts and focus-scoped keys ignore unfocused viewers")
+{
+    Setup();
+    @autoreleasepool {
+        ViewerOnScreen viewer;
+        const auto txt_path = viewer.dir.directory / "note.txt";
+        {
+            std::ofstream out(txt_path);
+            out << "hello world\n";
+        }
+        REQUIRE(viewer.Open(txt_path.native(), NativeHost()));
+
+        // Locate the mode popup button inside the footer.
+        NSPopUpButton *mode_button = nil;
+        for( NSView *sub in viewer.view.footer.subviews ) {
+            if( NSPopUpButton *const btn = nc::objc_cast<NSPopUpButton>(sub) ) {
+                if( [btn.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Text)] != nil ) {
+                    mode_button = btn;
+                    break;
+                }
+            }
+        }
+        REQUIRE(mode_button != nil);
+
+        NSMenuItem *const text_item = [mode_button.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Text)];
+        NSMenuItem *const hex_item = [mode_button.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Hex)];
+        NSMenuItem *const ql_item = [mode_button.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Preview)];
+        NSMenuItem *const table_item = [mode_button.menu itemWithTag:static_cast<int>(nc::viewer::ViewMode::Table)];
+        REQUIRE(text_item != nil);
+        REQUIRE(hex_item != nil);
+        REQUIRE(ql_item != nil);
+        REQUIRE(table_item != nil);
+
+        CHECK([ql_item.title isEqualToString:@"Quick Look"]);
+        CHECK([text_item.keyEquivalent isEqualToString:@"1"]);
+        CHECK(text_item.keyEquivalentModifierMask == (NSEventModifierFlagOption | NSEventModifierFlagCommand));
+        CHECK([hex_item.keyEquivalent isEqualToString:@"2"]);
+        CHECK([ql_item.keyEquivalent isEqualToString:@"3"]);
+        // Non-table file hides Table and clears its key equivalent.
+        CHECK(table_item.hidden);
+        CHECK_FALSE(table_item.enabled);
+        CHECK([table_item.keyEquivalent isEqualToString:@""]);
+
+        // Put keyboard focus on a sibling view outside the Viewer (as in opposite-panel mode).
+        NSTextField *const outside = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 50, 20)];
+        [viewer.window.contentView addSubview:outside];
+        [viewer.window makeFirstResponder:outside];
+
+        // ViewerVisible shortcuts (Opt-Cmd-1/2/3) still switch modes while visible.
+        CHECK(viewer.Key(@"2"));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Hex);
+        CHECK(viewer.Key(@"1"));
+        CHECK(viewer.view.mode == nc::viewer::ViewMode::Text);
+
+        // ViewerFocused shortcuts (Cmd-R, Cmd-L) do NOT steal keys while focus is outside the Viewer.
+        CHECK_FALSE(viewer.Key(@"r", NSEventModifierFlagCommand));
+        CHECK_FALSE(viewer.Key(@"l", NSEventModifierFlagCommand));
+
+        // When window itself is firstResponder (e.g. Quick Look mode or newly opened floating Viewer),
+        // dedicated Viewer hosts set window.nextResponder = controller so Cmd-R still works, while
+        // opposite-panel windows do not.
+        [viewer.window makeFirstResponder:viewer.window];
+        CHECK_FALSE(viewer.Key(@"r", NSEventModifierFlagCommand));
+        NSResponder *const prev_next = viewer.window.nextResponder;
+        viewer.window.nextResponder = viewer.controller;
+        CHECK(viewer.Key(@"r", NSEventModifierFlagCommand));
+        viewer.window.nextResponder = prev_next;
+
+        // When focus is inside the Viewer, Cmd-R is handled.
+        [viewer.window makeFirstResponder:viewer.view.keyboardResponder];
+        CHECK(viewer.Key(@"r", NSEventModifierFlagCommand));
+
+        // Hidden Viewer consumes no shortcuts at all.
+        viewer.view.hidden = true;
+        CHECK_FALSE(viewer.Key(@"2"));
+        CHECK_FALSE(viewer.Key(@"r", NSEventModifierFlagCommand));
+        viewer.view.hidden = false;
+    }
 }
 
 } // namespace ViewerTableModeViewTests

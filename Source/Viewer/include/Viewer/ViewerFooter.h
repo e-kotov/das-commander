@@ -4,6 +4,10 @@
 #include <Utility/Encodings.h>
 #include "Modes.h"
 
+namespace nc::utility {
+class ActionsShortcutsManager;
+} // namespace nc::utility
+
 namespace nc::viewer::hl {
 class SettingsStorage;
 } // namespace nc::viewer::hl
@@ -34,5 +38,8 @@ class SettingsStorage;
 @property(nonatomic, readwrite) SEL filePositionClickAction;
 
 - (void)performFilePositionClick:(id)_sender;
+
+// Updates the mode menu items to display live key equivalents from _shortcuts.
+- (void)setShortcutsManager:(const nc::utility::ActionsShortcutsManager *)_shortcuts;
 
 @end
