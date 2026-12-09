@@ -90,6 +90,40 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
         VisitDescendants(sub, _visitor);
 }
 
+void LinkRowAccessibility(NSTextField *_title_label,
+                          NCSettingsCaptionLabel *_Nullable _subtitle_label,
+                          NSView *_trailing)
+{
+    if( !_title_label || !_trailing )
+        return;
+    NSString *const help = (_subtitle_label && !_subtitle_label.isHidden && _subtitle_label.stringValue.length > 0)
+                               ? _subtitle_label.stringValue
+                               : nil;
+    NSMutableArray<NSControl *> *const controls = [NSMutableArray array];
+    if( NSControl *const direct = nc::objc_cast<NSControl>(_trailing) ) {
+        [controls addObject:direct];
+    }
+    else {
+        for( NSView *sub in _trailing.subviews ) {
+            if( NSControl *const sub_ctrl = nc::objc_cast<NSControl>(sub) )
+                [controls addObject:sub_ctrl];
+        }
+    }
+    if( controls.count == 0 )
+        return;
+
+    for( NSControl *control in controls ) {
+        control.accessibilityTitleUIElement = _title_label;
+        const bool is_push_button =
+            [control isKindOfClass:NSButton.class] && ![control isKindOfClass:NSPopUpButton.class];
+        if( !is_push_button )
+            control.accessibilityLabel = _title_label.stringValue;
+        if( help && control.accessibilityHelp.length == 0 )
+            control.accessibilityHelp = help;
+    }
+    _title_label.accessibilityServesAsTitleForUIElements = controls;
+}
+
 } // namespace
 
 @implementation NCSettingsSectionHeader
@@ -211,6 +245,8 @@ void VisitDescendants(NSView *_root, void (^_visitor)(NSView *))
     }
 
     [NSLayoutConstraint activateConstraints:constraints];
+    if( m_TrailingView )
+        LinkRowAccessibility(m_TitleLabel, m_SubtitleLabel, m_TrailingView);
     return self;
 }
 
@@ -526,6 +562,14 @@ NSSwitch *NCSettingsSwitchFromCheckbox(NSButton *_checkbox)
     sw.state = _checkbox.state;
     sw.enabled = _checkbox.enabled;
     sw.toolTip = _checkbox.toolTip;
+    if( _checkbox.accessibilityLabel.length > 0 )
+        sw.accessibilityLabel = _checkbox.accessibilityLabel;
+    else if( _checkbox.title.length > 0 )
+        sw.accessibilityLabel = _checkbox.title;
+    if( _checkbox.accessibilityHelp.length > 0 )
+        sw.accessibilityHelp = _checkbox.accessibilityHelp;
+    else if( _checkbox.toolTip.length > 0 )
+        sw.accessibilityHelp = _checkbox.toolTip;
 
     MigrateBinding(_checkbox, sw, NSValueBinding, /*_ensure_bool_transformer=*/true);
     MigrateBinding(_checkbox, sw, NSEnabledBinding);

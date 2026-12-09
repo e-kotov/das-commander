@@ -66,6 +66,8 @@ TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and targe
     CHECK([bound_sw infoForBinding:NSValueBinding] != nil);
     CHECK(bound_sw.state == NSControlStateValueOn);
     CHECK([bound_sw.toolTip isEqualToString:@"Detect encoding automatically"]);
+    CHECK([bound_sw.accessibilityLabel isEqualToString:@"Auto-detect"]);
+    CHECK([bound_sw.accessibilityHelp isEqualToString:@"Detect encoding automatically"]);
 
     model.flag = NO;
     CHECK(bound_sw.state == NSControlStateValueOff);
@@ -297,4 +299,40 @@ TEST_CASE(PREFIX "NCSettingsDetach preserves intrinsic content size after prior 
     CHECK(count_popup.frame.size.height >= 20.);
     CHECK(choose_btn.frame.size.width >= 100.);
     CHECK(choose_btn.frame.size.height >= 20.);
+}
+
+TEST_CASE(PREFIX "NCSettingsRow links switches and trailing controls to their visible label for VoiceOver")
+{
+    NSSwitch *const sw = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+    sw.controlSize = NSControlSizeSmall;
+    NCSettingsRow *const switch_row = [NCSettingsRow rowWithTitle:@"Reload automatically"
+                                                         subtitle:@"Refresh open files when they change on disk."
+                                                     trailingView:sw];
+    CHECK(sw.accessibilityTitleUIElement == switch_row.titleLabel);
+    CHECK([sw.accessibilityLabel isEqualToString:@"Reload automatically"]);
+    CHECK([sw.accessibilityHelp isEqualToString:@"Refresh open files when they change on disk."]);
+    CHECK([switch_row.titleLabel.accessibilityServesAsTitleForUIElements containsObject:sw]);
+
+    // Migrated switch placed in a row adopts the row's visible label (not a stale legacy checkbox title).
+    NSButton *const legacy_cb = [NSButton checkboxWithTitle:@"Show when NC is active" target:nil action:nil];
+    NSSwitch *const migrated_sw = NCSettingsSwitchFromCheckbox(legacy_cb);
+    CHECK([migrated_sw.accessibilityLabel isEqualToString:@"Show when NC is active"]);
+    NCSettingsRow *const migrated_row = [NCSettingsRow rowWithTitle:@"Show notifications when Das Commander is active"
+                                                           subtitle:nil
+                                                       trailingView:migrated_sw];
+    CHECK(migrated_sw.accessibilityTitleUIElement == migrated_row.titleLabel);
+    CHECK([migrated_sw.accessibilityLabel isEqualToString:@"Show notifications when Das Commander is active"]);
+
+    // Trailing clusters link popups (title + label) and push buttons (titleUIElement without clobbering button title).
+    NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
+    [popup addItemsWithTitles:@[@"1", @"2"]];
+    NSButton *const push = [NSButton buttonWithTitle:@"Choose operations..." target:nil action:nil];
+    NCSettingsRow *const cluster_row = [NCSettingsRow rowWithTitle:@"Simultaneous operations per window"
+                                                          subtitle:nil
+                                                      trailingView:NCSettingsTrailingCluster(@[popup, push], 8.)];
+    CHECK(popup.accessibilityTitleUIElement == cluster_row.titleLabel);
+    CHECK([popup.accessibilityLabel isEqualToString:@"Simultaneous operations per window"]);
+    CHECK(push.accessibilityTitleUIElement == cluster_row.titleLabel);
+    CHECK(![push.accessibilityLabel isEqualToString:@"Simultaneous operations per window"]);
+    CHECK([push.title isEqualToString:@"Choose operations..."]);
 }
