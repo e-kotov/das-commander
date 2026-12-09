@@ -2,6 +2,7 @@
 #include "TerminalBackend.h"
 
 #include <NimbleCommander/Bootstrap/Config.h>
+#include <Utility/ObjCpp.h>
 
 #include <cstdlib>
 #include <optional>
@@ -44,7 +45,7 @@ TerminalBackend SelectedTerminalBackend()
 #if defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY
 
 @interface NCTerminalBackendPreferencesHelper ()
-- (void)onToggleGhosttyBackend:(NSButton *)_sender;
+- (void)onSelectTerminalBackend:(id)_sender;
 @end
 
 @implementation NCTerminalBackendPreferencesHelper
@@ -66,41 +67,45 @@ TerminalBackend SelectedTerminalBackend()
         return nil;
 
     NCTerminalBackendPreferencesHelper *const helper = [[NCTerminalBackendPreferencesHelper alloc] init];
-    NSButton *const checkbox = [NSButton
-        checkboxWithTitle:NSLocalizedStringFromTable(@"Use Ghostty terminal backend (new windows and sessions)",
-                                                     @"Preferences",
-                                                     "Terminal preferences: opt-in Ghostty terminal backend checkbox")
-                   target:helper
-                   action:@selector(onToggleGhosttyBackend:)];
-    checkbox.translatesAutoresizingMaskIntoConstraints = NO;
-
-    const bool ghostty_active = (nc::term::SelectedTerminalBackend() == nc::term::TerminalBackend::Ghostty);
-    checkbox.state = ghostty_active ? NSControlStateValueOn : NSControlStateValueOff;
+    NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    popup.translatesAutoresizingMaskIntoConstraints = NO;
+    [popup addItemWithTitle:NSLocalizedStringFromTable(
+                                @"Ghostty", @"Preferences", "Terminal preferences: Ghostty terminal backend option")];
+    popup.lastItem.tag = static_cast<NSInteger>(nc::term::TerminalBackend::Ghostty);
+    [popup addItemWithTitle:NSLocalizedStringFromTable(
+                                @"Legacy", @"Preferences", "Terminal preferences: Legacy terminal backend option")];
+    popup.lastItem.tag = static_cast<NSInteger>(nc::term::TerminalBackend::Legacy);
+    [popup selectItemWithTag:static_cast<NSInteger>(nc::term::SelectedTerminalBackend())];
+    popup.target = helper;
+    popup.action = @selector(onSelectTerminalBackend:);
 
     if( const auto env_override = nc::term::EnvironmentBackendOverride(); env_override.has_value() ) {
         const auto via_env_ghostty = nc::term::ResolveTerminalBackendForBuild("legacy", env_override, true, false);
         const auto via_env_legacy = nc::term::ResolveTerminalBackendForBuild("ghostty", env_override, true, true);
         if( via_env_ghostty == via_env_legacy ) {
-            checkbox.enabled = NO;
-            checkbox.toolTip = NSLocalizedStringFromTable(
+            popup.enabled = NO;
+            popup.toolTip = NSLocalizedStringFromTable(
                 @"Overridden by the DAS_TERMINAL_BACKEND environment variable.",
                 @"Preferences",
                 "Terminal preferences: tooltip when backend is controlled by environment variable");
         }
     }
 
-    [_view addSubview:checkbox];
+    [_view addSubview:popup];
     [NSLayoutConstraint activateConstraints:@[
-        [checkbox.leadingAnchor constraintEqualToAnchor:lowest_checkbox.leadingAnchor],
-        [checkbox.topAnchor constraintEqualToAnchor:lowest_checkbox.bottomAnchor constant:8.0],
+        [popup.leadingAnchor constraintEqualToAnchor:lowest_checkbox.leadingAnchor],
+        [popup.topAnchor constraintEqualToAnchor:lowest_checkbox.bottomAnchor constant:8.0],
     ]];
 
     return helper;
 }
 
-- (void)onToggleGhosttyBackend:(NSButton *)_sender
+- (void)onSelectTerminalBackend:(id)_sender
 {
-    const bool enable_ghostty = (_sender.state == NSControlStateValueOn);
+    NSPopUpButton *const popup = nc::objc_cast<NSPopUpButton>(_sender);
+    if( !popup )
+        return;
+    const bool enable_ghostty = (popup.selectedTag == static_cast<NSInteger>(nc::term::TerminalBackend::Ghostty));
     GlobalConfig().Set(nc::term::kConfigTerminalBackend, enable_ghostty ? "ghostty" : "legacy");
 }
 

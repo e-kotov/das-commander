@@ -444,6 +444,9 @@
 		DA5E77500000000000000007 /* SettingsSearch_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77500000000000000006 /* SettingsSearch_UT.mm */; };
 		DA5E77700000000000000003 /* HotkeyScopes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77700000000000000002 /* HotkeyScopes.cpp */; };
 		DA5E77700000000000000005 /* HotkeyScopes_UT.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77700000000000000004 /* HotkeyScopes_UT.cpp */; };
+		DA5E77800000000000000003 /* SettingsModernUI.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77800000000000000002 /* SettingsModernUI.mm */; };
+		DA5E77800000000000000006 /* SettingsModernPanes.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77800000000000000005 /* SettingsModernPanes.mm */; };
+		DA5E77800000000000000008 /* ModernSettings_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77800000000000000007 /* ModernSettings_UT.mm */; };
 		DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000102 /* CompareFolders.mm */; };
 		DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000202 /* OpenWithPicker.mm */; };
 		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
@@ -1552,6 +1555,11 @@
 		DA5E77700000000000000001 /* HotkeyScopes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = HotkeyScopes.h; path = NimbleCommander/Preferences/HotkeyScopes.h; sourceTree = SOURCE_ROOT; };
 		DA5E77700000000000000002 /* HotkeyScopes.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = HotkeyScopes.cpp; path = NimbleCommander/Preferences/HotkeyScopes.cpp; sourceTree = SOURCE_ROOT; };
 		DA5E77700000000000000004 /* HotkeyScopes_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = HotkeyScopes_UT.cpp; path = NimbleCommander/Tests/HotkeyScopes_UT.cpp; sourceTree = SOURCE_ROOT; };
+		DA5E77800000000000000001 /* SettingsModernUI.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsModernUI.h; path = NimbleCommander/Preferences/SettingsModernUI.h; sourceTree = SOURCE_ROOT; };
+		DA5E77800000000000000002 /* SettingsModernUI.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsModernUI.mm; path = NimbleCommander/Preferences/SettingsModernUI.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77800000000000000004 /* SettingsModernPanes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsModernPanes.h; path = NimbleCommander/Preferences/SettingsModernPanes.h; sourceTree = SOURCE_ROOT; };
+		DA5E77800000000000000005 /* SettingsModernPanes.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsModernPanes.mm; path = NimbleCommander/Preferences/SettingsModernPanes.mm; sourceTree = SOURCE_ROOT; };
+		DA5E77800000000000000007 /* ModernSettings_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ModernSettings_UT.mm; path = NimbleCommander/Tests/ModernSettings_UT.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000101 /* CompareFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CompareFolders.h; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000102 /* CompareFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CompareFolders.mm; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000201 /* OpenWithPicker.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenWithPicker.h; path = NimbleCommander/States/FilePanels/Actions/OpenWithPicker.h; sourceTree = SOURCE_ROOT; };
@@ -1942,6 +1950,7 @@
 				DA5C0B2E000000000000000B /* GoToPaletteNavigation_UT.mm */,
 				DA5E77500000000000000006 /* SettingsSearch_UT.mm */,
 				DA5E77700000000000000004 /* HotkeyScopes_UT.cpp */,
+				DA5E77800000000000000007 /* ModernSettings_UT.mm */,
 				DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */,
 				DAC0F04B0000000000000C11 /* GhosttyShellViewHost_UT.mm */,
 				CF5DE0C02584157B00604DEE /* Tests.h */,
@@ -2547,6 +2556,10 @@
 				DA5E77500000000000000002 /* SettingsSearch.mm */,
 				DA5E77700000000000000001 /* HotkeyScopes.h */,
 				DA5E77700000000000000002 /* HotkeyScopes.cpp */,
+				DA5E77800000000000000001 /* SettingsModernUI.h */,
+				DA5E77800000000000000002 /* SettingsModernUI.mm */,
+				DA5E77800000000000000004 /* SettingsModernPanes.h */,
+				DA5E77800000000000000005 /* SettingsModernPanes.mm */,
 				DA5E77500000000000000004 /* SettingsWindow.swift */,
 				DA5E77600000000000000006 /* SettingsPanelsPages.h */,
 				DA5E77600000000000000007 /* SettingsPanelsPages.mm */,
@@ -3461,6 +3474,8 @@
 				DA5C0B2E0000000000000006 /* ShowGoToPalette.mm in Sources */,
 				DA5E77500000000000000003 /* SettingsSearch.mm in Sources */,
 				DA5E77700000000000000003 /* HotkeyScopes.cpp in Sources */,
+				DA5E77800000000000000003 /* SettingsModernUI.mm in Sources */,
+				DA5E77800000000000000006 /* SettingsModernPanes.mm in Sources */,
 				DA5E77500000000000000005 /* SettingsWindow.swift in Sources */,
 				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
 				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
@@ -3579,6 +3594,7 @@
 				DA5C0B2E000000000000000C /* GoToPaletteNavigation_UT.mm in Sources */,
 				DA5E77500000000000000007 /* SettingsSearch_UT.mm in Sources */,
 				DA5E77700000000000000005 /* HotkeyScopes_UT.cpp in Sources */,
+				DA5E77800000000000000008 /* ModernSettings_UT.mm in Sources */,
 				DAC0F04B0000000000000C12 /* GhosttyShellViewHost_UT.mm in Sources */,
 				CF764CE72587661300D7ED17 /* DragSender_UT.mm in Sources */,
 				CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */,

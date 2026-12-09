@@ -1,0 +1,338 @@
+// Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
+#include "Tests.h"
+#include <Config/ConfigImpl.h>
+#include <Config/NonPersistentOverwritesStorage.h>
+#include <Config/ObjCBridge.h>
+#include <NimbleCommander/Preferences/SettingsModernPanes.h>
+#include <NimbleCommander/Preferences/SettingsModernUI.h>
+#include <NimbleCommander/Preferences/SettingsSearch.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#define PREFIX "ModernSettings "
+
+@interface NCModernSettingsUTTarget : NSObject
+@property(nonatomic) BOOL flag;
+@property(nonatomic) int actionCount;
+@property(nonatomic) NSControlStateValue lastState;
+- (void)onToggle:(NSSwitch *)_sender;
+@end
+
+@implementation NCModernSettingsUTTarget
+@synthesize flag;
+@synthesize actionCount;
+@synthesize lastState;
+- (void)onToggle:(NSSwitch *)_sender
+{
+    ++self.actionCount;
+    self.lastState = _sender.state;
+}
+@end
+
+namespace {
+
+NCSettingsSearchEntry *FindEntry(NSArray<NCSettingsSearchEntry *> *_entries, NSString *_title)
+{
+    for( NCSettingsSearchEntry *entry in _entries )
+        if( [entry.title isEqualToString:_title] )
+            return entry;
+    return nil;
+}
+
+std::vector<std::string> EntryTitles(NSArray<NCSettingsSearchEntry *> *_entries)
+{
+    std::vector<std::string> titles;
+    for( NCSettingsSearchEntry *entry in _entries )
+        titles.emplace_back(entry.title.UTF8String);
+    return titles;
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and target/action")
+{
+    NCModernSettingsUTTarget *const model = [NCModernSettingsUTTarget new];
+    model.flag = YES;
+
+    // 1. Bound checkbox
+    NSButton *const bound_cb = [NSButton checkboxWithTitle:@"Auto-detect" target:nil action:nil];
+    bound_cb.toolTip = @"Detect encoding automatically";
+    [bound_cb bind:NSValueBinding toObject:model withKeyPath:@"flag" options:nil];
+
+    NSSwitch *const bound_sw = NCSettingsSwitchFromCheckbox(bound_cb);
+    CHECK([bound_cb infoForBinding:NSValueBinding] == nil);
+    CHECK([bound_sw infoForBinding:NSValueBinding] != nil);
+    CHECK(bound_sw.state == NSControlStateValueOn);
+    CHECK([bound_sw.toolTip isEqualToString:@"Detect encoding automatically"]);
+    CHECK([bound_sw.accessibilityLabel isEqualToString:@"Auto-detect"]);
+    CHECK([bound_sw.accessibilityHelp isEqualToString:@"Detect encoding automatically"]);
+
+    model.flag = NO;
+    CHECK(bound_sw.state == NSControlStateValueOff);
+    model.flag = YES;
+    CHECK(bound_sw.state == NSControlStateValueOn);
+    [bound_sw unbind:NSValueBinding];
+
+    // 2. Target/action checkbox
+    NSButton *const action_cb = [NSButton checkboxWithTitle:@"Ghostty" target:model action:@selector(onToggle:)];
+    action_cb.state = NSControlStateValueOn;
+    NSSwitch *const action_sw = NCSettingsSwitchFromCheckbox(action_cb);
+    CHECK(action_cb.target == nil);
+    CHECK(action_sw.target == model);
+    CHECK(action_sw.action == @selector(onToggle:));
+    CHECK(action_sw.state == NSControlStateValueOn);
+    action_sw.state = NSControlStateValueOff;
+    [action_sw sendAction:action_sw.action to:action_sw.target];
+    CHECK(model.actionCount == 1);
+    CHECK(model.lastState == NSControlStateValueOff);
+
+    // 3. Round-trip through NCConfigObjCBridge: toggling an NSSwitch must write a JSON boolean,
+    // not a JSON integer, so Config::GetBool() observes the toggle.
+    nc::config::ConfigImpl config{R"({"viewer":{"autoRefresh":true}})",
+                                  std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    NCConfigObjCBridge *const bridge = [[NCConfigObjCBridge alloc] initWithConfig:config];
+    NSButton *const cfg_cb = [NSButton checkboxWithTitle:@"Reload" target:nil action:nil];
+    [cfg_cb bind:NSValueBinding toObject:bridge withKeyPath:@"viewer.autoRefresh" options:nil];
+
+    NSSwitch *const cfg_sw = NCSettingsSwitchFromCheckbox(cfg_cb);
+    CHECK(cfg_sw.state == NSControlStateValueOn);
+    [cfg_sw performClick:nil];
+    CHECK(cfg_sw.state == NSControlStateValueOff);
+    CHECK(config.Get("viewer.autoRefresh").GetType() == rapidjson::kFalseType);
+    CHECK(config.GetBool("viewer.autoRefresh") == false);
+    [cfg_sw performClick:nil];
+    CHECK(cfg_sw.state == NSControlStateValueOn);
+    CHECK(config.Get("viewer.autoRefresh").GetType() == rapidjson::kTrueType);
+    CHECK(config.GetBool("viewer.autoRefresh") == true);
+    [cfg_sw unbind:NSValueBinding];
+
+    // 4. Locale-independent button discovery helpers (by action and unbound/actionless checkbox).
+    NSView *const host = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 200., 100.)];
+    NSButton *const localized_btn = [NSButton buttonWithTitle:@"Zurücksetzen" target:model action:@selector(onToggle:)];
+    NSButton *const unbound_cb = [NSButton checkboxWithTitle:@"Bei Aktivität anzeigen" target:nil action:nil];
+    [host addSubview:localized_btn];
+    [host addSubview:unbound_cb];
+    CHECK(NCSettingsFindButtonByAction(host, @selector(onToggle:)) == localized_btn);
+    CHECK(NCSettingsFindUnboundActionlessCheckbox(host) == unbound_cb);
+}
+
+TEST_CASE(PREFIX "NCSettingsFormView reflows cleanly across widths and integrates with NCSettingsSearch")
+{
+    NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:560.];
+
+    NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
+    [popup addItemsWithTitles:@[@"Same window", @"Separate window", @"Opposite panel"]];
+    popup.toolTip = @"Viewer placement";
+
+    NSSwitch *const sw = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+    sw.controlSize = NSControlSizeSmall;
+
+    NCSettingsCard *const card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    NCSettingsRow *const placement_row = [NCSettingsRow rowWithTitle:@"Show Viewer in"
+                                                            subtitle:@"Choose where Space and F3 open files."
+                                                        trailingView:popup];
+    NCSettingsRow *const reload_row = [NCSettingsRow rowWithTitle:@"Reload automatically"
+                                                         subtitle:@"Refresh open files when modified on disk."
+                                                     trailingView:sw];
+    [card addRows:@[placement_row, reload_row]];
+    [form addSectionWithTitle:@"Display" card:card footer:@"Applies to newly opened files."];
+
+    [form settingsLayoutForWidth:520. minimumHeight:0.];
+    const CGFloat narrow_height = form.frame.size.height;
+    CHECK(form.frame.size.width == 520.);
+    CHECK(narrow_height > 100.);
+
+    [form settingsLayoutForWidth:800. minimumHeight:0.];
+    CHECK(form.frame.size.width == 800.);
+    CHECK(form.frame.size.height <= narrow_height);
+    CHECK(NSWidth(placement_row.frame) > 700.);
+    // Trailing popup sits on the right side of the row, far more than 40pt from the title label.
+    CHECK(NSMinX(popup.frame) - NSMaxX(placement_row.titleLabel.frame) > 100.);
+
+    // SettingsSearch indexes section header breadcrumbs, row titles, subtitle keywords, and right-aligned popup
+    // choices.
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:form
+                                                                                identifier:@"PreferencesWindowViewerTab"
+                                                                                     title:@"Viewer"
+                                                                                     group:@"Viewer"];
+    NCSettingsSearchEntry *const show_entry = FindEntry(entries, @"Show Viewer in");
+    REQUIRE(show_entry != nil);
+    CHECK([show_entry.breadcrumb isEqualToString:@"Viewer › Display"]);
+
+    // Matches via popup item title even though the popup is >100pt right of the label!
+    const auto by_popup = EntryTitles([NCSettingsSearch resultsForQuery:@"opposite panel" inEntries:entries]);
+    REQUIRE(!by_popup.empty());
+    CHECK(by_popup.front() == "Show Viewer in");
+
+    // Matches via row subtitle text!
+    const auto by_subtitle = EntryTitles([NCSettingsSearch resultsForQuery:@"modified on disk" inEntries:entries]);
+    REQUIRE(!by_subtitle.empty());
+    CHECK(by_subtitle.front() == "Reload automatically");
+
+    // Subtitles and footer captions are not indexed as standalone settings entries.
+    CHECK(FindEntry(entries, @"Applies to newly opened files.") == nil);
+    CHECK(FindEntry(entries, @"Refresh open files when modified on disk.") == nil);
+
+    // Highlight rect spans the full modern row (both title and right-aligned popup).
+    const NSRect rect = [NCSettingsSearch highlightRectForEntry:show_entry inPaneView:form];
+    CHECK(!NSIsEmptyRect(rect));
+    CHECK(NSContainsRect(rect, [form convertRect:placement_row.titleLabel.bounds fromView:placement_row.titleLabel]));
+    CHECK(NSContainsRect(rect, [form convertRect:popup.bounds fromView:popup]));
+
+    // Section header is also highlightable (not treated as an invisible tab page).
+    NCSettingsSearchEntry *const section_entry = FindEntry(entries, @"Display");
+    REQUIRE(section_entry != nil);
+    CHECK(!NSIsEmptyRect([NCSettingsSearch highlightRectForEntry:section_entry inPaneView:form]));
+
+    // Hiding a row subtitle collapses its height on relayout and excludes it from search indexing.
+    const CGFloat height_with_subtitle = form.frame.size.height;
+    reload_row.subtitleLabel.hidden = true;
+    [form relayout];
+    CHECK(form.frame.size.height < height_with_subtitle);
+    NSArray<NCSettingsSearchEntry *> *const after_hide =
+        [NCSettingsSearch entriesForPaneView:form
+                                  identifier:@"PreferencesWindowViewerTab"
+                                       title:@"Viewer"
+                                       group:@"Viewer"];
+    CHECK([NCSettingsSearch resultsForQuery:@"modified on disk" inEntries:after_hide].count == 0);
+
+    // Radio button cell titles inside an NSMatrix trailing view are indexed as keywords.
+    NSButtonCell *const proto = [[NSButtonCell alloc] init];
+    [proto setButtonType:NSButtonTypeRadio];
+    NSMatrix *const matrix = [[NSMatrix alloc] initWithFrame:NSMakeRect(0., 0., 180., 40.)
+                                                        mode:NSRadioModeMatrix
+                                                   prototype:proto
+                                                numberOfRows:2
+                                             numberOfColumns:1];
+    [[matrix cellAtRow:0 column:0] setTitle:@"Hollow block"];
+    [[matrix cellAtRow:1 column:0] setTitle:@"Vertical bar"];
+    [matrix sizeToCells];
+    NCSettingsCard *const radio_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [radio_card addRow:[NCSettingsRow rowWithTitle:@"Cursor style" subtitle:nil trailingView:matrix]];
+    [form addSectionWithTitle:@"Appearance" card:radio_card footer:nil];
+    [form relayout];
+    NSArray<NCSettingsSearchEntry *> *const with_radio =
+        [NCSettingsSearch entriesForPaneView:form
+                                  identifier:@"PreferencesWindowTerminalTab"
+                                       title:@"Terminal"
+                                       group:@"Integrations"];
+    const auto by_radio = EntryTitles([NCSettingsSearch resultsForQuery:@"hollow block" inEntries:with_radio]);
+    REQUIRE(!by_radio.empty());
+    CHECK(by_radio.front() == "Cursor style");
+}
+
+TEST_CASE(PREFIX "NCSettingsResponsiveContainerView expands to fill available detail width and height")
+{
+    NSView *const inner = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 300.)];
+    NCSettingsResponsiveContainerView *const container =
+        [[NCSettingsResponsiveContainerView alloc] initWithContentView:inner
+                                                          minimumWidth:540.
+                                                         minimumHeight:320.
+                                                                insets:NSEdgeInsetsMake(8., 8., 8., 8.)];
+
+    [container settingsLayoutForWidth:760. minimumHeight:540.];
+    CHECK(container.frame.size.width == 760.);
+    CHECK(container.frame.size.height == 540.);
+    CHECK(inner.frame.size.width == 744.);
+    CHECK(inner.frame.size.height == 524.);
+
+    // Never shrinks below minimum content size + insets.
+    [container settingsLayoutForWidth:400. minimumHeight:200.];
+    CHECK(container.frame.size.width == 556.);
+    CHECK(container.frame.size.height == 336.);
+}
+
+TEST_CASE(PREFIX "NCSettingsDetach preserves intrinsic content size after prior legacy layout")
+{
+    // Simulate a legacy XIB view that has already run layoutSubtreeIfNeeded (generating internal
+    // NSContentSizeLayoutConstraint objects) before its controls are migrated into modern rows.
+    NSView *const legacy = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 600., 200.)];
+
+    NSTextField *const path_field = [NSTextField textFieldWithString:@""];
+    path_field.editable = true;
+    path_field.bezeled = true;
+    path_field.usesSingleLineMode = true;
+    path_field.translatesAutoresizingMaskIntoConstraints = false;
+    [path_field.widthAnchor constraintEqualToConstant:300.].active = true;
+
+    NSPopUpButton *const count_popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
+    [count_popup addItemsWithTitles:@[@"1", @"2", @"3", @"4", @"5"]];
+    count_popup.translatesAutoresizingMaskIntoConstraints = false;
+
+    NSButton *const choose_btn = [NSButton buttonWithTitle:@"Choose operations..." target:nil action:nil];
+    choose_btn.translatesAutoresizingMaskIntoConstraints = false;
+    [choose_btn.widthAnchor constraintGreaterThanOrEqualToConstant:80.].active = true;
+
+    [legacy addSubview:path_field];
+    [legacy addSubview:count_popup];
+    [legacy addSubview:choose_btn];
+    [NSLayoutConstraint activateConstraints:@[
+        [path_field.topAnchor constraintEqualToAnchor:legacy.topAnchor constant:10.],
+        [path_field.leadingAnchor constraintEqualToAnchor:legacy.leadingAnchor constant:10.],
+        [count_popup.topAnchor constraintEqualToAnchor:path_field.bottomAnchor constant:10.],
+        [count_popup.leadingAnchor constraintEqualToAnchor:legacy.leadingAnchor constant:10.],
+        [choose_btn.centerYAnchor constraintEqualToAnchor:count_popup.centerYAnchor],
+        [choose_btn.leadingAnchor constraintEqualToAnchor:count_popup.trailingAnchor constant:8.],
+    ]];
+    [legacy layoutSubtreeIfNeeded];
+
+    NCSettingsDetach(path_field);
+    [path_field.widthAnchor constraintEqualToConstant:220.].active = true;
+    NCSettingsDetach(count_popup);
+    NCSettingsDetach(choose_btn);
+
+    NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:620.];
+    NCSettingsCard *const card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [card addRow:[NCSettingsRow rowWithTitle:@"Default left panel path" subtitle:nil trailingView:path_field]];
+    [card addRow:[NCSettingsRow rowWithTitle:@"Simultaneous operations per window"
+                                    subtitle:nil
+                                trailingView:NCSettingsTrailingCluster(@[count_popup, choose_btn], 8.)]];
+    [form addSectionWithTitle:@"Startup" card:card footer:nil];
+
+    [form settingsLayoutForWidth:620. minimumHeight:0.];
+    CHECK(path_field.frame.size.width == 220.);
+    CHECK(path_field.frame.size.height >= 20.);
+    CHECK(count_popup.frame.size.width >= 40.);
+    CHECK(count_popup.frame.size.width <= 120.);
+    CHECK(count_popup.frame.size.height >= 20.);
+    CHECK(choose_btn.frame.size.width >= 100.);
+    CHECK(choose_btn.frame.size.height >= 20.);
+}
+
+TEST_CASE(PREFIX "NCSettingsRow links switches and trailing controls to their visible label for VoiceOver")
+{
+    NSSwitch *const sw = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+    sw.controlSize = NSControlSizeSmall;
+    NCSettingsRow *const switch_row = [NCSettingsRow rowWithTitle:@"Reload automatically"
+                                                         subtitle:@"Refresh open files when they change on disk."
+                                                     trailingView:sw];
+    CHECK(sw.accessibilityTitleUIElement == switch_row.titleLabel);
+    CHECK([sw.accessibilityLabel isEqualToString:@"Reload automatically"]);
+    CHECK([sw.accessibilityHelp isEqualToString:@"Refresh open files when they change on disk."]);
+    CHECK([switch_row.titleLabel.accessibilityServesAsTitleForUIElements containsObject:sw]);
+
+    // Migrated switch placed in a row adopts the row's visible label (not a stale legacy checkbox title).
+    NSButton *const legacy_cb = [NSButton checkboxWithTitle:@"Show when NC is active" target:nil action:nil];
+    NSSwitch *const migrated_sw = NCSettingsSwitchFromCheckbox(legacy_cb);
+    CHECK([migrated_sw.accessibilityLabel isEqualToString:@"Show when NC is active"]);
+    NCSettingsRow *const migrated_row = [NCSettingsRow rowWithTitle:@"Show notifications when Das Commander is active"
+                                                           subtitle:nil
+                                                       trailingView:migrated_sw];
+    CHECK(migrated_sw.accessibilityTitleUIElement == migrated_row.titleLabel);
+    CHECK([migrated_sw.accessibilityLabel isEqualToString:@"Show notifications when Das Commander is active"]);
+
+    // Trailing clusters link popups (title + label) and push buttons (titleUIElement without clobbering button title).
+    NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
+    [popup addItemsWithTitles:@[@"1", @"2"]];
+    NSButton *const push = [NSButton buttonWithTitle:@"Choose operations..." target:nil action:nil];
+    NCSettingsRow *const cluster_row = [NCSettingsRow rowWithTitle:@"Simultaneous operations per window"
+                                                          subtitle:nil
+                                                      trailingView:NCSettingsTrailingCluster(@[popup, push], 8.)];
+    CHECK(popup.accessibilityTitleUIElement == cluster_row.titleLabel);
+    CHECK([popup.accessibilityLabel isEqualToString:@"Simultaneous operations per window"]);
+    CHECK(push.accessibilityTitleUIElement == cluster_row.titleLabel);
+    CHECK(![push.accessibilityLabel isEqualToString:@"Simultaneous operations per window"]);
+    CHECK([push.title isEqualToString:@"Choose operations..."]);
+}

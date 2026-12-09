@@ -1,5 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "SettingsPanelsPages.h"
+#include "SettingsModernPanes.h"
+#include "SettingsModernUI.h"
 #include <Base/dispatch_cpp.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
 #include <NimbleCommander/States/FilePanels/PanelViewLayoutSupport.h>
@@ -14,11 +16,8 @@ using nc::panel::PanelViewLayoutsStorage;
 
 namespace {
 
-constexpr CGFloat g_PageWidth = 680.;
-constexpr CGFloat g_PageMargin = 20.;
-constexpr CGFloat g_ContentWidth = g_PageWidth - (2. * g_PageMargin);
-constexpr CGFloat g_CardInset = 12.;
-constexpr CGFloat g_CardRowHeight = 36.;
+constexpr CGFloat g_PageWidth = 620.;
+constexpr CGFloat g_CardInset = 14.;
 constexpr CGFloat g_SlotRowHeight = 26.;
 constexpr CGFloat g_DetailsHeight = 287.;  // the tallest layout type's options, List
 constexpr CGFloat g_NoOptionsHeight = 36.; // room for the note on Columns and Off
@@ -55,91 +54,7 @@ NSString *TypeName(PanelViewLayout::Type _type)
     return @"";
 }
 
-NSTextField *Label(NSString *_text)
-{
-    NSTextField *const label = [NSTextField labelWithString:_text];
-    label.translatesAutoresizingMaskIntoConstraints = false;
-    return label;
-}
-
-NSTextField *Heading(NSString *_text)
-{
-    NSTextField *const label = Label(_text);
-    label.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
-    return label;
-}
-
-NSTextField *Caption(NSString *_text)
-{
-    NSTextField *const label = [NSTextField wrappingLabelWithString:_text];
-    label.translatesAutoresizingMaskIntoConstraints = false;
-    label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    label.textColor = NSColor.secondaryLabelColor;
-    label.selectable = false;
-    return label;
-}
-
-NSBox *Separator()
-{
-    NSBox *const line = [[NSBox alloc] initWithFrame:NSZeroRect];
-    line.boxType = NSBoxSeparator;
-    line.translatesAutoresizingMaskIntoConstraints = false;
-    return line;
-}
-
-// Takes a view from its xib layout: its constraints to the old neighbours go with the old superview,
-// its own size constraints are dropped, the new layout sets them.
-void Detach(NSView *_view)
-{
-    [_view removeFromSuperview];
-    NSMutableArray<NSLayoutConstraint *> *const own = [NSMutableArray array];
-    for( NSLayoutConstraint *constraint in _view.constraints )
-        if( constraint.firstItem == _view && constraint.secondItem == nil &&
-            (constraint.firstAttribute == NSLayoutAttributeWidth ||
-             constraint.firstAttribute == NSLayoutAttributeHeight) )
-            [own addObject:constraint];
-    [NSLayoutConstraint deactivateConstraints:own];
-    _view.translatesAutoresizingMaskIntoConstraints = false;
-}
-
 } // namespace
-
-// A rounded, lightly filled group of settings rows, as in System Settings.
-@interface NCSettingsCard : NSView
-@end
-
-@implementation NCSettingsCard
-
-- (instancetype)initWithFrame:(NSRect)_frame
-{
-    self = [super initWithFrame:_frame];
-    if( self ) {
-        self.wantsLayer = true;
-        self.layer.cornerRadius = 10.;
-        self.layer.masksToBounds = true;
-        self.layer.borderWidth = 1.;
-        self.translatesAutoresizingMaskIntoConstraints = false;
-    }
-    return self;
-}
-
-- (BOOL)wantsUpdateLayer
-{
-    return true;
-}
-
-- (void)updateLayer
-{
-    [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
-      const bool dark = [self.effectiveAppearance
-                            bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] ==
-                        NSAppearanceNameDarkAqua;
-      self.layer.backgroundColor = [NSColor colorWithWhite:dark ? 1. : 0. alpha:dark ? 0.05 : 0.03].CGColor;
-      self.layer.borderColor = NSColor.separatorColor.CGColor;
-    }];
-}
-
-@end
 
 @interface NCSettingsPage : NSViewController <PreferencesViewControllerProtocol>
 - (instancetype)initWithIdentifier:(NSString *)_identifier
@@ -241,126 +156,84 @@ void Detach(NSView *_view)
 
 - (NSView *)buildView
 {
-    NSStackView *const stack = [NSStackView stackViewWithViews:@[]];
-    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 6.;
-    stack.translatesAutoresizingMaskIntoConstraints = false;
-
-    // The slots.
-    NSTextField *const list_heading =
-        Heading(NSLocalizedStringFromTable(@"View Modes", @"Preferences", "Layouts settings: the list of slots"));
-    NSTextField *const list_caption = Caption(NSLocalizedStringFromTable(
-        @"The ten slots of View → View Mode", @"Preferences", "Layouts settings: what the list of slots is"));
-    NSStackView *const list_title = [NSStackView stackViewWithViews:@[list_heading, list_caption]];
-    list_title.spacing = 6.;
-    list_title.alignment = NSLayoutAttributeFirstBaseline;
-    [stack addArrangedSubview:list_title];
+    NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:g_PageWidth];
 
     NSTableView *const table = m_Parts.layouts;
     NSScrollView *const scroll = table.enclosingScrollView;
-    Detach(scroll);
+    NCSettingsDetach(scroll);
     [self setUpSlotsTable:table];
     scroll.drawsBackground = false;
     scroll.borderType = NSNoBorder;
     scroll.hasHorizontalScroller = false;
-    NCSettingsCard *const list_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
-    [list_card addSubview:scroll];
     const CGFloat list_height = g_SlotRowHeight * static_cast<CGFloat>(std::max<NSInteger>(table.numberOfRows, 1));
-    [NSLayoutConstraint activateConstraints:@[
-        [list_card.widthAnchor constraintEqualToConstant:g_ContentWidth],
-        [scroll.topAnchor constraintEqualToAnchor:list_card.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:list_card.bottomAnchor],
-        [scroll.leadingAnchor constraintEqualToAnchor:list_card.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:list_card.trailingAnchor],
-        [scroll.heightAnchor constraintEqualToConstant:list_height],
-    ]];
-    [stack addArrangedSubview:list_card];
-    NSTextField *const list_note = Caption(NSLocalizedStringFromTable(
-        @"Choose a slot to change it. Slots that are not Off are listed in View → View Mode with their shortcut; "
-        @"change the shortcuts in Hotkeys.",
-        @"Preferences",
-        "Layouts settings: note below the list of slots"));
-    [stack addArrangedSubview:list_note];
-    [list_note.widthAnchor constraintEqualToConstant:g_ContentWidth].active = true;
-    [stack setCustomSpacing:16. afterView:list_note];
+    [scroll.heightAnchor constraintEqualToConstant:list_height].active = true;
+
+    NCSettingsCard *const list_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    [list_card addRow:scroll];
+    [form addSectionWithTitle:NSLocalizedStringFromTable(
+                                  @"View Modes", @"Preferences", "Layouts settings: the list of slots")
+                         card:list_card
+                       footer:NSLocalizedStringFromTable(
+                                  @"Choose a slot to change it. Slots that are not Off are listed in View → View "
+                                  @"Mode with their shortcut; change the shortcuts in Hotkeys.",
+                                  @"Preferences",
+                                  "Layouts settings: note below the list of slots")];
 
     // The selected slot.
-    m_SlotHeading = Heading(@"");
-    [stack addArrangedSubview:m_SlotHeading];
+    m_SlotHeading = [NCSettingsSectionHeader headerWithTitle:@""];
+    [form addFullWidthView:m_SlotHeading topSpacing:16.];
 
     NSTextField *const title_field = m_Parts.layoutTitle;
-    Detach(title_field);
+    NCSettingsDetach(title_field);
+    [title_field.widthAnchor constraintEqualToConstant:220.].active = true;
     NSSegmentedControl *const type_control = m_Parts.layoutType;
-    Detach(type_control);
+    NCSettingsDetach(type_control);
     NSTabView *const details = m_Parts.layoutDetails;
-    Detach(details);
+    NCSettingsDetach(details);
 
     NCSettingsCard *const slot_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
-    NSTextField *const title_label =
-        Label(NSLocalizedStringFromTable(@"Title", @"Preferences", "Layouts settings: the slot's name"));
-    NSTextField *const type_label =
-        Label(NSLocalizedStringFromTable(@"Layout type", @"Preferences", "Layouts settings: the slot's type"));
+    [slot_card addRow:[NCSettingsRow rowWithTitle:NSLocalizedStringFromTable(
+                                                      @"Title", @"Preferences", "Layouts settings: the slot's name")
+                                         subtitle:nil
+                                     trailingView:title_field]];
+
+    NCSettingsRow *const type_row = [NCSettingsRow
+        rowWithTitle:NSLocalizedStringFromTable(@"Layout type", @"Preferences", "Layouts settings: the slot's type")
+            subtitle:nil
+        trailingView:type_control];
     // Also what Settings search matches: it leaves out the segments' labels.
-    type_label.toolTip = [@[
+    type_row.titleLabel.toolTip = [@[
         TypeName(PanelViewLayout::Type::Brief),
         TypeName(PanelViewLayout::Type::List),
         TypeName(PanelViewLayout::Type::Gallery),
         TypeName(PanelViewLayout::Type::FolderColumns),
         TypeName(PanelViewLayout::Type::Disabled)
     ] componentsJoinedByString:@", "];
-    NSBox *const line1 = Separator();
-    NSBox *const line2 = Separator();
-    m_TypeNote = Caption(@"");
+    [slot_card addRow:type_row];
+
+    NSView *const details_wrap = [[NSView alloc] initWithFrame:NSZeroRect];
+    details_wrap.translatesAutoresizingMaskIntoConstraints = false;
+    m_TypeNote = [NCSettingsCaptionLabel captionWithText:@""];
     m_DetailsHeight = [details.heightAnchor constraintEqualToConstant:g_DetailsHeight];
-    for( NSView *view in @[title_label, title_field, line1, type_label, type_control, line2, details, m_TypeNote] )
-        [slot_card addSubview:view];
+    [details_wrap addSubview:details];
+    [details_wrap addSubview:m_TypeNote];
     [NSLayoutConstraint activateConstraints:@[
-        [slot_card.widthAnchor constraintEqualToConstant:g_ContentWidth],
-
-        [title_field.topAnchor constraintEqualToAnchor:slot_card.topAnchor constant:(g_CardRowHeight - 22.) / 2.],
-        [title_field.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
-        [title_field.widthAnchor constraintEqualToConstant:220.],
-        [title_label.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
-        [title_label.firstBaselineAnchor constraintEqualToAnchor:title_field.firstBaselineAnchor],
-
-        [line1.topAnchor constraintEqualToAnchor:slot_card.topAnchor constant:g_CardRowHeight],
-        [line1.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
-        [line1.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
-
-        [type_control.centerYAnchor constraintEqualToAnchor:line1.bottomAnchor constant:g_CardRowHeight / 2.],
-        [type_control.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
-        [type_label.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
-        [type_label.centerYAnchor constraintEqualToAnchor:type_control.centerYAnchor],
-
-        [line2.topAnchor constraintEqualToAnchor:line1.bottomAnchor constant:g_CardRowHeight],
-        [line2.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
-        [line2.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
-
-        [details.topAnchor constraintEqualToAnchor:line2.bottomAnchor constant:4.],
-        [details.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
-        [details.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
+        [details.topAnchor constraintEqualToAnchor:details_wrap.topAnchor constant:4.],
+        [details.leadingAnchor constraintEqualToAnchor:details_wrap.leadingAnchor constant:g_CardInset],
+        [details.trailingAnchor constraintEqualToAnchor:details_wrap.trailingAnchor constant:-g_CardInset],
         m_DetailsHeight,
-        [details.bottomAnchor constraintEqualToAnchor:slot_card.bottomAnchor constant:-4.],
+        [details.bottomAnchor constraintEqualToAnchor:details_wrap.bottomAnchor constant:-4.],
 
-        [m_TypeNote.topAnchor constraintEqualToAnchor:line2.bottomAnchor constant:12.],
-        [m_TypeNote.leadingAnchor constraintEqualToAnchor:slot_card.leadingAnchor constant:g_CardInset],
-        [m_TypeNote.trailingAnchor constraintEqualToAnchor:slot_card.trailingAnchor constant:-g_CardInset],
+        [m_TypeNote.topAnchor constraintEqualToAnchor:details_wrap.topAnchor constant:10.],
+        [m_TypeNote.leadingAnchor constraintEqualToAnchor:details_wrap.leadingAnchor constant:g_CardInset],
+        [m_TypeNote.trailingAnchor constraintEqualToAnchor:details_wrap.trailingAnchor constant:-g_CardInset],
+        [m_TypeNote.bottomAnchor constraintLessThanOrEqualToAnchor:details_wrap.bottomAnchor constant:-10.],
     ]];
-    [stack addArrangedSubview:slot_card];
+    [slot_card addRow:details_wrap];
+    [form addFullWidthView:slot_card topSpacing:6.];
 
-    NSView *const root = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., g_PageWidth, 100.)];
-    [root addSubview:stack];
-    [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:root.topAnchor constant:12.],
-        [stack.leadingAnchor constraintEqualToAnchor:root.leadingAnchor constant:g_PageMargin],
-        [stack.trailingAnchor constraintEqualToAnchor:root.trailingAnchor constant:-g_PageMargin],
-    ]];
-    // The Settings window shows a page at its frame's size: the size with the tallest options. The
-    // slot card shrinks for a type without options.
-    const NSSize fitting = stack.fittingSize;
-    [root setFrameSize:NSMakeSize(g_PageWidth, std::ceil(fitting.height) + 12. + 16.)];
-    return root;
+    [form settingsLayoutForWidth:g_PageWidth minimumHeight:0.];
+    return form;
 }
 
 - (void)setUpSlotsTable:(NSTableView *)_table
@@ -386,7 +259,7 @@ void Detach(NSView *_view)
         column.editable = false;
     }
     name.resizingMask = NSTableColumnAutoresizingMask;
-    name.width = g_ContentWidth - shortcut.width - type.width;
+    name.width = (g_PageWidth - 40.) - shortcut.width - type.width;
     [_table addTableColumn:shortcut];
     [_table moveColumn:[_table columnWithIdentifier:@"shortcut"] toColumn:0];
     [_table addTableColumn:type];
@@ -453,6 +326,17 @@ void Detach(NSView *_view)
             m_TypeNote.hidden = true;
             break;
     }
+    if( [self.view isKindOfClass:NCSettingsFormView.class] ) {
+        auto *const form = static_cast<NCSettingsFormView *>(self.view);
+        const CGFloat width = form.frame.size.width > 0. ? form.frame.size.width : g_PageWidth;
+        if( !has_options ) {
+            const CGFloat note_width = std::max<CGFloat>(240., width - 40. - (g_CardInset * 2.));
+            m_TypeNote.preferredMaxLayoutWidth = note_width;
+            m_DetailsHeight.constant =
+                std::max<CGFloat>(g_NoOptionsHeight, std::ceil(m_TypeNote.fittingSize.height) + 20.);
+        }
+        [form settingsLayoutForWidth:width minimumHeight:0.];
+    }
 }
 
 @end
@@ -475,15 +359,17 @@ NSArray<NCSettingsPane *> *NCMakePanelsSettingsPages(NSViewController *_pane, co
     return @[
         page(@"PanelsBehaviour",
              NSLocalizedStringFromTable(@"Behaviour", @"Preferences", "Settings page title"),
-             views[0]),
+             NCModernizePanelsBehaviourPaneView(views[0])),
         [[NCLayoutsSettingsPage alloc] initWithParts:_parts pane:_pane],
         page(@"PanelsPresentation",
              NSLocalizedStringFromTable(@"Presentation", @"Preferences", "Settings page title"),
-             views[2]),
+             NCModernizePanelsPresentationPaneView(views[2])),
         page(@"PanelsQuickSearch",
              NSLocalizedStringFromTable(@"Quick Search", @"Preferences", "Settings page title"),
-             views[3]),
-        page(@"PanelsTags", NSLocalizedStringFromTable(@"Tags", @"Preferences", "Settings page title"), views[4]),
+             NCModernizePanelsQuickSearchPaneView(views[3])),
+        page(@"PanelsTags",
+             NSLocalizedStringFromTable(@"Tags", @"Preferences", "Settings page title"),
+             NCModernizePanelsTagsPaneView(views[4])),
     ];
 }
 

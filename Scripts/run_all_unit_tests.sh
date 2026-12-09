@@ -75,7 +75,7 @@ fi
 
 ghostty_settings=()
 if [[ ${DAS_ENABLE_GHOSTTY:-0} == 1 ]]; then
-    ghostty_settings=(DAS_ENABLE_GHOSTTY=1 "DAS_GHOSTTY_DEFAULT_BACKEND=${DAS_GHOSTTY_DEFAULT_BACKEND:-0}")
+    ghostty_settings=(DAS_ENABLE_GHOSTTY=1 "DAS_GHOSTTY_DEFAULT_BACKEND=${DAS_GHOSTTY_DEFAULT_BACKEND:-1}")
 fi
 
 cache_settings=()

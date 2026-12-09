@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "PreferencesWindowThemesTab.h"
+#include "SettingsModernPanes.h"
 #include "PreferencesWindowThemesControls.h"
 #include "PreferencesWindowThemesTabAutomaticSwitchingSheet.h"
 #include "PreferencesWindowThemesTabImportSheet.h"
@@ -128,6 +129,12 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     [self.themesTable selectRowIndexes:[NSIndexSet indexSetWithIndex:m_SelectedTheme] byExtendingSelection:false];
 }
 
+- (void)loadView
+{
+    [super loadView];
+    self.view = NCModernizeMasterDetailPaneView(self.view, 560., 360.);
+}
+
 - (void)viewDidLoad
 {
     [super viewDidLoad];
@@ -163,10 +170,10 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     [self.outlineView removeTableColumn:self.outlineView.tableColumns.firstObject]; // remove original dummy
 
     col = [[NSTableColumn alloc] initWithIdentifier:@"value"];
-    col.width = 300;
-    col.minWidth = 300;
-    col.maxWidth = 300;
-    col.resizingMask = NSTableColumnNoResizing;
+    col.width = 240;
+    col.minWidth = 180;
+    col.maxWidth = 1000;
+    col.resizingMask = NSTableColumnAutoresizingMask;
     col.editable = false;
     [self.outlineView addTableColumn:col];
 

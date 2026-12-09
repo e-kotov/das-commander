@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "SettingsSearch.h"
+#include "SettingsModernUI.h"
 #include <Utility/ObjCpp.h>
 
 #include <algorithm>
@@ -214,20 +215,53 @@ bool IsFilterField(NSTextField *_field)
 
 NSView *ControlRightOfLabel(NSTextField *_label);
 
-// What a label's control says about it without showing it: its tooltip, and a pop-up's choices.
+NCSettingsRow *OwningSettingsRow(NSTextField *_label)
+{
+    NSView *view = _label.superview;
+    while( view ) {
+        if( NCSettingsRow *const row = objc_cast<NCSettingsRow>(view) )
+            return row.titleLabel == _label ? row : nil;
+        view = view.superview;
+    }
+    return nil;
+}
+
+void AppendControlKeywords(NSView *_control, NSMutableArray<NSString *> *_words)
+{
+    if( !_control || _control.isHidden )
+        return;
+    if( _control.toolTip.length )
+        [_words addObject:_control.toolTip];
+    if( auto popup = objc_cast<NSPopUpButton>(_control) ) {
+        for( NSMenuItem *item in popup.itemArray )
+            if( !item.isSeparatorItem && item.title.length )
+                [_words addObject:item.title];
+    }
+    else if( auto matrix = objc_cast<NSMatrix>(_control) ) {
+        for( NSCell *cell in matrix.cells )
+            if( cell.title.length )
+                [_words addObject:cell.title];
+    }
+}
+
+// What a label's control says about it without showing it: its tooltip, pop-up choices, or radio cells.
 NSString *KeywordsForLabel(NSTextField *_label)
 {
     NSMutableArray<NSString *> *const words = [NSMutableArray array];
     if( _label.toolTip.length )
         [words addObject:_label.toolTip];
-    if( NSView *const control = ControlRightOfLabel(_label) ) {
-        if( control.toolTip.length )
-            [words addObject:control.toolTip];
-        if( auto popup = objc_cast<NSPopUpButton>(control) )
-            for( NSMenuItem *item in popup.itemArray )
-                if( !item.isSeparatorItem && item.title.length )
-                    [words addObject:item.title];
+    if( NCSettingsRow *const row = OwningSettingsRow(_label) ) {
+        if( row.subtitleLabel && !row.subtitleLabel.isHidden && row.subtitleLabel.stringValue.length )
+            [words addObject:row.subtitleLabel.stringValue];
+        if( row.trailingView && ![row.trailingView isKindOfClass:NSControl.class] ) {
+            if( row.trailingView.toolTip.length )
+                [words addObject:row.trailingView.toolTip];
+            for( NSView *sub in row.trailingView.subviews )
+                AppendControlKeywords(sub, words);
+        }
     }
+    if( NSView *const control = ControlRightOfLabel(_label) )
+        AppendControlKeywords(control, words);
     return [words componentsJoinedByString:@" "];
 }
 
@@ -361,6 +395,38 @@ struct Indexer {
             return;
         }
 
+        if( auto card = objc_cast<NCSettingsCard>(_view) ) {
+            NSArray<NSString *> *card_path = _path;
+            // If an NCSettingsSectionHeader sits immediately above this card in a stack view,
+            // include it as the breadcrumb section for all rows inside this card.
+            if( NSStackView *const stack = objc_cast<NSStackView>(card.superview) ) {
+                const NSUInteger idx = [stack.arrangedSubviews indexOfObjectIdenticalTo:card];
+                if( idx != NSNotFound && idx > 0 ) {
+                    if( auto header = objc_cast<NCSettingsSectionHeader>(stack.arrangedSubviews[idx - 1]) ) {
+                        NSString *const title = CleanTitle(header.stringValue);
+                        if( IsWorthIndexing(title) )
+                            card_path = [_path arrayByAddingObject:title];
+                    }
+                }
+            }
+            for( NSView *subview in card.subviews )
+                Walk(subview, card_path, _tabs);
+            return;
+        }
+
+        if( auto header = objc_cast<NCSettingsSectionHeader>(_view) ) {
+            NSString *const title = CleanTitle(header.stringValue);
+            if( IsWorthIndexing(title) )
+                Add(NCSettingsSearchEntryKindSection, title, _path, header.toolTip, header, _tabs);
+            return;
+        }
+
+        if( [_view isKindOfClass:NCSettingsCaptionLabel.class] ) {
+            // Row subtitles are already attached as keywords on their row's title label; footer
+            // captions do not form standalone settings entries.
+            return;
+        }
+
         if( auto field = objc_cast<NSTextField>(_view) ) {
             if( IsFilterField(field) && !has_filter ) {
                 has_filter = true;
@@ -482,6 +548,17 @@ NSView *ControlRightOfLabel(NSTextField *_label)
     NSView *const superview = _label.superview;
     if( superview == nil )
         return nil;
+    if( NCSettingsRow *const row = OwningSettingsRow(_label) ) {
+        NSView *const trailing = row.trailingView;
+        if( trailing && !trailing.isHidden ) {
+            if( [trailing isKindOfClass:NSControl.class] )
+                return trailing;
+            for( NSView *sub in trailing.subviews )
+                if( !sub.isHidden && [sub isKindOfClass:NSControl.class] )
+                    return sub;
+        }
+        return nil;
+    }
     const NSRect frame = _label.frame;
     NSView *best = nil;
     for( NSView *sibling in superview.subviews ) {
@@ -504,7 +581,7 @@ NSView *ControlRightOfLabel(NSTextField *_label)
 bool IsTabPage(NCSettingsSearchEntry *_entry)
 {
     return _entry.kind == NCSettingsSearchEntryKindSection && _entry.outlineItem == nil &&
-           ![_entry.target isKindOfClass:NSBox.class];
+           ![_entry.target isKindOfClass:NSBox.class] && ![_entry.target isKindOfClass:NCSettingsSectionHeader.class];
 }
 
 // Where the entry is, in the pane's coordinates: the target, widened to the control right of a
@@ -514,6 +591,10 @@ NSRect TargetRect(NCSettingsSearchEntry *_entry, NSView *_pane_view)
     NSView *const target = _entry.target;
     if( target == nil || ![target isDescendantOf:_pane_view] )
         return NSZeroRect;
+
+    if( auto label = objc_cast<NSTextField>(target) )
+        if( NCSettingsRow *const row = OwningSettingsRow(label) )
+            return [_pane_view convertRect:row.bounds fromView:row];
 
     if( auto outline = objc_cast<NSOutlineView>(target); outline && _entry.outlineItem ) {
         const NSInteger row = [outline rowForItem:_entry.outlineItem];
