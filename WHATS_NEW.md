@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **CSV and TSV files as a table.** The Viewer has a new **Table** mode, the default for `.csv`,
+  `.tsv` and `.tab` files, so `F3`, or `Space` set up for the Internal Viewer, shows them as a table
+  instead of going through Apple's slow preview. The first rows appear at once, even for files of
+  hundreds of megabytes, while the rest is read in the background; the line above the table counts
+  the rows read so far. Click a column header to sort by it (again to reverse), and type in **Filter
+  rows** (or press `Cmd + F` or `/`) to show only rows containing the text; both run over the whole
+  file. The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table, and the Viewer's
+  own keys work as in the other modes. Switch modes with `Cmd + 1/2/3/4`, the mode menu at the
+  bottom or, in the opposite panel, `Shift + F3`, which goes through Table only for these files. A
+  switch is remembered for the extension as before, and **Settings → Viewer Modes** has a **Tables**
+  row to open them as Preview, Text, Hex or by detection instead. In the opposite panel, moving on
+  stops reading the previous file at once. A file that changes while it is shown is read again.
+  Files in archives and on servers are read where the Viewer already has them, without another
+  copy, and files that need the admin helper open as they do in Text. **View** on a content match
+  from Find Files opens a table file as Text, to show the match. UTF-16 files above 256 MB open as
+  Text. A table shows at most its first 1,000 columns and says so. The table engine comes from
+  [CSV Quick Look](https://github.com/adamorad/csv-quick-look) (MIT licence).
+
 - **Spotlight folder search in the command palette.** Fixed the Spotlight query scope so **Indexed
   Folders** returns folders on macOS instead of empty results, and split multi-word queries so
   searches such as `2026 phds` or `phds academy` match folder names whose words are separated by

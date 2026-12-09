@@ -10,7 +10,7 @@ using nc::config::ConfigImpl;
 using nc::config::NonPersistentOverwritesStorage;
 
 constexpr auto g_Defaults = R"({"viewer":{
-    "typeDefaults":{"text":0,"pdfAndImage":2,"documentAndMedia":2,"other":-1},
+    "typeDefaults":{"text":0,"pdfAndImage":2,"documentAndMedia":2,"table":3,"other":-1},
     "rememberTypeModes":true,"rememberedTypeModes":{}
 }})";
 
@@ -19,7 +19,7 @@ TEST_CASE("Viewer file types choose text, preview, or detection")
     ConfigImpl config(g_Defaults, std::make_shared<NonPersistentOverwritesStorage>("{}"));
     CHECK(InitialFileTypeMode(config, "/in/code.CPP", {}) == ViewMode::Text);
     CHECK(InitialFileTypeMode(config, "/in/Dockerfile", {}) == ViewMode::Text);
-    CHECK(InitialFileTypeMode(config, "/in/table.csv", {}) == ViewMode::Text);
+    CHECK(InitialFileTypeMode(config, "/in/notes.txt", {}) == ViewMode::Text);
     CHECK(InitialFileTypeMode(config, "/in/report.PDF", ViewMode::Hex) == ViewMode::Preview);
     CHECK(InitialFileTypeMode(config, "/in/photo.png", {}) == ViewMode::Preview);
     CHECK(InitialFileTypeMode(config, "/in/formatted.rtf", {}) == ViewMode::Preview);
@@ -118,7 +118,7 @@ TEST_CASE("Viewer extension rules can be listed, added, changed and removed")
     SetExtensionMode(config, "csv", std::nullopt);
     SetExtensionMode(config, "never-added", std::nullopt);
     CHECK(ExtensionModes(config).size() == 2);
-    CHECK(InitialFileTypeMode(config, "/in/table.csv", {}) == ViewMode::Text);
+    CHECK(InitialFileTypeMode(config, "/in/table.csv", {}) == ViewMode::Table);
 
     config.Set(ForcedViewerModeKey, static_cast<int>(ViewMode::Hex));
     config.Set(FileTypePresets[1].key, static_cast<int>(ViewMode::Text));
@@ -132,12 +132,12 @@ TEST_CASE("Viewer extension rules can be listed, added, changed and removed")
 
 TEST_CASE("Next Viewer Mode cycles Text, Hex and Preview")
 {
-    CHECK(NextViewMode(ViewMode::Text) == ViewMode::Hex);
-    CHECK(NextViewMode(ViewMode::Hex) == ViewMode::Preview);
-    CHECK(NextViewMode(ViewMode::Preview) == ViewMode::Text);
+    CHECK(NextViewMode(ViewMode::Text, "/in/report.pdf") == ViewMode::Hex);
+    CHECK(NextViewMode(ViewMode::Hex, "/in/report.pdf") == ViewMode::Preview);
+    CHECK(NextViewMode(ViewMode::Preview, "/in/report.pdf") == ViewMode::Text);
     ViewMode mode = ViewMode::Preview;
     for( int i = 0; i < 3; ++i )
-        mode = NextViewMode(mode);
+        mode = NextViewMode(mode, "/in/report.pdf");
     CHECK(mode == ViewMode::Preview);
 }
 } // namespace ViewerFileTypeModeTests

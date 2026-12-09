@@ -9,6 +9,8 @@
 #include "hlLexerSettings_UT.cpp"
 #include "hlStyle_UT.cpp"
 #include "PreviewTiming_UT.cpp"
+#include "TableMode_UT.cpp"
+#include "TableModePage_UT.cpp"
 #include "UltraViewer_UT.cpp"
 #include "TextModeFrame_UT.cpp"
 #include "TextModeWorkingSet_UT.cpp"

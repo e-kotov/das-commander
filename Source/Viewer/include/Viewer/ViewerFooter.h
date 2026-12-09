@@ -16,6 +16,9 @@ class SettingsStorage;
 
 @property(nonatomic, readwrite) nc::viewer::ViewMode mode; // KVO-compatible
 
+// Whether the mode menu offers Table, for table files only.
+@property(nonatomic, readwrite) bool tableModeAvailable;
+
 @property(nonatomic, readwrite) nc::utility::Encoding encoding; // KVO-compatible
 
 @property(nonatomic, readwrite) bool wrapLines; // KVO-compatible

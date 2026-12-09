@@ -102,6 +102,8 @@ struct BackgroundFileOpener {
     const nc::utility::ActionsShortcutsManager *m_Shortcuts;
     // While a forced mode is chosen, history keeps the mode the file would otherwise open in.
     std::optional<nc::viewer::ViewMode> m_UnforcedMode;
+    // While a content match is shown as Text in a table file, the mode the file had before.
+    std::optional<nc::viewer::ViewMode> m_ModeBeforeMatch;
     nc::config::Token m_ForcedModeObservation;
 
     // UI
@@ -173,6 +175,7 @@ struct BackgroundFileOpener {
     m_GlobalFilePath.clear();
     m_FileObservationToken.reset();
     m_UnforcedMode.reset();
+    m_ModeBeforeMatch.reset();
     m_ForcedModeObservation = nc::config::Token{};
 }
 
@@ -273,7 +276,7 @@ struct BackgroundFileOpener {
         return;
     if( const auto forced = nc::viewer::ForcedViewerMode(*m_Config) ) {
         if( !m_UnforcedMode )
-            m_UnforcedMode = m_View.mode;
+            m_UnforcedMode = m_View.modeToRemember; // Table also while a file is shown as Text instead
         m_View.mode = *forced;
     }
     else if( m_UnforcedMode ) {
@@ -295,7 +298,7 @@ struct BackgroundFileOpener {
     info.path = m_GlobalFilePath;
     info.position = m_View.verticalPositionInBytes;
     info.wrapping = m_View.wordWrap;
-    info.view_mode = m_UnforcedMode.value_or(m_View.mode);
+    info.view_mode = m_ModeBeforeMatch.value_or(m_UnforcedMode.value_or(m_View.modeToRemember));
     info.encoding = m_View.encoding;
     info.selection = m_View.selectionInFile;
     info.language = m_View.language;
@@ -407,12 +410,20 @@ struct BackgroundFileOpener {
 
 - (IBAction)onMainMenuPerformFindAction:(id) [[maybe_unused]] _sender
 {
+    if( m_View.mode == nc::viewer::ViewMode::Table ) {
+        [m_View focusTableFilter]; // the table's own filter replaces the byte search
+        return;
+    }
     self.view.searchView.hidden = false;
     [self.view.window makeFirstResponder:m_SearchField];
 }
 
 - (IBAction)onMainMenuPerformFindNextAction:(id) [[maybe_unused]] _sender
 {
+    if( m_View.mode == nc::viewer::ViewMode::Table ) {
+        [m_View focusTableFilter];
+        return;
+    }
     self.view.searchView.hidden = false;
     [self onSearchFieldAction:self];
 }
@@ -563,6 +574,15 @@ struct BackgroundFileOpener {
 
     m_SearchInFileQueue.Stop(); // we should stop current search if any
 
+    // Table and Preview show no byte selection: show the match in a table file as Text for now, without
+    // remembering Text for the type or for the file.
+    if( nc::viewer::IsTableFile(m_Path) &&
+        (m_View.mode == nc::viewer::ViewMode::Table || m_View.mode == nc::viewer::ViewMode::Preview) ) {
+        if( !m_ModeBeforeMatch )
+            m_ModeBeforeMatch = m_UnforcedMode.value_or(m_View.mode);
+        m_View.mode = nc::viewer::ViewMode::Text;
+    }
+
     self.view.selectionInFile = _selection;
     [self.view scrollToSelection];
 
@@ -639,15 +659,16 @@ struct BackgroundFileOpener {
 
 - (void)selectViewerMode:(nc::viewer::ViewMode)_mode
 {
-    if( !self.isOpened )
+    if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
+    m_ModeBeforeMatch.reset(); // a choice of the user's own
     m_View.mode = _mode;
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
 
 - (void)selectNextViewerMode
 {
-    [self selectViewerMode:nc::viewer::NextViewMode(m_View.mode)];
+    [self selectViewerMode:nc::viewer::NextViewMode(m_View.mode, m_Path)];
 }
 
 - (BOOL)performKeyEquivalent:(NSEvent *)_event
@@ -657,6 +678,7 @@ struct BackgroundFileOpener {
         int toggle_text;
         int toggle_hex;
         int toggle_preview;
+        int toggle_table;
         int show_goto;
         int refresh;
     };
@@ -665,6 +687,7 @@ struct BackgroundFileOpener {
         t.toggle_text = m_Shortcuts->TagFromAction("viewer.toggle_text").value();
         t.toggle_hex = m_Shortcuts->TagFromAction("viewer.toggle_hex").value();
         t.toggle_preview = m_Shortcuts->TagFromAction("viewer.toggle_preview").value();
+        t.toggle_table = m_Shortcuts->TagFromAction("viewer.toggle_table").value();
         t.show_goto = m_Shortcuts->TagFromAction("viewer.show_goto").value();
         t.refresh = m_Shortcuts->TagFromAction("viewer.refresh").value();
         return t;
@@ -684,6 +707,11 @@ struct BackgroundFileOpener {
     }
     if( event_action_tag == tags.toggle_preview ) {
         [self selectViewerMode:ViewMode::Preview];
+        return true;
+    }
+    // Only table files take the shortcut, so it stays free for the file panel otherwise.
+    if( event_action_tag == tags.toggle_table && IsTableFile(m_Path) ) {
+        [self selectViewerMode:ViewMode::Table];
         return true;
     }
     if( event_action_tag == tags.show_goto ) {
@@ -707,6 +735,12 @@ struct BackgroundFileOpener {
         // The view also updates the footer when opening a file. Only a mismatch is a user choice.
         if( [_key_path isEqualToString:@"mode"] && m_View.mode != m_View.footer.mode )
             [self selectViewerMode:m_View.footer.mode];
+        // However Table was entered (a menu, a key, the forced mode turned off): the table has its own
+        // filter, so the byte search is closed and stopped.
+        if( [_key_path isEqualToString:@"mode"] && m_View.mode == nc::viewer::ViewMode::Table ) {
+            m_SearchInFileQueue.Stop();
+            m_View.searchView.hidden = true;
+        }
         if( [_key_path isEqualToString:@"encoding"] ) {
             m_View.encoding = m_View.footer.encoding;
         }

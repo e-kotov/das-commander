@@ -65,15 +65,33 @@ std::optional<ViewMode> DecodeMode(int _raw)
             return ViewMode::Hex;
         case std::to_underlying(ViewMode::Preview):
             return ViewMode::Preview;
+        case std::to_underlying(ViewMode::Table):
+            return ViewMode::Table;
         default:
             return std::nullopt;
     }
 }
 
+// A Table preference applies to table files only; for other files it counts as unset.
+std::optional<ViewMode> UsableMode(std::optional<ViewMode> _mode, std::string_view _path)
+{
+    if( _mode == ViewMode::Table && !IsTableFile(_path) )
+        return std::nullopt;
+    return _mode;
+}
+
 } // namespace
+
+bool IsTableFile(std::string_view _path)
+{
+    constexpr std::array<std::string_view, 3> extensions{"csv", "tsv", "tab"};
+    return std::ranges::find(extensions, FileTypeExtension(_path)) != extensions.end();
+}
 
 FileTypeGroup ClassifyViewerFileType(std::string_view _path)
 {
+    if( IsTableFile(_path) )
+        return FileTypeGroup::Table;
     const auto extension = FileTypeExtension(_path);
     if( extension.empty() )
         return IsKnownTextName(ASCIILowercase(utility::PathManip::Filename(_path))) ? FileTypeGroup::Text
@@ -93,9 +111,9 @@ FileTypeGroup ClassifyViewerFileType(std::string_view _path)
     if( std::ranges::find(documents, extension) != documents.end() || conforms("public.audiovisual-content") )
         return FileTypeGroup::DocumentAndMedia;
 
-    constexpr std::array<std::string_view, 25> text_extensions{
-        "txt", "md", "markdown", "rst", "csv", "tsv", "log",   "json", "yaml", "yml",  "toml", "ini", "sh",
-        "py",  "r",  "qmd",      "c",   "h",   "cpp", "swift", "js",   "ts",   "html", "xml",  "sql"};
+    constexpr std::array<std::string_view, 23> text_extensions{
+        "txt", "md",  "markdown", "rst", "log", "json",  "yaml", "yml", "toml", "ini", "sh", "py",
+        "r",   "qmd", "c",        "h",   "cpp", "swift", "js",   "ts",  "html", "xml", "sql"};
     if( std::ranges::find(text_extensions, extension) != text_extensions.end() || conforms("public.text") ||
         conforms("public.source-code") )
         return FileTypeGroup::Text;
@@ -114,7 +132,8 @@ int FileTypeDefaultMode(const config::Config &_config, FileTypeGroup _group)
 std::optional<ViewMode> ForcedViewerMode(const config::Config &_config)
 {
     const auto value = _config.Get(ForcedViewerModeKey);
-    return value.IsInt() ? DecodeMode(value.GetInt()) : std::nullopt;
+    const auto mode = value.IsInt() ? DecodeMode(value.GetInt()) : std::nullopt;
+    return mode == ViewMode::Table ? std::nullopt : mode;
 }
 
 std::optional<ViewMode>
@@ -124,14 +143,14 @@ FileTypeOnlyMode(const config::Config &_config, std::string_view _path, std::opt
         const auto rules = _config.Get(g_RememberedTypeModesKey);
         if( rules.IsObject() ) {
             if( const auto raw = config::GetOptionalIntFromObject(rules, key.c_str()) ) {
-                if( const auto mode = DecodeMode(*raw) )
+                if( const auto mode = UsableMode(DecodeMode(*raw), _path) )
                     return mode;
             }
         }
     }
-    if( const auto preset = DecodeMode(FileTypeDefaultMode(_config, ClassifyViewerFileType(_path))) )
+    if( const auto preset = UsableMode(DecodeMode(FileTypeDefaultMode(_config, ClassifyViewerFileType(_path))), _path) )
         return preset;
-    return _saved_file_mode;
+    return UsableMode(_saved_file_mode, _path);
 }
 
 std::optional<ViewMode>
@@ -144,13 +163,13 @@ InitialFileTypeMode(const config::Config &_config, std::string_view _path, std::
 
 void RememberFileTypeMode(config::Config &_config, std::string_view _path, ViewMode _mode)
 {
-    if( !_config.GetBool(RememberFileTypeModesKey) || ForcedViewerMode(_config) )
+    if( !_config.GetBool(RememberFileTypeModesKey) || ForcedViewerMode(_config) || !UsableMode(_mode, _path) )
         return;
     if( const auto key = RememberedTypeKey(_path); !key.empty() )
         SetExtensionMode(_config, key, _mode);
 }
 
-ViewMode NextViewMode(ViewMode _mode) noexcept
+ViewMode NextViewMode(ViewMode _mode, std::string_view _path)
 {
     switch( _mode ) {
         case ViewMode::Text:
@@ -158,9 +177,26 @@ ViewMode NextViewMode(ViewMode _mode) noexcept
         case ViewMode::Hex:
             return ViewMode::Preview;
         case ViewMode::Preview:
+            return IsTableFile(_path) ? ViewMode::Table : ViewMode::Text;
+        case ViewMode::Table:
             return ViewMode::Text;
     }
     return ViewMode::Text;
+}
+
+HistoryModeFields EncodeHistoryMode(ViewMode _mode) noexcept
+{
+    if( _mode == ViewMode::Table )
+        return {.mode = std::to_underlying(ViewMode::Text), .table = true};
+    return {.mode = std::to_underlying(_mode), .table = false};
+}
+
+ViewMode DecodeHistoryMode(std::optional<int> _mode, bool _table) noexcept
+{
+    if( _table )
+        return ViewMode::Table;
+    // Builds before this kept Table in the "mode" field itself.
+    return _mode ? DecodeMode(*_mode).value_or(ViewMode::Text) : ViewMode::Text;
 }
 
 std::vector<ExtensionMode> ExtensionModes(const config::Config &_config)

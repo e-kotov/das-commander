@@ -33,6 +33,8 @@ NSString *GroupTitle(FileTypeGroup _group)
             return NSLocalizedString(@"PDFs and images", "Viewer file type group");
         case FileTypeGroup::DocumentAndMedia:
             return NSLocalizedString(@"Documents and media", "Viewer file type group");
+        case FileTypeGroup::Table:
+            return NSLocalizedString(@"Tables", "Viewer file type group");
         case FileTypeGroup::Other:
             return NSLocalizedString(@"Everything else", "Viewer file type group");
     }
@@ -43,11 +45,13 @@ NSString *GroupExamples(FileTypeGroup _group)
 {
     switch( _group ) {
         case FileTypeGroup::Text:
-            return @"txt, md, csv, json, py, cpp…";
+            return @"txt, md, json, py, cpp…";
         case FileTypeGroup::PDFAndImage:
             return @"pdf, png, jpg, heic…";
         case FileTypeGroup::DocumentAndMedia:
             return @"docx, xlsx, pptx, pages, mp3, mp4…";
+        case FileTypeGroup::Table:
+            return @"csv, tsv, tab";
         case FileTypeGroup::Other:
             return NSLocalizedString(@"unknown and binary files", "Viewer file type group examples");
     }
@@ -62,7 +66,8 @@ NSString *ExtensionTitle(const std::string &_key)
     return [NSString stringWithFormat:@".%@", [NSString stringWithUTF8StdString:_key]];
 }
 
-NSPopUpButton *MakeModePopUp(bool _with_automatic, NSString *_automatic_title = nil)
+// Table is offered only where it can apply: the table file type and its extension rules.
+NSPopUpButton *MakeModePopUp(bool _with_automatic, NSString *_automatic_title = nil, bool _with_table = false)
 {
     NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     if( _with_automatic ) {
@@ -75,6 +80,10 @@ NSPopUpButton *MakeModePopUp(bool _with_automatic, NSString *_automatic_title = 
     popup.lastItem.tag = std::to_underlying(ViewMode::Hex);
     [popup addItemWithTitle:nc::viewer::localizable::FooterModePreviewTitle()];
     popup.lastItem.tag = std::to_underlying(ViewMode::Preview);
+    if( _with_table ) {
+        [popup addItemWithTitle:nc::viewer::localizable::FooterModeTableTitle()];
+        popup.lastItem.tag = std::to_underlying(ViewMode::Table);
+    }
     return popup;
 }
 
@@ -366,12 +375,13 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
 
     NSPopUpButton *popup = nil;
     if( const auto group = std::get_if<FileTypeGroup>(&row) ) {
-        popup = MakeModePopUp(true);
+        popup = MakeModePopUp(true, nil, *group == FileTypeGroup::Table);
         [popup selectItemWithTag:FileTypeDefaultMode(GlobalConfig(), *group)];
     }
     else {
-        popup = MakeModePopUp(false);
-        [popup selectItemWithTag:std::to_underlying(std::get<ExtensionMode>(row).mode)];
+        const auto &rule = std::get<ExtensionMode>(row);
+        popup = MakeModePopUp(false, nil, IsTableFile("x." + rule.key));
+        [popup selectItemWithTag:std::to_underlying(rule.mode)];
     }
     popup.controlSize = NSControlSizeSmall;
     popup.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];

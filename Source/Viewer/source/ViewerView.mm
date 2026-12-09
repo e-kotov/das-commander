@@ -13,7 +13,9 @@
 
 #include "HexModeView.h"
 #include "PreviewModeView.h"
+#include "TableModeView.h"
 #include <Viewer/PreviewPool.h>
+#include <Viewer/FileTypeMode.h>
 #include "TextModeView.h"
 #include "Theme.h"
 #include "ViewerFooter.h"
@@ -59,6 +61,8 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     nc::viewer::hl::SettingsStorage *m_HighlightingSettings;
     std::unique_ptr<nc::viewer::Theme> m_Theme;
     std::array<nc::config::Token, 1> m_ConfigObservers;
+    // While a file the table could not show is shown as Text instead: Table, the mode it has.
+    std::optional<nc::viewer::ViewMode> m_ModeBeforeFallback;
 }
 
 @synthesize verticalPositionPercentage = m_VerticalPositionPercentage;
@@ -221,6 +225,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     m_File = std::move(_file);
     m_Data = std::make_shared<DataBackend>(m_File, _encoding);
 
+    m_Footer.tableModeAvailable = IsTableFile(m_File->File()->Path());
     self.mode = _mode;
     self.verticalPositionInBytes = 0;
     self.selectionInFile = CFRangeMake(-1, 0);
@@ -262,7 +267,10 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     m_File = _file;
     m_Data = std::make_shared<DataBackend>(m_File, m_Data->Encoding());
     m_Footer.fileSize = m_File->FileSize();
-    if( [m_View respondsToSelector:@selector(attachToNewBackend:)] ) {
+    if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) ) {
+        [table attachToFile:m_File->File()];
+    }
+    else if( [m_View respondsToSelector:@selector(attachToNewBackend:)] ) {
         [m_View attachToNewBackend:m_Data];
 
         const uint64_t new_position =
@@ -333,11 +341,16 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         return ViewMode::Hex;
     if( [m_View isKindOfClass:NCViewerPreviewModeView.class] )
         return ViewMode::Preview;
+    if( [m_View isKindOfClass:NCViewerTableModeView.class] )
+        return ViewMode::Table;
     return ViewMode::Text;
 }
 
 - (void)setMode:(nc::viewer::ViewMode)_mode
 {
+    // Any mode set, also the one already shown (e.g. Text picked in the fallback), ends the fallback;
+    // the fallback itself sets it afterwards.
+    m_ModeBeforeFallback.reset();
     using namespace nc::viewer;
     if( _mode == ViewMode::Text && [m_View isKindOfClass:NCViewerTextModeView.class] )
         return;
@@ -345,10 +358,16 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         return;
     if( _mode == ViewMode::Preview && [m_View isKindOfClass:NCViewerPreviewModeView.class] )
         return;
+    if( _mode == ViewMode::Table && [m_View isKindOfClass:NCViewerTableModeView.class] )
+        return;
 
-    const auto is_first_responder = m_View && self.window && self.window.firstResponder == m_View;
+    const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
 
     [self willChangeValueForKey:@"mode"];
+
+    // A temporary copy still being made is needed by Preview only.
+    if( _mode != ViewMode::Preview )
+        [self cancelPendingPreviewCopy];
 
     if( m_View ) {
         [m_View removeFromSuperview];
@@ -379,6 +398,22 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
         [self addFillingSubview:view];
         m_View = view;
     }
+    if( _mode == ViewMode::Table ) {
+        auto view = [[NCViewerTableModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
+                                                            file:m_File->File()
+                                                           theme:*m_Theme];
+        // A file the table cannot show at all is shown as Text, for this time only.
+        __weak NCViewerView *const weak_self = self;
+        view.cannotShow = ^(NSString *) {
+          NCViewerView *const strong_self = weak_self;
+          if( strong_self && strong_self.mode == ViewMode::Table ) {
+              strong_self.mode = ViewMode::Text;
+              strong_self->m_ModeBeforeFallback = ViewMode::Table;
+          }
+        };
+        [self addFillingSubview:view];
+        m_View = view;
+    }
 
     if( [m_View respondsToSelector:@selector(scrollToGlobalBytesOffset:)] )
         [m_View scrollToGlobalBytesOffset:static_cast<int64_t>(m_VerticalPositionInBytes)];
@@ -389,7 +424,7 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     [self didChangeValueForKey:@"mode"];
 
     if( is_first_responder )
-        [self.window makeFirstResponder:m_View];
+        [self.window makeFirstResponder:self.keyboardResponder];
 
     [m_View setFocusRingType:self.focusRingType];
     m_Footer.mode = _mode;
@@ -408,6 +443,14 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
                                                                  options:0
                                                                  metrics:nil
                                                                    views:views]];
+}
+
+- (void)cancelPendingPreviewCopy
+{
+    if( m_PreviewCopy ) {
+        m_PreviewCopy->store(true);
+        m_PreviewCopy.reset();
+    }
 }
 
 - (void)cancelPreviewCopy
@@ -709,6 +752,8 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
 
 - (NSResponder *)keyboardResponder
 {
+    if( [m_View respondsToSelector:@selector(keyboardResponder)] )
+        return [static_cast<id>(m_View) keyboardResponder];
     return m_View;
 }
 
@@ -719,6 +764,17 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
             return true;
     }
     return [super performKeyEquivalent:_event];
+}
+
+- (nc::viewer::ViewMode)modeToRemember
+{
+    return m_ModeBeforeFallback.value_or(self.mode);
+}
+
+- (void)focusTableFilter
+{
+    if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) )
+        [table focusFilter];
 }
 
 - (NCViewerFooter *)footer
