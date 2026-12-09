@@ -225,9 +225,11 @@ static NSString *ConflictTooltip(const std::vector<HotkeyConflict> &_conflicts)
         @"These shortcuts can be active at the same time. Replace the existing shortcut or cancel?",
         @"Preferences",
         "Alert informative text when assigning a conflicting hotkey");
-    [alert addButtonWithTitle:NSLocalizedStringFromTable(@"Replace", @"Preferences", "Replace conflicting hotkey")];
     [alert addButtonWithTitle:NSLocalizedString(@"Cancel", "")];
-    if( [alert runModal] != NSAlertFirstButtonReturn )
+    NSButton *const replace_btn =
+        [alert addButtonWithTitle:NSLocalizedStringFromTable(@"Replace", @"Preferences", "Replace conflicting hotkey")];
+    replace_btn.hasDestructiveAction = true;
+    if( [alert runModal] != NSAlertSecondButtonReturn )
         return false;
 
     bool tools_changed = false;
