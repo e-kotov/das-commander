@@ -7,16 +7,16 @@
       of the tagged GitHub releases of the fork.</description>
     <language>en</language>
     <item>
-      <title>Das Commander 2.5.0</title>
-      <link>https://github.com/e-kotov/das-commander/releases/tag/v2.5.0</link>
-      <pubDate>Mon, 07 Dec 2026 11:12:29 +0000</pubDate>
-      <sparkle:version>4817</sparkle:version>
-      <sparkle:shortVersionString>2.5.0</sparkle:shortVersionString>
+      <title>Das Commander 2.6.0</title>
+      <link>https://github.com/e-kotov/das-commander/releases/tag/v2.6.0</link>
+      <pubDate>Wed, 09 Dec 2026 10:11:24 +0000</pubDate>
+      <sparkle:version>4878</sparkle:version>
+      <sparkle:shortVersionString>2.6.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/e-kotov/das-commander/releases/tag/v2.5.0</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/e-kotov/das-commander/releases/download/v2.5.0/DasCommander-2.5.0.dmg"
-                 sparkle:edSignature="ZBU/CsRNAHVOX4LyUZjDJ9WWYHv+k16AmTl/R9oUJdYHhNO+NWswM9ueU+sc8fmZkbnj4AXaqrpF0p7BBBPCCw=="
-                 length="8938492"
+      <sparkle:releaseNotesLink>https://github.com/e-kotov/das-commander/releases/tag/v2.6.0</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/e-kotov/das-commander/releases/download/v2.6.0/DasCommander-2.6.0.dmg"
+                 sparkle:edSignature="oYe5UMMU/GkgXTUXaC2NAiiPguj8gdSf9yQrneFeySrCt1uw2zRzKz8ZWUB5az3zhytCgUIXggUdpl8pnLUTAg=="
+                 length="9057405"
                  type="application/octet-stream" />
     </item>
   </channel>
