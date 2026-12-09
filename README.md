@@ -25,6 +25,22 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.6.0
+
+See [What's New](WHATS_NEW.md#version-260) for the full list of changes.
+
+- **[Modern macOS Settings](Docs/Help.md#language--importing-settings)**: full-width, responsive
+  grouped-card layout across all Settings panes, with native toggle switches, improved search
+  highlighting, and an explicit **Ghostty / Legacy** terminal backend picker (Ghostty by default).
+- **[CSV and TSV Table mode](Docs/Help.md#viewer)**: `.csv`, `.tsv`, and `.tab` files open
+  directly as a fast, sortable, filterable table in the Viewer with incremental background loading.
+- **[Unified Viewer & Quick Look naming, shortcuts, and Hotkey scopes](Docs/Help.md#hotkeys)**:
+  **Space** opens and closes the built-in Viewer by default, mode switches move to
+  `Opt + Cmd + 1/2/3/4`, Quick Look caching is integrated into **Settings → Viewer**, and
+  **Settings → Hotkeys** displays action scopes with conflict confirmation.
+- **[Spotlight folder search](Docs/Help.md#command-palette)**: fixed **Indexed Folders** query
+  scope and multi-word matching in the command palette.
+
 ## New in 2.5.0
 
 See [What's New](WHATS_NEW.md#version-250) for the full list of changes.

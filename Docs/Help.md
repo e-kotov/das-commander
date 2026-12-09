@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.5.0. See
+This guide covers Das Commander 2.6.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -989,9 +989,9 @@ There are three ways to use the terminal emulator in Das Commander:
   You can hide it again by pressing `Ctrl + Alt + Down`.
   For a clearer view of the terminal, you can fully hide the file panels by pressing `Ctrl + Alt + O`, and press the same shortcut again to bring the panels back into view.
 
-In builds that include Ghostty, **Settings → Terminal → Use Ghostty terminal backend (new windows and
-sessions)** lets you choose the backend for integrated terminals (full-window, opposite-panel,
-overlapped, and terminal external editors). The signed release defaults to Ghostty.
+In builds that include Ghostty, **Settings → Terminal → Terminal backend** lets you choose between
+**Ghostty** and **Legacy** for integrated terminals (full-window, opposite-panel, overlapped, and
+terminal external editors). Ghostty-enabled builds default to **Ghostty**.
 
 # Hotkeys
 Below are the default hotkeys. Use `Settings > Hotkeys` to customize them.
