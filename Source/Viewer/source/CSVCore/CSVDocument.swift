@@ -715,6 +715,7 @@ final class CSVDocument {
         onMemoryLimitReached: () -> Void = {}
     ) -> CSVRowView? {
         if isCancelled() { return nil }
+        if limit <= 0 { return CSVRowView(rowIDs: [], byteRanges: []) }
         let needle = filter.trimmingCharacters(in: .whitespacesAndNewlines)
         var ids: [Int32] = []
         var ranges: [Range<Int>] = []
@@ -722,7 +723,6 @@ final class CSVDocument {
         let shown = columnCount
         let sortCol = sortColumn.flatMap { $0 >= 0 && $0 < shown ? $0 : nil }
         let delim = delimiter
-        let cellLimit = maxCellLength
         var cancelled = false
         var memoryLimitReached = false
         var usedMemory = 0
@@ -737,7 +737,7 @@ final class CSVDocument {
         let queryRowLimit = min(maxMemoryBytes, Self.maxQueryRowBytes)
         Self.forEachRow(
             in: source, delimiter: delim, from: dataStart, maxRowBytes: queryRowLimit,
-            isCancelled: isCancelled, onShortRead: { noteSourceChanged() },
+            skipFirstRow: true, isCancelled: isCancelled, onShortRead: { noteSourceChanged() },
             onRowLimitReached: {
                 memoryLimitReached = true
                 ids.removeAll()
@@ -745,9 +745,9 @@ final class CSVDocument {
                 keys.removeAll()
             }
         ) { fileRow, range, bytes in
-            if fileRow == 0 { return true } // header
             let dataRow = fileRow - 1
             if dataRow >= limit { return false }
+            let moreRowsAllowed = dataRow + 1 < limit
             if dataRow & 0x3FF == 0, isCancelled() {
                 cancelled = true
                 return false
@@ -772,7 +772,7 @@ final class CSVDocument {
                     cancelled = true
                     return false
                 }
-                guard matched else { return true }
+                guard matched else { return moreRowsAllowed }
             }
             var rowCost = fixedRowCost
             var sortKey: CSVSortKey?
@@ -780,7 +780,7 @@ final class CSVDocument {
                 var index = 0
                 var value = ""
                 CSVRowParser.parseRow(bytes, delimiter: delim) { field in
-                    if index == col { value = Self.sortText(field, maxLength: cellLimit) }
+                    if index == col { value = CSVTextDecoder.string(field) }
                     index += 1
                 }
                 let key = CSVSortKey(value)
@@ -799,7 +799,7 @@ final class CSVDocument {
             if let sortKey { keys.append(sortKey) }
             ids.append(Int32(truncatingIfNeeded: dataRow))
             ranges.append(range)
-            return true
+            return moreRowsAllowed
         }
         if memoryLimitReached {
             onMemoryLimitReached()
@@ -814,19 +814,6 @@ final class CSVDocument {
             ranges = order.map { ranges[$0] }
         }
         return CSVRowView(rowIDs: ids, byteRanges: ranges)
-    }
-
-    /// Decodes a field for sorting with the same encoding decision and length bound as display,
-    /// without adding a trailing ellipsis.
-    private static func sortText(_ field: UnsafeBufferPointer<UInt8>, maxLength: Int) -> String {
-        let encoding = CSVTextDecoder.encoding(of: field)
-        guard field.count > maxLength else { return CSVTextDecoder.string(field, encoding: encoding) }
-        let maxBytes = maxLength > Int.max / 4 ? Int.max : maxLength * 4
-        let head = encoding == .utf8
-            ? CSVTextDecoder.prefix(field, maxBytes: maxBytes)
-            : UnsafeBufferPointer(rebasing: field[0..<min(field.count, maxBytes)])
-        let s = CSVTextDecoder.string(head, encoding: encoding)
-        return s.count > maxLength ? String(s.prefix(maxLength)) : s
     }
 
     /// The order of `keys`: blanks last in both directions, ties in their original order.
@@ -862,7 +849,7 @@ final class CSVDocument {
     /// between chunks, once `isCancelled` returns true.
     static func forEachRow(
         in source: CSVByteSource, delimiter: UInt8, from offset: Int, chunkSize: Int = 8 << 20,
-        maxRowBytes: Int = CSVDocument.maxQueryRowBytes,
+        maxRowBytes: Int = CSVDocument.maxQueryRowBytes, skipFirstRow: Bool = false,
         isCancelled: () -> Bool = { false }, onShortRead: () -> Void = {},
         onRowLimitReached: (() -> Void)? = nil,
         _ body: (Int, Range<Int>, UnsafeBufferPointer<UInt8>) -> Bool
@@ -901,6 +888,12 @@ final class CSVDocument {
             chunk.withUnsafeBufferPointer { fresh in
                 // Rows are handed to `body` as soon as they are found, so no list of rows builds up.
                 let onRow: (Range<Int>) -> Bool = { r in
+                    if skipFirstRow, rowNumber == 0 {
+                        rowNumber += 1
+                        pending.removeAll(keepingCapacity: true)
+                        pendingCapped = false
+                        return true
+                    }
                     let goOn: Bool
                     if r.lowerBound >= chunkStart {
                         let lo = r.lowerBound - chunkStart
@@ -922,27 +915,33 @@ final class CSVDocument {
                 scanner.feed(fresh, base: chunkStart, onRow: onRow)
                 if atEnd, !shortRead, !stopped { scanner.finish(at: position, onRow: onRow) }
                 if !atEnd, !stopped {
-                    // Keep only the bounded start of an unfinished row for the next round.
-                    let unfinishedStart = scanner.rowStart
-                    if unfinishedStart >= position {
+                    // Never buffer or enforce row-size limits on a skipped header row.
+                    if skipFirstRow, rowNumber == 0 {
                         pending.removeAll(keepingCapacity: true)
                         pendingCapped = false
-                    } else if let onRowLimitReached, position - unfinishedStart > cap {
-                        pending.removeAll()
-                        pendingCapped = false
-                        onRowLimitReached()
-                        stopped = true
-                    } else if unfinishedStart >= chunkStart {
-                        pending.removeAll(keepingCapacity: true)
-                        let lo = unfinishedStart - chunkStart
-                        let avail = fresh.count - lo
-                        let take = min(avail, keepLimit)
-                        if take > 0 { pending.append(contentsOf: fresh[lo..<(lo + take)]) }
-                        pendingCapped = avail >= keepLimit
-                    } else if !pendingCapped, pending.count < keepLimit {
-                        let take = min(fresh.count, keepLimit - pending.count)
-                        if take > 0 { pending.append(contentsOf: fresh[0..<take]) }
-                        if pending.count >= keepLimit { pendingCapped = true }
+                    } else {
+                        // Keep only the bounded start of an unfinished row for the next round.
+                        let unfinishedStart = scanner.rowStart
+                        if unfinishedStart >= position {
+                            pending.removeAll(keepingCapacity: true)
+                            pendingCapped = false
+                        } else if let onRowLimitReached, position - unfinishedStart > cap {
+                            pending.removeAll()
+                            pendingCapped = false
+                            onRowLimitReached()
+                            stopped = true
+                        } else if unfinishedStart >= chunkStart {
+                            pending.removeAll(keepingCapacity: true)
+                            let lo = unfinishedStart - chunkStart
+                            let avail = fresh.count - lo
+                            let take = min(avail, keepLimit)
+                            if take > 0 { pending.append(contentsOf: fresh[lo..<(lo + take)]) }
+                            pendingCapped = avail >= keepLimit
+                        } else if !pendingCapped, pending.count < keepLimit {
+                            let take = min(fresh.count, keepLimit - pending.count)
+                            if take > 0 { pending.append(contentsOf: fresh[0..<take]) }
+                            if pending.count >= keepLimit { pendingCapped = true }
+                        }
                     }
                 }
             }

@@ -226,10 +226,6 @@ enum CSVTextDecoder {
     /// The encoding a field is shown in.
     enum FieldEncoding { case utf8, windows1252, latin1 }
 
-    /// Maximum prefix of a field inspected to pick its encoding, so display and filtering
-    /// always make the same encoding choice on long fields without scanning megabytes per cell.
-    static let encodingSampleBytes = 8 << 10
-
     static func string(_ bytes: UnsafeBufferPointer<UInt8>) -> String {
         string(bytes, encoding: encoding(of: bytes))
     }
@@ -251,12 +247,60 @@ enum CSVTextDecoder {
     }
 
     /// The encoding `string(_:)` uses for these bytes (ASCII counts as UTF-8).
-    /// Inspects at most `encodingSampleBytes` bytes (cut at a UTF-8 boundary) so display,
-    /// sorting, and filtering always agree on the encoding of a long field.
+    /// Validates the full field without allocating, so display, sorting, and filtering
+    /// always agree — even when a legacy field's first non-ASCII byte appears late.
     static func encoding(of bytes: UnsafeBufferPointer<UInt8>) -> FieldEncoding {
-        let sample = prefix(bytes, maxBytes: encodingSampleBytes)
-        if isASCII(sample) || String(bytes: sample, encoding: .utf8) != nil { return .utf8 }
-        return String(bytes: sample, encoding: .windowsCP1252) != nil ? .windows1252 : .latin1
+        if isValidUTF8(bytes) { return .utf8 }
+        return hasUndefinedWindows1252(bytes) ? .latin1 : .windows1252
+    }
+
+    /// Exact RFC 3629 UTF-8 byte validation with zero heap allocation.
+    static func isValidUTF8(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        let n = bytes.count
+        var i = 0
+        while i < n {
+            let b0 = bytes[i]
+            if b0 < 0x80 {
+                i += 1
+            } else if b0 >= 0xC2, b0 <= 0xDF {
+                guard i + 1 < n, bytes[i + 1] & 0xC0 == 0x80 else { return false }
+                i += 2
+            } else if b0 == 0xE0 {
+                guard i + 2 < n, bytes[i + 1] >= 0xA0, bytes[i + 1] <= 0xBF,
+                    bytes[i + 2] & 0xC0 == 0x80 else { return false }
+                i += 3
+            } else if (b0 >= 0xE1 && b0 <= 0xEC) || (b0 >= 0xEE && b0 <= 0xEF) {
+                guard i + 2 < n, bytes[i + 1] & 0xC0 == 0x80,
+                    bytes[i + 2] & 0xC0 == 0x80 else { return false }
+                i += 3
+            } else if b0 == 0xED {
+                guard i + 2 < n, bytes[i + 1] >= 0x80, bytes[i + 1] <= 0x9F,
+                    bytes[i + 2] & 0xC0 == 0x80 else { return false }
+                i += 3
+            } else if b0 == 0xF0 {
+                guard i + 3 < n, bytes[i + 1] >= 0x90, bytes[i + 1] <= 0xBF,
+                    bytes[i + 2] & 0xC0 == 0x80, bytes[i + 3] & 0xC0 == 0x80 else { return false }
+                i += 4
+            } else if b0 >= 0xF1, b0 <= 0xF3 {
+                guard i + 3 < n, bytes[i + 1] & 0xC0 == 0x80,
+                    bytes[i + 2] & 0xC0 == 0x80, bytes[i + 3] & 0xC0 == 0x80 else { return false }
+                i += 4
+            } else if b0 == 0xF4 {
+                guard i + 3 < n, bytes[i + 1] >= 0x80, bytes[i + 1] <= 0x8F,
+                    bytes[i + 2] & 0xC0 == 0x80, bytes[i + 3] & 0xC0 == 0x80 else { return false }
+                i += 4
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func hasUndefinedWindows1252(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        for b in bytes {
+            if b == 0x81 || b == 0x8D || b == 0x8F || b == 0x90 || b == 0x9D { return true }
+        }
+        return false
     }
 
     static func isASCII(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
