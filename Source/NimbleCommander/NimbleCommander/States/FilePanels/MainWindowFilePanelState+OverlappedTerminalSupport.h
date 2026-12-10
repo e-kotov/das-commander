@@ -1,5 +1,7 @@
 // Copyright (C) 2015-2020 Michael Kazakov. Subject to GNU General Public License version 3.
 #pragma once
+
+#include <functional>
 #include "MainWindowFilePanelState.h"
 
 struct MainWindowFilePanelState_OverlappedTerminalSupport {
@@ -30,7 +32,10 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport {
 - (void)feedOverlappedTerminalWithCurrentFilename;
 - (void)feedOverlappedTerminalWithFilenamesMenu;
 
-- (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename at:(const std::string &)_path;
+- (bool)executeInVisibleTerminalIfPossible:(const std::string &)_command
+                                        at:(const std::string &)_path
+                                 fromPanel:(PanelController *)_panel
+                                validating:(const std::function<bool()> &)_validate;
 
 - (bool)isAnythingRunningInOverlappedTerminal;
 

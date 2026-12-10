@@ -296,18 +296,27 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     }
 }
 
-- (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename at:(const std::string &)_path
+- (bool)executeInVisibleTerminalIfPossible:(const std::string &)_command
+                                        at:(const std::string &)_path
+                                 fromPanel:(PanelController *)_panel
+                                validating:(const std::function<bool()> &)_validate
 {
-    if( !self.overlappedTerminalVisible )
+    FilePanelOverlappedTerminal *terminal = self.overlappedTerminalVisible ? m_OverlappedTerminal->terminal : nil;
+    if( terminal == nil && self.panelOwningTerminalInOppositePanel == _panel )
+        terminal = self.terminalInOppositePanel;
+    if( terminal == nil )
         return false;
+    if( terminal.commandLineRefusal.has_value() || !_validate() ) {
+        NSBeep();
+        return true;
+    }
 
-    FilePanelOverlappedTerminal *const terminal = m_OverlappedTerminal->terminal;
     const std::string cwd = terminal.cwd;
     std::error_code error;
     if( cwd.empty() || !std::filesystem::equivalent(cwd, _path, error) )
         return false;
 
-    const auto result = [terminal runCommandLine:cmdline::QuoteForShell("./"s + _filename) inFolder:_path];
+    const auto result = [terminal runCommandLine:_command inFolder:_path];
     if( result != cmdline::RunResult::Sent )
         NSBeep();
     return true;

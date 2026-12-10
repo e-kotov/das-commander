@@ -61,6 +61,10 @@ TEST_CASE("Execute in Terminal is explicit for an executable file")
     using nc::panel::actions::ExecuteInTerminal;
     const auto &item = items->front();
     REQUIRE(ExecuteInTerminal::CanExecute(item));
+    const auto execution = ExecuteInTerminal::Prepare(item);
+    REQUIRE(execution);
+    REQUIRE(execution->isCurrent());
+    CHECK(execution->command == "'" + script.native() + "'");
     NCExecuteInTerminalTestPanel *const panel = [[NCExecuteInTerminalTestPanel alloc] initWithItem:item];
     PanelController *const target = static_cast<PanelController *>(static_cast<id>(panel));
     CHECK(ExecuteInTerminal{}.Predicate(target));
@@ -72,28 +76,38 @@ TEST_CASE("Execute in Terminal is explicit for an executable file")
     // Revalidate against the actual file, even if the listing still records an executable mode.
     REQUIRE(chmod(script.c_str(), 0644) == 0);
     CHECK_FALSE(ExecuteInTerminal::CanExecute(item));
+    CHECK_FALSE(execution->isCurrent());
+
+    const auto replacement = tmp.directory / "another-fixture";
+    std::ofstream(replacement) << "#!/bin/sh\nexit 0\n";
+    REQUIRE(chmod(replacement.c_str(), 0755) == 0);
+    std::filesystem::rename(replacement, script);
+    CHECK(ExecuteInTerminal::CanExecute(item));
+    CHECK_FALSE(execution->isCurrent());
 }
 
 TEST_CASE("Execute in Terminal detects quarantine on both symlinks and their targets")
 {
-    using nc::panel::actions::HasQuarantineAttribute;
+    using nc::panel::actions::QuarantineStatus;
+    using nc::panel::actions::ReadQuarantineStatus;
     const TempTestDir tmp;
     const auto script = tmp.directory / "fixture";
     std::ofstream(script) << "fixture\n";
     const auto alias = tmp.directory / "alias";
     std::filesystem::create_symlink(script, alias);
 
-    CHECK_FALSE(HasQuarantineAttribute(script));
-    CHECK_FALSE(HasQuarantineAttribute(alias));
+    CHECK(ReadQuarantineStatus(script) == QuarantineStatus::Absent);
+    CHECK(ReadQuarantineStatus(tmp.directory / "missing") == QuarantineStatus::Unknown);
+    CHECK(ReadQuarantineStatus(alias) == QuarantineStatus::Absent);
     constexpr std::string_view quarantine = "0081;65000000;Fixture;";
     REQUIRE(setxattr(script.c_str(), "com.apple.quarantine", quarantine.data(), quarantine.size(), 0, 0) == 0);
-    CHECK(HasQuarantineAttribute(script));
-    CHECK(HasQuarantineAttribute(alias));
+    CHECK(ReadQuarantineStatus(script) == QuarantineStatus::Present);
+    CHECK(ReadQuarantineStatus(alias) == QuarantineStatus::Present);
     REQUIRE(removexattr(script.c_str(), "com.apple.quarantine", 0) == 0);
     REQUIRE(setxattr(alias.c_str(), "com.apple.quarantine", quarantine.data(), quarantine.size(), 0, XATTR_NOFOLLOW) ==
             0);
-    CHECK_FALSE(HasQuarantineAttribute(script));
-    CHECK(HasQuarantineAttribute(alias));
+    CHECK(ReadQuarantineStatus(script) == QuarantineStatus::Absent);
+    CHECK(ReadQuarantineStatus(alias) == QuarantineStatus::Present);
 }
 
 TEST_CASE("Execute in Terminal keeps shell escape characters literal and rejects control characters")

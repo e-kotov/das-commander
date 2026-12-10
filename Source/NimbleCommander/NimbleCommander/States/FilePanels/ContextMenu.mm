@@ -53,6 +53,7 @@ static NCActiveSharePickerDelegate *g_ActiveSharePickerDelegate = nil;
 
 @implementation NCPanelContextMenu {
     std::vector<VFSListingItem> m_Items;
+    std::optional<actions::PreparedTerminalExecution> m_Executable;
     PanelController *m_Panel;
     NCPanelOpenWithMenuDelegate *m_OpenWithDelegate;
     std::unique_ptr<actions::PanelAction> m_CopyAction;
@@ -118,7 +119,9 @@ static NCActiveSharePickerDelegate *g_ActiveSharePickerDelegate = nil;
         open_item.action = @selector(OnRegularOpen:);
         [self addItem:open_item];
 
-        if( m_Items.size() == 1 && actions::ExecuteInTerminal::CanExecute(m_Items.front()) ) {
+        if( m_Items.size() == 1 )
+            m_Executable = actions::ExecuteInTerminal::Prepare(m_Items.front());
+        if( m_Executable ) {
             NSMenuItem *const exec_item = [NSMenuItem new];
             exec_item.title = NSLocalizedStringFromTable(
                 @"Execute in Terminal",
@@ -364,8 +367,8 @@ static NCActiveSharePickerDelegate *g_ActiveSharePickerDelegate = nil;
 
 - (void)OnExecuteInTerminal:(id) [[maybe_unused]] sender
 {
-    if( m_Items.size() == 1 )
-        actions::ExecuteInTerminal::PerformForItem(m_Items.front(), m_Panel);
+    if( m_Executable )
+        actions::ExecuteInTerminal::PerformPrepared(*m_Executable, m_Panel);
 }
 
 - (void)OnRevealInFinder:(id) [[maybe_unused]] _sender

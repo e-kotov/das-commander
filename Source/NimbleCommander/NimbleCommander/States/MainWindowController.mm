@@ -457,14 +457,23 @@ static void ReportTerminalExecutionResult(nc::panel::cmdline::RunResult _result)
         NSBeep();
 }
 
-- (void)requestTerminalExecution:(const std::string &)_filename at:(const std::string &)_cwd
+- (void)requestTerminalExecution:(const std::string &)_command
+                              at:(const std::string &)_cwd
+                      validating:(const std::function<bool()> &)_validate
 {
-    const std::string command = nc::panel::cmdline::QuoteForShell(std::string{"./"} + _filename);
-    [self requestTerminalCommandLine:command at:_cwd completion:ReportTerminalExecutionResult];
+    [self requestTerminalCommandLine:_command at:_cwd validating:_validate completion:ReportTerminalExecutionResult];
 }
 
 - (void)requestTerminalCommandLine:(const std::string &)_command
                                 at:(const std::string &)_cwd
+                        completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion
+{
+    [self requestTerminalCommandLine:_command at:_cwd validating:{} completion:std::move(_completion)];
+}
+
+- (void)requestTerminalCommandLine:(const std::string &)_command
+                                at:(const std::string &)_cwd
+                        validating:(std::function<bool()>)_validate
                         completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion
 {
     using nc::panel::cmdline::RunResult;
@@ -473,7 +482,8 @@ static void ReportTerminalExecutionResult(nc::panel::cmdline::RunResult _result)
     if( m_Terminal != nil && m_Terminal.isShellAlive ) {
         // The shell runs: type the command only if it waits at its prompt, and show the terminal only then, so that a
         // refusal is shown next to the command line.
-        const RunResult result = [m_Terminal runCommandLine:_command at:_cwd];
+        const RunResult result =
+            !_validate || _validate() ? [m_Terminal runCommandLine:_command at:_cwd] : RunResult::NotReady;
         if( result == RunResult::Sent )
             [self pushState:m_Terminal];
         _completion(result);
@@ -501,7 +511,7 @@ static void ReportTerminalExecutionResult(nc::panel::cmdline::RunResult _result)
         _completion(RunResult::NotReady);
         return;
     }
-    [state runCommandLineWhenReady:_command at:_cwd completion:std::move(_completion)];
+    [state runCommandLineWhenReady:_command at:_cwd validating:std::move(_validate) completion:std::move(_completion)];
 }
 
 - (void)requestTerminalExecutionWithFullPath:(const std::filesystem::path &)_binary_path

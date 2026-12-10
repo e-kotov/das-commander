@@ -8,20 +8,30 @@
 #include <NimbleCommander/Core/Alert.h>
 #include <VFS/VFS.h>
 #include <Base/debug.h>
+#include <sys/stat.h>
 #include <sys/xattr.h>
 
 namespace nc::panel::actions {
 
-bool HasQuarantineAttribute(const std::filesystem::path &_path) noexcept
+namespace {
+
+bool SameFileVersion(const struct stat &_a, const struct stat &_b)
 {
-    if( _path.empty() )
-        return false;
-    const char *const p = _path.c_str();
-    if( getxattr(p, "com.apple.quarantine", nullptr, 0, 0, 0) >= 0 )
-        return true;
-    if( getxattr(p, "com.apple.quarantine", nullptr, 0, 0, XATTR_NOFOLLOW) >= 0 )
-        return true;
-    return false;
+    return _a.st_dev == _b.st_dev && _a.st_ino == _b.st_ino && _a.st_size == _b.st_size &&
+           _a.st_ctimespec.tv_sec == _b.st_ctimespec.tv_sec && _a.st_ctimespec.tv_nsec == _b.st_ctimespec.tv_nsec;
+}
+
+} // namespace
+
+QuarantineStatus ReadQuarantineStatus(const std::filesystem::path &_path) noexcept
+{
+    const char *const path = _path.c_str();
+    if( getxattr(path, "com.apple.quarantine", nullptr, 0, 0, 0) >= 0 )
+        return QuarantineStatus::Present;
+    const int target_error = errno;
+    if( getxattr(path, "com.apple.quarantine", nullptr, 0, 0, XATTR_NOFOLLOW) >= 0 )
+        return QuarantineStatus::Present;
+    return target_error == ENOATTR && errno == ENOATTR ? QuarantineStatus::Absent : QuarantineStatus::Unknown;
 }
 
 bool ExecuteInTerminal::CanExecute(const VFSListingItem &_item)
@@ -36,29 +46,57 @@ bool ExecuteInTerminal::CanExecute(const VFSListingItem &_item)
     if( filename.empty() || filename.contains('/') || !cmdline::IsSafeText(filename) )
         return false;
 
-    if( !cmdline::IsSafeText(_item.Directory()) )
+    if( !_item.Directory().starts_with('/') || !cmdline::IsSafeText(_item.Directory()) )
         return false;
 
     return IsEligbleToTryToExecuteInConsole(_item);
 }
 
+std::optional<PreparedTerminalExecution> ExecuteInTerminal::Prepare(const VFSListingItem &_item)
+{
+    if( !CanExecute(_item) )
+        return std::nullopt;
+
+    const std::string path = _item.Path();
+    struct stat target{};
+    struct stat link{};
+    if( stat(path.c_str(), &target) != 0 || lstat(path.c_str(), &link) != 0 )
+        return std::nullopt;
+    const auto quarantine = ReadQuarantineStatus(path);
+    auto is_current = [item = _item, path, target, link, quarantine] {
+        struct stat current_target{};
+        struct stat current_link{};
+        return CanExecute(item) && ReadQuarantineStatus(path) == quarantine &&
+               stat(path.c_str(), &current_target) == 0 && SameFileVersion(target, current_target) &&
+               lstat(path.c_str(), &current_link) == 0 && SameFileVersion(link, current_link);
+    };
+    return PreparedTerminalExecution{_item, cmdline::QuoteForShell(path), quarantine, std::move(is_current)};
+}
+
 void ExecuteInTerminal::PerformForItem(const VFSListingItem &_item, PanelController *_target)
 {
-    if( !CanExecute(_item) ) {
+    if( const auto execution = Prepare(_item) )
+        PerformPrepared(*execution, _target);
+    else
+        NSBeep();
+}
+
+void ExecuteInTerminal::PerformPrepared(const PreparedTerminalExecution &_execution, PanelController *_target)
+{
+    if( !_execution.isCurrent() ) {
         NSBeep();
         return;
     }
 
-    __weak MainWindowFilePanelState *const weak_state = _target.state;
-    const auto run = [weak_state, item = _item] {
-        if( MainWindowFilePanelState *const state = weak_state ) {
-            if( CanExecute(item) )
-                [state requestTerminalExecution:std::string{item.Filename()} at:item.Directory()];
-            else
-                NSBeep();
-        }
+    __weak PanelController *const weak_panel = _target;
+    const auto run = [weak_panel, execution = _execution] {
+        if( PanelController *const source = weak_panel )
+            [source.state requestTerminalExecution:execution.command
+                                                at:execution.item.Directory()
+                                         fromPanel:source
+                                        validating:execution.isCurrent];
     };
-    if( !HasQuarantineAttribute(_item.Path()) ) {
+    if( _execution.quarantine == QuarantineStatus::Absent ) {
         run();
         return;
     }
@@ -70,9 +108,11 @@ void ExecuteInTerminal::PerformForItem(const VFSListingItem &_item, PanelControl
     }
     Alert *const alert = [[Alert alloc] init];
     alert.alertStyle = NSAlertStyleWarning;
-    alert.messageText =
-        [NSString localizedStringWithFormat:NSLocalizedString(@"“%@” is quarantined.", "Terminal execution warning"),
-                                            _item.DisplayNameNS()];
+    NSString *const warning =
+        _execution.quarantine == QuarantineStatus::Present
+            ? NSLocalizedString(@"“%@” is quarantined.", "Terminal execution warning")
+            : NSLocalizedString(@"Could not check the quarantine status of “%@”.", "Terminal execution warning");
+    alert.messageText = [NSString localizedStringWithFormat:warning, _execution.item.DisplayNameNS()];
     alert.informativeText = NSLocalizedString(
         @"Running this file gives it the same file access as Das Commander. Run it only if you trust it.",
         "Warning before running a quarantined executable");

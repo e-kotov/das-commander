@@ -64,6 +64,7 @@ enum class RunResult : unsigned char;
  */
 - (void)runCommandLineWhenReady:(const std::string &)_command
                              at:(const std::string &)_cwd
+                     validating:(std::function<bool()>)_validate
                      completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion;
 
 - (void)terminate;

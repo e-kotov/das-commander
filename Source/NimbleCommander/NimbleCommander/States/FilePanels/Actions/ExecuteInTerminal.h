@@ -4,14 +4,30 @@
 #include "DefaultAction.h"
 #include <VFS/VFS.h>
 #include <filesystem>
+#include <functional>
+#include <optional>
 
 namespace nc::panel::actions {
 
-// Returns true if _path (or the symlink itself when _path is a symlink) carries macOS's com.apple.quarantine xattr.
-[[nodiscard]] bool HasQuarantineAttribute(const std::filesystem::path &_path) noexcept;
+enum class QuarantineStatus {
+    Absent,
+    Present,
+    Unknown
+};
+
+[[nodiscard]] QuarantineStatus ReadQuarantineStatus(const std::filesystem::path &_path) noexcept;
+
+struct PreparedTerminalExecution {
+    VFSListingItem item;
+    std::string command;
+    QuarantineStatus quarantine;
+    std::function<bool()> isCurrent;
+};
 
 struct ExecuteInTerminal final : PanelAction {
     [[nodiscard]] static bool CanExecute(const VFSListingItem &_item);
+    [[nodiscard]] static std::optional<PreparedTerminalExecution> Prepare(const VFSListingItem &_item);
+    static void PerformPrepared(const PreparedTerminalExecution &_execution, PanelController *_target);
     static void PerformForItem(const VFSListingItem &_item, PanelController *_target);
 
     [[nodiscard]] bool Predicate(PanelController *_target) const override;
