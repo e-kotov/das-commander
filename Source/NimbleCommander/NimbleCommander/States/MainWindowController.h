@@ -31,8 +31,7 @@ enum class RunResult : unsigned char;
 
 - (void)requestTerminal:(const std::string &)_cwd;
 - (void)terminalShellDidExit:(NCTermShellState *)_terminal;
-- (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd;
-- (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd withParameters:(const char *)_params;
+- (void)requestTerminalExecution:(const std::string &)_filename at:(const std::string &)_cwd;
 /**
  * Runs a command line typed by the user in _cwd in the full-window terminal and shows it. If the terminal's shell is
  * running, the command runs only if the shell waits at its prompt with nothing typed there; otherwise the terminal is

@@ -1,7 +1,9 @@
 // Copyright (C) 2015-2024 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "MainWindowFilePanelState+OverlappedTerminalSupport.h"
 #include "MainWindowFilePanelState+CommandLineSupport.h"
+#include "Helpers/PanelCommandLine.h"
 #include <Utility/NativeFSManager.h>
+#include <filesystem>
 #include <VFS/Native.h>
 #include "Views/FilePanelOverlappedTerminal.h"
 #include <NimbleCommander/States/Terminal/ShellState.h>
@@ -296,19 +298,19 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 
 - (bool)executeInOverlappedTerminalIfPossible:(const std::string &)_filename at:(const std::string &)_path
 {
-    // Das Commander: "./name" below runs in the panel's directory, which an entry of an expanded
-    // folder isn't in - that one goes to a terminal started in its own folder instead
-    if( PanelController *const pc = self.activePanelController;
-        pc && pc.data.IsTreeComposed() && _path != pc.currentDirectoryPath )
+    if( !self.overlappedTerminalVisible )
         return false;
-    if( self.overlappedTerminalVisible && m_OverlappedTerminal->terminal.state == ShellTask::TaskState::Shell &&
-        m_OverlappedTerminal->terminal.isShellVirgin ) {
-        // assumes that _filename is eligible to execute in terminal (should be check by PanelController before)
-        [m_OverlappedTerminal->terminal feedShellWithInput:"./"s + _filename];
-        [m_OverlappedTerminal->terminal commitShell];
-        return true;
-    }
-    return false;
+
+    FilePanelOverlappedTerminal *const terminal = m_OverlappedTerminal->terminal;
+    const std::string cwd = terminal.cwd;
+    std::error_code error;
+    if( cwd.empty() || !std::filesystem::equivalent(cwd, _path, error) )
+        return false;
+
+    const auto result = [terminal runCommandLine:cmdline::QuoteForShell("./"s + _filename) inFolder:_path];
+    if( result != cmdline::RunResult::Sent )
+        NSBeep();
+    return true;
 }
 
 - (bool)isAnythingRunningInOverlappedTerminal

@@ -1198,7 +1198,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
 {
     if( ![self executeInOverlappedTerminalIfPossible:_filename at:_cwd] ) {
         const auto ctrl = static_cast<NCMainWindowController *>(self.window.delegate);
-        [ctrl requestTerminalExecution:_filename.c_str() at:_cwd.c_str()];
+        [ctrl requestTerminalExecution:_filename at:_cwd];
     }
 }
 

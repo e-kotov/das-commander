@@ -224,8 +224,11 @@ The action performed when you press `Return` depends on the type of item:
 
 - For regular folders, it navigates into them.
 - For archive files, it opens the archive and takes you to its root directory.
-- For executable items, it runs the file inside the built-in terminal emulator.
-- For all other items, the default macOS association is used to open them.
+- For other files, macOS opens them with their default app. Double-click uses the same behavior.
+
+To run an executable, use **Execute in Terminal** from the File menu, the context menu, or the
+Command Palette. Das Commander asks for confirmation if the file is quarantined. The terminal must
+be at an idle prompt with no input waiting.
 
 If you need to open an archive with a non-standard extension (`.xlsx`, `.pak`, etc.), you can force Das Commander to navigate into it instead of opening the item with an external application by using the `Cmd + Down` hotkey or the `Go > Into Folder` menu item.
 

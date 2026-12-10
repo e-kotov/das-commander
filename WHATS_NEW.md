@@ -1,5 +1,11 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Run files in the terminal explicitly.** Return and double-click open files normally. Use
+  **Execute in Terminal** in the File menu, Command Palette, or context menu to run an executable.
+  Das Commander asks before running a quarantined file and protects pending input at the shell prompt.
+
 ## Version 2.6.0
 
 - **Modern macOS System Settings layout across all Settings panes.** Replaced the narrow centered

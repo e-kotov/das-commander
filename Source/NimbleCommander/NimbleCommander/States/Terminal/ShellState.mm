@@ -459,29 +459,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     m_Task->ChDir(_new_dir.c_str());
 }
 
-- (void)execute:(const char *)_binary_name at:(const char *)_binary_dir
-{
-    [self execute:_binary_name at:_binary_dir parameters:nullptr];
-}
-
-- (void)execute:(const char *)_binary_name at:(const char *)_binary_dir parameters:(const char *)_params
-{
-    m_Task->Execute(_binary_name, _binary_dir, _params);
-}
-
-- (void)executeWithFullPath:(const std::filesystem::path &)_binary_path
-               andArguments:(std::span<const std::string>)_params
-{
-    m_Task->ExecuteWithFullPath(_binary_path, _params);
-}
-
-- (void)executeWithFullPath:(const std::filesystem::path &)_binary_path
-               andArguments:(std::span<const std::string>)_params
-                         at:(const std::filesystem::path &)_cwd
-{
-    m_Task->ExecuteWithFullPath(_binary_path, _params, _cwd);
-}
-
 - (bool)isShellAlive
 {
     const auto state = m_Task->State();

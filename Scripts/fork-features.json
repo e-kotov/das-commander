@@ -154,5 +154,12 @@
       "Source/NimbleCommander/NimbleCommander/Tests/ModernSettings_UT.mm"
     ],
     "manual": "Open Settings (Cmd-,) and step through all 15 panes in both light and dark appearance: General, Themes, Language, Behaviour, Layouts, Presentation, Quick Search, Tags, Viewer, Viewer Modes, Editors, Terminal, Compression, Tools, and Hotkeys. Verify grouped cards fill the detail width cleanly without dead center-column margins, resize the Settings window narrower and wider to verify responsive reflow and vertical growth of list/table panes, toggle switches and verify changes persist, open modal sheets (Choose operations, Themes automatic switching/import, Editors new editor), and test Settings search for items across cards, popup values, and subtitles."
+  },
+  "Explicit terminal execution": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ExecuteInTerminal_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/PanelCommandLine_UT.mm"
+    ],
+    "manual": "Use a harmless executable in a scratch directory. Return and double-click should use the default handler. Use File > Execute in Terminal, the Command Palette, and the context menu, with an idle terminal and again with input waiting at its prompt. For a quarantined scratch executable, confirm Cancel leaves it untouched and Run Anyway executes it. Check that the command bar still accepts explicit ! commands."
   }
 }

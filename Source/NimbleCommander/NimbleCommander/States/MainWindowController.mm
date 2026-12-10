@@ -450,15 +450,17 @@ static int CountMainWindows()
         [m_Terminal chDir:_cwd];
 }
 
-- (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd
+static void ReportTerminalExecutionResult(nc::panel::cmdline::RunResult _result)
 {
-    [self requestTerminalExecution:_filename at:_cwd withParameters:nullptr];
+    using nc::panel::cmdline::RunResult;
+    if( _result != RunResult::Sent && _result != RunResult::WindowClosed )
+        NSBeep();
 }
 
-- (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd withParameters:(const char *)_params
+- (void)requestTerminalExecution:(const std::string &)_filename at:(const std::string &)_cwd
 {
-    if( [self showIntegratedTerminal:_cwd ? std::string(_cwd) : std::string{}] )
-        [m_Terminal execute:_filename at:_cwd parameters:_params];
+    const std::string command = nc::panel::cmdline::QuoteForShell(std::string{"./"} + _filename);
+    [self requestTerminalCommandLine:command at:_cwd completion:ReportTerminalExecutionResult];
 }
 
 - (void)requestTerminalCommandLine:(const std::string &)_command
@@ -512,8 +514,12 @@ static int CountMainWindows()
         if( pc.isUniform && pc.vfs->IsNativeFS() )
             target_wd = pc.currentDirectoryPath;
 
-    if( [self showIntegratedTerminal:target_wd.native()] )
-        [m_Terminal executeWithFullPath:_binary_path andArguments:_params at:target_wd];
+    std::string command = nc::panel::cmdline::QuoteForShell(_binary_path.native());
+    for( const auto &param : _params ) {
+        command += ' ';
+        command += nc::panel::cmdline::QuoteForShell(param);
+    }
+    [self requestTerminalCommandLine:command at:target_wd.native() completion:ReportTerminalExecutionResult];
 }
 
 - (void)RequestExternalEditorTerminalExecution:(const std::string &)_full_app_path
