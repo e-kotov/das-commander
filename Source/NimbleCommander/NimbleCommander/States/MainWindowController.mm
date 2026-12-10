@@ -14,6 +14,7 @@
 #include "InternalViewer/MainWindowInternalViewerState.h"
 #include "InternalViewer/ViewerPresentation.h"
 #include <Utility/NativeFSManager.h>
+#include <Term/ShellTask.h>
 #include "MainWindow.h"
 #include "WindowRestorationPolicy.h"
 #include <Base/dispatch_cpp.h>
@@ -461,6 +462,18 @@ static void ReportTerminalExecutionResult(nc::panel::cmdline::RunResult _result)
                               at:(const std::string &)_cwd
                       validating:(const std::function<bool()> &)_validate
 {
+    if( m_Terminal.isShellAlive ) {
+        const auto &task = m_Terminal.task;
+        using ShellType = nc::term::ShellTask::ShellType;
+        const ShellType shell = task.GetShellType();
+        if( (shell == ShellType::Bash || shell == ShellType::ZSH) && !task.IsCurrentWD(_cwd) ) {
+            [self requestTerminalCommandLine:nc::panel::cmdline::RunExecutableFromParent(_command)
+                                          at:{}
+                                  validating:_validate
+                                  completion:ReportTerminalExecutionResult];
+            return;
+        }
+    }
     [self requestTerminalCommandLine:_command at:_cwd validating:_validate completion:ReportTerminalExecutionResult];
 }
 

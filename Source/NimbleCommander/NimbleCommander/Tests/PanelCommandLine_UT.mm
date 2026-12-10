@@ -173,6 +173,19 @@ TEST_CASE(PREFIX "QuoteForShell")
     CHECK(QuoteForShell("$HOME `x` *") == "'$HOME `x` *'");
 }
 
+TEST_CASE(PREFIX "A deep executable path fits when the shell is in another folder")
+{
+    const std::string folder = "/" + std::string(550, 'a');
+    const std::string absolute_path = folder + "/run.sh";
+    const std::string command = RunExecutableFromParent(QuoteForShell(absolute_path));
+    const auto line = ComposeShellInput(command, "", false, ShellKind::ZSH);
+    REQUIRE(line);
+    const auto first = line->find(absolute_path);
+    REQUIRE(first != std::string::npos);
+    CHECK(line->find(absolute_path, first + absolute_path.size()) == std::string::npos);
+    CHECK(line->find(folder, first + absolute_path.size()) == std::string::npos);
+}
+
 TEST_CASE(PREFIX "ComposeShellInput")
 {
     using enum ShellKind;

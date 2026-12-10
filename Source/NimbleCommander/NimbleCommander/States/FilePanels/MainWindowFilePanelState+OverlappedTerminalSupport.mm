@@ -301,9 +301,10 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
                                  fromPanel:(PanelController *)_panel
                                 validating:(const std::function<bool()> &)_validate
 {
-    FilePanelOverlappedTerminal *terminal = self.overlappedTerminalVisible ? m_OverlappedTerminal->terminal : nil;
-    if( terminal == nil && self.panelOwningTerminalInOppositePanel == _panel )
-        terminal = self.terminalInOppositePanel;
+    FilePanelOverlappedTerminal *terminal =
+        self.panelOwningTerminalInOppositePanel == _panel ? self.terminalInOppositePanel : nil;
+    if( terminal == nil && self.overlappedTerminalVisible )
+        terminal = m_OverlappedTerminal->terminal;
     if( terminal == nil )
         return false;
     if( terminal.commandLineRefusal.has_value() || !_validate() ) {

@@ -53,6 +53,9 @@ bool IsSafeText(std::string_view _text) noexcept;
 // tcsh) escaped outside of them.
 std::string QuoteForShell(std::string_view _text);
 
+// Use the already quoted absolute executable once. Change directory inside a subshell without altering the caller.
+std::string RunExecutableFromParent(std::string_view _quoted_path);
+
 // The shells a terminal can run, see nc::term::ShellTask::ShellType.
 enum class ShellKind : unsigned char {
     Unknown,
