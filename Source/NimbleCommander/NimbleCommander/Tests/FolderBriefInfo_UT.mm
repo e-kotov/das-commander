@@ -60,7 +60,8 @@ TEST_CASE("FolderBriefInfo is available for ordinary native directories")
     remote.filenames.emplace_back("Regular");
     remote.unix_modes.emplace_back(S_IFDIR | 0755);
     remote.unix_types.emplace_back(DT_DIR);
-    CHECK_FALSE(ShouldShowFolderBriefInfo(VFSListing::Build(std::move(remote))->Item(0)));
+    const auto remote_listing = VFSListing::Build(std::move(remote));
+    CHECK_FALSE(ShouldShowFolderBriefInfo(remote_listing->Item(0)));
 }
 
 TEST_CASE("FolderBriefInfo formats permission and special bits")

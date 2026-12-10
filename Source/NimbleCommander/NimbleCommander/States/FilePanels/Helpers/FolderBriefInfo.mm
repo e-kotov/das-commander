@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <fmt/core.h>
-#include <string.h>
+#include <cstring>
 
 namespace nc::panel {
 
@@ -118,7 +118,8 @@ std::expected<FolderDirectContents, Error> CollectFolderDirectContents(VFSHost &
     std::ranges::sort_heap(preview, PreviewItemLess);
     result.preview_items.reserve(preview.size());
     for( const auto &item : preview )
-        result.preview_items.push_back({std::string{item.Filename()}, item.IsDir(), item.IsSymlink()});
+        result.preview_items.push_back(
+            {.name = std::string{item.Filename()}, .is_dir = item.IsDir(), .is_symlink = item.IsSymlink()});
     if( _cancel && _cancel() )
         return std::unexpected(cancelled);
     return result;

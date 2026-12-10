@@ -3,13 +3,14 @@
 
 #include "DefaultAction.h"
 #include <VFS/VFS.h>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
 
 namespace nc::panel::actions {
 
-enum class QuarantineStatus {
+enum class QuarantineStatus : std::uint8_t {
     Absent,
     Present,
     Unknown

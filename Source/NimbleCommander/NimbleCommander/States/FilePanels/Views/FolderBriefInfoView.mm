@@ -157,7 +157,7 @@ NSStackView *MakeMetadataRow(NSString *_label, NSTextField *_value)
     m_Index = _item.Index();
     m_ShowHidden = _show_hidden;
 
-    const auto host = _item.Host();
+    const auto &host = _item.Host();
     const auto path = _item.Path();
     m_Path.stringValue = [NSString stringWithUTF8StdString:path];
     m_Path.toolTip = m_Path.stringValue;
@@ -218,10 +218,20 @@ NSStackView *MakeMetadataRow(NSString *_label, NSTextField *_value)
         NSTextField *const label = MakeLabel();
         label.stringValue = [NSString stringWithUTF8StdString:item.name] ?: @"�";
         label.toolTip = label.stringValue;
-        NSString *const symbol = item.is_symlink ? @"arrow.turn.up.right" : item.is_dir ? @"folder" : @"doc";
-        NSString *const type = item.is_symlink ? NSLocalizedString(@"Symbolic link", "Folder preview item type")
-                               : item.is_dir   ? NSLocalizedString(@"Folder", "Folder preview item type")
-                                               : NSLocalizedString(@"File", "Folder preview item type");
+        NSString *symbol;
+        NSString *type;
+        if( item.is_symlink ) {
+            symbol = @"arrow.turn.up.right";
+            type = NSLocalizedString(@"Symbolic link", "Folder preview item type");
+        }
+        else if( item.is_dir ) {
+            symbol = @"folder";
+            type = NSLocalizedString(@"Folder", "Folder preview item type");
+        }
+        else {
+            symbol = @"doc";
+            type = NSLocalizedString(@"File", "Folder preview item type");
+        }
         NSImageView *const icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:symbol
                                                                             accessibilityDescription:type]];
         NSStackView *const row = [NSStackView stackViewWithViews:@[icon, label]];

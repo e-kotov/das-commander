@@ -40,7 +40,7 @@
 
 namespace {
 struct RecordingOpen final : nc::panel::actions::PanelAction {
-    void Perform(PanelController *, id) const override { ++calls; }
+    void Perform(PanelController * /*_target*/, id /*_sender*/) const override { ++calls; }
     mutable int calls = 0;
 };
 } // namespace

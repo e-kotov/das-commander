@@ -70,7 +70,10 @@ std::optional<PreparedTerminalExecution> ExecuteInTerminal::Prepare(const VFSLis
                stat(path.c_str(), &current_target) == 0 && SameFileVersion(target, current_target) &&
                lstat(path.c_str(), &current_link) == 0 && SameFileVersion(link, current_link);
     };
-    return PreparedTerminalExecution{_item, cmdline::QuoteForShell(path), quarantine, std::move(is_current)};
+    return PreparedTerminalExecution{.item = _item,
+                                     .command = cmdline::QuoteForShell(path),
+                                     .quarantine = quarantine,
+                                     .isCurrent = std::move(is_current)};
 }
 
 void ExecuteInTerminal::PerformForItem(const VFSListingItem &_item, PanelController *_target)

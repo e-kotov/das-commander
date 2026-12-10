@@ -140,7 +140,7 @@ static constexpr double g_DividerThickness = 1.;
     if( left_width <= 0. || left_width >= available )
         return;
     // A one-point difference on odd widths also represents an even split.
-    m_SplitRatio = std::abs(left_width - available / 2.) <= 0.5 ? 0.5 : left_width / available;
+    m_SplitRatio = std::abs(left_width - (available / 2.)) <= 0.5 ? 0.5 : left_width / available;
 }
 
 - (void)splitView:(NSSplitView *) [[maybe_unused]] _split_view
