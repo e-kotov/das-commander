@@ -1,6 +1,8 @@
 // Copyright (C) 2013-2024 Michael Kazakov. Subject to GNU General Public License version 3.
 #pragma once
 
+#include <functional>
+
 #include <VFS/VFS.h>
 #include <Panel/UI/PanelTabBarView.h>
 #include "../MainWindowStateProtocol.h"
@@ -151,7 +153,10 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  */
 - (bool)syncTerminalInOppositePanelWithPanel;
 
-- (void)requestTerminalExecution:(const std::string &)_filename at:(const std::string &)_cwd;
+- (void)requestTerminalExecution:(const std::string &)_command
+                              at:(const std::string &)_cwd
+                       fromPanel:(PanelController *)_panel
+                      validating:(const std::function<bool()> &)_validate;
 - (void)closeAttachedUI:(PanelController *)_panel;
 
 - (nc::config::Value)encodeRestorableState;

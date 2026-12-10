@@ -1194,11 +1194,14 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     return !m_SplitView.hidden && !m_SplitView.anyCollapsedOrOverlayed;
 }
 
-- (void)requestTerminalExecution:(const std::string &)_filename at:(const std::string &)_cwd
+- (void)requestTerminalExecution:(const std::string &)_command
+                              at:(const std::string &)_cwd
+                       fromPanel:(PanelController *)_panel
+                      validating:(const std::function<bool()> &)_validate
 {
-    if( ![self executeInOverlappedTerminalIfPossible:_filename at:_cwd] ) {
+    if( ![self executeInVisibleTerminalIfPossible:_command at:_cwd fromPanel:_panel validating:_validate] ) {
         const auto ctrl = static_cast<NCMainWindowController *>(self.window.delegate);
-        [ctrl requestTerminalExecution:_filename.c_str() at:_cwd.c_str()];
+        [ctrl requestTerminalExecution:_command at:_cwd validating:_validate];
     }
 }
 

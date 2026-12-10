@@ -1,8 +1,11 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "FileViewerOverlay.h"
+#include "FolderBriefInfoView.h"
+#include "../Helpers/FolderBriefInfo.h"
 #include "../MainWindowFilePanelState.h"
 #include "../PanelController.h"
 #include <NimbleCommander/Bootstrap/AppDelegate+ViewerCreation.h>
+#include <Panel/PanelData.h>
 #include <Viewer/ViewerViewController.h>
 #include <Viewer/PreviewTiming.h>
 #include <Viewer/PreviewPool.h>
@@ -41,6 +44,7 @@ double NowMS()
 
 @implementation NCFileViewerOverlay {
     NCViewerViewController *m_Viewer;
+    NCFolderBriefInfoView *m_FolderPreview;
     NSStackView *m_Header;
     NSTextField *m_Title;
     NSTextField *m_Status;
@@ -50,7 +54,7 @@ double NowMS()
     bool m_Opening;
     // The newest step opens without waiting.
     bool m_RequestImmediate;
-    // The last cursor move, also onto folders, which the Viewer doesn't open.
+    // The last cursor move, including items the Viewer can't open.
     std::optional<Clock::time_point> m_LastStep;
     VFSHost *m_LastCursorHost;
     std::string m_LastCursorPath;
@@ -114,8 +118,9 @@ double NowMS()
 - (void)previewItem:(const VFSListingItem &)_item
 {
     const bool is_file = _item && _item.IsReg();
-    const VFSHostPtr host = is_file ? _item.Host() : nullptr;
-    const std::string path = is_file ? _item.Path() : std::string{};
+    const bool is_folder = !is_file && nc::panel::ShouldShowFolderBriefInfo(_item);
+    const VFSHostPtr host = is_file || is_folder ? _item.Host() : nullptr;
+    const std::string path = host ? _item.Path() : std::string{};
     const auto now = Clock::now();
     const auto since_previous_step =
         m_LastStep ? std::optional<std::chrono::nanoseconds>{now - *m_LastStep} : std::nullopt;
@@ -128,14 +133,21 @@ double NowMS()
     }
     // The Viewer opens files itself; a background load queued before it opened is no longer needed.
     [NCViewerPreviewPool.shared cancelPending];
-    if( host == m_Host && path == m_Path )
+    if( host == m_Host && path == m_Path && is_folder == (m_FolderPreview != nil) ) {
+        if( is_folder )
+            [self showFolder:_item];
         return;
+    }
 
     m_Host = host;
     m_Path = path;
     ++m_Request;
     // Never show the previous file's content beside the new selection.
     [self clearViewer];
+    if( !is_folder ) {
+        [m_FolderPreview removeFromSuperview];
+        m_FolderPreview = nil;
+    }
     m_Status.hidden = false;
     if( !m_Host ) {
         m_Title.stringValue = NSLocalizedString(@"Viewer", "Viewer panel title");
@@ -144,6 +156,11 @@ double NowMS()
     }
 
     m_Title.stringValue = _item.DisplayNameNS() ?: @"";
+    if( is_folder ) {
+        m_Status.hidden = true;
+        [self showFolder:_item];
+        return;
+    }
     m_Status.stringValue = NSLocalizedString(@"Loading…", "Viewer panel loading state");
     m_Status.hidden = true;
     [self revealLoadingLabelLater];
@@ -163,6 +180,24 @@ double NowMS()
     [self scheduleOpeningAfter:delay];
 }
 
+- (void)showFolder:(const VFSListingItem &)_item
+{
+    if( !m_FolderPreview ) {
+        m_FolderPreview = [[NCFolderBriefInfoView alloc] initWithFrame:self.bounds];
+        m_FolderPreview.translatesAutoresizingMaskIntoConstraints = false;
+        [self addSubview:m_FolderPreview];
+        [NSLayoutConstraint activateConstraints:@[
+            [m_FolderPreview.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [m_FolderPreview.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+            [m_FolderPreview.topAnchor constraintEqualToAnchor:m_Header.bottomAnchor],
+            [m_FolderPreview.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
+        ]];
+    }
+    PanelController *const panel = self.sourcePanel;
+    if( panel )
+        [m_FolderPreview previewFolder:_item showHidden:panel.data.HardFiltering().show_hidden];
+}
+
 - (void)revealLoadingLabelLater
 {
     const auto request = m_Request;
@@ -176,7 +211,7 @@ double NowMS()
 
 - (void)scheduleOpeningAfter:(std::chrono::nanoseconds)_delay
 {
-    if( m_Opening || !m_Host )
+    if( m_Opening || !m_Host || m_FolderPreview )
         return;
     if( _delay <= std::chrono::nanoseconds{0} ) {
         [self openRequestedFile];
@@ -262,6 +297,8 @@ double NowMS()
         m_Host.reset();
         m_Path.clear();
         [self clearViewer];
+        [m_FolderPreview removeFromSuperview];
+        m_FolderPreview = nil;
     }
 }
 

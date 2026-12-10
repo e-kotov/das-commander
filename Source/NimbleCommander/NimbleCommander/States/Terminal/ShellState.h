@@ -35,15 +35,6 @@ enum class RunResult : unsigned char;
 - (void)setInitialWD:(const std::string &)_wd;
 
 - (void)chDir:(const std::string &)_new_dir;
-- (void)execute:(const char *)_binary_name at:(const char *)_binary_dir;
-- (void)execute:(const char *)_binary_name at:(const char *)_binary_dir parameters:(const char *)_params;
-
-- (void)executeWithFullPath:(const std::filesystem::path &)_binary_path
-               andArguments:(std::span<const std::string>)_params;
-- (void)executeWithFullPath:(const std::filesystem::path &)_binary_path
-               andArguments:(std::span<const std::string>)_params
-                         at:(const std::filesystem::path &)_cwd;
-
 /**
  * True if the shell has been started and hasn't ended.
  */
@@ -73,6 +64,7 @@ enum class RunResult : unsigned char;
  */
 - (void)runCommandLineWhenReady:(const std::string &)_command
                              at:(const std::string &)_cwd
+                     validating:(std::function<bool()>)_validate
                      completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion;
 
 - (void)terminate;

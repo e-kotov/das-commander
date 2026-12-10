@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "ShowCommandPalette.h"
+#include "ExecuteInTerminal.h"
 #include "ShowGoToPalette.h"
 #include "../MainWindowFilePanelState.h"
 #include "../MainWindowFilePanelState+CommandLineSupport.h"
@@ -122,6 +123,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     __weak NSWindow *m_Window;
     __weak PanelController *m_Panel;
     std::shared_ptr<const std::vector<VFSListingItem>> m_Selection;
+    std::optional<actions::PreparedTerminalExecution> m_Executable;
     FileOpener *m_FileOpener;
     NCPaletteFolderSearch *m_FolderSearch;
     NSURL *m_PanelFolder;
@@ -167,6 +169,10 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
         m_PanelFolder = _panel_folder;
         m_TargetsPanelFolder = _targets_panel_folder && m_PanelFolder != nil;
         m_ShortcutsManager = &_shortcuts_manager;
+        if( std::ranges::any_of(_commands, [](const auto &_command) {
+                return _command.item.action == @selector(onExecuteInTerminal:);
+            }) )
+            m_Executable = actions::ExecuteInTerminal::Prepare(_panel.view.item);
         m_CanOpenWithApplication = actions::CanOpenWithApplication(*m_Selection);
         m_RequestApplications = [_request_applications copy];
         m_ApplicationItems = [NSMutableDictionary dictionary];
@@ -713,6 +719,16 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     // The popover is closed by now. Give the key status back to the window the palette was opened for and run the
     // command on the next run loop cycle, once the popover window is gone.
     NSMenuItem *const menu_item = m_Commands[idx].item;
+    if( menu_item.action == @selector(onExecuteInTerminal:) ) {
+        const auto execution = m_Executable;
+        [self performWithPanel:^(PanelController *_panel) {
+          if( execution )
+              actions::ExecuteInTerminal::PerformPrepared(*execution, _panel);
+          else
+              NSBeep();
+        }];
+        return;
+    }
     [self performWithPanel:^(PanelController *) {
       if( RunMenuItem(menu_item) ) {
           RecordChoice(key, query);

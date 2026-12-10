@@ -2,6 +2,8 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <VFS/Native.h>
 #include <Utility/ExtensionLowercaseComparison.h>
 #include <Utility/PathManip.h>
@@ -481,15 +483,17 @@ bool IsEligbleToTryToExecuteInConsole(const VFSListingItem &_item)
     if( _item.IsDir() )
         return false;
 
-    // TODO: need more sophisticated executable handling here
-    // THIS IS WRONG!
-    const bool uexec = (_item.UnixMode() & S_IXUSR) || (_item.UnixMode() & S_IXGRP) || (_item.UnixMode() & S_IXOTH);
+    if( !_item.Host()->IsNativeFS() )
+        return false;
 
-    if( !uexec )
+    const std::string path = _item.Path();
+    struct stat status{};
+    if( stat(path.c_str(), &status) != 0 || !S_ISREG(status.st_mode) ||
+        faccessat(AT_FDCWD, path.c_str(), X_OK, AT_EACCESS) != 0 )
         return false;
 
     if( !_item.HasExtension() )
-        return true; // if file has no extension and had execute rights - let's try it
+        return true; // if file has no extension and has execute rights - let's try it
 
     [[clang::no_destroy]] static const utility::ExtensionsLowercaseList extensions(
         GlobalConfig().GetString(g_ConfigExecutableExtensionsWhitelist));

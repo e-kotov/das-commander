@@ -42,6 +42,7 @@ namespace {
 struct PendingCommandLine {
     std::string command;
     std::string cwd;
+    std::function<bool()> validate;
     std::function<void(RunResult)> completion;
     std::chrono::steady_clock::time_point deadline;
 };
@@ -459,29 +460,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     m_Task->ChDir(_new_dir.c_str());
 }
 
-- (void)execute:(const char *)_binary_name at:(const char *)_binary_dir
-{
-    [self execute:_binary_name at:_binary_dir parameters:nullptr];
-}
-
-- (void)execute:(const char *)_binary_name at:(const char *)_binary_dir parameters:(const char *)_params
-{
-    m_Task->Execute(_binary_name, _binary_dir, _params);
-}
-
-- (void)executeWithFullPath:(const std::filesystem::path &)_binary_path
-               andArguments:(std::span<const std::string>)_params
-{
-    m_Task->ExecuteWithFullPath(_binary_path, _params);
-}
-
-- (void)executeWithFullPath:(const std::filesystem::path &)_binary_path
-               andArguments:(std::span<const std::string>)_params
-                         at:(const std::filesystem::path &)_cwd
-{
-    m_Task->ExecuteWithFullPath(_binary_path, _params, _cwd);
-}
-
 - (bool)isShellAlive
 {
     const auto state = m_Task->State();
@@ -524,6 +502,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (void)runCommandLineWhenReady:(const std::string &)_command
                              at:(const std::string &)_cwd
+                     validating:(std::function<bool()>)_validate
                      completion:(std::function<void(RunResult)>)_completion
 {
     dispatch_assert_main_queue();
@@ -534,6 +513,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     }
     m_PendingCommandLine = PendingCommandLine{.command = _command,
                                               .cwd = _cwd,
+                                              .validate = std::move(_validate),
                                               .completion = std::move(_completion),
                                               .deadline = std::chrono::steady_clock::now() + g_CommandLineStartTimeout};
     [self checkPendingCommandLine];
@@ -548,7 +528,16 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
         [self finishPendingCommandLine:RunResult::NotReady];
         return;
     }
-    const RunResult result = [self runCommandLine:m_PendingCommandLine->command at:m_PendingCommandLine->cwd];
+    RunResult result = RunResult::Busy;
+    if( const auto refusal = self.commandLineRefusal ) {
+        result = *refusal;
+    }
+    else if( m_PendingCommandLine->validate && !m_PendingCommandLine->validate() ) {
+        result = RunResult::NotReady;
+    }
+    else {
+        result = [self runCommandLine:m_PendingCommandLine->command at:m_PendingCommandLine->cwd];
+    }
     if( result != RunResult::Busy ) {
         // Sent, or refused for good, e.g. because something was typed before the first prompt.
         [self finishPendingCommandLine:result];

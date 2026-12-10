@@ -14,6 +14,7 @@
 #include "InternalViewer/MainWindowInternalViewerState.h"
 #include "InternalViewer/ViewerPresentation.h"
 #include <Utility/NativeFSManager.h>
+#include <Term/ShellTask.h>
 #include "MainWindow.h"
 #include "WindowRestorationPolicy.h"
 #include <Base/dispatch_cpp.h>
@@ -450,19 +451,42 @@ static int CountMainWindows()
         [m_Terminal chDir:_cwd];
 }
 
-- (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd
+static void ReportTerminalExecutionResult(nc::panel::cmdline::RunResult _result)
 {
-    [self requestTerminalExecution:_filename at:_cwd withParameters:nullptr];
+    using nc::panel::cmdline::RunResult;
+    if( _result != RunResult::Sent && _result != RunResult::WindowClosed )
+        NSBeep();
 }
 
-- (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd withParameters:(const char *)_params
+- (void)requestTerminalExecution:(const std::string &)_command
+                              at:(const std::string &)_cwd
+                      validating:(const std::function<bool()> &)_validate
 {
-    if( [self showIntegratedTerminal:_cwd ? std::string(_cwd) : std::string{}] )
-        [m_Terminal execute:_filename at:_cwd parameters:_params];
+    if( m_Terminal.isShellAlive ) {
+        const auto &task = m_Terminal.task;
+        using ShellType = nc::term::ShellTask::ShellType;
+        const ShellType shell = task.GetShellType();
+        if( (shell == ShellType::Bash || shell == ShellType::ZSH) && !task.IsCurrentWD(_cwd) ) {
+            [self requestTerminalCommandLine:nc::panel::cmdline::RunExecutableFromParent(_command)
+                                          at:{}
+                                  validating:_validate
+                                  completion:ReportTerminalExecutionResult];
+            return;
+        }
+    }
+    [self requestTerminalCommandLine:_command at:_cwd validating:_validate completion:ReportTerminalExecutionResult];
 }
 
 - (void)requestTerminalCommandLine:(const std::string &)_command
                                 at:(const std::string &)_cwd
+                        completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion
+{
+    [self requestTerminalCommandLine:_command at:_cwd validating:{} completion:std::move(_completion)];
+}
+
+- (void)requestTerminalCommandLine:(const std::string &)_command
+                                at:(const std::string &)_cwd
+                        validating:(std::function<bool()>)_validate
                         completion:(std::function<void(nc::panel::cmdline::RunResult)>)_completion
 {
     using nc::panel::cmdline::RunResult;
@@ -471,7 +495,8 @@ static int CountMainWindows()
     if( m_Terminal != nil && m_Terminal.isShellAlive ) {
         // The shell runs: type the command only if it waits at its prompt, and show the terminal only then, so that a
         // refusal is shown next to the command line.
-        const RunResult result = [m_Terminal runCommandLine:_command at:_cwd];
+        const RunResult result =
+            !_validate || _validate() ? [m_Terminal runCommandLine:_command at:_cwd] : RunResult::NotReady;
         if( result == RunResult::Sent )
             [self pushState:m_Terminal];
         _completion(result);
@@ -499,7 +524,7 @@ static int CountMainWindows()
         _completion(RunResult::NotReady);
         return;
     }
-    [state runCommandLineWhenReady:_command at:_cwd completion:std::move(_completion)];
+    [state runCommandLineWhenReady:_command at:_cwd validating:std::move(_validate) completion:std::move(_completion)];
 }
 
 - (void)requestTerminalExecutionWithFullPath:(const std::filesystem::path &)_binary_path
@@ -512,8 +537,12 @@ static int CountMainWindows()
         if( pc.isUniform && pc.vfs->IsNativeFS() )
             target_wd = pc.currentDirectoryPath;
 
-    if( [self showIntegratedTerminal:target_wd.native()] )
-        [m_Terminal executeWithFullPath:_binary_path andArguments:_params at:target_wd];
+    std::string command = nc::panel::cmdline::QuoteForShell(_binary_path.native());
+    for( const auto &param : _params ) {
+        command += ' ';
+        command += nc::panel::cmdline::QuoteForShell(param);
+    }
+    [self requestTerminalCommandLine:command at:target_wd.native() completion:ReportTerminalExecutionResult];
 }
 
 - (void)RequestExternalEditorTerminalExecution:(const std::string &)_full_app_path

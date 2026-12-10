@@ -91,6 +91,17 @@ git diff --name-only origin/main...HEAD -- Source > /tmp/tidy-files.txt
 Without `--use-db` the script builds the project itself first, which is handy when no database is
 lying around yet.
 
+After a Debug build, this Catch2 filter runs the regressions for explicit terminal execution,
+panel widths, and folder previews:
+
+```sh
+DEBUG_PRODUCTS_DIR=/path/to/DerivedData/Build/Products/Debug
+"$DEBUG_PRODUCTS_DIR/NimbleCommanderUT" 'Execute in Terminal*,FilePanelMainSplitView *,FolderBriefInfo*'
+```
+
+The tests use temporary files and an offscreen AppKit window. For the live menu, terminal, and
+Viewer checks, use the fixtures and steps in the [feature inventory](../Scripts/fork-features.json).
+
 ## Test tags
 
 | Tag | Meaning | How it runs |

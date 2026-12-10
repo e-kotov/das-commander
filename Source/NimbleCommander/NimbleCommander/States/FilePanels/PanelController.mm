@@ -480,6 +480,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
 
     // background operations' queues
     nc::base::SerialQueue m_DirectorySizeCountingQ;
+    std::atomic_uint64_t m_DirectorySizeEpoch;
     nc::base::SerialQueue m_DirectoryLoadingQ;
     nc::base::SerialQueue m_DirectoryReLoadingQ;
 
@@ -763,6 +764,7 @@ namespace {
 
         m_View.curpos = pers.RestoredCursorPosition();
         [m_View dataUpdated];
+        [self.state updateFileViewerForPanel:self];
         [self markRestorableStateAsInvalid];
     }
 }
@@ -1270,14 +1272,18 @@ namespace {
 - (void)calculateSizesOfItems:(const std::vector<VFSListingItem> &)_items
 {
     if( !_items.empty() ) {
-        m_DirectorySizeCountingQ.Run([=] { [self doCalculateSizesOfItems:_items]; });
+        const uint64_t epoch = m_DirectorySizeEpoch.load();
+        m_DirectorySizeCountingQ.Run([=] { [self doCalculateSizesOfItems:_items epoch:epoch]; });
     }
 }
 
-- (void)doCalculateSizesOfItems:(const std::vector<VFSListingItem> &)_items
+- (void)doCalculateSizesOfItems:(const std::vector<VFSListingItem> &)_items epoch:(uint64_t)_epoch
 {
     dispatch_assert_background_queue();
     assert(!_items.empty());
+    const auto cancelled = [=] {
+        return m_DirectorySizeCountingQ.IsStopped() || m_DirectorySizeEpoch.load() != _epoch;
+    };
 
     // divide all items into maximum of g_MaxSizeCalculationCommitBatches batches as equally as
     // possible
@@ -1295,27 +1301,31 @@ namespace {
         calculated.sizes.reserve(items_last - items_first);
 
         for( size_t item_index = items_first; item_index != items_last; ++item_index ) {
-            if( m_DirectorySizeCountingQ.IsStopped() )
+            if( cancelled() )
                 return;
 
             auto &i = _items[item_index];
             if( !i.IsDir() )
                 continue;
 
-            const std::expected<uint64_t, Error> result = i.Host()->CalculateDirectorySize(
-                !i.IsDotDot() ? i.Path() : i.Directory(), [=] { return m_DirectorySizeCountingQ.IsStopped(); });
+            const std::expected<uint64_t, Error> result =
+                i.Host()->CalculateDirectorySize(!i.IsDotDot() ? i.Path() : i.Directory(), cancelled);
 
-            if( !result )
-                continue; // silently skip items that caused erros while calculating size
+            if( cancelled() )
+                return;
+            if( !result && nc::IsCancellation(result.error()) )
+                continue;
 
             calculated.items.emplace_back(i);
-            calculated.sizes.emplace_back(*result);
+            calculated.sizes.emplace_back(result.value_or(panel::data::ItemVolatileData::invalid_size));
         }
 
         if( calculated.items.empty() )
             continue;
 
         auto commit_batch = [=, calculated = std::move(calculated)] {
+            if( m_DirectorySizeEpoch.load() != _epoch )
+                return;
             assert(!calculated.items.empty());
 
             // may cause re-sorting if current sorting is by size so save the cursor
@@ -1359,6 +1369,7 @@ namespace {
     }
     m_PendingDirectoryChangeRequest.reset();
     m_PendingLoadingTask = nullptr;
+    m_DirectorySizeEpoch.fetch_add(1);
     m_DirectorySizeCountingQ.Stop();
     m_DirectoryLoadingQ.Stop();
     m_DirectoryReLoadingQ.Stop();

@@ -170,6 +170,15 @@ std::string QuoteForShell(std::string_view _text)
     return result;
 }
 
+std::string RunExecutableFromParent(std::string_view _quoted_path)
+{
+    std::string command = R"(( \builtin \set -- )";
+    command += _quoted_path;
+    command += R"(; \builtin \cd -- "${1%/*}/" && "$1" )";
+    command += ')';
+    return command;
+}
+
 std::optional<RunResult> CheckCommand(std::string_view _command, std::string_view _folder) noexcept
 {
     if( Trim(_command).empty() )
