@@ -8,7 +8,9 @@
 #include <Utility/ActionsShortcutsManager.h>
 #include <Utility/ObjCpp.h>
 #include <Base/dispatch_cpp.h>
+#include <algorithm>
 #include <cmath>
+#include <optional>
 
 static constexpr double g_MidGuideGap = 24.;
 static constexpr double g_MinPanelWidth = 120.;
@@ -20,33 +22,44 @@ static constexpr double g_DividerThickness = 1.;
     // if any part becomes overlayed - basic view is backed up in this array
     FilePanelsTabbedHolder *m_BasicViews[2];
     nc::ThemesManager::ObservationTicket m_ThemeChangesObservation;
-    double m_PreCollapseProp; // full width minus divider divided by left width
+    double m_SplitRatio; // Left pane's share of the width available to both panes.
+    std::optional<double> m_DividerWidthBeforeMove;
     const nc::utility::ActionsShortcutsManager *m_ActionsShortcutsManager;
 }
 
 - (id)initWithFrame:(NSRect)_frame
     actionsShortcutsManager:(const nc::utility::ActionsShortcutsManager &)_actions_shortcuts_manager
 {
+    return [self initWithFrame:_frame
+        actionsShortcutsManager:_actions_shortcuts_manager
+                  themesManager:NCAppDelegate.me.themesManager];
+}
+
+- (id)initWithFrame:(NSRect)_frame
+    actionsShortcutsManager:(const nc::utility::ActionsShortcutsManager &)_actions_shortcuts_manager
+              themesManager:(nc::ThemesManager &)_themes_manager
+{
     self = [super initWithFrame:_frame];
     if( self ) {
         m_ActionsShortcutsManager = &_actions_shortcuts_manager;
-        m_PreCollapseProp = 0.5;
+        m_SplitRatio = 0.5;
         self.vertical = true;
         self.dividerStyle = NSSplitViewDividerStyleThin;
         self.delegate = self;
 
         FilePanelsTabbedHolder *th1 = [[FilePanelsTabbedHolder alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
                                                             actionsShortcutsManager:*m_ActionsShortcutsManager
-                                                                      themesManager:NCAppDelegate.me.themesManager];
+                                                                      themesManager:_themes_manager];
         [self addSubview:th1];
         FilePanelsTabbedHolder *th2 = [[FilePanelsTabbedHolder alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
                                                             actionsShortcutsManager:*m_ActionsShortcutsManager
-                                                                      themesManager:NCAppDelegate.me.themesManager];
+                                                                      themesManager:_themes_manager];
         [self addSubview:th2];
 
         __weak FilePanelMainSplitView *weak_self = self;
-        m_ThemeChangesObservation = NCAppDelegate.me.themesManager.ObserveChanges(
-            nc::ThemesManager::Notifications::FilePanelsGeneral, [=] { [weak_self setNeedsDisplay:true]; });
+        m_ThemeChangesObservation = _themes_manager.ObserveChanges(nc::ThemesManager::Notifications::FilePanelsGeneral,
+                                                                   [=] { [weak_self setNeedsDisplay:true]; });
+        [self layoutSubviewsForCurrentRatio];
     }
     return self;
 }
@@ -63,12 +76,16 @@ static constexpr double g_DividerThickness = 1.;
 
 - (CGFloat)splitView:(NSSplitView *) [[maybe_unused]] _split_view
     constrainSplitPosition:(CGFloat)_proposed_position
-               ofSubviewAt:(NSInteger) [[maybe_unused]] _divider_index
+               ofSubviewAt:(NSInteger)_divider_index
 {
     if( _divider_index != 0 )
         return _proposed_position;
 
-    auto mid = std::floor(self.frame.size.width / 2.);
+    // AppKit calls this during divider moves. Capture the resulting width once the move finishes.
+    if( self.subviews.count == 2 )
+        m_DividerWidthBeforeMove = self.subviews[0].frame.size.width;
+
+    const double mid = std::round((self.bounds.size.width - g_DividerThickness) / 2.);
     if( _proposed_position > mid - g_MidGuideGap && _proposed_position < mid + g_MidGuideGap )
         return mid;
 
@@ -80,53 +97,64 @@ static constexpr double g_DividerThickness = 1.;
 - (void)viewDidChangeBackingProperties
 {
     [super viewDidChangeBackingProperties];
-    // I've no idea why this isn't triggered automatically.
     // Without this adjustment the subviews sometimes end up with .5 coords when switching between
     // Retina and non-Retina.
-    [self adjustSubviews];
+    [self layoutSubviewsForCurrentRatio];
 }
 
-- (void)adjustSubviews
+- (void)layoutSubviewsForCurrentRatio
 {
-    [super adjustSubviews];
-
-    NSArray<__kindof NSView *> *subviews = self.subviews;
-    if( subviews.count < 2 ||                    //
-        [self isSubviewCollapsed:subviews[0]] || //
-        [self isSubviewCollapsed:subviews[1]] )
+    NSArray<__kindof NSView *> *const subviews = self.subviews;
+    if( subviews.count < 2 )
         return;
 
-    if( NSView *left = [subviews objectAtIndex:0] ) {
-        const NSRect left_frame = left.frame;
-        const double rounded_width = std::round(left_frame.size.width);
-        if( std::abs(left_frame.size.width - rounded_width) > 0.05 ) {
-            // The subviews have fractional widths, re-position them to get rid of this.
-            // Find the fractional part and redistribute it amoung the two views.
-            const double fraction = left_frame.size.width - rounded_width;
-
-            const NSRect new_left_rect = NSMakeRect(left_frame.origin.x, //
-                                                    left_frame.origin.y, //
-                                                    rounded_width,       //
-                                                    left_frame.size.height);
-
-            NSView *right = [subviews objectAtIndex:1];
-            const NSRect right_frame = right.frame;
-
-            const NSRect new_right_rect = NSMakeRect(right_frame.origin.x - fraction, //
-                                                     right_frame.origin.y,
-                                                     right_frame.size.width + fraction,
-                                                     right_frame.size.height);
-            left.frame = new_left_rect;
-            right.frame = new_right_rect;
-        }
+    NSView *const left = subviews[0];
+    NSView *const right = subviews[1];
+    const NSSize size = self.bounds.size;
+    if( [self isSubviewCollapsed:left] ) {
+        left.frame = NSMakeRect(0., 0., 0., size.height);
+        right.frame = NSMakeRect(0., 0., size.width, size.height);
+        return;
     }
+    if( [self isSubviewCollapsed:right] ) {
+        left.frame = NSMakeRect(0., 0., size.width, size.height);
+        right.frame = NSMakeRect(size.width, 0., 0., size.height);
+        return;
+    }
+
+    const double available = size.width - g_DividerThickness;
+    if( available <= 0. )
+        return;
+    const double min_width = available >= 2. * g_MinPanelWidth ? g_MinPanelWidth : 0.;
+    const double left_width = std::clamp(std::round(available * m_SplitRatio), min_width, available - min_width);
+    left.frame = NSMakeRect(0., 0., left_width, size.height);
+    right.frame = NSMakeRect(left_width + g_DividerThickness, 0., available - left_width, size.height);
+}
+
+- (void)captureSplitRatioFromSubviews
+{
+    if( self.subviews.count < 2 || self.anyCollapsed )
+        return;
+    const double available = self.bounds.size.width - g_DividerThickness;
+    const double left_width = self.subviews[0].frame.size.width;
+    if( left_width <= 0. || left_width >= available )
+        return;
+    // A one-point difference on odd widths also represents an even split.
+    m_SplitRatio = std::abs(left_width - available / 2.) <= 0.5 ? 0.5 : left_width / available;
+}
+
+- (void)splitView:(NSSplitView *) [[maybe_unused]] _split_view
+    resizeSubviewsWithOldSize:(NSSize) [[maybe_unused]] _old_size
+{
+    m_DividerWidthBeforeMove.reset();
+    [self layoutSubviewsForCurrentRatio];
 }
 
 - (CGFloat)splitView:(NSSplitView *)splitView
     constrainMaxCoordinate:(CGFloat) [[maybe_unused]] proposedMaximumPosition
                ofSubviewAt:(NSInteger) [[maybe_unused]] dividerIndex
 {
-    return splitView.frame.size.width - g_MinPanelWidth;
+    return std::max(g_MinPanelWidth, splitView.bounds.size.width - g_MinPanelWidth - g_DividerThickness);
 }
 
 - (CGFloat)splitView:(NSSplitView *) [[maybe_unused]] splitView
@@ -373,6 +401,7 @@ static constexpr double g_DividerThickness = 1.;
 
     v1.frame = left;
     v2.frame = right;
+    [self captureSplitRatioFromSubviews];
     [self display];
 }
 
@@ -415,6 +444,7 @@ static constexpr double g_DividerThickness = 1.;
 
     v1.frame = left;
     v2.frame = right;
+    [self captureSplitRatioFromSubviews];
     [self display];
 }
 
@@ -423,10 +453,9 @@ static constexpr double g_DividerThickness = 1.;
     dispatch_assert_main_queue();
     if( self.isLeftCollapsed )
         return;
-    NSView *right = [self.subviews objectAtIndex:1];
-    NSView *left = [self.subviews objectAtIndex:0];
-    left.hidden = true;
-    right.frameSize = NSMakeSize(self.frame.size.width, right.frame.size.height);
+    m_DividerWidthBeforeMove.reset();
+    self.subviews[0].hidden = true;
+    [self layoutSubviewsForCurrentRatio];
     [self display];
 }
 
@@ -436,19 +465,9 @@ static constexpr double g_DividerThickness = 1.;
     if( !self.isLeftCollapsed )
         return;
 
-    NSView *left = [self.subviews objectAtIndex:0];
-    NSView *right = [self.subviews objectAtIndex:1];
-    left.hidden = false;
-
-    NSRect left_frame = left.frame;
-    NSRect right_frame = right.frame;
-    const double full_width = self.frame.size.width;
-    left_frame.size.width = std::round(full_width - g_DividerThickness) / m_PreCollapseProp;
-    right_frame.origin.x = left_frame.size.width + g_DividerThickness;
-    right_frame.size.width = full_width - right_frame.origin.x;
-
-    left.frameSize = left_frame.size;
-    right.frame = right_frame;
+    m_DividerWidthBeforeMove.reset();
+    self.subviews[0].hidden = false;
+    [self layoutSubviewsForCurrentRatio];
     [self display];
 }
 
@@ -457,10 +476,9 @@ static constexpr double g_DividerThickness = 1.;
     dispatch_assert_main_queue();
     if( self.isRightCollapsed )
         return;
-    NSView *right = [self.subviews objectAtIndex:1];
-    NSView *left = [self.subviews objectAtIndex:0];
-    right.hidden = true;
-    left.frameSize = NSMakeSize(self.frame.size.width, left.frame.size.height);
+    m_DividerWidthBeforeMove.reset();
+    self.subviews[1].hidden = true;
+    [self layoutSubviewsForCurrentRatio];
     [self display];
 }
 
@@ -469,19 +487,9 @@ static constexpr double g_DividerThickness = 1.;
     dispatch_assert_main_queue();
     if( !self.isRightCollapsed )
         return;
-    NSView *left = [self.subviews objectAtIndex:0];
-    NSView *right = [self.subviews objectAtIndex:1];
-    right.hidden = false;
-
-    NSRect left_frame = left.frame;
-    NSRect right_frame = right.frame;
-    const double full_width = self.frame.size.width;
-    left_frame.size.width = std::round(full_width - g_DividerThickness) / m_PreCollapseProp;
-    right_frame.origin.x = left_frame.size.width + g_DividerThickness;
-    right_frame.size.width = full_width - right_frame.origin.x;
-
-    left.frameSize = left_frame.size;
-    right.frame = right_frame;
+    m_DividerWidthBeforeMove.reset();
+    self.subviews[1].hidden = false;
+    [self layoutSubviewsForCurrentRatio];
     [self display];
 }
 
@@ -503,16 +511,12 @@ static constexpr double g_DividerThickness = 1.;
     return true;
 }
 
-- (void)splitViewDidResizeSubviews:(NSNotification *)_notification
+- (void)splitViewDidResizeSubviews:(NSNotification *) [[maybe_unused]] _notification
 {
-    if( !self.isLeftCollapsed && !self.isRightCollapsed ) {
-        NSView *left = [self.subviews objectAtIndex:0];
-        const auto left_width = left.frame.size.width;
-        const auto full_width = self.frame.size.width;
-        if( left_width > 0. ) {
-            m_PreCollapseProp = (full_width - g_DividerThickness) / left_width;
-        }
-    }
+    const auto previous_width = m_DividerWidthBeforeMove;
+    m_DividerWidthBeforeMove.reset();
+    if( previous_width && self.subviews.count == 2 && *previous_width != self.subviews[0].frame.size.width )
+        [self captureSplitRatioFromSubviews];
 }
 
 @end

@@ -159,6 +159,7 @@
 		DA5C0000000000000000C00B /* MainWindowFilePanelState+CommandLineSupport.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0000000000000000C00A /* MainWindowFilePanelState+CommandLineSupport.mm */; };
 		DA5C0000000000000000C008 /* NCCommandLineBar.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0000000000000000C007 /* NCCommandLineBar.mm */; };
 		0AFC2D798F464121B41E213F /* ExecuteInTerminal_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = AB602F6EEE6F47E08EEEE982 /* ExecuteInTerminal_UT.mm */; };
+		BE6842248FBD46F88022B60C /* FilePanelMainSplitView_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = C6DA9BC5D1E94BE9AA9E304D /* FilePanelMainSplitView_UT.mm */; };
 		DA5C0000000000000000C005 /* PanelCommandLine_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0000000000000000C004 /* PanelCommandLine_UT.mm */; };
 		DA5C0000000000000000C003 /* PanelCommandLine.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0000000000000000C002 /* PanelCommandLine.cpp */; };
 		CF0A48572BDDA2CD00833160 /* ViewFile.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF5E9A371FCBC521005608F5 /* ViewFile.mm */; };
@@ -986,6 +987,7 @@
 		DA5C0000000000000000C007 /* NCCommandLineBar.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NCCommandLineBar.mm; path = NimbleCommander/States/FilePanels/Views/NCCommandLineBar.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0000000000000000C006 /* NCCommandLineBar.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NCCommandLineBar.h; path = NimbleCommander/States/FilePanels/Views/NCCommandLineBar.h; sourceTree = SOURCE_ROOT; };
 		AB602F6EEE6F47E08EEEE982 /* ExecuteInTerminal_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ExecuteInTerminal_UT.mm; path = NimbleCommander/Tests/ExecuteInTerminal_UT.mm; sourceTree = SOURCE_ROOT; };
+		C6DA9BC5D1E94BE9AA9E304D /* FilePanelMainSplitView_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FilePanelMainSplitView_UT.mm; path = NimbleCommander/Tests/FilePanelMainSplitView_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0000000000000000C004 /* PanelCommandLine_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelCommandLine_UT.mm; path = NimbleCommander/Tests/PanelCommandLine_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0000000000000000C002 /* PanelCommandLine.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = PanelCommandLine.cpp; path = NimbleCommander/States/FilePanels/Helpers/PanelCommandLine.cpp; sourceTree = SOURCE_ROOT; };
 		DA5C0000000000000000C001 /* PanelCommandLine.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelCommandLine.h; path = NimbleCommander/States/FilePanels/Helpers/PanelCommandLine.h; sourceTree = SOURCE_ROOT; };
@@ -1966,6 +1968,7 @@
 				CFA110000000000000000005 /* UpstreamSettingsImport_UT.mm */,
 				CFA120000000000000000010 /* ClosedPanelsHistoryImpl_UT.mm */,
 				AB602F6EEE6F47E08EEEE982 /* ExecuteInTerminal_UT.mm */,
+				C6DA9BC5D1E94BE9AA9E304D /* FilePanelMainSplitView_UT.mm */,
 				DA5C0000000000000000C004 /* PanelCommandLine_UT.mm */,
 				CFA120000000000000000011 /* PanelHistory_UT.mm */,
 				DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */,
@@ -3603,6 +3606,7 @@
 				CFA110000000000000000002 /* UpstreamSettingsImport_UT.mm in Sources */,
 				CFA120000000000000000020 /* ClosedPanelsHistoryImpl_UT.mm in Sources */,
 				0AFC2D798F464121B41E213F /* ExecuteInTerminal_UT.mm in Sources */,
+				BE6842248FBD46F88022B60C /* FilePanelMainSplitView_UT.mm in Sources */,
 				DA5C0000000000000000C005 /* PanelCommandLine_UT.mm in Sources */,
 				CFA120000000000000000021 /* PanelHistory_UT.mm in Sources */,
 				DA5F1C0000000000000000A1 /* VFSInstanceManagerImpl_UT.mm in Sources */,

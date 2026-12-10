@@ -161,5 +161,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/PanelCommandLine_UT.mm"
     ],
     "manual": "Use a harmless executable in a scratch directory. Return and double-click should use the default handler. Use File > Execute in Terminal, the Command Palette, and the context menu, with an idle terminal and again with input waiting at its prompt. For a quarantined scratch executable, confirm Cancel leaves it untouched and Run Anyway executes it. Check that the command bar still accepts explicit ! commands."
+  },
+  "Panel divider ratio on resize": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FilePanelMainSplitView_UT.mm"
+    ],
+    "manual": "Move the divider away from center, resize narrower and wider, switch to single-pane and back, and show and close an opposite-panel Viewer. Verify the original ratio returns, including after a narrow window clamps a panel."
   }
 }

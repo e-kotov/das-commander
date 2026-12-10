@@ -268,6 +268,7 @@ In such cases, the panel can be manually refreshed using the `Cmd + R` hotkey or
 
 The two panels in a Das Commander window normally have the same width.
 If needed, this proportion can be changed by either dragging the splitter located between them or by using the `Ctrl + Opt + Left` / `Ctrl + Opt + Right` hotkeys.
+The window preserves the chosen proportion as it resizes and restores it when you return to two panes.
 Here is an example of panels with different widths:
 
 ![Panels proportion](Help-panel-proportion.png)
