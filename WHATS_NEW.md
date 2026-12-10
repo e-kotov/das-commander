@@ -7,6 +7,8 @@
   Das Commander asks before running a quarantined file and protects pending input at the shell prompt.
 - **Panel widths stay in proportion.** A custom split survives window resizes and switching back
   from single-pane mode.
+- **Folder previews in the opposite-panel Viewer.** Press F3 on a local folder to see its permissions,
+  size, item counts, and a short contents list. The background work stops when you move on.
 
 ## Version 2.6.0
 

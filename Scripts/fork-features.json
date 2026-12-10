@@ -167,5 +167,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/FilePanelMainSplitView_UT.mm"
     ],
     "manual": "Move the divider away from center, resize narrower and wider, switch to single-pane and back, and show and close an opposite-panel Viewer. Verify the original ratio returns, including after a narrow window clamps a panel."
+  },
+  "Folder previews in the opposite-panel Viewer": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FolderBriefInfo_UT.mm"
+    ],
+    "manual": "Select Opposite panel in Settings > Viewer. F3 on a native folder with nested files, hidden items, and more than 15 direct entries. Verify the permissions, recursive size, direct counts, contents list and hidden-files toggle. Move over another folder and a CSV or text file, and close the preview while a large folder is still calculating. With the Viewer closed, Space should still calculate the size of the selected folder."
   }
 }

@@ -237,7 +237,7 @@ The `Shift + Return` hotkey opens an item in macOS using its default association
 To open an item outside of Das Commander using a specific application, select the application from the `Open With` menu, which is available in the context menu or the `File` menu.
 
 The `Space` key opens and closes the built-in **Viewer** for the focused item.
-On a regular folder, where viewing isn't useful, it calculates the size of the folder instead, the same as `Shift + Opt + Return` does: of the selected folders if there are any, otherwise of the focused one.
+On a regular folder, the default Space action calculates the size, the same as `Shift + Opt + Return` does: of the selected folders if there are any, otherwise of the focused one.
 Packages, such as applications, and files, such as archives, are still opened in the Viewer.
 Standalone macOS **Quick Look** stays available via `Cmd + Y` (`Command > Quick Look`).
 This can be turned off with the `filePanel.general.spaceCalculatesFolderSize` setting in the configuration file.
@@ -942,9 +942,13 @@ Known limitations of Table mode:
 - **Very dense files cost memory.** Rows are fetched about 4 MB at a time and the table keeps about 64 MB of rows besides those on screen, but every column of the rows on screen is drawn: with 1,000 columns of long text, the web view behind the table took 220 to 550 MB in our measurements, against about 80 MB for an ordinary file.
 - **Rows deep in a stretch of very long rows** are read from the nearest indexed row (every 32nd), so reaching them can take a moment.
 
-The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
+The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the item under the cursor (`Settings > Viewer`).
 Open it with `Space` or `F3` (`Command > Viewer`), and close it with `Esc`, `F3`, or `Space` (in opposite-panel mode).
 
+- **Folder previews.** With **Opposite panel** selected, press `F3` on a local folder or move the cursor
+  to it with the Viewer open. The preview shows permissions, up to 15 entries, and counts that follow
+  the panel's hidden-files setting. The recursive size covers the entire folder and calculation
+  stops when you move to another item or close the Viewer.
 - **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
 - **Next Viewer Mode (`Shift + F3`).** While the Viewer is shown in the opposite panel, cycles between Text, Hex, Quick Look, and Table without leaving the file panel.
 - **Quick Look (`Cmd + Y`).** Opens standalone macOS Quick Look (configured as a panel overlay or floating window under `Settings > Presentation`). You can also assign a panel hotkey to `File Panels ▶ Quick Look` in `Settings > Hotkeys`.

@@ -763,6 +763,7 @@ namespace {
 
         m_View.curpos = pers.RestoredCursorPosition();
         [m_View dataUpdated];
+        [self.state updateFileViewerForPanel:self];
         [self markRestorableStateAsInvalid];
     }
 }

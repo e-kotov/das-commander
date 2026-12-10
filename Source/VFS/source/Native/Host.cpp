@@ -1076,110 +1076,73 @@ std::expected<std::shared_ptr<VFSFile>, Error> NativeHost::CreateFile(std::strin
     return file;
 }
 
-static std::expected<void, Error> CalculateDirectoriesSizesHelper(char *_path,
-                                                                  size_t _path_len,
-                                                                  std::atomic_bool &_iscancelling,
-                                                                  const VFSCancelChecker &_checker,
-                                                                  dispatch_queue &_stat_queue,
-                                                                  std::atomic_uint64_t &_size_stock)
+static std::expected<void, Error>
+CalculateDirectoriesSizesHelper(std::string &_path, const VFSCancelChecker &_checker, uint64_t &_size)
 {
-    if( _checker && _checker() ) {
-        _iscancelling = true;
-        return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
+    const Error cancelled{Error::POSIX, ECANCELED};
+    if( _checker && _checker() )
+        return std::unexpected(cancelled);
+
+    auto &io = routedio::RoutedIO::InterfaceForAccess(_path.c_str(), R_OK);
+    const auto dir = io.opendir(_path.c_str());
+    if( dir == nullptr )
+        return std::unexpected(Error{Error::POSIX, errno});
+
+    const size_t parent_length = _path.size();
+    const auto close_dir = at_scope_end([&] {
+        io.closedir(dir);
+        _path.resize(parent_length);
+    });
+    if( !_path.ends_with('/') )
+        _path += '/';
+    const size_t name_offset = _path.size();
+
+    for( ;; ) {
+        if( _checker && _checker() )
+            return std::unexpected(cancelled);
+        errno = 0;
+        const dirent *const entry = io.readdir(dir);
+        if( entry == nullptr ) {
+            if( errno != 0 )
+                return std::unexpected(Error{Error::POSIX, errno});
+            return {};
+        }
+
+        const std::string_view name{entry->d_name, entry->d_namlen};
+        if( entry->d_ino == 0 || name == "." || name == ".." )
+            continue;
+        if( entry->d_type != DT_DIR && entry->d_type != DT_REG && entry->d_type != DT_LNK &&
+            entry->d_type != DT_UNKNOWN )
+            continue;
+
+        _path.resize(name_offset);
+        _path.append(name);
+        if( entry->d_type != DT_DIR ) {
+            struct stat status;
+            if( io.lstat(_path.c_str(), &status) != 0 )
+                return std::unexpected(Error{Error::POSIX, errno});
+            if( S_ISREG(status.st_mode) || S_ISLNK(status.st_mode) )
+                _size += status.st_size;
+            if( !S_ISDIR(status.st_mode) )
+                continue;
+        }
+        if( const auto result = CalculateDirectoriesSizesHelper(_path, _checker, _size); !result )
+            return result;
     }
-
-    auto &io = routedio::RoutedIO::InterfaceForAccess(_path, R_OK); // <-- sync IO operation
-
-    const auto dirp = io.opendir(_path); // <-- sync IO operation
-    if( dirp == nullptr )
-        return std::unexpected(nc::Error{nc::Error::POSIX, errno});
-
-    _path[_path_len] = '/';
-    _path[_path_len + 1] = 0;
-    char *var = _path + _path_len + 1;
-
-    dirent *entp = nullptr;
-    while( (entp = io.readdir(dirp)) != nullptr ) { // <-- sync IO operation
-        if( _checker && _checker() ) {
-            _iscancelling = true;
-            goto cleanup;
-        }
-
-        if( entp->d_ino == 0 )
-            continue; // apple's documentation suggest to skip such files
-        if( entp->d_namlen == 1 && entp->d_name[0] == '.' )
-            continue; // do not process self entry
-        if( entp->d_namlen == 2 && entp->d_name[0] == '.' && entp->d_name[1] == '.' )
-            continue; // do not process parent entry
-
-        memcpy(var, entp->d_name, entp->d_namlen + 1);
-        if( entp->d_type == DT_DIR ) {
-            std::ignore = CalculateDirectoriesSizesHelper(
-                _path, _path_len + entp->d_namlen + 1, _iscancelling, _checker, _stat_queue, _size_stock);
-            if( _iscancelling )
-                goto cleanup;
-        }
-        else if( entp->d_type == DT_REG || entp->d_type == DT_LNK ) {
-            std::string full_path = _path;
-            _stat_queue.async([&, full_path = std::move(full_path)] {
-                if( _iscancelling )
-                    return;
-
-                struct stat st;
-                if( io.lstat(full_path.c_str(), &st) == 0 ) // <-- sync IO operation
-                    _size_stock += st.st_size;
-            });
-        }
-        else if( entp->d_type == DT_UNKNOWN ) {
-            // some filesystems (e.g. ftp) might provide DT_UNKNOWN via readdir, so
-            // need to check them via lstat() before doing further processing
-            struct stat st;
-            if( io.lstat(_path, &st) == 0 ) { // <-- sync IO operation
-                if( S_ISDIR(st.st_mode) ) {
-                    std::ignore = CalculateDirectoriesSizesHelper(
-                        _path, _path_len + entp->d_namlen + 1, _iscancelling, _checker, _stat_queue, _size_stock);
-                    if( _iscancelling )
-                        goto cleanup;
-                }
-                else if( S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ) {
-                    _size_stock += st.st_size;
-                }
-            }
-        }
-    }
-
-cleanup:
-    io.closedir(dirp); // <-- sync IO operation
-    _path[_path_len] = 0;
-    return {};
 }
 
 std::expected<uint64_t, Error> NativeHost::CalculateDirectorySize(std::string_view _path,
                                                                   const VFSCancelChecker &_cancel_checker)
 {
-    if( _cancel_checker && _cancel_checker() )
-        return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
-
     if( !_path.starts_with('/') )
-        return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        return std::unexpected(Error{Error::POSIX, EINVAL});
 
-    std::atomic_bool iscancelling{false};
-
-    // TODO: rewrite without using C-style shenanigans
-    char path[MAXPATHLEN];
-    memcpy(path, _path.data(), _path.length());
-    path[_path.length()] = 0;
-
-    dispatch_queue stat_queue("VFSNativeHost.CalculateDirectoriesSizes");
-
-    std::atomic_uint64_t size{0};
-    const std::expected<void, Error> result =
-        CalculateDirectoriesSizesHelper(path, _path.length(), iscancelling, _cancel_checker, stat_queue, size);
-    stat_queue.sync([] {});
-    if( !result )
+    // Keep the path on the heap and do I/O one entry at a time so cancellation can stop the next operation.
+    std::string path{_path};
+    uint64_t size = 0;
+    if( const auto result = CalculateDirectoriesSizesHelper(path, _cancel_checker, size); !result )
         return std::unexpected(result.error());
-
-    return size.load();
+    return size;
 }
 
 bool NativeHost::IsDirectoryChangeObservationAvailable(std::string_view _path)
