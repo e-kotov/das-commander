@@ -80,9 +80,8 @@ def pick_release(releases, wanted_tag):
 
 
 def download(asset, cache):
-    # Key the cached file by the GitHub asset ID: the rolling nightly reuses one asset name, so a
-    # name-only cache could sign yesterday's DMG while linking today's. The digest (when the API
-    # provides one) is verified as well, so a replaced asset with the same size is not reused.
+    # Key the cache by GitHub asset ID so a reuploaded DMG with the same name is fetched again.
+    # Verify the digest when GitHub provides it, even when the cached file has the expected size.
     key = f"{asset.get('id', 'unknown')}-{asset['name']}"
     target = cache / key
     cache.mkdir(parents=True, exist_ok=True)

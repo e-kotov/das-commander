@@ -37,8 +37,8 @@ Distribution is a separate decision, driven by environment variables:
   identity first and point `NC_EXPORT_OPTIONS` at a `developer-id` export plist.
 - `NC_EXPORT_OPTIONS` - your own export options plist.
 
-CI does not sign anything: it builds unsigned DMGs, and the release notes explain that
-Administrator Mode and the privileged helper need a signed build.
+The Build and Test workflow can produce an unsigned DMG artifact. The Signed Release workflow
+uses the Apple Development identity for the app and its privileged helper.
 
 ## Step 6: Finalize the changelog
 
@@ -105,9 +105,8 @@ Override the expected team with `NC_EXPECTED_TEAM_ID` if you deliberately use an
 
 ## Step 8: Create a GitHub Release (only if binaries are to be published)
 
-Nightly builds are already published automatically: every scheduled run that actually builds (see
-the preflight in `Docs/CI.md`) replaces the `nightly` pre-release with the unsigned DMG
-`das-commander-nightly.dmg`. The steps below are for a versioned release.
+Pushing a version tag triggers the [Signed Release workflow](../.github/workflows/release.yml).
+For a release packaged locally in step 7, follow the manual publishing steps below.
 
 The release DMG contains Das Commander. The optional UnRAR-based reader is distributed separately.
 [RAR support](RarSupport.md)
@@ -117,14 +116,12 @@ For a versioned release:
 - Select the existing tag `vX.Y.Z` created in step 7 (do not create the tag after building)
 - Use the matching version's section from [What's New](../WHATS_NEW.md) for the release notes
   and attach the DMG built by `Scripts/build_release.sh` in step 7. If it was
-  built unsigned, write the same notice the nightly carries: the app is unsigned and not notarised,
-  Administrator Mode and its privileged helper need a signed build.
+  built unsigned, include the unsigned-build notice from step 6.
 
 ## Step 9: Update the Sparkle feed
 The application reads its update feed from the root of the `main` branch - see `SUFeedURL` in
 `Source/NimbleCommander/NimbleCommander/Resources/NimbleCommander-NonMAS-Info.plist`. The feed is
-generated from the GitHub releases of the fork and serves the latest tagged stable release (nightly
-pre-releases remain available on GitHub Releases for manual download).
+generated from the GitHub releases of the fork and serves the latest tagged stable release.
 
 The release DMGs are signed with an EdDSA key; the public half is checked into the plist as
 `SUPublicEDKey`, the private half is kept outside the repository in `~/.sparkle-fork/ed25519.key`

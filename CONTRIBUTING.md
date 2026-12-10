@@ -68,8 +68,8 @@ request.
 A single tweet from you can go a long way. You can support this project by sharing information about it. Whether it's mentioning Das Commander on forums, submitting reviews, or talking about your experience, every bit of exposure helps.
 
 ## Testing
-Help improve Das Commander by testing the nightly builds.
-It’s impossible to account for every usage scenario, edge case, or unique setup, so your feedback on these pre-release versions is invaluable for catching issues early and ensuring a smoother experience in the next official release.
+When reporting a bug, include the Das Commander version, your macOS version, and steps to reproduce it.
+See [Continuous integration](Docs/CI.md) for running the project checks.
 
 ## Code Contributions
 Contributions to the codebase are greatly appreciated, whether they come in the form of bug fixes, feature implementations, or improvements to existing features.

@@ -11,13 +11,13 @@ Builds the inherited Mac App Store target. Das Commander distributes the standal
 ## `build_nightly.sh`
 Packages a locally signed `NimbleCommander-NonMAS` build into a DMG. DMG signing and notarization
 use the optional settings in [the release checklist](../Docs/Release.md#step-5-check-the-signing-configuration).
-The GitHub nightly workflow uses `build_unsigned.sh` instead.
 
 ## `build_release.sh`  
 Same a `build_nightly.sh`, but creates a release build. 
 
 ## `build_unsigned.sh`
 Builds Das Commander with the `NimbleCommander-Unsigned` scheme / `Release` configuration and packages the runnable build into a `.dmg` image.  
+The optional DMG build in GitHub Actions uses this script.
 `xcodebuild`, `xcpretty` and `create-dmg` must be available in the environment in order for this script to run.  
 
 ## `build_unsigned_and_run.sh`
