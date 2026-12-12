@@ -30,6 +30,18 @@ static const auto g_ConfigAutoDetectEncoding = "viewer.autoDetectEncoding";
 static const auto g_ConfigStickToBottomOnRefresh = "viewer.stickToBottomOnRefresh";
 static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting";
 
+static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mount) noexcept
+{
+    if( _path.empty() || _mount.empty() )
+        return false;
+    while( _mount.size() > 1 && _mount.back() == '/' )
+        _mount.remove_suffix(1);
+    if( _mount == "/" )
+        return _path.starts_with('/');
+    return _path == _mount ||
+           (_path.size() > _mount.size() && _path.starts_with(_mount) && _path[_mount.size()] == '/');
+}
+
 } // namespace nc::viewer
 
 @implementation NCViewerView {
@@ -256,6 +268,18 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
     m_File = nullptr;
 }
 
+- (void)releasePreviewForUnmountingMount:(std::string_view)_mount_path
+{
+    dispatch_assert_main_queue();
+    if( !m_File || !m_File->File() || !m_File->File()->Host() || !m_File->File()->Host()->IsNativeFS() )
+        return;
+    const char *raw_path = m_File->File()->Path();
+    if( raw_path == nullptr || !nc::viewer::IsViewerPathUnderMount(raw_path, _mount_path) )
+        return;
+    if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
+        [preview_view attachToNewFilepath:{}];
+}
+
 - (void)replaceFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
 {
     using namespace nc::viewer;
@@ -380,6 +404,8 @@ static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting"
                                            highlightingSettings:*m_HighlightingSettings
                                              enableHighlighting:m_Config->GetBool(g_ConfigEnableSyntaxHighlighting)];
         view.delegate = self;
+        if( !m_WrapWords )
+            [view lineWrappingHasChanged];
         [self addFillingSubview:view];
         m_View = view;
     }
