@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.7.0
 
 - **Parent (`..`) entry in symlinked directories.** Entering a symlinked folder such as `/tmp` now
   shows `..` as a directory (`Up`) and navigates up when pressing `Return`, instead of treating `..`
@@ -13,11 +13,12 @@ Ported from Nimble Commander-Fork's 2.0.2 hardening work:
   in the built-in terminal, use the new **File → Execute in Terminal** command (also in the context
   menu and the Command Palette). Files downloaded from the internet ask for confirmation first, and
   nothing is sent to a terminal prompt that already has typed input.
-- **Safer file operations.** Overwriting a file writes the new copy next to it and swaps it in only
-  when complete, so a failed copy no longer leaves a truncated file. Moves between volumes ask the
-  disk to write the copy out before deleting the source, and keep the source if that fails. Batch
-  renames that swap or chain names (`a → b, b → c`) now work instead of failing halfway. Changing
-  permissions or owners no longer follows symbolic links.
+- **Safer file operations.** Overwriting a file — including replacing a file with a copied folder —
+  stages the new copy next to it and swaps it in only when complete, so a failed, cancelled, or
+  incomplete copy leaves the original intact. Moves between volumes ask the disk to write the copy
+  out before deleting the source, and keep the source if that fails. Batch renames that swap or
+  chain names (`a → b, b → c`) now work instead of failing halfway and report any unrecovered
+  rollback paths. Changing permissions or owners no longer follows symbolic links.
 - **Admin Mode.** The privileged helper now checks the administrator authorization itself and no
   longer follows symbolic links when changing owners, modes or dates. After updating, the helper is
   registered again the first time Admin Mode is used.

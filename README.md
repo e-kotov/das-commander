@@ -25,6 +25,21 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.7.0
+
+See [What's New](WHATS_NEW.md#version-270) for the full list of changes.
+
+- **[Explicit script execution](Docs/Help.md#opening-items)**: `Return` and double-click open
+  executable files with their default app; run scripts in the built-in terminal via
+  **File → Execute in Terminal** (with quarantine confirmation and non-empty prompt protection).
+- **[Safer file operations and Admin Mode](Docs/Help.md#admin-mode)**: staged atomic overwrites
+  (including folder-over-file replacements), synced cross-volume moves, cycle-safe batch renames,
+  no-follow permission/owner changes, and helper-verified Admin Mode authorization.
+- **[Faster panels, cleaner ejects, and terminal fixes](Docs/Help.md#integrated-terminal)**:
+  parallel folder sizing, off-main-thread file watching, stateless Viewer reads, clean volume
+  unmount release across Viewer/Table/Quick Look, preserved panel split ratios, Ghostty/Legacy
+  terminal fixes, and fixed `..` navigation inside symlinked folders such as `/tmp`.
+
 ## New in 2.6.0
 
 See [What's New](WHATS_NEW.md#version-260) for the full list of changes.

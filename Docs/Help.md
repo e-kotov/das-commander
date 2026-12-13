@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.6.0. See
+This guide covers Das Commander 2.7.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -224,8 +224,7 @@ The action performed when you press `Return` depends on the type of item:
 
 - For regular folders, it navigates into them.
 - For archive files, it opens the archive and takes you to its root directory.
-- For executable items, it runs the file inside the built-in terminal emulator.
-- For all other items, the default macOS association is used to open them.
+- For all other items (including executable scripts), the default macOS association is used to open them. To run an executable inside the built-in terminal emulator, use `File > Execute in Terminal` (also available in the context menu and the Command Palette).
 
 If you need to open an archive with a non-standard extension (`.xlsx`, `.pak`, etc.), you can force Das Commander to navigate into it instead of opening the item with an external application by using the `Cmd + Down` hotkey or the `Go > Into Folder` menu item.
 
@@ -1016,6 +1015,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; New Tab                               | Cmd + T                   |
 | &nbsp; Enter                                 | Return                    |
 | &nbsp; Open                                  | Shift + Return            |
+| &nbsp; Execute in Terminal                   |                           |
 | &nbsp; Reveal In Opposite Panel              | Opt + Return              |
 | &nbsp; Reveal In Opposite Panel Tab          | Opt + Cmd + Return        |
 | &nbsp; Paste Filename to Terminal            | Ctrl + Opt + Return       |
