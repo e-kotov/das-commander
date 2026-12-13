@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Parent (`..`) entry in symlinked directories.** Entering a symlinked folder such as `/tmp` now
+  shows `..` as a directory (`Up`) and navigates up when pressing `Return`, instead of treating `..`
+  as a symlink and opening the folder in Finder.
+
 Ported from Nimble Commander-Fork's 2.0.2 hardening work:
 
 - **Return and double-click no longer run scripts in the built-in terminal.** Pressing `Return` or
