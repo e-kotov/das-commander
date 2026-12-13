@@ -146,8 +146,8 @@ using namespace std::literals;
     alert.alertStyle = NSAlertStyleWarning;
     alert.messageText = NSLocalizedStringFromTable(@"Could not change the default folder handler", @"Preferences", "");
     alert.informativeText = [NSString
-        stringWithFormat:@"%@\n\nYou can ask Launch Services to re-register Das Commander, then relaunch and try again:",
-                         _reason];
+        stringWithFormat:
+            @"%@\n\nYou can ask Launch Services to re-register Das Commander, then relaunch and try again:", _reason];
 
     NSString *const command =
         [NSString stringWithFormat:@"/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/"

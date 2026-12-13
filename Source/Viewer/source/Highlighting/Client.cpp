@@ -47,7 +47,7 @@ public:
     std::pair<xpc_connection_t, uint64_t> RetainedConnection(const char *_service_name) noexcept
     {
         if( _service_name == nullptr )
-            return nullptr;
+            return {nullptr, 0};
         const std::lock_guard lock{m_Lock};
         if( m_Connection == nullptr ) {
             if( m_EventQueue == nullptr )

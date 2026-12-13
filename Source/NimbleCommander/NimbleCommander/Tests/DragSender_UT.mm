@@ -83,7 +83,8 @@ VFSListingPtr ProduceListing(const std::string &_directory,
                           uniform:(bool)_uniform
                           entries:(const std::vector<std::pair<std::string, bool>> &)_entries
 {
-    if( self = [super init] ) {
+    self = [super init];
+    if( self ) {
         m_Directory = std::move(_dir);
         m_Host = std::move(_host);
         m_Uniform = _uniform;
@@ -131,7 +132,8 @@ VFSListingPtr ProduceListing(const std::string &_directory,
 
 - (instancetype)initWithTypes:(NSArray<NSPasteboardType> *)_types urls:(NSArray<NSURL *> *)_urls
 {
-    if( self = [super init] ) {
+    self = [super init];
+    if( self ) {
         m_Types = [_types copy];
         m_URLs = [_urls copy];
     }

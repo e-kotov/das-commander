@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Base/algo.h>
 #include <NimbleCommander/Core/FolderHandler.h>
 
 #define PREFIX "FolderHandler "
@@ -60,10 +61,7 @@ TEST_CASE(PREFIX "ApplyStoredPreference re-asserts only when enabled and another
 
         int requests = 0;
         FolderHandler::ApplyStoredPreference(
-            defaults,
-            @"pro.ekotov.dascommander",
-            [] { return @"com.apple.finder"; },
-            [&] { ++requests; });
+            defaults, @"pro.ekotov.dascommander", [] { return @"com.apple.finder"; }, [&] { ++requests; });
 
         CHECK(requests == 0);
         CHECK(FolderHandler::StoredPreviousBundleID(defaults) == nil);
@@ -74,10 +72,7 @@ TEST_CASE(PREFIX "ApplyStoredPreference re-asserts only when enabled and another
         FolderHandler::SetEnabled(true, defaults);
         int requests = 0;
         FolderHandler::ApplyStoredPreference(
-            defaults,
-            @"pro.ekotov.dascommander",
-            [] { return @"pro.ekotov.dascommander"; },
-            [&] { ++requests; });
+            defaults, @"pro.ekotov.dascommander", [] { return @"pro.ekotov.dascommander"; }, [&] { ++requests; });
 
         CHECK(requests == 0);
     }
@@ -87,10 +82,7 @@ TEST_CASE(PREFIX "ApplyStoredPreference re-asserts only when enabled and another
         FolderHandler::SetEnabled(true, defaults);
         int requests = 0;
         FolderHandler::ApplyStoredPreference(
-            defaults,
-            @"pro.ekotov.dascommander",
-            [] { return @"com.apple.finder"; },
-            [&] { ++requests; });
+            defaults, @"pro.ekotov.dascommander", [] { return @"com.apple.finder"; }, [&] { ++requests; });
 
         CHECK(requests == 1);
     }

@@ -300,15 +300,7 @@
       "comment" : "Alert shown when a user removes a tag"
     },
     "Drop into current folder: %@" : {
-      "comment" : "Banner shown on the destination panel when holding Shift during drag to shield subfolders and drop into the current folder",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拖放到当前目录：%@"
-          }
-        }
-      }
+      "comment" : "Banner shown on the destination panel when holding Shift during drag to shield subfolders and drop into the current folder"
     },
     "Dropbox connection error:" : {
       "comment" : "Showing error when connecting to Dropbox service",
@@ -663,26 +655,10 @@
       "comment" : "Brief System Information storage box title"
     },
     "Subfolders locked" : {
-      "comment" : "Banner shown on a non-uniform panel during Shift subfolder-shield drag mode",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "子文件夹已锁定"
-          }
-        }
-      }
+      "comment" : "Banner shown on a non-uniform panel during Shift subfolder-shield drag mode"
     },
     "Subfolders locked: %@" : {
-      "comment" : "Banner shown on hovered panel during Shift subfolder-shield drag mode when dropping into the current folder is not applicable",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "子文件夹已锁定：%@"
-          }
-        }
-      }
+      "comment" : "Banner shown on hovered panel during Shift subfolder-shield drag mode when dropping into the current folder is not applicable"
     },
     "Swap:" : {
       "comment" : "Brief System Information swap label title"

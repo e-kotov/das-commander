@@ -29,8 +29,8 @@ void RequestFolderHandlerAsync(NSURL *_app_url)
         return;
     [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:_app_url
                                           toOpenContentType:type
-                                          completionHandler:^(NSError * [[maybe_unused]] _error) {
-                                            // Fire and forget on launch; Settings surfaces errors interactively.
+                                          completionHandler:^(NSError * /*_error*/){
+                                              // Fire and forget on launch; Settings surfaces errors interactively.
                                           }];
 }
 

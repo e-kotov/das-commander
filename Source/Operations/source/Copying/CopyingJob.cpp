@@ -3105,7 +3105,7 @@ CopyingJob::RenameNativeDirectory(vfs::NativeHost &_native_host,
                     case RenameDestExistsResolution::Overwrite:
                         break;
                     case RenameDestExistsResolution::KeepBoth: {
-                        const auto orig_dst = _dst_path;
+                        const std::string orig_dst(_dst_path.data(), _dst_path.size());
                         _new_dst_callback();
                         if( IsStopped() || _dst_path == orig_dst )
                             return {StepResult::Stop, SourceItemAftermath::NoChanges};
@@ -3296,7 +3296,7 @@ CopyingJob::RenameVFSDirectory(VFSHost &_common_host,
                     case RenameDestExistsResolution::Overwrite:
                         break;
                     case RenameDestExistsResolution::KeepBoth: {
-                        const auto orig_dst = _dst_path;
+                        const std::string orig_dst(_dst_path.data(), _dst_path.size());
                         _new_dst_callback();
                         if( IsStopped() || _dst_path == orig_dst )
                             return {StepResult::Stop, SourceItemAftermath::NoChanges};

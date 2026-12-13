@@ -269,11 +269,6 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     m_Footer.wrapLines = m_WrapWords;
 }
 
-- (void)dealloc
-{
-    [self cancelPreviewCopy];
-}
-
 - (void)detachFromFile
 {
     dispatch_assert_main_queue();
@@ -414,9 +409,6 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
 
     const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
-
-    if( m_PreviewExtractTicket )
-        m_PreviewExtractTicket->fetch_add(1, std::memory_order_acq_rel);
 
     [self willChangeValueForKey:@"mode"];
 

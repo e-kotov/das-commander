@@ -147,16 +147,20 @@ TEST_CASE("FolderBriefInfo recursive sizing discards a cancelled native traversa
     CHECK(cancelled.error() == Error{Error::POSIX, ECANCELED});
 }
 
-TEST_CASE("FolderBriefInfo recursive sizing reports an unreadable child")
+TEST_CASE("FolderBriefInfo recursive sizing reports an unreadable root and skips unreadable children")
 {
     if( geteuid() == 0 )
         SKIP("Root can read a directory regardless of its permission bits");
     const TempTestDir tmp;
     const auto child = tmp.directory / "child";
     REQUIRE(std::filesystem::create_directory(child));
+    std::ofstream(tmp.directory / "visible.txt") << "hello";
     REQUIRE(chmod(child.c_str(), 0000) == 0);
-    const auto size = NativeHost().CalculateDirectorySize(tmp.directory.native());
+    const auto root_size = NativeHost().CalculateDirectorySize(child.native());
+    const auto parent_size = NativeHost().CalculateDirectorySize(tmp.directory.native());
     REQUIRE(chmod(child.c_str(), 0700) == 0);
-    REQUIRE_FALSE(size);
-    CHECK(size.error() == Error{Error::POSIX, EACCES});
+    REQUIRE_FALSE(root_size);
+    CHECK(root_size.error() == Error{Error::POSIX, EACCES});
+    REQUIRE(parent_size);
+    CHECK(*parent_size == 5);
 }
