@@ -408,7 +408,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     }
     else {
         [m_TermScrollView tile];
-        [m_TermScrollView.view scrollToBottom];
+        [m_TermScrollView.view adjustSizes:true]; // refreshes the intrinsic height, then scrolls to the bottom
     }
 }
 

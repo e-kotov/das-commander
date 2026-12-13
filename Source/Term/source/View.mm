@@ -243,13 +243,16 @@ using SelPoint = term::ScreenPoint;
 {
     auto scrollview = self.enclosingScrollView;
     auto clipview = scrollview.contentView;
+    if( scrollview == nil || clipview == nil )
+        return;
 
-    auto h1 = self.frame.size.height;
-    auto h2 = scrollview.contentSize.height;
-    if( h1 > h2 ) {
-        auto p =
-            NSMakePoint(0, self.superview.isFlipped ? (self.frame.size.height - scrollview.contentSize.height) : 0);
-        [clipview scrollToPoint:p];
+    // Use the clip view's height: NCTermScrollView insets and row-snaps it, so it is smaller than contentSize.
+    // When everything fits, return a stale scroll offset to the top.
+    const auto h1 = self.frame.size.height;
+    const auto h2 = clipview.bounds.size.height;
+    const CGFloat target_y = (h1 > h2 && self.superview.isFlipped) ? (h1 - h2) : 0.0;
+    if( std::abs(clipview.bounds.origin.y - target_y) > 0.01 ) {
+        [clipview scrollToPoint:NSMakePoint(0, target_y)];
         [scrollview reflectScrolledClipView:clipview];
     }
 }

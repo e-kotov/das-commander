@@ -37,7 +37,9 @@ Ported from Nimble Commander-Fork's 2.0.2 hardening work:
   Closing a terminal now detaches its view, so late input can no longer reach a closed shell.
   In the Ghostty terminal, clicks and scrolls reported to a program land on the column under the
   pointer even when the font's character width is not a whole number of pixels (before, they
-  drifted by one column every 20 or so columns).
+  drifted by one column every 20 or so columns). The Legacy terminal no longer gets a row more
+  than it shows (which hid its top line), follows a font change in **Settings → Terminal**
+  without a window resize, and scrolls fully to the bottom.
 
 ## Version 2.6.0
 

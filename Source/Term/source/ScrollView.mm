@@ -6,6 +6,7 @@
 #include "ScrollView.h"
 #include "FlippableHolder.h"
 #include <cmath>
+#include <utility>
 
 using namespace nc;
 using namespace nc::term;
@@ -21,6 +22,9 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
     int m_SettingsNotificationTicket;
     bool m_Overlapped;
     double m_NonOverlappedHeight;
+    // Cell size the screen was last sized for; NCTermView applies font changes before this view hears of them.
+    double m_LastCharWidth;
+    double m_LastCharHeight;
     NSTrackingArea *m_TrackingArea;
 }
 
@@ -45,6 +49,7 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
         self.documentView = m_ViewHolder;
         self.hasVerticalScroller = !settings->HideScrollbar();
         self.borderType = NSNoBorder;
+        self.automaticallyAdjustsContentInsets = NO;
         self.verticalScrollElasticity = NSScrollElasticityNone;
         self.scrollsDynamically = true;
         self.contentView.canDrawConcurrently = false;
@@ -53,9 +58,13 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
         self.drawsBackground = true;
         self.backgroundColor = m_Settings->BackgroundColor();
         self.verticalLineScroll = m_View.charHeight;
+        m_LastCharWidth = m_View.charWidth;
+        m_LastCharHeight = m_View.charHeight;
 
-        m_Screen = std::make_unique<term::Screen>(floor(rc.size.width / m_View.charWidth),
-                                                  floor(rc.size.height / m_View.charHeight));
+        // Size the screen to the clip view as tile leaves it: inset and snapped to whole rows.
+        [self tile];
+        const auto [init_cols, init_rows] = [self screenSizeForContentSize:self.contentView.frame.size];
+        m_Screen = std::make_unique<term::Screen>(init_cols, init_rows);
 
         [m_View AttachToScreen:m_Screen.get()];
 
@@ -125,8 +134,12 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
 {
     self.contentView.backgroundColor = m_Settings->BackgroundColor();
     self.backgroundColor = m_Settings->BackgroundColor();
-    if( m_View.font != m_Settings->Font() ) {
-        m_View.font = m_Settings->Font();
+    m_View.font = m_Settings->Font();
+    // Compare cell sizes rather than fonts: NCTermView's own settings observer may have set the font already.
+    if( m_LastCharWidth != m_View.charWidth || m_LastCharHeight != m_View.charHeight ) {
+        m_LastCharWidth = m_View.charWidth;
+        m_LastCharHeight = m_View.charHeight;
+        self.verticalLineScroll = m_View.charHeight;
         [self frameDidChange]; // handle with care - it will cause geometry recalculating
     }
 }
@@ -138,15 +151,25 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
     CGContextFillRect(context, NSRectToCGRect(NSIntersectionRect(dirtyRect, self.bounds)));
 }
 
+- (std::pair<int, int>)screenSizeForContentSize:(NSSize)_size
+{
+    const double char_w = std::max(1.0, m_View.charWidth);
+    const double char_h = std::max(1.0, m_View.charHeight);
+    // The epsilon keeps a clip view snapped to exactly N rows from flooring to N - 1.
+    const int sx = std::max(1, static_cast<int>(std::floor((_size.width + 1e-6) / char_w)));
+    const int sy = std::max(1, static_cast<int>(std::floor((_size.height + 1e-6) / char_h)));
+    return {sx, sy};
+}
+
 - (void)frameDidChange
 {
     if( m_Screen == nullptr )
         return;
 
-    const auto full_size = self.contentView.frame.size;
-
-    const int sy = static_cast<int>(std::floor(full_size.height / m_View.charHeight));
-    const int sx = static_cast<int>(std::floor(full_size.width / m_View.charWidth));
+    // Tile first so that the clip view reflects the insets, the scroller and the row snapping before the screen size
+    // is derived from it; otherwise the screen can get a row more than the clip view shows.
+    [self tile];
+    const auto [sx, sy] = [self screenSizeForContentSize:self.contentView.frame.size];
 
     if( sx != m_Screen->Width() || sy != m_Screen->Height() ) {
         {
@@ -158,7 +181,6 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
             m_OnScreenResized(sx, sy);
     }
 
-    [self tile];
     [m_View adjustSizes:true];
 }
 
@@ -184,10 +206,11 @@ static const NSEdgeInsets g_Insets = {.top = 2., .left = 5., .bottom = 2., .righ
     auto rc = self.contentView.frame;
     rc.origin.y += g_Insets.top;
     rc.origin.x += g_Insets.left;
-    rc.size.height -= g_Insets.top + g_Insets.bottom;
-    rc.size.width -= g_Insets.left + g_Insets.right;
+    rc.size.height = std::max(0.0, rc.size.height - (g_Insets.top + g_Insets.bottom));
+    rc.size.width = std::max(0.0, rc.size.width - (g_Insets.left + g_Insets.right));
 
-    const auto rest = rc.size.height - (std::floor(rc.size.height / m_View.charHeight) * m_View.charHeight);
+    const double char_h = std::max(1.0, m_View.charHeight);
+    const auto rest = rc.size.height - (std::floor(rc.size.height / char_h) * char_h);
     rc.size.height -= rest;
 
     self.contentView.frame = rc;
