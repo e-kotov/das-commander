@@ -16,10 +16,17 @@
 #include <filesystem>
 #include <sys/stat.h>
 
-static const std::chrono::nanoseconds g_Delay = std::chrono::milliseconds{100};
-static const std::chrono::nanoseconds g_NativeDebounceDelay = std::chrono::milliseconds{30};
-static const std::chrono::nanoseconds g_RapidNativeScrubWindow = std::chrono::milliseconds{80};
+static const std::chrono::nanoseconds g_Delay = std::chrono::milliseconds{130};
+static const std::chrono::nanoseconds g_NativeDebounceDelay = std::chrono::milliseconds{110};
+static const std::chrono::nanoseconds g_RapidNativeScrubWindow = std::chrono::milliseconds{200};
 static const auto g_HazardousExtensionsList = "filePanel.presentation.quickLookHazardousExtensionsList";
+
+static dispatch_queue_t QuickLookVFSSerialQueue() noexcept
+{
+    static dispatch_queue_t q =
+        dispatch_queue_create("com.magnumbytes.NimbleCommander.QuickLookVFS", DISPATCH_QUEUE_SERIAL);
+    return q;
+}
 
 static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mount) noexcept
 {
@@ -62,14 +69,19 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
                  at:(const VFSHostPtr &)_host
           unixFlags:(uint32_t)_unix_flags
            hasFlags:(bool)_has_flags
-           debounce:(bool)_debounce;
+           debounce:(bool)_debounce
+     statusCallback:(void (^)(NSString *))_status_callback;
 - (void)releaseIfUnderMount:(std::string_view)_mount_path;
+- (void)clearPreview;
 
 @end
 
 @implementation NCPanelQLOverlayWrapper {
     std::string m_CurrentPath;
+    std::filesystem::path m_PinnedVFSPath;
     VFSHostWeakPtr m_CurrentHost;
+    uint32_t m_CurrentUnixFlags;
+    bool m_CurrentHasFlags;
     // Shared with the background work, which must not retain this view: its last release has to happen on the
     // main thread.
     std::shared_ptr<std::atomic_bool> m_Closed;
@@ -87,6 +99,8 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     self = [super initWithFrame:frameRect style:QLPreviewViewStyleNormal];
     if( self ) {
         m_Bridge = &_vfs_bridge;
+        m_CurrentUnixFlags = 0;
+        m_CurrentHasFlags = false;
         m_Closed = std::make_shared<std::atomic_bool>(false);
         m_Hazard = false;
         m_CurrentTicket = std::make_shared<std::atomic_ullong>(0);
@@ -105,13 +119,44 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     return false;
 }
 
+- (void)updatePinnedVFSURL:(NSURL *)_url
+{
+    std::filesystem::path next_path;
+    if( _url != nil && _url.isFileURL ) {
+        if( const char *const fs_rep = _url.fileSystemRepresentation )
+            next_path = fs_rep;
+    }
+    if( next_path == m_PinnedVFSPath )
+        return;
+    if( !next_path.empty() && m_Bridge != nullptr )
+        m_Bridge->PinPath(next_path);
+    if( !m_PinnedVFSPath.empty() && m_Bridge != nullptr )
+        m_Bridge->UnpinPath(m_PinnedVFSPath);
+    m_PinnedVFSPath = std::move(next_path);
+}
+
 - (void)close
 {
-    if( m_Closed->exchange(true) )
+    if( m_Closed->exchange(true, std::memory_order_acq_rel) )
         return;
-    m_CurrentTicket->fetch_add(1);
+    m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel);
     self.previewItem = nil;
+    [self updatePinnedVFSURL:nil];
     [super close];
+}
+
+- (void)clearPreview
+{
+    dispatch_assert_main_queue();
+    m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel);
+    m_CurrentPath.clear();
+    m_CurrentHost.reset();
+    m_CurrentUnixFlags = 0;
+    m_CurrentHasFlags = false;
+    m_Hazard = false;
+    if( !m_Closed->load(std::memory_order_acquire) )
+        self.previewItem = nil;
+    [self updatePinnedVFSURL:nil];
 }
 
 - (void)releaseIfUnderMount:(std::string_view)_mount_path
@@ -129,11 +174,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     if( !host || !host->IsNativeFS() )
         return;
     if( IsOverlayPathUnderMount(m_CurrentPath, _mount_path) ) {
-        m_CurrentTicket->fetch_add(1);
-        m_CurrentPath.clear();
-        m_CurrentHost.reset();
-        self.previewItem = nil;
-        m_Hazard = false;
+        [self clearPreview];
     }
 }
 
@@ -150,16 +191,20 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
           unixFlags:(uint32_t)_unix_flags
            hasFlags:(bool)_has_flags
            debounce:(bool)_debounce
+     statusCallback:(void (^)(NSString *))_status_callback
 {
     dispatch_assert_main_queue();
 
-    if( *m_Closed )
+    if( m_Closed->load(std::memory_order_acquire) )
         return;
 
-    if( !_host || _path.empty() )
+    if( !_host || _path.empty() ) {
+        [self clearPreview];
         return;
+    }
 
-    if( _path == m_CurrentPath && _host == m_CurrentHost.lock() )
+    if( _path == m_CurrentPath && _host == m_CurrentHost.lock() && _has_flags == m_CurrentHasFlags &&
+        (!_has_flags || _unix_flags == m_CurrentUnixFlags) )
         return;
 
     if( m_Hazard ) {
@@ -169,19 +214,28 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 
     m_CurrentPath = _path;
     m_CurrentHost = _host;
-    const uint64_t ticket = m_CurrentTicket->fetch_add(1) + 1; // Discard any previous request
+    m_CurrentUnixFlags = _unix_flags;
+    m_CurrentHasFlags = _has_flags;
+    const uint64_t ticket =
+        m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel) + 1; // Discard any previous request
 
     if( _host->IsNativeFS() )
-        [self doNativeNative:_path ticket:ticket unixFlags:_unix_flags hasFlags:_has_flags debounce:_debounce];
+        [self doNativeNative:_path
+                      ticket:ticket
+                   unixFlags:_unix_flags
+                    hasFlags:_has_flags
+                    debounce:_debounce
+              statusCallback:_status_callback];
     else
-        [self doVFSPreview:_path host:_host ticket:ticket];
+        [self doVFSPreview:_path host:_host ticket:ticket statusCallback:_status_callback];
 }
 
-- (void)commitNativeURL:(NSURL *)_url forPath:(const std::filesystem::path &)_path
+- (void)commitNativeURL:(NSURL *)_url forPath:(const std::filesystem::path &)_path isVFS:(bool)_is_vfs
 {
     dispatch_assert_main_queue();
-    if( *m_Closed )
+    if( m_Closed->load(std::memory_order_acquire) )
         return;
+    [self updatePinnedVFSURL:_is_vfs ? _url : nil];
     self.previewItem = _url;
     if( _url != nil && [self isHazardousPath:_path] ) {
         m_Hazard = true;
@@ -193,24 +247,30 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
              unixFlags:(uint32_t)_unix_flags
               hasFlags:(bool)_has_flags
               debounce:(bool)_debounce
+        statusCallback:(void (^)(NSString *))_status_callback
 {
     if( _has_flags && (_unix_flags & SF_DATALESS) != 0 ) {
-        [self commitNativeURL:nil forPath:_path];
+        [self commitNativeURL:nil forPath:_path isVFS:false];
+        if( _status_callback )
+            _status_callback(NSLocalizedString(@"Cloud-only file (not downloaded locally).",
+                                               "QuickLook status for dataless cloud file"));
         return;
     }
 
     if( !_debounce && _has_flags ) {
+        if( _status_callback )
+            _status_callback(nil);
         if( const auto path = [NSString stringWithUTF8StdString:_path] ) {
-            [self commitNativeURL:[NSURL fileURLWithPath:path] forPath:_path];
+            [self commitNativeURL:[NSURL fileURLWithPath:path] forPath:_path isVFS:false];
         }
         return;
     }
 
     __weak NCPanelQLOverlayWrapper *const weak_self = self;
     const auto closed = m_Closed;
-    const auto current_ticket = m_CurrentTicket;
-    auto check_and_commit = [weak_self, closed, current_ticket, _path, _ticket, _has_flags, _unix_flags] {
-        if( *closed || _ticket != *current_ticket )
+    const auto ticket_ref = m_CurrentTicket;
+    auto check_and_commit = [weak_self, closed, ticket_ref, _path, _ticket, _has_flags, _unix_flags, _status_callback] {
+        if( closed->load(std::memory_order_acquire) || _ticket != ticket_ref->load(std::memory_order_acquire) )
             return;
 
         uint32_t flags = _unix_flags;
@@ -220,16 +280,23 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
                 flags = st.st_flags;
         }
         const bool dataless = (flags & SF_DATALESS) != 0;
-        dispatch_to_main_queue([weak_self, _path, _ticket, dataless] {
+        dispatch_to_main_queue([weak_self, closed, ticket_ref, _path, _ticket, dataless, _status_callback] {
+            if( closed->load(std::memory_order_acquire) || _ticket != ticket_ref->load(std::memory_order_acquire) )
+                return;
             NCPanelQLOverlayWrapper *const main_me = weak_self;
-            if( main_me == nil || *main_me->m_Closed || _ticket != *main_me->m_CurrentTicket )
+            if( main_me == nil )
                 return;
             if( dataless ) {
-                [main_me commitNativeURL:nil forPath:_path];
+                [main_me commitNativeURL:nil forPath:_path isVFS:false];
+                if( _status_callback )
+                    _status_callback(NSLocalizedString(@"Cloud-only file (not downloaded locally).",
+                                                       "QuickLook status for dataless cloud file"));
                 return;
             }
+            if( _status_callback )
+                _status_callback(nil);
             if( const auto ns_path = [NSString stringWithUTF8StdString:_path] ) {
-                [main_me commitNativeURL:[NSURL fileURLWithPath:ns_path] forPath:_path];
+                [main_me commitNativeURL:[NSURL fileURLWithPath:ns_path] forPath:_path isVFS:false];
             }
         });
     };
@@ -241,30 +308,48 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
         dispatch_async(q, std::move(check_and_commit));
 }
 
-- (void)doVFSPreview:(const std::filesystem::path &)_path host:(const VFSHostPtr &)_host ticket:(uint64_t)_ticket
+- (void)doVFSPreview:(const std::filesystem::path &)_path
+                host:(const VFSHostPtr &)_host
+              ticket:(uint64_t)_ticket
+      statusCallback:(void (^)(NSString *))_status_callback
 {
     __weak NCPanelQLOverlayWrapper *const weak_self = self;
     const auto closed = m_Closed;
-    const auto current_ticket = m_CurrentTicket;
-    nc::panel::QuickLookVFSBridge *const bridge = m_Bridge; // app-lifetime singleton
-    const auto is_cancelled = [closed, current_ticket, _ticket] { return *closed || _ticket != *current_ticket; };
-    // Debounce expensive requests by delaying them slightly + relying on ticketing that discards previous requests.
-    // The background part holds no strong reference to the view (Nimble Commander-Fork fd5b4a81e).
-    dispatch_after(g_Delay,
-                   dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0),
-                   [weak_self, bridge, is_cancelled, _path, _host, _ticket] {
-                       if( is_cancelled() )
-                           return;
-                       NSURL *const url = bridge->FetchItem(_path, *_host, is_cancelled);
-                       if( is_cancelled() )
-                           return;
-                       dispatch_to_main_queue([weak_self, _path, _ticket, url] {
-                           NCPanelQLOverlayWrapper *const main_me = weak_self;
-                           if( main_me == nil || _ticket != *main_me->m_CurrentTicket || *main_me->m_Closed )
-                               return;
-                           [main_me commitNativeURL:url forPath:_path];
-                       });
-                   });
+    const auto ticket_ref = m_CurrentTicket;
+    nc::panel::QuickLookVFSBridge *const bridge = m_Bridge;
+    // Debounce expensive VFS extractions (130 ms) and serialize them on a single-flight queue so rapid
+    // scrubbing never spawns competing archive/SFTP extractions.
+    dispatch_after(
+        g_Delay,
+        QuickLookVFSSerialQueue(),
+        [weak_self, closed, ticket_ref, bridge, _path, _host, _ticket, _status_callback] {
+            const auto is_cancelled = [&] {
+                return closed->load(std::memory_order_acquire) ||
+                       _ticket != ticket_ref->load(std::memory_order_acquire);
+            };
+            if( is_cancelled() )
+                return;
+
+            NSURL *const url = bridge->FetchItem(_path, *_host, is_cancelled);
+
+            if( is_cancelled() )
+                return;
+
+            dispatch_to_main_queue([weak_self, closed, ticket_ref, _path, _ticket, url, _status_callback] {
+                if( closed->load(std::memory_order_acquire) || _ticket != ticket_ref->load(std::memory_order_acquire) )
+                    return;
+                NCPanelQLOverlayWrapper *const main_me = weak_self;
+                if( main_me == nil )
+                    return;
+                [main_me commitNativeURL:url forPath:_path isVFS:true];
+                if( _status_callback ) {
+                    _status_callback(url == nil
+                                         ? NSLocalizedString(@"Preview unavailable for this remote or archive item.",
+                                                             "QuickLook status when VFS preview cannot be extracted")
+                                         : nil);
+                }
+            });
+        });
 }
 
 - (bool)isHazardousPath:(const std::filesystem::path &)_path
@@ -278,6 +363,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 
 @implementation NCPanelQLOverlay {
     NCPanelQLOverlayWrapper *m_QL;
+    NSTextField *m_StatusLabel;
     nc::panel::QuickLookVFSBridge *m_Bridge;
     nc::config::Config *m_Config;
     std::chrono::steady_clock::time_point m_LastPreviewActivityTime;
@@ -366,11 +452,44 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     m_QL = ql;
 }
 
+- (void)setStatusMessage:(NSString *)_message
+{
+    if( _message.length == 0 ) {
+        if( m_StatusLabel )
+            m_StatusLabel.hidden = true;
+        return;
+    }
+    if( m_StatusLabel == nil ) {
+        m_StatusLabel = [NSTextField labelWithString:@""];
+        m_StatusLabel.translatesAutoresizingMaskIntoConstraints = false;
+        m_StatusLabel.alignment = NSTextAlignmentCenter;
+        m_StatusLabel.textColor = NSColor.secondaryLabelColor;
+        m_StatusLabel.lineBreakMode = NSLineBreakByWordWrapping;
+        m_StatusLabel.maximumNumberOfLines = 0;
+        [self addSubview:m_StatusLabel];
+        [NSLayoutConstraint activateConstraints:@[
+            [m_StatusLabel.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [m_StatusLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [m_StatusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.leadingAnchor constant:24.],
+            [m_StatusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-24.],
+        ]];
+    }
+    m_StatusLabel.stringValue = _message;
+    m_StatusLabel.hidden = false;
+}
+
 - (void)previewVFSItem:(const nc::vfs::VFSPath &)_path forPanel:(PanelController *)_panel
 {
     dispatch_assert_main_queue();
-    if( m_Closed || !_path )
+
+    if( m_Closed )
         return;
+
+    if( !_path ) {
+        [m_QL clearPreview];
+        [self setStatusMessage:nil];
+        return;
+    }
 
     const auto now = std::chrono::steady_clock::now();
     const bool rapid_native_scrub = now - m_LastPreviewActivityTime < g_RapidNativeScrubWindow;
@@ -385,7 +504,17 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
             has_flags = true;
         }
     }
-    [m_QL previewItem:_path.Path() at:_path.Host() unixFlags:unix_flags hasFlags:has_flags debounce:rapid_native_scrub];
+
+    __weak NCPanelQLOverlay *const weak_overlay = self;
+    [m_QL previewItem:_path.Path()
+                    at:_path.Host()
+             unixFlags:unix_flags
+              hasFlags:has_flags
+              debounce:rapid_native_scrub
+        statusCallback:^(NSString *_status) {
+          if( NCPanelQLOverlay *const overlay = weak_overlay )
+              [overlay setStatusMessage:_status];
+        }];
 }
 
 - (BOOL)acceptsFirstResponder

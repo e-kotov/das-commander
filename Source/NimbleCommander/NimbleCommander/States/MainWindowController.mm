@@ -56,6 +56,7 @@ static __weak NCMainWindowController *g_LastFocusedNCMainWindowController = nil;
 
     nc::base::SerialQueue m_BigFileViewLoadingQ;
     bool m_ToolbarVisible;
+    bool m_IsClosing;
     std::vector<config::Token> m_ConfigTickets;
 
     std::shared_ptr<nc::ops::Pool> m_OperationsPool;
@@ -81,6 +82,7 @@ static __weak NCMainWindowController *g_LastFocusedNCMainWindowController = nil;
     window.delegate = self;
 
     m_ToolbarVisible = GlobalConfig().GetBool(g_ConfigShowToolbar);
+    m_IsClosing = false;
 
     [NSNotificationCenter.defaultCenter addObserver:self
                                            selector:@selector(didBecomeKeyWindow)
@@ -240,6 +242,9 @@ static int CountMainWindows()
 
 - (void)windowWillClose:(NSNotification *) [[maybe_unused]] _notification
 {
+    m_IsClosing = true;
+    m_BigFileViewLoadingQ.Stop();
+
     // the are the last main window - need to save current state as "default" in state config
     if( CountMainWindows() == 1 ) {
         if( auto panels_state = [m_PanelState encodeRestorableState]; panels_state.GetType() != rapidjson::kNullType )
@@ -340,6 +345,8 @@ static int CountMainWindows()
 - (void)pushState:(NSObject<NCMainWindowState> *)_state
 {
     dispatch_assert_main_queue();
+    if( m_IsClosing || self.window == nil )
+        return;
     m_WindowState.push_back(_state);
 
     [self updateTitleAndToolbarVisibilityWith:self.topmostState.windowStateToolbar
@@ -357,7 +364,7 @@ static int CountMainWindows()
 {
     dispatch_assert_main_queue();
 
-    if( !m_BigFileViewLoadingQ.Empty() )
+    if( m_IsClosing || !m_BigFileViewLoadingQ.Empty() )
         return;
 
     if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a state
@@ -370,16 +377,17 @@ static int CountMainWindows()
                                                                  controller:ctrl
                                                     actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
         }
-        MainWindowInternalViewerState *const viewer = m_Viewer;
-        // The controller is kept alive until the opening is done and is let go on the main queue: destroyed
-        // meanwhile, its m_BigFileViewLoadingQ would wait for this job, which itself may wait for the main
-        // queue (registering the file watch), and the two would deadlock.
+        MainWindowInternalViewerState *viewer = m_Viewer;
+        // Move strong UI controller references back to the main queue so ARC never runs
+        // NCMainWindowController / NCViewerViewController -dealloc on m_BigFileViewLoadingQ
+        // (which would deadlock waiting for this queue or touch AppKit off-main).
         NCMainWindowController *strong_self = self;
         m_BigFileViewLoadingQ.Run([strong_self, viewer, _filepath, _host]() mutable {
             const bool opened = [viewer openFile:_filepath atVFS:_host];
-            dispatch_to_main_queue([keep = std::move(strong_self), viewer, opened] {
-                if( opened )
+            dispatch_to_main_queue([keep = std::move(strong_self), viewer = std::move(viewer), opened] {
+                if( opened && !keep->m_IsClosing )
                     [keep pushState:viewer];
+                (void)viewer;
             });
         });
     }
@@ -388,14 +396,15 @@ static int CountMainWindows()
             [ex_window showWindow:self];
             return;
         }
-        InternalViewerWindowController *const window = [NCAppDelegate.me retrieveInternalViewerWindowForPath:_filepath
-                                                                                                       onVFS:_host];
-        m_BigFileViewLoadingQ.Run([window] {
+        InternalViewerWindowController *window = [NCAppDelegate.me retrieveInternalViewerWindowForPath:_filepath
+                                                                                                 onVFS:_host];
+        m_BigFileViewLoadingQ.Run([window]() mutable {
             const auto opening_result = [window performBackgrounOpening];
-            dispatch_to_main_queue([window, opening_result] {
+            dispatch_to_main_queue([window = std::move(window), opening_result] {
                 if( opening_result ) {
                     [window showAsFloatingWindow];
                 }
+                (void)window;
             });
         });
     }
