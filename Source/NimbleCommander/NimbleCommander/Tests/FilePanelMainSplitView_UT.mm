@@ -87,21 +87,41 @@ TEST_CASE(PREFIX "Maintains exact 50/50 split without drift across repeated odd/
     }
 }
 
-TEST_CASE(PREFIX "Preserves custom split ratio across resizes and recovers after minimum-width clamping")
+TEST_CASE(PREFIX "Preserves custom split ratio inside an Auto Layout window and recovers after min-width clamping")
 {
     SplitViewFixture f;
     @autoreleasepool {
-        FilePanelMainSplitView *const split = f.Make(NSMakeRect(0, 0, 1001, 600));
+        NSWindow *const window =
+            [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1001, 600)
+                                        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                          backing:NSBackingStoreBuffered
+                                            defer:NO];
+        window.releasedWhenClosed = NO;
+        FilePanelMainSplitView *const split = f.Make(NSZeroRect);
+        split.translatesAutoresizingMaskIntoConstraints = NO;
+        [window.contentView addSubview:split];
+        [NSLayoutConstraint activateConstraints:@[
+            [split.leadingAnchor constraintEqualToAnchor:window.contentView.leadingAnchor],
+            [split.trailingAnchor constraintEqualToAnchor:window.contentView.trailingAnchor],
+            [split.topAnchor constraintEqualToAnchor:window.contentView.topAnchor],
+            [split.bottomAnchor constraintEqualToAnchor:window.contentView.bottomAnchor],
+        ]];
+        [window layoutIfNeeded];
 
-        // Simulate user dragging divider to 30% (300 of 1000 available points).
+        REQUIRE(LeftWidth(split) == 500.);
+        REQUIRE(RightWidth(split) == 500.);
+
+        // User moves divider to 30% (300 of 1000 available points).
         [split setPosition:300. ofDividerAtIndex:0];
+        [window layoutIfNeeded];
         REQUIRE(LeftWidth(split) == 300.);
         REQUIRE(RightWidth(split) == 700.);
         REQUIRE(split.splitRatio == Catch::Approx(0.3));
 
-        // Resize across varied odd/even widths.
+        // Resizing the real NSWindow must preserve the 30/70 ratio and never snap back to 50/50.
         for( const double w : {1201., 1202., 851., 1401., 900., 1001.} ) {
-            [split setFrameSize:NSMakeSize(w, 600)];
+            [window setContentSize:NSMakeSize(w, 600)];
+            [window layoutIfNeeded];
             const double available = w - split.dividerThickness;
             CHECK(LeftWidth(split) == std::round(available * 0.3));
             CHECK(RightWidth(split) == available - LeftWidth(split));
@@ -109,15 +129,19 @@ TEST_CASE(PREFIX "Preserves custom split ratio across resizes and recovers after
         }
 
         // Shrink narrow enough to hit g_MinPanelWidth (120 pt) on the left panel.
-        [split setFrameSize:NSMakeSize(261., 600)];
+        [window setContentSize:NSMakeSize(261., 600)];
+        [window layoutIfNeeded];
         CHECK(LeftWidth(split) == 120.);
         CHECK(RightWidth(split) == 140.);
         CHECK(split.splitRatio == Catch::Approx(0.3));
 
         // Widening back must restore the exact 30/70 split.
-        [split setFrameSize:NSMakeSize(1001., 600)];
+        [window setContentSize:NSMakeSize(1001., 600)];
+        [window layoutIfNeeded];
         CHECK(LeftWidth(split) == 300.);
         CHECK(RightWidth(split) == 700.);
+        [split removeFromSuperview];
+        [window close];
     }
 }
 

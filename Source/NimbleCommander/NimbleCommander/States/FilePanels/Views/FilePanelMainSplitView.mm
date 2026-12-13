@@ -7,7 +7,6 @@
 #include "FilePanelMainSplitView.h"
 #include <Utility/ActionsShortcutsManager.h>
 #include <Utility/ObjCpp.h>
-#include <Base/algo.h>
 #include <Base/dispatch_cpp.h>
 #include <algorithm>
 #include <cmath>
@@ -24,9 +23,10 @@ static constexpr double g_DividerThickness = 1.;
     nc::ThemesManager::ObservationTicket m_ThemeChangesObservation;
     // Target left_width / (full_width - divider_thickness) in (0, 1), updated only by explicit divider adjustments.
     double m_SplitRatio;
-    // Non-zero while applying layout from m_SplitRatio (window resize / adjustSubviews), so notifications don't
-    // feed rounded frame widths back into m_SplitRatio and cause cumulative drift.
-    int m_ResizeLayoutDepth;
+    // Set only when AppKit invokes splitView:constrainSplitPosition:ofSubviewAt: (user divider drag or
+    // programmatic setPosition:ofDividerAtIndex:), never during window resize. Consumed in
+    // splitViewDidResizeSubviews: so window resizes never feed rounded/clamped widths back into m_SplitRatio.
+    bool m_PendingUserDividerMove;
     const nc::utility::ActionsShortcutsManager *m_ActionsShortcutsManager;
 }
 
@@ -48,7 +48,7 @@ static constexpr double g_DividerThickness = 1.;
     if( self ) {
         m_ActionsShortcutsManager = &_actions_shortcuts_manager;
         m_SplitRatio = 0.5;
-        m_ResizeLayoutDepth = 0;
+        m_PendingUserDividerMove = false;
         self.vertical = true;
         self.dividerStyle = NSSplitViewDividerStyleThin;
         self.delegate = self;
@@ -87,6 +87,8 @@ static constexpr double g_DividerThickness = 1.;
     if( _divider_index != 0 )
         return _proposed_position;
 
+    m_PendingUserDividerMove = true;
+
     const double available = std::max(0., self.bounds.size.width - g_DividerThickness);
     const double mid = std::round(available / 2.);
     if( _proposed_position > mid - g_MidGuideGap && _proposed_position < mid + g_MidGuideGap )
@@ -100,10 +102,9 @@ static constexpr double g_DividerThickness = 1.;
 - (void)viewDidChangeBackingProperties
 {
     [super viewDidChangeBackingProperties];
-    // I've no idea why this isn't triggered automatically.
     // Without this adjustment the subviews sometimes end up with .5 coords when switching between
     // Retina and non-Retina.
-    [self adjustSubviews];
+    [self layoutSubviewsForCurrentRatio];
 }
 
 - (void)layoutSubviewsForCurrentRatio
@@ -111,9 +112,6 @@ static constexpr double g_DividerThickness = 1.;
     NSArray<__kindof NSView *> *const subviews = self.subviews;
     if( subviews.count < 2 )
         return;
-
-    ++m_ResizeLayoutDepth;
-    const auto restore_depth = at_scope_end([self] { --self->m_ResizeLayoutDepth; });
 
     NSView *const left = subviews[0];
     NSView *const right = subviews[1];
@@ -161,38 +159,9 @@ static constexpr double g_DividerThickness = 1.;
         m_SplitRatio = std::clamp(left_width / available, 0.0, 1.0);
 }
 
-- (void)setFrameSize:(NSSize)_new_size
-{
-    ++m_ResizeLayoutDepth;
-    const auto restore_depth = at_scope_end([self] { --self->m_ResizeLayoutDepth; });
-    [super setFrameSize:_new_size];
-}
-
-- (void)setBoundsSize:(NSSize)_new_size
-{
-    ++m_ResizeLayoutDepth;
-    const auto restore_depth = at_scope_end([self] { --self->m_ResizeLayoutDepth; });
-    [super setBoundsSize:_new_size];
-}
-
-- (void)resizeSubviewsWithOldSize:(NSSize)_old_size
-{
-    ++m_ResizeLayoutDepth;
-    const auto restore_depth = at_scope_end([self] { --self->m_ResizeLayoutDepth; });
-    [super resizeSubviewsWithOldSize:_old_size];
-}
-
 - (void)splitView:(NSSplitView *) [[maybe_unused]] _split_view
     resizeSubviewsWithOldSize:(NSSize) [[maybe_unused]] _old_size
 {
-    [self layoutSubviewsForCurrentRatio];
-}
-
-- (void)adjustSubviews
-{
-    ++m_ResizeLayoutDepth;
-    const auto restore_depth = at_scope_end([self] { --self->m_ResizeLayoutDepth; });
-    [super adjustSubviews];
     [self layoutSubviewsForCurrentRatio];
 }
 
@@ -558,8 +527,10 @@ static constexpr double g_DividerThickness = 1.;
 
 - (void)splitViewDidResizeSubviews:(NSNotification *) [[maybe_unused]] _notification
 {
-    if( m_ResizeLayoutDepth == 0 && !self.inLiveResize )
+    if( m_PendingUserDividerMove ) {
+        m_PendingUserDividerMove = false;
         [self captureSplitRatioFromSubviews];
+    }
 }
 
 @end
