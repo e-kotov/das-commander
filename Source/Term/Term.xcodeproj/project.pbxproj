@@ -22,6 +22,7 @@
 		DAC0F04B0000000000001113 /* GhosttyView.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001103 /* GhosttyView.mm */; };
 		DAC0F04B0000000000001211 /* GhosttyBackend_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001201 /* GhosttyBackend_UT.mm */; };
 		DAC0F04B0000000000001212 /* GhosttyShellTask_IT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001202 /* GhosttyShellTask_IT.mm */; };
+		DAC0F04B0000000000001213 /* LegacyTermView_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001203 /* LegacyTermView_UT.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -142,6 +143,7 @@
 		DAC0F04B0000000000001103 /* GhosttyView.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyView.mm; sourceTree = "<group>"; };
 		DAC0F04B0000000000001201 /* GhosttyBackend_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyBackend_UT.mm; sourceTree = "<group>"; };
 		DAC0F04B0000000000001202 /* GhosttyShellTask_IT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = GhosttyShellTask_IT.mm; sourceTree = "<group>"; };
+		DAC0F04B0000000000001203 /* LegacyTermView_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = LegacyTermView_UT.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -283,6 +285,7 @@
 				CF50997B1F948E7C000AFDE7 /* Info.plist */,
 				CF0A49CC2516676A008EC7B0 /* InputTranslator_UT.mm */,
 				CF83CF27243A21C7003AC820 /* Interpreter_UT.cpp */,
+				DAC0F04B0000000000001203 /* LegacyTermView_UT.mm */,
 				CFE08B3F23DCFCF9007E99B8 /* Parser2_UT.cpp */,
 				CF9D696624A897B5008352B0 /* Screen_UT.cpp */,
 				CF9D697E24ADF06D008352B0 /* ScreenBuffer_UT.cpp */,
@@ -443,6 +446,7 @@
 			files = (
 				CFF762432EDC67C5002DD1EE /* _TermUT.cpp in Sources */,
 				DAC0F04B0000000000001211 /* GhosttyBackend_UT.mm in Sources */,
+				DAC0F04B0000000000001213 /* LegacyTermView_UT.mm in Sources */,
 				CF5F3934242FCD2B004DF1F8 /* Term_IT.cpp in Sources */,
 				CFE08B3D23DCFC15007E99B8 /* Tests.cpp in Sources */,
 			);

@@ -393,6 +393,13 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
     if( _cur_x >= 0 )
         [self drawCursor:NSMakeRect(_cur_x * width, _y * height, width, height) context:_context];
 
+    // A filled block cursor covers its cell, so the glyph under it is drawn in the cell's background color.
+    const int filled_cursor_first = (_cur_x >= 0 && [self drawsFilledBlockCursor]) ? _cur_x : -1;
+    const int filled_cursor_end = filled_cursor_first >= 0 ? filled_cursor_first + 1 : -1;
+    const auto is_cursor_cell = [filled_cursor_first, filled_cursor_end](int _x) noexcept {
+        return filled_cursor_first >= 0 && _x >= filled_cursor_first && _x < filled_cursor_end;
+    };
+
     // draw glyphs
     const bool blink_visible = m_BlinkScheduler.Visible();
     CGContextSetShouldAntialias(_context, true);
@@ -422,7 +429,16 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
         // pick the cells' foreground color
         CGColorRef c = nullptr;
-        if( attr.reverse ) {
+        if( is_cursor_cell(_first) ) {
+            if( attr.reverse )
+                c = attr.customfg ? m_Colors.GetColor(attr.foreground.c)
+                                  : m_Colors.GetSpecialColor(ColorMap::Special::Foreground);
+            else if( attr.custombg )
+                c = m_Colors.GetColor(attr.background.c);
+            else
+                c = m_Colors.GetSpecialColor(ColorMap::Special::Background);
+        }
+        else if( attr.reverse ) {
             if( attr.custombg )
                 c = m_Colors.GetColor(attr.background.c);
             else
@@ -476,7 +492,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
     // scan the line to gather spans of characters with same attributes and draw them in batches
     for( int x = 0, start = 0; x < static_cast<int>(_line.size()); ++x ) {
-        if( !_line[x].HaveSameAttributes(_line[start]) ) {
+        if( is_cursor_cell(x) != is_cursor_cell(start) || !_line[x].HaveSameAttributes(_line[start]) ) {
             // this char space have different attributes than previous - draw the previous run
             draw_characters(start, x);
             start = x;
@@ -486,6 +502,12 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
             draw_characters(start, x + 1);
         }
     }
+}
+
+- (bool)drawsFilledBlockCursor
+{
+    return m_ShowCursor && self.window.isKeyWindow && m_IsFirstResponder && m_BlinkScheduler.Visible() &&
+           (m_CursorType == CursorMode::BlinkingBlock || m_CursorType == CursorMode::SteadyBlock);
 }
 
 - (void)drawCursor:(NSRect)_char_rect context:(CGContextRef)_context
@@ -560,9 +582,17 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
     return SelPoint{col_predict, line_predict};
 }
 
+- (bool)shouldForwardMouseToTerminalForEvent:(NSEvent *)_event
+{
+    if( m_MouseEvents == Interpreter::RequestedMouseEvents::None )
+        return false;
+    // Holding Option temporarily bypasses terminal mouse reporting for local text selection.
+    return (_event.modifierFlags & NSEventModifierFlagOption) == 0;
+}
+
 - (void)mouseDown:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -577,7 +607,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)mouseDragged:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -585,7 +615,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)mouseUp:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -593,7 +623,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)rightMouseDown:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -601,7 +631,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)rightMouseDragged:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -609,7 +639,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)rightMouseUp:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -617,7 +647,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)otherMouseDown:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -625,7 +655,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)otherMouseDragged:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -633,7 +663,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)otherMouseUp:(NSEvent *)_event
 {
-    if( m_MouseEvents != Interpreter::RequestedMouseEvents::None ) {
+    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         [self passMouseEvent:_event];
         return;
     }
@@ -1086,7 +1116,11 @@ static constexpr InputTranslator::MouseEvent::Type NSEventTypeToMouseEventType(N
     const NSEventType type = _event.type;
     const utility::NSEventModifierFlagsHolder flags = _event.modifierFlags;
     const NSPoint location_px = [self convertPoint:_event.locationInWindow fromView:nil];
-    const SelPoint location_cell = [self projectPoint:location_px];
+    SelPoint location_cell = [self projectPoint:location_px];
+    // Report only cells of the visible screen: a drag past the edges or a click into the scrollback must not
+    // produce coordinates outside the grid.
+    location_cell.x = std::clamp(location_cell.x, 0, std::max(0, m_Screen->Width() - 1));
+    location_cell.y = std::clamp(location_cell.y, 0, std::max(0, m_Screen->Height() - 1));
     const bool location_cell_changed = location_cell == m_LastMouseCell;
     m_LastMouseCell = location_cell;
 
