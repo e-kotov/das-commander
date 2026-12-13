@@ -173,6 +173,7 @@ private:
     bool SyncMovedDestinationParentDirs();
     int SyncDestinationFileForCommit(int _fd) const noexcept;
     std::string RewriteStagedDestinationPath(std::string _path) const;
+    bool IsScanIncomplete(int _source_index) const noexcept;
     bool CommitStagedDirectoryReplacements();
     void DeleteStagedDirectory(const std::string &_staged_path) const;
     void CleanupStagedDirectoryReplacements();
@@ -202,6 +203,7 @@ private:
     mutable std::vector<PermissionFixup> m_TargetPermissionsFixupEpilogue;
     mutable std::vector<TimestampFixup> m_TargetTimestampFixupEpilogue;
     mutable std::vector<StagedDirectoryReplacement> m_StagedDirectoryReplacements;
+    std::vector<int> m_ScanIncompleteItemIndices;
     const VFSHostPtr m_DestinationHost;
     const bool m_IsDestinationHostNative;
     std::shared_ptr<const utility::NativeFileSystemInfo> m_DestinationNativeFSInfo; // used only for native vfs

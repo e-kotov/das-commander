@@ -688,6 +688,14 @@ CopyingJob::StepResult CopyingJob::BuildDestinationDirectory() const
 std::tuple<CopyingJob::StepResult, copying::SourceItems> CopyingJob::ScanSourceItems()
 {
     copying::SourceItems db;
+    m_ScanIncompleteItemIndices.clear();
+    const auto mark_incomplete = [&](int _dir_index) {
+        int cur = _dir_index;
+        while( cur >= 0 ) {
+            m_ScanIncompleteItemIndices.push_back(cur);
+            cur = db.ItemParentIndex(cur);
+        }
+    };
     const auto stat_flags = m_Options.preserve_symlinks ? VFSFlags::F_NoFollow : 0;
 
     for( auto &i : m_VFSListingItems ) {
@@ -701,10 +709,11 @@ std::tuple<CopyingJob::StepResult, copying::SourceItems> CopyingJob::ScanSourceI
         std::function<StepResult(int _parent_ind,
                                  const std::string &_full_relative_path,
                                  const std::string &_item_name)> // need function holder for recursion to work
-            scan_item = [this, &db, stat_flags, host_indx, &host, base_dir_indx, &active_dirs, &scan_item](
-                            int _parent_ind,
-                            const std::string &_full_relative_path,
-                            const std::string &_item_name) -> StepResult {
+            scan_item =
+                [this, &db, &mark_incomplete, stat_flags, host_indx, &host, base_dir_indx, &active_dirs, &scan_item](
+                    int _parent_ind,
+                    const std::string &_full_relative_path,
+                    const std::string &_item_name) -> StepResult {
             // compose a full path for current entry
             const std::string path = db.BaseDir(base_dir_indx) + _full_relative_path;
 
@@ -718,6 +727,7 @@ std::tuple<CopyingJob::StepResult, copying::SourceItems> CopyingJob::ScanSourceI
                 }
                 switch( m_OnCantAccessSourceItem(exp_st.error(), path, host) ) {
                     case CantAccessSourceItemResolution::Skip:
+                        mark_incomplete(_parent_ind);
                         return StepResult::Skipped;
                     case CantAccessSourceItemResolution::Stop:
                         return StepResult::Stop;
@@ -746,6 +756,7 @@ std::tuple<CopyingJob::StepResult, copying::SourceItems> CopyingJob::ScanSourceI
                         switch( m_OnCantAccessSourceItem(Error{Error::POSIX, ELOOP}, path, host) ) {
                             case CantAccessSourceItemResolution::Skip:
                             case CantAccessSourceItemResolution::Retry:
+                                mark_incomplete(_parent_ind);
                                 return StepResult::Skipped;
                             case CantAccessSourceItemResolution::Stop:
                                 return StepResult::Stop;
@@ -803,6 +814,7 @@ std::tuple<CopyingJob::StepResult, copying::SourceItems> CopyingJob::ScanSourceI
                             break;
                         switch( m_OnCantAccessSourceItem(rc.error(), path, host) ) {
                             case CantAccessSourceItemResolution::Skip:
+                                mark_incomplete(my_indx);
                                 return StepResult::Skipped;
                             case CantAccessSourceItemResolution::Stop:
                                 return StepResult::Stop;
@@ -2392,6 +2404,11 @@ CopyingJob::StepResult CopyingJob::CopyNativeDirectoryToNativeDirectory(vfs::Nat
                 case NotADirectoryResolution::Overwrite:
                     break;
             }
+            if( IsScanIncomplete(m_CurrentlyProcessingSourceItemIndex) ) {
+                // At least one item inside this folder was skipped during scan: do not replace
+                // the existing destination file with an incomplete directory.
+                return StepResult::Skipped;
+            }
             // Keep the existing file intact until the replacement directory and all of its
             // children have been copied and verified.
             while( true ) {
@@ -2497,6 +2514,11 @@ CopyingJob::StepResult CopyingJob::CopyVFSDirectoryToNativeDirectory(VFSHost &_s
                     return StepResult::Stop;
                 case NotADirectoryResolution::Overwrite:
                     break;
+            }
+            if( IsScanIncomplete(m_CurrentlyProcessingSourceItemIndex) ) {
+                // At least one item inside this folder was skipped during scan: do not replace
+                // the existing destination file with an incomplete directory.
+                return StepResult::Skipped;
             }
             // Keep the existing file intact until the replacement directory and all of its
             // children have been copied and verified.
@@ -2619,6 +2641,11 @@ CopyingJob::StepResult CopyingJob::CopyVFSDirectoryToVFSDirectory(VFSHost &_src_
                     return StepResult::Stop;
                 case NotADirectoryResolution::Overwrite:
                     break;
+            }
+            if( IsScanIncomplete(m_CurrentlyProcessingSourceItemIndex) ) {
+                // At least one item inside this folder was skipped during scan: do not replace
+                // the existing destination file with an incomplete directory.
+                return StepResult::Skipped;
             }
             while( true ) {
                 const std::string candidate = copying::MakeSiblingStagingPath(_dst_path);
@@ -3269,6 +3296,12 @@ std::string CopyingJob::RewriteStagedDestinationPath(std::string _path) const
     return _path;
 }
 
+bool CopyingJob::IsScanIncomplete(int _source_index) const noexcept
+{
+    return _source_index >= 0 &&
+           std::ranges::find(m_ScanIncompleteItemIndices, _source_index) != m_ScanIncompleteItemIndices.end();
+}
+
 bool CopyingJob::CommitStagedDirectoryReplacements()
 {
     if( m_StagedDirectoryReplacements.empty() )
@@ -3317,9 +3350,9 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
         if( BlockIfPaused(); IsStopped() )
             return false;
 
-        if( staged.has_skipped_descendant ) {
-            // At least one item inside the replacement folder was skipped: do not replace the
-            // original destination file with an incomplete directory.
+        if( staged.has_skipped_descendant || IsScanIncomplete(staged.source_index) ) {
+            // At least one item inside the replacement folder was skipped during scan or copy:
+            // do not replace the original destination file with an incomplete directory.
             discard_staged(staged);
             continue;
         }

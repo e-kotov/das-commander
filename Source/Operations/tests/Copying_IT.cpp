@@ -1861,6 +1861,83 @@ TEST_CASE(PREFIX "Copying directory onto existing regular file respects Overwrit
             CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
     }
 
+    SECTION("OverwriteAll preserves blocking file when a nested folder fails to list during scan and user chooses Skip")
+    {
+        const auto unreadable = src_parent / "item" / "unreadable";
+        REQUIRE(mkdir(unreadable.c_str(), 0755) == 0);
+        REQUIRE(Save(unreadable / "secret.txt", MakeNoise(64)));
+        REQUIRE(chmod(unreadable.c_str(), 0000) == 0);
+
+        bool scan_skipped = false;
+        nc::ops::CopyingJobCallbacks hooks;
+        hooks.m_OnCantAccessSourceItem = [&](Error, const std::string &, VFSHost &) {
+            scan_skipped = true;
+            return nc::ops::CopyingJobCallbacks::CantAccessSourceItemResolution::Skip;
+        };
+        hooks.m_OnNotADirectory = [](const std::string &, VFSHost &) {
+            return nc::ops::CopyingJobCallbacks::NotADirectoryResolution::Overwrite;
+        };
+
+        CopyingOptions opts;
+        opts.docopy = true;
+        opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+        Copying op(FetchItems(src_parent, {"item"}, *host), dst_parent.native() + "/", host, opts);
+        op.SetCallbackHooks(&hooks);
+        op.Start();
+        op.Wait();
+        REQUIRE(chmod(unreadable.c_str(), 0755) == 0);
+
+        CHECK(scan_skipped);
+        CHECK(op.State() == OperationState::Completed);
+        CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::regular);
+        CHECK(easy::VFSEasyCompareFiles(
+                  (dst_parent / "item").c_str(), host, (dir.directory / "blocking_ref").c_str(), host) == 0);
+        for( const auto &entry : std::filesystem::directory_iterator(dst_parent) )
+            CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
+    }
+
+    SECTION("OverwriteAll preserves blocking file when a child stat fails during scan and user chooses Skip")
+    {
+        struct FailingChildStatHost final : NativeHost {
+            using NativeHost::NativeHost;
+            std::expected<VFSStat, Error>
+            Stat(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel_checker) override
+            {
+                if( _path.ends_with("/inner.txt") )
+                    return std::unexpected(Error{Error::POSIX, EIO});
+                return NativeHost::Stat(_path, _flags, _cancel_checker);
+            }
+        };
+
+        const auto fail_stat_host =
+            std::make_shared<FailingChildStatHost>(*TestEnv().native_fs_man, *TestEnv().fsevents_file_update);
+        bool scan_skipped = false;
+        nc::ops::CopyingJobCallbacks hooks;
+        hooks.m_OnCantAccessSourceItem = [&](Error, const std::string &, VFSHost &) {
+            scan_skipped = true;
+            return nc::ops::CopyingJobCallbacks::CantAccessSourceItemResolution::Skip;
+        };
+        hooks.m_OnNotADirectory = [](const std::string &, VFSHost &) {
+            return nc::ops::CopyingJobCallbacks::NotADirectoryResolution::Overwrite;
+        };
+
+        CopyingOptions opts;
+        opts.docopy = true;
+        opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+        Copying op(FetchItems(src_parent, {"item"}, *fail_stat_host), dst_parent.native() + "/", host, opts);
+        op.SetCallbackHooks(&hooks);
+        op.Start();
+        op.Wait();
+
+        CHECK(scan_skipped);
+        CHECK(op.State() == OperationState::Completed);
+        CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::regular);
+        CHECK(easy::VFSEasyCompareFiles(
+                  (dst_parent / "item").c_str(), host, (dir.directory / "blocking_ref").c_str(), host) == 0);
+        for( const auto &entry : std::filesystem::directory_iterator(dst_parent) )
+            CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
+    }
+
     SECTION("OverwriteAll preserves blocking file when staging directory cannot be created")
     {
         REQUIRE(chmod(dst_parent.c_str(), 0555) == 0);
