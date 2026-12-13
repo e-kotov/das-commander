@@ -617,31 +617,31 @@ static bool HandleGetAttrListBulk(xpc_object_t _event) noexcept
 }
 
 static constexpr frozen::unordered_map<frozen::string, bool (*)(xpc_object_t), 25> g_Handlers{
-    {"heartbeat", HandleHeartbeat},               //
-    {"uninstall", HandleUninstall},               //
-    {"exit", HandleExit},                         //
-    {"open", HandleOpen},                         //
-    {"stat", HandleStat},                         //
-    {"lstat", HandleLStat},                       //
-    {"mkdir", HandleMkDir},                       //
-    {"chown", HandleChOwn},                       //
-    {"lchown", HandleLChOwn},                     //
-    {"chflags", HandleChFlags},                   //
-    {"lchflags", HandleLChFlags},                 //
-    {"chmod", HandleChMod},                       //
-    {"lchmod", HandleLChMod},                     //
-    {"chmtime", HandleChTime},                    //
-    {"chctime", HandleChTime},                    //
-    {"chbtime", HandleChTime},                    //
-    {"chatime", HandleChTime},                    //
-    {"rmdir", HandleRmDir},                       //
-    {"unlink", HandleUnlink},                     //
-    {"rename", HandleRename},                     //
-    {"readlink", HandleReadLink},                 //
-    {"symlink", HandleSymlink},                   //
-    {"link", HandleLink},                         //
-    {"killpg", HandleKillPG},                     //
-    {"getattrlistbulk", HandleGetAttrListBulk}    //
+    {"heartbeat", HandleHeartbeat},            //
+    {"uninstall", HandleUninstall},            //
+    {"exit", HandleExit},                      //
+    {"open", HandleOpen},                      //
+    {"stat", HandleStat},                      //
+    {"lstat", HandleLStat},                    //
+    {"mkdir", HandleMkDir},                    //
+    {"chown", HandleChOwn},                    //
+    {"lchown", HandleLChOwn},                  //
+    {"chflags", HandleChFlags},                //
+    {"lchflags", HandleLChFlags},              //
+    {"chmod", HandleChMod},                    //
+    {"lchmod", HandleLChMod},                  //
+    {"chmtime", HandleChTime},                 //
+    {"chctime", HandleChTime},                 //
+    {"chbtime", HandleChTime},                 //
+    {"chatime", HandleChTime},                 //
+    {"rmdir", HandleRmDir},                    //
+    {"unlink", HandleUnlink},                  //
+    {"rename", HandleRename},                  //
+    {"readlink", HandleReadLink},              //
+    {"symlink", HandleSymlink},                //
+    {"link", HandleLink},                      //
+    {"killpg", HandleKillPG},                  //
+    {"getattrlistbulk", HandleGetAttrListBulk} //
 };
 
 static bool ProcessOperation(const char *_operation, xpc_object_t _event)
