@@ -619,4 +619,37 @@ TEST_CASE(PREFIX "GhosttyVTAdapter draws a filled block cursor across both colum
     }
 }
 
+TEST_CASE(PREFIX "GhosttyVTAdapter reports the clicked cell with fractional cell widths")
+{
+    @autoreleasepool {
+        // 7.8 pt cells at 2x are 15.6 px, which libghostty-vt's encoder rounds to 16 px per cell.
+        GhosttyVTAdapter adapter(100, 4, 7.8, 16.0, 2.0);
+        REQUIRE(adapter.IsValid());
+        std::string user_input;
+        adapter.SetCallbacks({
+            .on_user_input =
+                [&](std::span<const std::byte> _b) {
+                    user_input.append(reinterpret_cast<const char *>(_b.data()), _b.size());
+                },
+        });
+        adapter.FeedOutput("\x1b[?1000;1006h");
+        REQUIRE(adapter.IsMouseTrackingEnabled());
+
+        // The middle of column 50 (0-based), row 0.
+        const CGPoint point = CGPointMake((50.0 * 7.8) + 3.9, 8.0);
+        CHECK(adapter.HandleMouseEvent(GHOSTTY_MOUSE_ACTION_PRESS, GHOSTTY_MOUSE_BUTTON_LEFT, 0, point, true));
+        CHECK(user_input == "\x1b[<0;51;1M");
+
+        user_input.clear();
+        CHECK(adapter.HandleScrollWheel(-1, point));
+        CHECK(user_input == "\x1b[<64;51;1M");
+
+        // Points past the grid still land on its last cell.
+        user_input.clear();
+        CHECK(adapter.HandleMouseEvent(
+            GHOSTTY_MOUSE_ACTION_RELEASE, GHOSTTY_MOUSE_BUTTON_LEFT, 0, CGPointMake(5000.0, 5000.0), false));
+        CHECK(user_input == "\x1b[<0;100;4m");
+    }
+}
+
 #endif // defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY

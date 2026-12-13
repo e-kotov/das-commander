@@ -35,6 +35,9 @@ Ported from Nimble Commander-Fork's 2.0.2 hardening work:
   releasing **Option** during a click no longer leaves the program with a press and no release,
   and a block cursor on a wide (for example Chinese) character covers both of its columns.
   Closing a terminal now detaches its view, so late input can no longer reach a closed shell.
+  In the Ghostty terminal, clicks and scrolls reported to a program land on the column under the
+  pointer even when the font's character width is not a whole number of pixels (before, they
+  drifted by one column every 20 or so columns).
 
 ## Version 2.6.0
 

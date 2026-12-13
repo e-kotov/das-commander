@@ -74,6 +74,22 @@ uint32_t PixelDimension(double _pt, double _scale) noexcept
     return static_cast<uint32_t>(scaled);
 }
 
+// Maps a point in the terminal's content area to the mouse encoder's pixel grid. The encoder works with whole-pixel
+// cells, so scale by cell rather than by the backing factor: with 7.8 pt cells at 2x, cells are 16 px wide for the
+// encoder, and a plain 2x scale would drift by a column every 20 cells.
+GhosttyMousePosition EncoderMousePosition(CGPoint _point_pt,
+                                          double _cell_width_pt,
+                                          double _cell_height_pt,
+                                          const GhosttyMouseEncoderSize &_size) noexcept
+{
+    const double scale_x = static_cast<double>(_size.cell_width) / std::max(1.0, _cell_width_pt);
+    const double scale_y = static_cast<double>(_size.cell_height) / std::max(1.0, _cell_height_pt);
+    const double max_x = _size.screen_width > 0 ? static_cast<double>(_size.screen_width - 1) : 0.0;
+    const double max_y = _size.screen_height > 0 ? static_cast<double>(_size.screen_height - 1) : 0.0;
+    return GhosttyMousePosition{.x = static_cast<float>(std::clamp(_point_pt.x * scale_x, 0.0, max_x)),
+                                .y = static_cast<float>(std::clamp(_point_pt.y * scale_y, 0.0, max_y))};
+}
+
 std::pair<GhosttyCursorStyle, bool> MapCursorMode(nc::term::CursorMode _mode) noexcept
 {
     switch( _mode ) {
@@ -538,11 +554,8 @@ bool GhosttyVTAdapter::HandleScrollWheel(int _delta_rows, CGPoint _point_pt)
             ghostty_mouse_event_set_button(m_MouseEvent,
                                            _delta_rows < 0 ? GHOSTTY_MOUSE_BUTTON_FOUR : GHOSTTY_MOUSE_BUTTON_FIVE);
             ghostty_mouse_event_set_mods(m_MouseEvent, 0);
-            const float max_x = static_cast<float>(size.screen_width > 0 ? size.screen_width - 1 : 0);
-            const float max_y = static_cast<float>(size.screen_height > 0 ? size.screen_height - 1 : 0);
-            const float px = std::clamp(static_cast<float>(_point_pt.x * m_BackingScale), 0.0f, max_x);
-            const float py = std::clamp(static_cast<float>(_point_pt.y * m_BackingScale), 0.0f, max_y);
-            ghostty_mouse_event_set_position(m_MouseEvent, GhosttyMousePosition{.x = px, .y = py});
+            ghostty_mouse_event_set_position(m_MouseEvent,
+                                             EncoderMousePosition(_point_pt, m_CellWidthPt, m_CellHeightPt, size));
 
             uint8_t buf[64];
             size_t written = 0;
@@ -1012,11 +1025,8 @@ bool GhosttyVTAdapter::HandleMouseEvent(GhosttyMouseAction _action,
             ghostty_mouse_event_clear_button(m_MouseEvent);
         ghostty_mouse_event_set_mods(m_MouseEvent, _mods);
 
-        const float max_x = static_cast<float>(size.screen_width > 0 ? size.screen_width - 1 : 0);
-        const float max_y = static_cast<float>(size.screen_height > 0 ? size.screen_height - 1 : 0);
-        const float px = std::clamp(static_cast<float>(_point_pt.x * m_BackingScale), 0.0f, max_x);
-        const float py = std::clamp(static_cast<float>(_point_pt.y * m_BackingScale), 0.0f, max_y);
-        ghostty_mouse_event_set_position(m_MouseEvent, GhosttyMousePosition{.x = px, .y = py});
+        ghostty_mouse_event_set_position(m_MouseEvent,
+                                         EncoderMousePosition(_point_pt, m_CellWidthPt, m_CellHeightPt, size));
 
         uint8_t buf[64];
         size_t written = 0;
@@ -1890,13 +1900,17 @@ void GhosttyVTAdapter::OnWritePtyTrampoline([[maybe_unused]] GhosttyTerminal _te
 {
     if( _userdata == nullptr || _data == nullptr || _len == 0 )
         return;
-    auto *self = static_cast<GhosttyVTAdapter *>(_userdata);
-    if( self->m_HasPendingWritePtyUserRoute ) {
-        self->m_PendingPasteOutput.append(reinterpret_cast<const char *>(_data), _len);
-        return;
-    }
-    if( g_ActiveFeedEvents != nullptr ) {
-        g_ActiveFeedEvents->terminal_replies.emplace_back(reinterpret_cast<const char *>(_data), _len);
+    // Called from libghostty-vt's Zig code: an exception (std::bad_alloc) must not unwind through it.
+    try {
+        auto *self = static_cast<GhosttyVTAdapter *>(_userdata);
+        if( self->m_HasPendingWritePtyUserRoute ) {
+            self->m_PendingPasteOutput.append(reinterpret_cast<const char *>(_data), _len);
+            return;
+        }
+        if( g_ActiveFeedEvents != nullptr ) {
+            g_ActiveFeedEvents->terminal_replies.emplace_back(reinterpret_cast<const char *>(_data), _len);
+        }
+    } catch( ... ) {
     }
 }
 
@@ -1910,13 +1924,17 @@ void GhosttyVTAdapter::OnTitleChangedTrampoline(GhosttyTerminal _terminal, [[may
 {
     if( g_ActiveFeedEvents == nullptr )
         return;
-    GhosttyString title{};
-    if( ghostty_terminal_get(_terminal, GHOSTTY_TERMINAL_DATA_TITLE, &title) == GHOSTTY_SUCCESS &&
-        title.ptr != nullptr ) {
-        g_ActiveFeedEvents->title.emplace(reinterpret_cast<const char *>(title.ptr), title.len);
-    }
-    else {
-        g_ActiveFeedEvents->title.emplace();
+    // Called from libghostty-vt's Zig code: an exception (std::bad_alloc) must not unwind through it.
+    try {
+        GhosttyString title{};
+        if( ghostty_terminal_get(_terminal, GHOSTTY_TERMINAL_DATA_TITLE, &title) == GHOSTTY_SUCCESS &&
+            title.ptr != nullptr ) {
+            g_ActiveFeedEvents->title.emplace(reinterpret_cast<const char *>(title.ptr), title.len);
+        }
+        else {
+            g_ActiveFeedEvents->title.emplace();
+        }
+    } catch( ... ) {
     }
 }
 

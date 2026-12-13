@@ -201,3 +201,16 @@ TEST_CASE(PREFIX "InputTranslatorImpl without an output drops input")
                                            keyCode:0];
     CHECK_NOTHROW(translator.ProcessKeyDown(key));
 }
+
+TEST_CASE(PREFIX "Selection dragging ends when the view has no window")
+{
+    @autoreleasepool {
+        LegacyViewFixture f;
+        f.view.mouseEvents = Interpreter::RequestedMouseEvents::None;
+        REQUIRE(f.view.window == nil);
+
+        // Without a window no mouse-up can arrive; the drag loop must end instead of spinning forever.
+        [f.view mouseDown:MakeMouseEvent(NSEventTypeLeftMouseDown, NSMakePoint(40, 40), 0)];
+        CHECK(f.output.empty());
+    }
+}

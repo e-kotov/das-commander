@@ -207,7 +207,7 @@
   "Source/Term/source/InputTranslatorImpl.mm": 10,
   "Source/Term/source/ShellTask.cpp": 157,
   "Source/Term/source/SingleTask.cpp": 97,
-  "Source/Term/source/View.mm": 110,
+  "Source/Term/source/View.mm": 113,
   "Source/Term/tests/ShellTask_IT.cpp": 406,
   "Source/Utility/Utility.xcodeproj/project.pbxproj": 1,
   "Source/Utility/resources/Localizable.xcstrings": 72,

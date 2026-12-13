@@ -768,7 +768,8 @@ static constexpr uint8_t g_MouseButtonOtherBit = 1U << 2;
     bool modifying_existing_selection = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
     NSPoint first_loc = [self convertPoint:[event locationInWindow] fromView:nil];
 
-    while( [event type] != NSEventTypeLeftMouseUp ) {
+    // nextEventMatchingMask: returns nil once the view has left its window; stop then instead of spinning.
+    while( event != nil && event.type != NSEventTypeLeftMouseUp && self.window != nil && m_Screen != nullptr ) {
         NSPoint curr_loc = [self convertPoint:[event locationInWindow] fromView:nil];
 
         SelPoint start = [self projectPoint:first_loc];
