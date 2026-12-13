@@ -217,6 +217,10 @@ void Model::InstallLoad(PreparedLoad &&_prepared)
         }
     }
 
+    // Likewise a sort order chosen while the reload was prepared wins over the one it was prepared with.
+    const struct SortMode live_sort_mode = m_CustomSortMode;
+    const bool keep_live_sort_mode = _prepared.is_reload && m_Listing != nullptr;
+
     m_Incomplete = false;
     m_CalculatedSizesGeneration = 0;
     m_Listing = std::move(_prepared.listing);
@@ -232,6 +236,13 @@ void Model::InstallLoad(PreparedLoad &&_prepared)
     m_Highlights = std::move(_prepared.highlights);
     m_Stats = _prepared.statistics;
     InstallTree(std::move(_prepared.tree));
+
+    if( keep_live_sort_mode && live_sort_mode != m_CustomSortMode ) {
+        m_CustomSortMode = live_sort_mode;
+        DoSortWithHardFiltering();
+        BuildSoftFilteringIndeces();
+        UpdateStatictics();
+    }
 
     if( need_reapply_live_selection ) {
         const unsigned new_count = m_Listing->Count();
