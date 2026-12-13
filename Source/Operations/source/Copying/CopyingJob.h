@@ -163,7 +163,8 @@ private:
     void ClearSourceItems();
     void ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host);
     void RecordMovedDestinationParentDir(const std::string &_dst_path);
-    void SyncMovedDestinationParentDirs();
+    bool SyncMovedDestinationParentDirs();
+    int SyncDestinationFileForCommit(int _fd) const noexcept;
     void ApplyPermissionFixups();
     void ApplyTimestampsFixups();
 

@@ -261,8 +261,11 @@ void CopyingJob::ProcessItems()
         return;
     }
 
-    if( !m_Options.docopy && m_IsDestinationHostNative && !m_SourceItemsToDelete.empty() )
-        SyncMovedDestinationParentDirs();
+    if( !m_Options.docopy && m_IsDestinationHostNative && !m_SourceItemsToDelete.empty() &&
+        !SyncMovedDestinationParentDirs() ) {
+        Stop();
+        return;
+    }
 
     // be sure to all it only if ALL previous steps wre OK.
     SetStage(Stage::Cleaning);
@@ -1370,22 +1373,17 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
         do_set_times = false;
     }
 
-    // Durability barrier before committing move or verified copy
-    if( m_Options.verification == ChecksumVerification::Always ) {
-        if( fcntl(destination_fd, F_FULLFSYNC) != 0 && fcntl(destination_fd, F_BARRIERFSYNC) != 0 )
-            std::ignore = fsync(destination_fd);
-    }
-    else if( !m_Options.docopy ) {
-        if( fcntl(destination_fd, F_BARRIERFSYNC) != 0 )
-            std::ignore = fsync(destination_fd);
-    }
+    // Durability barrier before committing move or verified copy. A file system that cannot sync at all
+    // (EINVAL/ENOTSUP) is accepted as before; any other failure means the data may not have been written,
+    // so the item is reported like a failed close and a move keeps its source.
+    const int sync_errno = SyncDestinationFileForCommit(destination_fd);
 
     clean_destination.disengage();
 
     const int close_rc = close(destination_fd);
-    const int close_errno = errno;
+    const int close_errno = close_rc != 0 ? errno : sync_errno;
     destination_fd = -1;
-    if( close_rc != 0 ) {
+    if( close_rc != 0 || sync_errno != 0 ) {
         if( do_unlink_on_stop ) {
             io.unlink(write_target_path.c_str());
             staging_committed = true;
@@ -1851,21 +1849,17 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
         do_set_times = false;
     }
 
-    if( m_Options.verification == ChecksumVerification::Always ) {
-        if( fcntl(destination_fd, F_FULLFSYNC) != 0 && fcntl(destination_fd, F_BARRIERFSYNC) != 0 )
-            std::ignore = fsync(destination_fd);
-    }
-    else if( !m_Options.docopy ) {
-        if( fcntl(destination_fd, F_BARRIERFSYNC) != 0 )
-            std::ignore = fsync(destination_fd);
-    }
+    // Durability barrier before committing move or verified copy. A file system that cannot sync at all
+    // (EINVAL/ENOTSUP) is accepted as before; any other failure means the data may not have been written,
+    // so the item is reported like a failed close and a move keeps its source.
+    const int sync_errno = SyncDestinationFileForCommit(destination_fd);
 
     clean_destination.disengage();
 
     const int close_rc = close(destination_fd);
-    const int close_errno = errno;
+    const int close_errno = close_rc != 0 ? errno : sync_errno;
     destination_fd = -1;
-    if( close_rc != 0 ) {
+    if( close_rc != 0 || sync_errno != 0 ) {
         if( do_unlink_on_stop ) {
             io.unlink(write_target_path.c_str());
             staging_committed = true;
@@ -3207,10 +3201,10 @@ void CopyingJob::RecordMovedDestinationParentDir(const std::string &_dst_path)
         m_MovedDestinationParentDirs.emplace_back(parent_sv);
 }
 
-void CopyingJob::SyncMovedDestinationParentDirs()
+bool CopyingJob::SyncMovedDestinationParentDirs()
 {
     if( m_MovedDestinationParentDirs.empty() )
-        return;
+        return true;
     std::ranges::sort(m_MovedDestinationParentDirs);
     const auto [first_dup, end] = std::ranges::unique(m_MovedDestinationParentDirs);
     m_MovedDestinationParentDirs.erase(first_dup, end);
@@ -3218,10 +3212,36 @@ void CopyingJob::SyncMovedDestinationParentDirs()
     auto &io = routedio::RoutedIO::Default;
     for( const auto &dir_path : m_MovedDestinationParentDirs ) {
         if( const int fd = io.open(dir_path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); fd >= 0 ) {
-            std::ignore = fsync(fd);
+            const int rc = fsync(fd);
+            const int err = errno;
             close(fd);
+            if( rc != 0 && err != EINVAL && err != ENOTSUP ) {
+                // The moved entries may not be on disk yet: keep the sources.
+                std::ignore = m_OnDestinationFileWriteError(Error{Error::POSIX, err}, dir_path, *m_DestinationHost);
+                return false;
+            }
         }
     }
+    return true;
+}
+
+int CopyingJob::SyncDestinationFileForCommit(int _fd) const noexcept
+{
+    int rc = 0;
+    if( m_Options.verification == ChecksumVerification::Always ) {
+        if( fcntl(_fd, F_FULLFSYNC) == 0 || fcntl(_fd, F_BARRIERFSYNC) == 0 )
+            return 0;
+        rc = fsync(_fd);
+    }
+    else if( !m_Options.docopy ) {
+        if( fcntl(_fd, F_BARRIERFSYNC) == 0 )
+            return 0;
+        rc = fsync(_fd);
+    }
+    if( rc == 0 )
+        return 0;
+    const int err = errno;
+    return err == EINVAL || err == ENOTSUP ? 0 : err;
 }
 
 void CopyingJob::ApplyPermissionFixups()
