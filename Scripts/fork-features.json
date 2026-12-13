@@ -154,5 +154,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/ModernSettings_UT.mm"
     ],
     "manual": "Open Settings (Cmd-,) and step through all 15 panes in both light and dark appearance: General, Themes, Language, Behaviour, Layouts, Presentation, Quick Search, Tags, Viewer, Viewer Modes, Editors, Terminal, Compression, Tools, and Hotkeys. Verify grouped cards fill the detail width cleanly without dead center-column margins, resize the Settings window narrower and wider to verify responsive reflow and vertical growth of list/table panes, toggle switches and verify changes persist, open modal sheets (Choose operations, Themes automatic switching/import, Editors new editor), and test Settings search for items across cards, popup values, and subtitles."
+  },
+  "Single-pane mode and a kept panel divider position": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FilePanelMainSplitView_UT.mm"
+    ],
+    "manual": "Drag the panel divider to about a third, resize the window narrower and wider several times and confirm the divider returns to the same proportion. Collapse the left and then the right panel with View > Panels Position (move left or right until a panel hides), resize the window, expand the panel again and confirm the earlier proportion is restored."
   }
 }
