@@ -29,7 +29,8 @@ void InputTranslatorImpl::SetOuput(Output _output)
 
 void InputTranslatorImpl::ProcessKeyDown(NSEvent *_event)
 {
-    assert(m_Output);
+    if( !m_Output ) // detached during terminal teardown
+        return;
     assert(_event);
 
     NSString *character = _event.charactersIgnoringModifiers;
@@ -155,7 +156,7 @@ void InputTranslatorImpl::ProcessKeyDown(NSEvent *_event)
 
 void InputTranslatorImpl::ProcessTextInput(NSString *_str)
 {
-    if( !_str || _str.length == 0 )
+    if( !_str || _str.length == 0 || !m_Output )
         return;
 
     const std::string_view utf8str = _str.UTF8String;
@@ -407,7 +408,8 @@ static std::string ReportSGR(InputTranslator::MouseEvent _event) noexcept
 
 void InputTranslatorImpl::ProcessMouseEvent(MouseEvent _event)
 {
-    assert(m_Output);
+    if( !m_Output )
+        return;
     assert(m_MouseReportFormatter);
     const std::string result = m_MouseReportFormatter(_event);
     m_Output({reinterpret_cast<const std::byte *>(result.c_str()), result.length()});
@@ -434,7 +436,7 @@ void InputTranslatorImpl::SetMouseReportingMode(MouseReportingMode _mode)
 
 void InputTranslatorImpl::ProcessPaste(std::string_view _utf8)
 {
-    if( _utf8.empty() )
+    if( _utf8.empty() || !m_Output )
         return;
 
     constexpr std::string_view bracket_prefix = "\x1B[200~";

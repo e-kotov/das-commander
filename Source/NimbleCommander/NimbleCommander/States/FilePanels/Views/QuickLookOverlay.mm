@@ -70,8 +70,10 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 @implementation NCPanelQLOverlayWrapper {
     std::string m_CurrentPath;
     VFSHostWeakPtr m_CurrentHost;
-    std::atomic_bool m_Closed;
-    std::atomic_ullong m_CurrentTicket;
+    // Shared with the background work, which must not retain this view: its last release has to happen on the
+    // main thread.
+    std::shared_ptr<std::atomic_bool> m_Closed;
+    std::shared_ptr<std::atomic_ullong> m_CurrentTicket;
     nc::panel::QuickLookVFSBridge *m_Bridge;
     // It's a workaround for the macOS bug reported in FB9809109/FB5352643.
     bool m_Hazard;
@@ -85,9 +87,9 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     self = [super initWithFrame:frameRect style:QLPreviewViewStyleNormal];
     if( self ) {
         m_Bridge = &_vfs_bridge;
-        m_Closed = false;
+        m_Closed = std::make_shared<std::atomic_bool>(false);
         m_Hazard = false;
-        m_CurrentTicket = 0;
+        m_CurrentTicket = std::make_shared<std::atomic_ullong>(0);
         self.shouldCloseWithWindow = false;
 
         auto hazard_list = _config.GetString(g_HazardousExtensionsList);
@@ -105,9 +107,9 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 
 - (void)close
 {
-    if( m_Closed.exchange(true) )
+    if( m_Closed->exchange(true) )
         return;
-    ++m_CurrentTicket;
+    m_CurrentTicket->fetch_add(1);
     self.previewItem = nil;
     [super close];
 }
@@ -127,7 +129,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     if( !host || !host->IsNativeFS() )
         return;
     if( IsOverlayPathUnderMount(m_CurrentPath, _mount_path) ) {
-        ++m_CurrentTicket;
+        m_CurrentTicket->fetch_add(1);
         m_CurrentPath.clear();
         m_CurrentHost.reset();
         self.previewItem = nil;
@@ -151,7 +153,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 {
     dispatch_assert_main_queue();
 
-    if( m_Closed )
+    if( *m_Closed )
         return;
 
     if( !_host || _path.empty() )
@@ -167,7 +169,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 
     m_CurrentPath = _path;
     m_CurrentHost = _host;
-    const uint64_t ticket = ++m_CurrentTicket; // Discard any previous request
+    const uint64_t ticket = m_CurrentTicket->fetch_add(1) + 1; // Discard any previous request
 
     if( _host->IsNativeFS() )
         [self doNativeNative:_path ticket:ticket unixFlags:_unix_flags hasFlags:_has_flags debounce:_debounce];
@@ -178,7 +180,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 - (void)commitNativeURL:(NSURL *)_url forPath:(const std::filesystem::path &)_path
 {
     dispatch_assert_main_queue();
-    if( m_Closed )
+    if( *m_Closed )
         return;
     self.previewItem = _url;
     if( _url != nil && [self isHazardousPath:_path] ) {
@@ -205,9 +207,10 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
     }
 
     __weak NCPanelQLOverlayWrapper *const weak_self = self;
-    auto check_and_commit = [weak_self, _path, _ticket, _has_flags, _unix_flags] {
-        NCPanelQLOverlayWrapper *const me = weak_self;
-        if( me == nil || me->m_Closed || _ticket != me->m_CurrentTicket )
+    const auto closed = m_Closed;
+    const auto current_ticket = m_CurrentTicket;
+    auto check_and_commit = [weak_self, closed, current_ticket, _path, _ticket, _has_flags, _unix_flags] {
+        if( *closed || _ticket != *current_ticket )
             return;
 
         uint32_t flags = _unix_flags;
@@ -219,7 +222,7 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
         const bool dataless = (flags & SF_DATALESS) != 0;
         dispatch_to_main_queue([weak_self, _path, _ticket, dataless] {
             NCPanelQLOverlayWrapper *const main_me = weak_self;
-            if( main_me == nil || main_me->m_Closed || _ticket != main_me->m_CurrentTicket )
+            if( main_me == nil || *main_me->m_Closed || _ticket != *main_me->m_CurrentTicket )
                 return;
             if( dataless ) {
                 [main_me commitNativeURL:nil forPath:_path];
@@ -241,29 +244,27 @@ static bool IsOverlayPathUnderMount(std::string_view _path, std::string_view _mo
 - (void)doVFSPreview:(const std::filesystem::path &)_path host:(const VFSHostPtr &)_host ticket:(uint64_t)_ticket
 {
     __weak NCPanelQLOverlayWrapper *const weak_self = self;
+    const auto closed = m_Closed;
+    const auto current_ticket = m_CurrentTicket;
+    nc::panel::QuickLookVFSBridge *const bridge = m_Bridge; // app-lifetime singleton
+    const auto is_cancelled = [closed, current_ticket, _ticket] { return *closed || _ticket != *current_ticket; };
     // Debounce expensive requests by delaying them slightly + relying on ticketing that discards previous requests.
-    dispatch_after(
-        g_Delay, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), [weak_self, _path, _host, _ticket] {
-            NCPanelQLOverlayWrapper *const me = weak_self;
-            if( me == nil || _ticket != me->m_CurrentTicket || me->m_Closed )
-                return;
-
-            NSURL *const url = me->m_Bridge->FetchItem(_path, *_host, [weak_self, _ticket] {
-                NCPanelQLOverlayWrapper *const strong_me = weak_self;
-                return strong_me == nil || strong_me->m_Closed || _ticket != strong_me->m_CurrentTicket;
-            });
-
-            if( NCPanelQLOverlayWrapper *const after_me = weak_self;
-                after_me == nil || _ticket != after_me->m_CurrentTicket || after_me->m_Closed )
-                return;
-
-            dispatch_to_main_queue([weak_self, _path, _ticket, url] {
-                NCPanelQLOverlayWrapper *const main_me = weak_self;
-                if( main_me == nil || _ticket != main_me->m_CurrentTicket || main_me->m_Closed )
-                    return;
-                [main_me commitNativeURL:url forPath:_path];
-            });
-        });
+    // The background part holds no strong reference to the view (Nimble Commander-Fork fd5b4a81e).
+    dispatch_after(g_Delay,
+                   dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0),
+                   [weak_self, bridge, is_cancelled, _path, _host, _ticket] {
+                       if( is_cancelled() )
+                           return;
+                       NSURL *const url = bridge->FetchItem(_path, *_host, is_cancelled);
+                       if( is_cancelled() )
+                           return;
+                       dispatch_to_main_queue([weak_self, _path, _ticket, url] {
+                           NCPanelQLOverlayWrapper *const main_me = weak_self;
+                           if( main_me == nil || _ticket != *main_me->m_CurrentTicket || *main_me->m_Closed )
+                               return;
+                           [main_me commitNativeURL:url forPath:_path];
+                       });
+                   });
 }
 
 - (bool)isHazardousPath:(const std::filesystem::path &)_path

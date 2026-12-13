@@ -59,6 +59,7 @@ using SelPoint = term::ScreenPoint;
     std::shared_ptr<Settings> m_Settings;
     int m_SettingsNotificationTicket;
     SelPoint m_LastMouseCell;
+    uint8_t m_ForwardedMouseButtons; // buttons whose press was reported to the terminal
 }
 
 @synthesize fpsDrawer = m_FPS;
@@ -76,6 +77,7 @@ using SelPoint = term::ScreenPoint;
         m_CursorType = TermViewCursor::BlinkingBlock;
         m_MouseEvents = Interpreter::RequestedMouseEvents::None;
         m_LastMouseCell = {0, 0};
+        m_ForwardedMouseButtons = 0;
 
         __weak NCTermView *weak_self = self;
         m_BlinkScheduler = utility::BlinkScheduler([weak_self] {
@@ -139,6 +141,7 @@ using SelPoint = term::ScreenPoint;
 - (BOOL)resignFirstResponder
 {
     m_IsFirstResponder = false;
+    m_ForwardedMouseButtons = 0;
     [self viewStatusDidChange];
     return true;
 }
@@ -156,6 +159,7 @@ using SelPoint = term::ScreenPoint;
 - (void)AttachToInputTranslator:(nc::term::InputTranslator *)_input_translator
 {
     m_InputTranslator = _input_translator;
+    m_ForwardedMouseButtons = 0;
 }
 
 - (void)setAllowCursorBlinking:(bool)allowCursorBlinking
@@ -195,6 +199,8 @@ using SelPoint = term::ScreenPoint;
     if( [character length] == 1 )
         m_HasSelection = false;
 
+    if( m_InputTranslator == nullptr ) // detached during terminal teardown
+        return;
     m_InputTranslator->ProcessKeyDown(event);
     [self scrollToBottom];
 }
@@ -339,6 +345,9 @@ private:
 } // namespace
 
 static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
+static constexpr uint8_t g_MouseButtonLeftBit = 1U << 0;
+static constexpr uint8_t g_MouseButtonRightBit = 1U << 1;
+static constexpr uint8_t g_MouseButtonOtherBit = 1U << 2;
 - (void)DrawLine:(std::span<const term::ScreenBuffer::Space>)_line
             at_y:(int)_y
            sel_y:(int)_sel_y
@@ -389,13 +398,16 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
         }
     }
 
-    // draw cursor if it's here
+    // draw cursor if it's here, spanning both cells of a wide character
+    const bool wide_cursor = _cur_x >= 0 && static_cast<size_t>(_cur_x) + 1 < _line.size() &&
+                             _line[static_cast<size_t>(_cur_x) + 1].l == Screen::MultiCellGlyph;
+    const int cursor_cells = wide_cursor ? 2 : 1;
     if( _cur_x >= 0 )
-        [self drawCursor:NSMakeRect(_cur_x * width, _y * height, width, height) context:_context];
+        [self drawCursor:NSMakeRect(_cur_x * width, _y * height, cursor_cells * width, height) context:_context];
 
-    // A filled block cursor covers its cell, so the glyph under it is drawn in the cell's background color.
+    // A filled block cursor covers its cells, so the glyph under it is drawn in the cell's background color.
     const int filled_cursor_first = (_cur_x >= 0 && [self drawsFilledBlockCursor]) ? _cur_x : -1;
-    const int filled_cursor_end = filled_cursor_first >= 0 ? filled_cursor_first + 1 : -1;
+    const int filled_cursor_end = filled_cursor_first >= 0 ? filled_cursor_first + cursor_cells : -1;
     const auto is_cursor_cell = [filled_cursor_first, filled_cursor_end](int _x) noexcept {
         return filled_cursor_first >= 0 && _x >= filled_cursor_first && _x < filled_cursor_end;
     };
@@ -582,9 +594,14 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
     return SelPoint{col_predict, line_predict};
 }
 
+- (bool)isForwardingMouseToTerminal
+{
+    return m_MouseEvents != Interpreter::RequestedMouseEvents::None && m_InputTranslator != nullptr;
+}
+
 - (bool)shouldForwardMouseToTerminalForEvent:(NSEvent *)_event
 {
-    if( m_MouseEvents == Interpreter::RequestedMouseEvents::None )
+    if( ![self isForwardingMouseToTerminal] )
         return false;
     // Holding Option temporarily bypasses terminal mouse reporting for local text selection.
     return (_event.modifierFlags & NSEventModifierFlagOption) == 0;
@@ -593,6 +610,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 - (void)mouseDown:(NSEvent *)_event
 {
     if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+        m_ForwardedMouseButtons |= g_MouseButtonLeftBit;
         [self passMouseEvent:_event];
         return;
     }
@@ -607,65 +625,65 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
 
 - (void)mouseDragged:(NSEvent *)_event
 {
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    if( (m_ForwardedMouseButtons & g_MouseButtonLeftBit) != 0 && [self isForwardingMouseToTerminal] )
         [self passMouseEvent:_event];
-        return;
-    }
 }
 
 - (void)mouseUp:(NSEvent *)_event
 {
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
-        [self passMouseEvent:_event];
-        return;
+    // Release exactly the buttons whose press was reported, whatever Option is doing now.
+    if( (m_ForwardedMouseButtons & g_MouseButtonLeftBit) != 0 ) {
+        m_ForwardedMouseButtons &= static_cast<uint8_t>(~g_MouseButtonLeftBit);
+        if( [self isForwardingMouseToTerminal] )
+            [self passMouseEvent:_event];
     }
 }
 
 - (void)rightMouseDown:(NSEvent *)_event
 {
     if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+        m_ForwardedMouseButtons |= g_MouseButtonRightBit;
         [self passMouseEvent:_event];
-        return;
     }
 }
 
 - (void)rightMouseDragged:(NSEvent *)_event
 {
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    if( (m_ForwardedMouseButtons & g_MouseButtonRightBit) != 0 && [self isForwardingMouseToTerminal] )
         [self passMouseEvent:_event];
-        return;
-    }
 }
 
 - (void)rightMouseUp:(NSEvent *)_event
 {
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
-        [self passMouseEvent:_event];
-        return;
+    // Release exactly the buttons whose press was reported, whatever Option is doing now.
+    if( (m_ForwardedMouseButtons & g_MouseButtonRightBit) != 0 ) {
+        m_ForwardedMouseButtons &= static_cast<uint8_t>(~g_MouseButtonRightBit);
+        if( [self isForwardingMouseToTerminal] )
+            [self passMouseEvent:_event];
     }
 }
 
 - (void)otherMouseDown:(NSEvent *)_event
 {
     if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+        m_ForwardedMouseButtons |= g_MouseButtonOtherBit;
         [self passMouseEvent:_event];
-        return;
     }
 }
 
 - (void)otherMouseDragged:(NSEvent *)_event
 {
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    if( (m_ForwardedMouseButtons & g_MouseButtonOtherBit) != 0 && [self isForwardingMouseToTerminal] )
         [self passMouseEvent:_event];
-        return;
-    }
 }
 
 - (void)otherMouseUp:(NSEvent *)_event
 {
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
-        [self passMouseEvent:_event];
-        return;
+    // Release exactly the buttons whose press was reported, whatever Option is doing now.
+    if( (m_ForwardedMouseButtons & g_MouseButtonOtherBit) != 0 ) {
+        m_ForwardedMouseButtons &= static_cast<uint8_t>(~g_MouseButtonOtherBit);
+        if( [self isForwardingMouseToTerminal] )
+            [self passMouseEvent:_event];
     }
 }
 
@@ -807,7 +825,7 @@ static const auto g_ClearCGColor = NSColor.clearColor.CGColor;
     if( !text )
         return;
 
-    if( const char *utf8 = text.UTF8String )
+    if( const char *utf8 = text.UTF8String; utf8 != nullptr && m_InputTranslator != nullptr )
         m_InputTranslator->ProcessPaste(utf8);
 }
 

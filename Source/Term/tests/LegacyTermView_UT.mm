@@ -128,3 +128,76 @@ TEST_CASE(PREFIX "Mouse reports are clamped to the screen grid")
         CHECK(report2->y <= 24);
     }
 }
+
+TEST_CASE(PREFIX "Mouse press and release reports stay balanced when Option changes mid-click")
+{
+    @autoreleasepool {
+        LegacyViewFixture f;
+
+        // A forwarded press must be followed by a forwarded release, even if Option is held by then.
+        [f.view otherMouseDown:MakeMouseEvent(NSEventTypeOtherMouseDown, NSMakePoint(40, 40), 0)];
+        const auto press = ParseSGRReport(f.output);
+        REQUIRE(press.has_value());
+        CHECK(press->press);
+
+        f.output.clear();
+        [f.view otherMouseUp:MakeMouseEvent(NSEventTypeOtherMouseUp, NSMakePoint(40, 40), NSEventModifierFlagOption)];
+        const auto release = ParseSGRReport(f.output);
+        REQUIRE(release.has_value());
+        CHECK(!release->press);
+
+        // A press bypassed with Option must not produce an orphan release once Option is let go.
+        f.output.clear();
+        [f.view
+            rightMouseDown:MakeMouseEvent(NSEventTypeRightMouseDown, NSMakePoint(40, 40), NSEventModifierFlagOption)];
+        CHECK(f.output.empty());
+        [f.view rightMouseUp:MakeMouseEvent(NSEventTypeRightMouseUp, NSMakePoint(40, 40), 0)];
+        CHECK(f.output.empty());
+    }
+}
+
+TEST_CASE(PREFIX "A view detached from its input translator ignores input")
+{
+    @autoreleasepool {
+        LegacyViewFixture f;
+        [f.view AttachToInputTranslator:nullptr];
+
+        NSEvent *const key = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                              location:NSZeroPoint
+                                         modifierFlags:0
+                                             timestamp:0
+                                          windowNumber:0
+                                               context:nil
+                                            characters:@"a"
+                           charactersIgnoringModifiers:@"a"
+                                             isARepeat:NO
+                                               keyCode:0];
+        [f.view keyDown:key];
+        [f.view rightMouseDown:MakeMouseEvent(NSEventTypeRightMouseDown, NSMakePoint(40, 40), 0)];
+        [f.view rightMouseUp:MakeMouseEvent(NSEventTypeRightMouseUp, NSMakePoint(40, 40), 0)];
+        CHECK(f.output.empty());
+    }
+}
+
+TEST_CASE(PREFIX "InputTranslatorImpl without an output drops input")
+{
+    InputTranslatorImpl translator;
+    translator.SetOuput({});
+    translator.SetMouseReportingMode(InputTranslator::MouseReportingMode::SGR);
+    InputTranslator::MouseEvent event;
+    event.type = InputTranslator::MouseEvent::LDown;
+    CHECK_NOTHROW(translator.ProcessMouseEvent(event));
+    CHECK_NOTHROW(translator.ProcessPaste("text"));
+    CHECK_NOTHROW(translator.ProcessTextInput(@"text"));
+    NSEvent *const key = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                          location:NSZeroPoint
+                                     modifierFlags:0
+                                         timestamp:0
+                                      windowNumber:0
+                                           context:nil
+                                        characters:@"a"
+                       charactersIgnoringModifiers:@"a"
+                                         isARepeat:NO
+                                           keyCode:0];
+    CHECK_NOTHROW(translator.ProcessKeyDown(key));
+}

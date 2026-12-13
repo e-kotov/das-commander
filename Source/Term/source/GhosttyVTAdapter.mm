@@ -1677,6 +1677,12 @@ bool GhosttyVTAdapter::RenderToContext(CGContextRef _ctx,
         };
         std::vector<CellRenderItem> glyph_items;
 
+        // The cursor covers both columns of a wide character; the end is extended once its cell is read.
+        const bool cursor_on_row =
+            cursor.visible && cursor.viewport_has_value && row_idx == static_cast<int>(cursor.viewport_y);
+        const int cursor_first_col = static_cast<int>(cursor.viewport_x);
+        int cursor_end_col = cursor_first_col + 1;
+
         int col = 0;
         while( ghostty_render_state_row_cells_next(m_RowCells) ) {
             GhosttyColorRgb fg = colors.foreground;
@@ -1691,9 +1697,16 @@ bool GhosttyVTAdapter::RenderToContext(CGContextRef _ctx,
             if( (style.flags & kStyleInverse) != 0 )
                 std::swap(fg, bg);
 
-            const bool is_cursor = cursor.visible && cursor.viewport_has_value &&
-                                   col == static_cast<int>(cursor.viewport_x) &&
-                                   row_idx == static_cast<int>(cursor.viewport_y);
+            if( cursor_on_row && col == cursor_first_col ) {
+                GhosttyCell raw = 0;
+                GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+                if( ghostty_render_state_row_cells_get(m_RowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw) ==
+                        GHOSTTY_SUCCESS &&
+                    ghostty_cell_get(raw, GHOSTTY_CELL_DATA_WIDE, &wide) == GHOSTTY_SUCCESS &&
+                    wide == GHOSTTY_CELL_WIDE_WIDE )
+                    cursor_end_col = cursor_first_col + 2;
+            }
+            const bool is_cursor = cursor_on_row && col >= cursor_first_col && col < cursor_end_col;
             const bool draw_filled_block_cursor =
                 is_cursor && _is_focused && _cursor_blink_visible && cursor.visual_style == GHOSTTY_CURSOR_STYLE_BLOCK;
             if( draw_filled_block_cursor ) {
@@ -1799,8 +1812,10 @@ bool GhosttyVTAdapter::RenderToContext(CGContextRef _ctx,
         }
 
         // Third pass: non-block or unfocused cursor overlay.
-        if( cursor.visible && cursor.viewport_has_value && row_idx == static_cast<int>(cursor.viewport_y) ) {
-            const CGRect cursor_rect = CGRectMake(static_cast<double>(cursor.viewport_x) * cell_w, top, cell_w, cell_h);
+        if( cursor_on_row ) {
+            const double cursor_w = static_cast<double>(cursor_end_col - cursor_first_col) * cell_w;
+            const CGRect cursor_rect =
+                CGRectMake(static_cast<double>(cursor_first_col) * cell_w, top, cursor_w, cell_h);
             const CGColorRef cursor_cg = CreateCGColor(cursor_rgb);
             if( !_is_focused ) {
                 CGContextSetStrokeColorWithColor(_ctx, cursor_cg);
@@ -1815,7 +1830,8 @@ bool GhosttyVTAdapter::RenderToContext(CGContextRef _ctx,
                         break;
                     case GHOSTTY_CURSOR_STYLE_UNDERLINE:
                         CGContextFillRect(
-                            _ctx, CGRectMake(cursor_rect.origin.x, (cursor_rect.origin.y + cell_h) - 2.0, cell_w, 2.0));
+                            _ctx,
+                            CGRectMake(cursor_rect.origin.x, (cursor_rect.origin.y + cell_h) - 2.0, cursor_w, 2.0));
                         break;
                     case GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW:
                     default:

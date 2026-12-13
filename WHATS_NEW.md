@@ -31,7 +31,10 @@ Ported from Nimble Commander-Fork's 2.0.2 hardening work:
 - **Terminal fixes from Nimble Commander-Fork.** In the Legacy terminal, holding **Option** while
   clicking or dragging selects text even when the running program tracks the mouse, mouse reports
   stay inside the terminal grid when you drag past its edges, and the character under a block
-  cursor is drawn in the background color so it stays readable.
+  cursor is drawn in the background color so it stays readable. In both backends, pressing or
+  releasing **Option** during a click no longer leaves the program with a press and no release,
+  and a block cursor on a wide (for example Chinese) character covers both of its columns.
+  Closing a terminal now detaches its view, so late input can no longer reach a closed shell.
 
 ## Version 2.6.0
 

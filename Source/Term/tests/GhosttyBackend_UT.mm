@@ -526,4 +526,97 @@ TEST_CASE(PREFIX "NCGhosttyTermView bottom-anchored occupied rows and overlapped
     }
 }
 
+TEST_CASE(PREFIX "NCGhosttyTermView keeps mouse press and release reports balanced when Option changes mid-click")
+{
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+
+        auto settings = std::make_shared<TestSettings>();
+        NCGhosttyTermView *const view = [[NCGhosttyTermView alloc] initWithFrame:NSMakeRect(0.0, 0.0, 640.0, 320.0)
+                                                                        settings:settings];
+        REQUIRE(view != nil);
+        std::string user_bytes;
+        [view setCallbacks:{
+                               .on_user_input =
+                                   [&](std::span<const std::byte> _b) {
+                                       user_bytes.append(reinterpret_cast<const char *>(_b.data()), _b.size());
+                                   },
+                           }];
+        const std::string_view enable_sgr_tracking = "\x1b[?1002;1006h";
+        [view feedOutput:{reinterpret_cast<const std::byte *>(enable_sgr_tracking.data()), enable_sgr_tracking.size()}];
+        REQUIRE(view.adapter.IsMouseTrackingEnabled());
+
+        const auto make_mouse = [](NSEventType _type, NSEventModifierFlags _mods) {
+            return [NSEvent mouseEventWithType:_type
+                                      location:NSMakePoint(40, 40)
+                                 modifierFlags:_mods
+                                     timestamp:0
+                                  windowNumber:0
+                                       context:nil
+                                   eventNumber:1
+                                    clickCount:1
+                                      pressure:1.0f];
+        };
+
+        // A forwarded press must be followed by a forwarded release, even if Option is held by then.
+        [view mouseDown:make_mouse(NSEventTypeLeftMouseDown, 0)];
+        CHECK(user_bytes.starts_with("\x1b[<0;"));
+        CHECK(user_bytes.ends_with("M"));
+        user_bytes.clear();
+        [view mouseUp:make_mouse(NSEventTypeLeftMouseUp, NSEventModifierFlagOption)];
+        CHECK(user_bytes.starts_with("\x1b[<"));
+        CHECK(user_bytes.ends_with("m"));
+
+        // A press bypassed with Option must not produce an orphan release once Option is let go.
+        user_bytes.clear();
+        [view otherMouseDown:make_mouse(NSEventTypeOtherMouseDown, NSEventModifierFlagOption)];
+        CHECK(user_bytes.empty());
+        [view otherMouseUp:make_mouse(NSEventTypeOtherMouseUp, 0)];
+        CHECK(user_bytes.empty());
+
+        [view clearCallbacks];
+    }
+}
+
+TEST_CASE(PREFIX "GhosttyVTAdapter draws a filled block cursor across both columns of a wide character")
+{
+    @autoreleasepool {
+        GhosttyVTAdapter adapter(4, 2, 8.0, 16.0, 1.0);
+        REQUIRE(adapter.IsValid());
+        TestSettings settings;
+        settings.cursor_mode = nc::term::CursorMode::SteadyBlock;
+        adapter.ApplySettings(settings);
+        adapter.ApplyCursorMode(nc::term::CursorMode::SteadyBlock);
+
+        adapter.FeedOutput("\xE4\xB8\xAD\x1b[1;1H"); // U+4E2D, then put the cursor back on it.
+        const CursorSnapshot cursor = adapter.CaptureCursor();
+        REQUIRE(cursor.visible);
+        REQUIRE(cursor.x == 0);
+        REQUIRE(cursor.y == 0);
+
+        const size_t width_px = size_t{4} * 8;
+        const size_t height_px = size_t{2} * 16;
+        std::vector<uint8_t> pixels(width_px * height_px * 4, 0);
+        const CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        const CGContextRef ctx = CGBitmapContextCreate(
+            pixels.data(), width_px, height_px, 8, width_px * 4, cs, kCGImageAlphaPremultipliedLast);
+        REQUIRE(ctx != nullptr);
+        CHECK(adapter.RenderToContext(
+            ctx, CGRectMake(0.0, 0.0, static_cast<CGFloat>(width_px), static_cast<CGFloat>(height_px)), true, true));
+
+        // TestSettings' cursor color is sRGB (0.35, 0.65, 1.0); sample the top corners of both columns.
+        const auto is_cursor_color = [&](size_t _x, size_t _y) {
+            const size_t offset = ((_y * width_px) + _x) * 4;
+            return pixels[offset + 0] >= 80 && pixels[offset + 0] <= 100 && pixels[offset + 1] >= 155 &&
+                   pixels[offset + 1] <= 175 && pixels[offset + 2] >= 245;
+        };
+        CHECK(is_cursor_color(1, 1));
+        CHECK(is_cursor_color(14, 1));
+        CHECK(!is_cursor_color(20, 1));
+
+        CGContextRelease(ctx);
+        CGColorSpaceRelease(cs);
+    }
+}
+
 #endif // defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY
