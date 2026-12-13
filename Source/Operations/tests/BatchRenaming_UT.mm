@@ -721,7 +721,6 @@ TEST_CASE(PREFIX "BatchRenamingJob - shift chains, swap cycles, and exclusive no
         }
         CHECK(!saw_old);
         CHECK(saw_new);
->>>>>>> 01c190d4e (Operations: fix Pool/Operation shutdown deadlocks and harden Copying/Attrs/Compression/BatchRename safety)
     }
 }
 
