@@ -87,6 +87,7 @@ private:
         std::string dst_path;
         std::string staged_path;
         bool has_skipped_descendant = false;
+        std::vector<int> deferred_processed_items;
     };
 
     void Perform() override;
@@ -173,6 +174,7 @@ private:
     bool SyncMovedDestinationParentDirs();
     int SyncDestinationFileForCommit(int _fd) const noexcept;
     std::string RewriteStagedDestinationPath(std::string _path) const;
+    StagedDirectoryReplacement *FindStagedReplacementForItem(int _source_index) const noexcept;
     bool IsScanIncomplete(int _source_index) const noexcept;
     bool CommitStagedDirectoryReplacements();
     void DeleteStagedDirectory(const std::string &_staged_path) const;

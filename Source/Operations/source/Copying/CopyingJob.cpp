@@ -424,6 +424,11 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number)
         step_result = ProcessSymlinkItem(source_host, source_path, destination_path, nonexistent_dst_req_handler);
 
     if( step_result == StepResult::Ok ) {
+        if( auto *const staged = FindStagedReplacementForItem(_item_number) ) {
+            // Defer reporting success (and first-written path) until the staged folder is actually installed.
+            staged->deferred_processed_items.push_back(_item_number);
+            return step_result;
+        }
         const auto guard = std::lock_guard{m_FirstWrittenPathLock};
         if( !m_FirstWrittenDestinationPath )
             m_FirstWrittenDestinationPath = destination_path;
@@ -3296,6 +3301,21 @@ std::string CopyingJob::RewriteStagedDestinationPath(std::string _path) const
     return _path;
 }
 
+CopyingJob::StagedDirectoryReplacement *CopyingJob::FindStagedReplacementForItem(int _source_index) const noexcept
+{
+    if( m_StagedDirectoryReplacements.empty() || _source_index < 0 )
+        return nullptr;
+    int cur = _source_index;
+    while( cur >= 0 ) {
+        for( auto &staged : m_StagedDirectoryReplacements ) {
+            if( !staged.staged_path.empty() && staged.source_index == cur )
+                return &staged;
+        }
+        cur = m_SourceItems.ItemParentIndex(cur);
+    }
+    return nullptr;
+}
+
 bool CopyingJob::IsScanIncomplete(int _source_index) const noexcept
 {
     return _source_index >= 0 &&
@@ -3337,11 +3357,26 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
         });
     };
 
+    const auto report_deferred_items = [&](StagedDirectoryReplacement &_staged, const ItemStatus _status) {
+        if( _status == ItemStatus::Processed ) {
+            const auto guard = std::lock_guard{m_FirstWrittenPathLock};
+            if( !m_FirstWrittenDestinationPath )
+                m_FirstWrittenDestinationPath = _staged.dst_path;
+        }
+        for( const int idx : _staged.deferred_processed_items ) {
+            auto &host = m_SourceItems.ItemHost(idx);
+            const auto path = m_SourceItems.ComposeFullPath(idx);
+            TellItemReport(ItemStateReport{.host = host, .path = std::string_view(path), .status = _status});
+        }
+        _staged.deferred_processed_items.clear();
+    };
+
     const auto discard_staged = [&](StagedDirectoryReplacement &_staged) {
         drop_moved_dirs(_staged.staged_path);
         drop_source_subtree_from_delete(_staged.source_index);
         DeleteStagedDirectory(_staged.staged_path);
         _staged.staged_path.clear();
+        report_deferred_items(_staged, ItemStatus::Skipped);
     };
 
     for( auto &staged : m_StagedDirectoryReplacements ) {
@@ -3470,6 +3505,7 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
             if( !m_Options.docopy )
                 RecordMovedDestinationParentDir(staged.dst_path);
             staged.staged_path.clear();
+            report_deferred_items(staged, ItemStatus::Processed);
         }
         else {
             std::string backup_path;
@@ -3523,6 +3559,7 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
             if( has_backup )
                 std::ignore = m_DestinationHost->Unlink(backup_path);
             staged.staged_path.clear();
+            report_deferred_items(staged, ItemStatus::Processed);
         }
     }
     return true;

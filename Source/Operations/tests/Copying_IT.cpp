@@ -1711,14 +1711,22 @@ TEST_CASE(PREFIX "Copying directory onto existing regular file respects Overwrit
 
     SECTION("OverwriteAll replaces blocking file with directory and copies contents")
     {
+        std::vector<std::string> processed;
         CopyingOptions opts;
         opts.docopy = true;
         opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
         Copying op(FetchItems(src_parent, {"item"}, *host), dst_parent.native() + "/", host, opts);
+        op.SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
+            if( _report.status == nc::ops::ItemStatus::Processed )
+                processed.emplace_back(_report.path);
+        });
         RunOperationAndCheckSuccess(op);
         CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::directory);
         CHECK(std::filesystem::symlink_status(dst_parent / "item" / "inner.txt").type() ==
               std::filesystem::file_type::regular);
+        CHECK(op.FirstWrittenDestinationPath() == (dst_parent / "item").native());
+        CHECK(std::ranges::find(processed, (src_parent / "item").native()) != processed.end());
+        CHECK(std::ranges::find(processed, (src_parent / "item" / "inner.txt").native()) != processed.end());
         for( const auto &entry : std::filesystem::directory_iterator(dst_parent) )
             CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
     }
@@ -1831,10 +1839,13 @@ TEST_CASE(PREFIX "Copying directory onto existing regular file respects Overwrit
             }
         };
 
+        REQUIRE(Save(src_parent / "item" / "good.txt", MakeNoise(128)));
         REQUIRE(Save(src_parent / "item" / "inner.txt", MakeNoise(size_t{256} * 1024)));
         const auto fail_host =
             std::make_shared<FailingChildHost>(*TestEnv().native_fs_man, *TestEnv().fsevents_file_update);
         bool read_error_skipped = false;
+        std::vector<std::string> processed;
+        std::vector<std::string> skipped;
         nc::ops::CopyingJobCallbacks hooks;
         hooks.m_OnNotADirectory = [](const std::string &, VFSHost &) {
             return nc::ops::CopyingJobCallbacks::NotADirectoryResolution::Overwrite;
@@ -1849,11 +1860,21 @@ TEST_CASE(PREFIX "Copying directory onto existing regular file respects Overwrit
         opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
         Copying op(FetchItems(src_parent, {"item"}, *fail_host), dst_parent.native() + "/", host, opts);
         op.SetCallbackHooks(&hooks);
+        op.SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
+            if( _report.status == nc::ops::ItemStatus::Processed )
+                processed.emplace_back(_report.path);
+            else if( _report.status == nc::ops::ItemStatus::Skipped )
+                skipped.emplace_back(_report.path);
+        });
         op.Start();
         op.Wait();
 
         CHECK(read_error_skipped);
         CHECK(op.State() == OperationState::Completed);
+        CHECK(processed.empty());
+        CHECK(!op.FirstWrittenDestinationPath().has_value());
+        CHECK(std::ranges::find(skipped, (src_parent / "item").native()) != skipped.end());
+        CHECK(std::ranges::find(skipped, (src_parent / "item" / "good.txt").native()) != skipped.end());
         CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::regular);
         CHECK(easy::VFSEasyCompareFiles(
                   (dst_parent / "item").c_str(), host, (dir.directory / "blocking_ref").c_str(), host) == 0);
