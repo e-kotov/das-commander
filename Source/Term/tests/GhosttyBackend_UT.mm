@@ -561,11 +561,11 @@ TEST_CASE(PREFIX "NCGhosttyTermView keeps mouse press and release reports balanc
         // A forwarded press must be followed by a forwarded release, even if Option is held by then.
         [view mouseDown:make_mouse(NSEventTypeLeftMouseDown, 0)];
         CHECK(user_bytes.starts_with("\x1b[<0;"));
-        CHECK(user_bytes.ends_with("M"));
+        CHECK(user_bytes.ends_with('M'));
         user_bytes.clear();
         [view mouseUp:make_mouse(NSEventTypeLeftMouseUp, NSEventModifierFlagOption)];
         CHECK(user_bytes.starts_with("\x1b[<"));
-        CHECK(user_bytes.ends_with("m"));
+        CHECK(user_bytes.ends_with('m'));
 
         // A press bypassed with Option must not produce an orphan release once Option is let go.
         user_bytes.clear();

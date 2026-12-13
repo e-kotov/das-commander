@@ -13,7 +13,7 @@ namespace {
 
 static_assert(sizeof(Style) == 1);
 
-static const char *HighlighterServiceName()
+const char *HighlighterServiceName()
 {
     // Debug and signed builds use separate sandbox containers. Read the bundled service's ID so
     // both use the same client and a locally packaged test app can keep its own identity.

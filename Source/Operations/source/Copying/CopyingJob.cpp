@@ -3251,7 +3251,8 @@ std::string CopyingJob::RewriteStagedDestinationPath(std::string _path) const
             return staged.staged_path;
         if( _path.size() > staged.dst_path.size() && _path.starts_with(staged.dst_path) &&
             _path[staged.dst_path.size()] == '/' ) {
-            return staged.staged_path + _path.substr(staged.dst_path.size());
+            _path.replace(0, staged.dst_path.size(), staged.staged_path);
+            return _path;
         }
     }
     return _path;
@@ -3267,7 +3268,7 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
             if( dir == _from )
                 dir = _to;
             else if( dir.size() > _from.size() && dir.starts_with(_from) && dir[_from.size()] == '/' )
-                dir = _to + dir.substr(_from.size());
+                dir.replace(0, _from.size(), _to);
         }
     };
 
