@@ -278,6 +278,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
     if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
         [preview_view attachToNewFilepath:{}];
+    // Das Commander: a table reads a local file through a descriptor of its own.
+    if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) )
+        [table attachToFile:nullptr];
 }
 
 - (void)replaceFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
