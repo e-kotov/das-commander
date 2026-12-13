@@ -26,7 +26,7 @@ PosixIOInterface &RoutedIO::Default = IOWrappedCreateProxy();
 
 static const char *g_HelperLabel = "pro.ekotov.dascommander.PrivilegedIOHelper";
 static const char *g_HelperPlistName = "pro.ekotov.dascommander.PrivilegedIOHelper.plist";
-static constexpr int64_t g_ExpectedHelperProtocolVersion = 4;
+static constexpr int64_t g_ExpectedHelperProtocolVersion = 5;
 static constexpr std::string_view g_ExpectedHelperPathSuffix =
     "/Contents/Library/LaunchServices/pro.ekotov.dascommander.PrivilegedIOHelper";
 

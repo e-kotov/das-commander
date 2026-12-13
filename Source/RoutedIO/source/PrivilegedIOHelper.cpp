@@ -25,7 +25,7 @@ static const char *g_SignatureRequirement = "identifier pro.ekotov.dascommander 
                                             "certificate leaf[subject.OU] = \"2MC7X68AVT\"";
 
 static const char *g_ServiceName = "pro.ekotov.dascommander.PrivilegedIOHelper";
-static constexpr int64_t g_HelperProtocolVersion = 4;
+static constexpr int64_t g_HelperProtocolVersion = 5;
 
 #define syslog_error(...) syslog(LOG_ERR, __VA_ARGS__)
 #define syslog_warning(...) syslog(LOG_WARNING, __VA_ARGS__)
