@@ -597,13 +597,53 @@ TEST_CASE(PREFIX "BatchRenamingJob - shift chains, swap cycles, and exclusive no
         CHECK(ReadText(c) == "intruder");
         CHECK(ReadText(a) == "third"); // could not go back to c, stays where it is and is reported
         CHECK(ReadText(b) == "second");
-        REQUIRE(reported.size() == 2);
-        CHECK(reported[1] == a.native());
-        bool staged_first_kept = false;
+        std::filesystem::path staged_path;
         for( const auto &entry : std::filesystem::directory_iterator(tmp_dir.directory) )
             if( entry.path().filename().native().starts_with(".nc.batchtmp.") )
-                staged_first_kept = ReadText(entry.path()) == "first";
-        CHECK(staged_first_kept);
+                staged_path = entry.path();
+        REQUIRE(!staged_path.empty());
+        CHECK(ReadText(staged_path) == "first");
+        REQUIRE(reported.size() == 3);
+        CHECK(reported[1] == a.native());
+        CHECK(reported[2] == staged_path.native());
+    }
+
+    SECTION("Cancelling mid-cycle still reports stranded rollback paths")
+    {
+        // Cycle a->b, b->c, c->a: a is staged, c moves to a, b->c fails and returns Stop (stopping the job).
+        // Rollback of c->a is blocked by an intruder at c, leaving both a and the hidden staging path stranded.
+        const auto a = tmp_dir.directory / "c1.txt";
+        const auto b = tmp_dir.directory / "c2.txt";
+        const auto c = tmp_dir.directory / "c3.txt";
+        WriteText(a, "first");
+        WriteText(b, "second");
+        WriteText(c, "third");
+        REQUIRE(::chflags(b.c_str(), UF_IMMUTABLE) == 0);
+
+        std::vector<std::string> reported;
+        BatchRenamingJob job({a.native(), b.native(), c.native()}, {b.native(), c.native(), a.native()}, host);
+        job.m_OnRenameError = [&](Error, const std::string &_path, VFSHost &) {
+            if( reported.empty() )
+                WriteText(c, "intruder");
+            reported.push_back(_path);
+            return BatchRenamingJobCallbacks::RenameErrorResolution::Stop;
+        };
+        RunJobAndWait(job);
+        REQUIRE(::chflags(b.c_str(), 0) == 0);
+
+        std::filesystem::path staged_path;
+        for( const auto &entry : std::filesystem::directory_iterator(tmp_dir.directory) )
+            if( entry.path().filename().native().starts_with(".nc.batchtmp.") )
+                staged_path = entry.path();
+        REQUIRE(!staged_path.empty());
+        CHECK(ReadText(staged_path) == "first");
+        CHECK(ReadText(c) == "intruder");
+        CHECK(ReadText(a) == "third");
+        CHECK(ReadText(b) == "second");
+        // Even though the job was already stopped, both the blocked path and the hidden staging file must be reported.
+        REQUIRE(reported.size() == 3);
+        CHECK(reported[1] == a.native());
+        CHECK(reported[2] == staged_path.native());
     }
 }
 

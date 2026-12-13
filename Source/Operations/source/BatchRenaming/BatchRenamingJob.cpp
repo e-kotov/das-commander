@@ -1,6 +1,5 @@
 // Copyright (C) 2017-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "BatchRenamingJob.h"
-#include <optional>
 #include <RoutedIO/RoutedIO.h>
 #include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
@@ -222,26 +221,29 @@ void BatchRenamingJob::Perform()
         if( cycle_aborted ) {
             // Roll back in reverse so temp_path never remains stranded on disk. The rollback renames are
             // exclusive too: a file that appeared at an original name meanwhile must not be overwritten.
-            std::optional<Error> rollback_error;
-            std::string rollback_blocked_path;
+            std::vector<std::pair<Error, std::string>> rollback_failures;
             for( size_t step = completed_in_cycle; step >= 1; --step ) {
                 const size_t c_idx = cycle[step];
                 if( auto rc = TryExclusiveOrSameInodeRename(m_Destination[c_idx], m_Source[c_idx]); !rc ) {
-                    rollback_error = rc.error();
-                    rollback_blocked_path = m_Destination[c_idx];
+                    rollback_failures.emplace_back(rc.error(), m_Destination[c_idx]);
                     break;
                 }
             }
-            if( !rollback_error ) {
-                if( auto rc = TryExclusiveOrSameInodeRename(temp_path, m_Source[pivot]); !rc ) {
-                    rollback_error = rc.error();
-                    rollback_blocked_path = temp_path;
-                }
+            if( rollback_failures.empty() ) {
+                if( auto rc = TryExclusiveOrSameInodeRename(temp_path, m_Source[pivot]); !rc )
+                    rollback_failures.emplace_back(rc.error(), temp_path);
             }
-            // Report where the item that could not be put back now is, so it can be recovered by hand.
-            if( rollback_error && !IsStopped() &&
-                m_OnRenameError(*rollback_error, rollback_blocked_path, *m_VFS) == RenameErrorResolution::Stop )
-                Stop();
+            else {
+                // An earlier rollback step was blocked, so m_Source[pivot] is still occupied and temp_path
+                // remains stranded under its hidden staging name. Report it too for manual recovery.
+                rollback_failures.emplace_back(rollback_failures.front().first, temp_path);
+            }
+            // Report every item that could not be put back — even after cancellation — so hidden
+            // staging paths are never silently left behind.
+            for( const auto &[err, blocked_path] : rollback_failures ) {
+                if( m_OnRenameError(err, blocked_path, *m_VFS) == RenameErrorResolution::Stop )
+                    Stop();
+            }
 
             if( done[pivot] == 0 ) {
                 if( !IsStopped() )
