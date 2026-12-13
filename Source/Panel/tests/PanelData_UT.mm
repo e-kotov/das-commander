@@ -726,6 +726,17 @@ TEST_CASE(PREFIX "SetCalculatedSizesForDirectories")
             CHECK(data.VolatileDataAtRawPosition(2).size == ItemVolatileData::invalid_size);
         }
     }
+    SECTION("An unavailable recalculation clears a previous size")
+    {
+        const unsigned indices[] = {0};
+        const uint64_t sizes[] = {10};
+        const uint64_t unavailable[] = {ItemVolatileData::invalid_size};
+        REQUIRE(data.SetCalculatedSizesForDirectories(indices, sizes) == 1);
+        CHECK(data.EntryAtSortPosition(2).Filename() == "Alpha");
+        CHECK(data.SetCalculatedSizesForDirectories(indices, unavailable) == 1);
+        CHECK(data.VolatileDataAtRawPosition(0).size == ItemVolatileData::invalid_size);
+        CHECK(data.EntryAtSortPosition(0).Filename() == "Alpha");
+    }
     SECTION("Valid, raw indices")
     {
         SECTION("1 element")
