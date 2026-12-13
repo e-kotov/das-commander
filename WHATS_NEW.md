@@ -1,5 +1,31 @@
 # What's New in Das Commander
 
+## Unreleased
+
+Ported from Nimble Commander-Fork's 2.0.2 hardening work:
+
+- **Return and double-click no longer run scripts.** Pressing `Return` or double-clicking an
+  executable file now opens it with its default app, like any other file. To run it in the built-in
+  terminal, use the new **File → Execute in Terminal** command (also in the context menu and the
+  Command Palette). Files downloaded from the internet ask for confirmation first.
+- **Safer file operations.** Overwriting a file writes the new copy next to it and swaps it in only
+  when complete, so a failed copy no longer leaves a truncated file. Moves between volumes flush the
+  copy to disk before deleting the source. Batch renames that swap or chain names (`a → b, b → c`)
+  now work instead of failing halfway. Changing permissions or owners no longer follows symbolic
+  links.
+- **Admin Mode.** The privileged helper now checks the administrator authorization itself and no
+  longer follows symbolic links when changing owners, modes or dates. After updating, the helper is
+  registered again the first time Admin Mode is used.
+- **Ejecting disks.** The Viewer, Quick Look and the folder caches let go of files on a volume that is
+  being ejected, so they no longer block the eject.
+- **Faster and steadier panels.** Quick search filters large folders faster, folder sizes are
+  calculated in parallel, file-system change notifications are handled off the main thread, and
+  Finder tags are read without opening files. Selections made while a folder reloads are kept.
+- **Viewer.** Local files are read without holding them open, syntax highlighting reuses one
+  connection to its helper, and searching in a file no longer misses matches across chunk
+  boundaries.
+- **Panel divider.** A divider you moved keeps its position when the window is resized.
+
 ## Version 2.6.0
 
 - **Modern macOS System Settings layout across all Settings panes.** Replaced the narrow centered
