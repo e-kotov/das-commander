@@ -82,6 +82,12 @@ private:
         timespec btime = {.tv_sec = 0, .tv_nsec = 0};
     };
 
+    struct StagedDirectoryReplacement {
+        int source_index = -1;
+        std::string dst_path;
+        std::string staged_path;
+    };
+
     void Perform() override;
     void ProcessItems();
     StepResult ProcessItemNo(int _item_number);
@@ -165,6 +171,9 @@ private:
     void RecordMovedDestinationParentDir(const std::string &_dst_path);
     bool SyncMovedDestinationParentDirs();
     int SyncDestinationFileForCommit(int _fd) const noexcept;
+    std::string RewriteStagedDestinationPath(std::string _path) const;
+    bool CommitStagedDirectoryReplacements();
+    void CleanupStagedDirectoryReplacements();
     void ApplyPermissionFixups();
     void ApplyTimestampsFixups();
 
@@ -190,6 +199,7 @@ private:
     std::vector<std::string> m_MovedDestinationParentDirs;
     mutable std::vector<PermissionFixup> m_TargetPermissionsFixupEpilogue;
     mutable std::vector<TimestampFixup> m_TargetTimestampFixupEpilogue;
+    mutable std::vector<StagedDirectoryReplacement> m_StagedDirectoryReplacements;
     const VFSHostPtr m_DestinationHost;
     const bool m_IsDestinationHostNative;
     std::shared_ptr<const utility::NativeFileSystemInfo> m_DestinationNativeFSInfo; // used only for native vfs

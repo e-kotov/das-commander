@@ -1719,7 +1719,129 @@ TEST_CASE(PREFIX "Copying directory onto existing regular file respects Overwrit
         CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::directory);
         CHECK(std::filesystem::symlink_status(dst_parent / "item" / "inner.txt").type() ==
               std::filesystem::file_type::regular);
+        for( const auto &entry : std::filesystem::directory_iterator(dst_parent) )
+            CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
     }
+
+    SECTION("OverwriteAll preserves blocking file when copying a child fails")
+    {
+        struct FailingChildFile final : VFSFile {
+            FailingChildFile(std::string_view _path, const VFSHostPtr &_host, std::shared_ptr<VFSFile> _inner)
+                : VFSFile(_path, _host), m_Inner(std::move(_inner))
+            {
+            }
+            std::expected<void, Error> Open(unsigned long _open_flags, const VFSCancelChecker &_cancel_checker) override
+            {
+                return m_Inner->Open(_open_flags, _cancel_checker);
+            }
+            bool IsOpened() const override { return m_Inner->IsOpened(); }
+            std::expected<void, Error> Close() override { return m_Inner->Close(); }
+            ReadParadigm GetReadParadigm() const override { return m_Inner->GetReadParadigm(); }
+            std::expected<size_t, Error> Read(void *_buffer, size_t _size) override
+            {
+                if( m_BytesRead >= size_t{64} * 1024 )
+                    return std::unexpected(Error{Error::POSIX, EIO});
+                const auto r = m_Inner->Read(_buffer, std::min<size_t>(_size, size_t{64} * 1024));
+                if( r )
+                    m_BytesRead += *r;
+                return r;
+            }
+            std::expected<uint64_t, Error> Size() const override { return m_Inner->Size(); }
+            std::expected<uint64_t, Error> Pos() const override { return m_Inner->Pos(); }
+            std::expected<uint64_t, Error> Seek(off_t _off, int _basis) override { return m_Inner->Seek(_off, _basis); }
+            bool Eof() const override { return m_Inner->Eof(); }
+
+        private:
+            std::shared_ptr<VFSFile> m_Inner;
+            size_t m_BytesRead = 0;
+        };
+        struct FailingChildHost final : NativeHost {
+            using NativeHost::NativeHost;
+            bool IsNativeFS() const noexcept override { return false; }
+            std::expected<std::shared_ptr<VFSFile>, Error> CreateFile(std::string_view _path,
+                                                                      const VFSCancelChecker &_cancel_checker) override
+            {
+                auto inner = NativeHost::CreateFile(_path, _cancel_checker);
+                if( !inner )
+                    return inner;
+                return std::make_shared<FailingChildFile>(_path, SharedPtr(), std::move(*inner));
+            }
+        };
+
+        REQUIRE(Save(src_parent / "item" / "inner.txt", MakeNoise(size_t{256} * 1024)));
+        const auto fail_host =
+            std::make_shared<FailingChildHost>(*TestEnv().native_fs_man, *TestEnv().fsevents_file_update);
+        CopyingOptions opts;
+        opts.docopy = true;
+        opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+        Copying op(FetchItems(src_parent, {"item"}, *fail_host), dst_parent.native() + "/", host, opts);
+        op.Start();
+        op.Wait();
+
+        CHECK(op.State() == OperationState::Stopped);
+        CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::regular);
+        CHECK(easy::VFSEasyCompareFiles(
+                  (dst_parent / "item").c_str(), host, (dir.directory / "blocking_ref").c_str(), host) == 0);
+        for( const auto &entry : std::filesystem::directory_iterator(dst_parent) )
+            CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
+    }
+
+    SECTION("OverwriteAll preserves blocking file when staging directory cannot be created")
+    {
+        REQUIRE(chmod(dst_parent.c_str(), 0555) == 0);
+        CopyingOptions opts;
+        opts.docopy = true;
+        opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+        Copying op(FetchItems(src_parent, {"item"}, *host), dst_parent.native() + "/", host, opts);
+        op.Start();
+        op.Wait();
+        REQUIRE(chmod(dst_parent.c_str(), 0755) == 0);
+
+        CHECK(op.State() == OperationState::Stopped);
+        CHECK(std::filesystem::symlink_status(dst_parent / "item").type() == std::filesystem::file_type::regular);
+        CHECK(easy::VFSEasyCompareFiles(
+                  (dst_parent / "item").c_str(), host, (dir.directory / "blocking_ref").c_str(), host) == 0);
+        for( const auto &entry : std::filesystem::directory_iterator(dst_parent) )
+            CHECK(!entry.path().filename().native().starts_with(".nc.tmp."));
+    }
+}
+
+TEST_CASE(PREFIX "Move retains source when destination parent directory cannot be opened for sync")
+{
+    struct NonNativeSourceHost final : NativeHost {
+        using NativeHost::NativeHost;
+        bool IsNativeFS() const noexcept override { return false; }
+    };
+
+    const TempTestDir dir;
+    const auto native_host = TestEnv().vfs_native;
+    const auto src_host =
+        std::make_shared<NonNativeSourceHost>(*TestEnv().native_fs_man, *TestEnv().fsevents_file_update);
+    const auto src_parent = dir.directory / "src";
+    const auto dst_parent = dir.directory / "dst";
+    REQUIRE(mkdir(src_parent.c_str(), 0755) == 0);
+    REQUIRE(mkdir(dst_parent.c_str(), 0755) == 0);
+
+    const auto payload = MakeNoise(4096);
+    REQUIRE(Save(src_parent / "moved.bin", payload));
+    REQUIRE(Save(dir.directory / "payload_ref.bin", payload));
+
+    // Mode 0300 (wx only): allows creating/renaming files inside dst_parent, but open(O_RDONLY|O_DIRECTORY)
+    // fails with EACCES during SyncMovedDestinationParentDirs().
+    REQUIRE(chmod(dst_parent.c_str(), 0300) == 0);
+    CopyingOptions opts;
+    opts.docopy = false;
+    Copying op(FetchItems(src_parent, {"moved.bin"}, *src_host), dst_parent.native() + "/", native_host, opts);
+    op.Start();
+    op.Wait();
+    REQUIRE(chmod(dst_parent.c_str(), 0755) == 0);
+
+    CHECK(op.State() == OperationState::Stopped);
+    REQUIRE(std::filesystem::exists(src_parent / "moved.bin"));
+    CHECK(easy::VFSEasyCompareFiles((src_parent / "moved.bin").c_str(),
+                                    native_host,
+                                    (dir.directory / "payload_ref.bin").c_str(),
+                                    native_host) == 0);
 }
 
 TEST_CASE(PREFIX "Dereferencing symlinks breaks directory symlink cycles cleanly")
