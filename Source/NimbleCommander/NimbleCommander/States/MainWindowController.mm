@@ -360,7 +360,6 @@ static int CountMainWindows()
     if( !m_BigFileViewLoadingQ.Empty() )
         return;
 
-    __weak NCMainWindowController *weak_self = self;
     if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a state
         if( !m_Viewer ) {
             const auto rc = NSMakeRect(0, 0, 100, 100);
@@ -372,13 +371,16 @@ static int CountMainWindows()
                                                     actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
         }
         MainWindowInternalViewerState *const viewer = m_Viewer;
-        m_BigFileViewLoadingQ.Run([weak_self, viewer, _filepath, _host] {
-            if( [viewer openFile:_filepath atVFS:_host] ) {
-                dispatch_to_main_queue([weak_self, viewer] {
-                    if( NCMainWindowController *const strong_self = weak_self )
-                        [strong_self pushState:viewer];
-                });
-            }
+        // The controller is kept alive until the opening is done and is let go on the main queue: destroyed
+        // meanwhile, its m_BigFileViewLoadingQ would wait for this job, which itself may wait for the main
+        // queue (registering the file watch), and the two would deadlock.
+        NCMainWindowController *strong_self = self;
+        m_BigFileViewLoadingQ.Run([strong_self, viewer, _filepath, _host]() mutable {
+            const bool opened = [viewer openFile:_filepath atVFS:_host];
+            dispatch_to_main_queue([keep = std::move(strong_self), viewer, opened] {
+                if( opened )
+                    [keep pushState:viewer];
+            });
         });
     }
     else { // as a window
