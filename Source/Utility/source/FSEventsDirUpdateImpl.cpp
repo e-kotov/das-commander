@@ -259,11 +259,14 @@ uint64_t FSEventsDirUpdateImpl::AddWatchPathImpl(std::string_view _path,
         stream_to_start = w.stream;
     }
 
-    // Retain the stream across the async hop onto m_EventsQueue in case RemoveWatchPathWithTicket
-    // runs immediately and queues StopAndReleaseStreamOnEventsQueue right behind this block.
+    // Retain the stream across the hop onto m_EventsQueue in case RemoveWatchPathWithTicket runs on another
+    // thread and queues StopAndReleaseStreamOnEventsQueue right behind this block. The stream is started
+    // before returning (as before the events moved off the main thread): a change made right after
+    // AddWatchPath() returns must be reported, and a stream starts with events from its start on.
+    // Nothing waits for the caller's thread on m_EventsQueue, so the synchronous hop cannot deadlock.
     FSEventStreamRetain(stream_to_start);
     dispatch_queue_t q = m_EventsQueue;
-    dispatch_async(q, ^{
+    dispatch_sync(q, ^{
       FSEventStreamSetDispatchQueue(stream_to_start, q);
       if( !FSEventStreamStart(stream_to_start) )
           Log::Error("FSEventStreamStart failed to start");
