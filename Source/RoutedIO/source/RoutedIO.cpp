@@ -139,20 +139,23 @@ public:
             return false;
         }
 
-        m_AuthRef = auth_ref;
         std::array<std::byte, 32> ext_bytes{};
         memcpy(ext_bytes.data(), &ext_form, sizeof(ext_form));
+        const std::lock_guard<std::mutex> guard(m_AuthLock);
+        m_AuthRef = auth_ref;
         m_AuthExternal = ext_bytes;
         return true;
     }
 
     [[nodiscard]] std::optional<std::array<std::byte, 32>> ExternalizedAuth() const noexcept override
     {
+        const std::lock_guard<std::mutex> guard(m_AuthLock);
         return m_AuthExternal;
     }
 
     void ClearAuth() noexcept override
     {
+        const std::lock_guard<std::mutex> guard(m_AuthLock);
         m_AuthExternal.reset();
         if( m_AuthRef != nullptr ) {
             AuthorizationFree(m_AuthRef, kAuthorizationFlagDefaults);
@@ -170,6 +173,7 @@ public:
     HelperTimeouts Timeouts() override { return {}; }
 
 private:
+    mutable std::mutex m_AuthLock;
     AuthorizationRef m_AuthRef = nullptr;
     std::optional<std::array<std::byte, 32>> m_AuthExternal;
 };
@@ -405,10 +409,12 @@ void RoutedIO::TurnOff()
     const std::lock_guard<std::mutex> lifecycle_guard(m_LifecycleLock);
     Log::Info("RoutedIO::Turnoff() called");
 
-    Disconnect();
-    m_Enabled = false;
-    m_RequiresApproval = false;
+    // Cleared before disconnecting: a reconnect running on another thread checks it before publishing its
+    // connection, so it either sees it cleared or publishes before Disconnect() and is disconnected here.
     m_AuthenticatedAsAdmin = false;
+    m_Enabled = false;
+    Disconnect();
+    m_RequiresApproval = false;
     m_Backend->ClearAuth();
 
     Log::Info("RoutedIO enabled={}", m_Enabled.load());
@@ -505,9 +511,15 @@ bool RoutedIO::Connect(bool *_timed_out)
 
     {
         const std::lock_guard<std::mutex> guard(m_ConnectionState->lock);
-        m_ConnectionState->connection = connection;
+        if( m_AuthenticatedAsAdmin ) {
+            m_ConnectionState->connection = connection;
+            return true;
+        }
     }
-    return true;
+    // Admin Mode was turned off while this connection was being authenticated.
+    xpc_connection_cancel(connection);
+    xpc_release(connection);
+    return false;
 }
 
 bool RoutedIO::ConnectionAvailable()
