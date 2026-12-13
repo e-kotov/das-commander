@@ -64,6 +64,7 @@ public:
     struct PreparedLoad {
         VFSListingPtr listing;
         PanelType type = PanelType::Directory;
+        struct SortMode custom_sort_mode;
         HardFilter hard_filtering;
         TextualFilter soft_filtering;
         std::vector<ItemVolatileData> volatile_data;
@@ -74,6 +75,8 @@ public:
         std::vector<QuickSearchHighlight> highlights;
         Statistics statistics;
         TreeState tree; // Das Commander: expandable folders
+        bool is_reload = false;
+        uint64_t reloaded_from_selection_generation = 0;
     };
 
     /**
@@ -101,12 +104,13 @@ public:
         VFSListingPtr listing;
         std::vector<ItemVolatileData> volatile_data;
         std::vector<unsigned> entries_by_raw_name;
-        SortMode sort_mode;
+        struct SortMode sort_mode;
         HardFilter hard_filtering;
         TextualFilter soft_filtering;
         PanelType type = PanelType::Directory;
         TreeState tree;                      // Das Commander: expandable folders
         bool allow_mixed_uniformity = false; // Das Commander: set by ReLoadTree() only
+        uint64_t selection_generation = 0;
     };
 
     /**
@@ -460,6 +464,7 @@ private:
     // Allocated only while a quick search is highlighting something.
     std::vector<QuickSearchHighlight> m_Highlights;
     uint64_t m_CalculatedSizesGeneration = 0;
+    uint64_t m_SelectionMutationCounter = 0;
     struct SortMode m_CustomSortMode;
     HardFilter m_HardFiltering;
     TextualFilter m_SoftFiltering;

@@ -62,6 +62,12 @@
     ],
     "manual": "Run 3rd_Party/libghostty-vt/bootstrap.sh, build with DAS_ENABLE_GHOSTTY=1, enable the Ghostty backend in Settings -> Terminal (or DAS_TERMINAL_BACKEND=ghostty), and verify full-window, opposite-panel, overlapped/below-panel, and external-editor terminal modes: prompt/CWD tracking, idle !command (including refusal on busy or partially typed prompts), folder synchronization, occupied row bottom anchoring, window/split resize (stty size), typing/IME/routed keystrokes, scrollback/trackpad/scrollbar scrolling, copy/paste, and toggling back to Legacy. Close a window while full-window, opposite-panel, and overlapped shells are producing output, then repeat with each hidden. In full-window mode, type exit in each backend and confirm the same window restores its file panels in their previous folders. Hide and reopen a running shell to check that it stays alive."
   },
+  "Legacy terminal fixes from Nimble Commander-Fork": {
+    "tests": [
+      "Source/Term/tests/LegacyTermView_UT.mm"
+    ],
+    "manual": "With the Legacy terminal backend, run a program that tracks the mouse (for example mc or vim with mouse=a): clicks reach it, Option-drag selects text locally instead, and dragging past the terminal edges keeps reporting edge cells. With a block cursor, the character under the cursor (also a wide one) stays readable. Change the font in Settings -> Terminal with a full-window shell open: the rows follow without a window resize and the top line stays visible. Close windows and hide the overlapped terminal and the external editor while they produce output."
+  },
   "Archive editing": {
     "tests": [
       "Source/VFS/tests/ArchiveUpdater_UT.cpp"
@@ -154,5 +160,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/ModernSettings_UT.mm"
     ],
     "manual": "Open Settings (Cmd-,) and step through all 15 panes in both light and dark appearance: General, Themes, Language, Behaviour, Layouts, Presentation, Quick Search, Tags, Viewer, Viewer Modes, Editors, Terminal, Compression, Tools, and Hotkeys. Verify grouped cards fill the detail width cleanly without dead center-column margins, resize the Settings window narrower and wider to verify responsive reflow and vertical growth of list/table panes, toggle switches and verify changes persist, open modal sheets (Choose operations, Themes automatic switching/import, Editors new editor), and test Settings search for items across cards, popup values, and subtitles."
+  },
+  "Single-pane mode and a kept panel divider position": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FilePanelMainSplitView_UT.mm"
+    ],
+    "manual": "Drag the panel divider to about a third, resize the window narrower and wider several times and confirm the divider returns to the same proportion. Collapse the left and then the right panel with View > Panels Position (move left or right until a panel hides), resize the window, expand the panel again and confirm the earlier proportion is restored."
   }
 }

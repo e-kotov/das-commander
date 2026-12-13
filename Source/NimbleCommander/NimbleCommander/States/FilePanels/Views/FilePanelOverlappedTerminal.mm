@@ -123,28 +123,27 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         m_TermScrollViewBottom = [m_TermScrollView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];
         m_TermScrollViewBottom.active = true;
 
-        auto task_ptr = m_Task.get();
-
         // input translator
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
-        m_InputTranslator->SetOuput([weak_self, task_ptr](std::span<const std::byte> _bytes) {
-            if( FilePanelOverlappedTerminal *const me = weak_self ) {
-                if( !_bytes.empty() ) {
-                    if( _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
-                        task_ptr->State() == ShellTask::TaskState::Shell ) {
-                        me->m_HasUserInputSincePrompt.store(false, std::memory_order_release);
-                    }
-                    else {
-                        me->m_HasUserInputSincePrompt.store(true, std::memory_order_release);
-                    }
-                    // Text typed at the prompt would become a part of a command from the command line.
-                    me->m_TypedAtPrompt.Typed(
-                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                        task_ptr->State() == ShellTask::TaskState::Shell,
-                        _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || task_ptr->IsAtIdlePrompt());
+        m_InputTranslator->SetOuput([weak_self](std::span<const std::byte> _bytes) {
+            FilePanelOverlappedTerminal *const me = weak_self;
+            if( me == nil || !me->m_Task )
+                return;
+            if( !_bytes.empty() ) {
+                if( _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
+                    me->m_Task->State() == ShellTask::TaskState::Shell ) {
+                    me->m_HasUserInputSincePrompt.store(false, std::memory_order_release);
                 }
+                else {
+                    me->m_HasUserInputSincePrompt.store(true, std::memory_order_release);
+                }
+                // Text typed at the prompt would become a part of a command from the command line.
+                me->m_TypedAtPrompt.Typed(
+                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
+                    me->m_Task->State() == ShellTask::TaskState::Shell,
+                    _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
             }
-            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            me->m_Task->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
 
         // parser
@@ -154,25 +153,29 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
         // interpreter
         m_Interpreter = std::make_unique<InterpreterImpl>(m_TermScrollView.screen);
-        m_Interpreter->SetOuput([=](std::span<const std::byte> _bytes) {
-            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+        m_Interpreter->SetOuput([weak_self](std::span<const std::byte> _bytes) {
+            if( FilePanelOverlappedTerminal *const me = weak_self; me != nil && me->m_Task )
+                me->m_Task->WriteChildInput(
+                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
         m_Interpreter->SetBell([] { NSBeep(); });
         m_Interpreter->SetTitle([](const std::string &, Interpreter::TitleKind) { /* deliberately nothing*/ });
         m_Interpreter->SetInputTranslator(m_InputTranslator.get());
         m_Interpreter->SetShowCursorChanged([weak_self](bool _show) {
-            FilePanelOverlappedTerminal *const me = weak_self;
-            me->m_TermScrollView.view.showCursor = _show;
+            if( FilePanelOverlappedTerminal *const me = weak_self )
+                me->m_TermScrollView.view.showCursor = _show;
         });
         m_Interpreter->SetRequstedMouseEventsChanged([weak_self](Interpreter::RequestedMouseEvents _events) {
-            FilePanelOverlappedTerminal *const me = weak_self;
-            me->m_TermScrollView.view.mouseEvents = _events;
+            if( FilePanelOverlappedTerminal *const me = weak_self )
+                me->m_TermScrollView.view.mouseEvents = _events;
         });
         m_Interpreter->SetScreenResizeAllowed(false);
 
         [m_TermScrollView.view AttachToInputTranslator:m_InputTranslator.get()];
         m_TermScrollView.onScreenResized = [weak_self](int _sx, int _sy) {
             FilePanelOverlappedTerminal *const me = weak_self;
+            if( me == nil )
+                return;
             me->m_Interpreter->NotifyScreenResized();
             me->m_Task->ResizeWindow(_sx, _sy);
         };
@@ -182,13 +185,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (void)dealloc
 {
-    if( m_Task ) {
-        m_Task->SetOnChildOutput({});
-        m_Task->SetOnPwdPrompt({});
-        m_Task->SetOnStateChange({});
-        m_Task->Terminate();
-    }
-    [m_GhosttyHost clearCallbacks];
+    [self teardownTerminal];
 }
 
 - (bool)setupGhosttyTerminalIfSelected
@@ -562,11 +559,24 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     m_OnLongTaskFinished = {};
     m_OnShellDied = {};
     m_PendingChDir.clear();
+    [self teardownTerminal];
+}
+
+// Stops the shell and detaches every callback that could reach this object or its task, so that a view or
+// a queued block outliving the terminal finds nothing to call.
+- (void)teardownTerminal
+{
     if( m_Task ) {
         m_Task->SetOnChildOutput({});
         m_Task->SetOnPwdPrompt({});
         m_Task->SetOnStateChange({});
         m_Task->Terminate();
+    }
+    if( m_InputTranslator )
+        m_InputTranslator->SetOuput({});
+    if( m_TermScrollView ) {
+        [m_TermScrollView.view AttachToInputTranslator:nullptr];
+        m_TermScrollView.onScreenResized = nil;
     }
     [m_GhosttyHost clearCallbacks];
 }
@@ -580,6 +590,11 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
+
+    if( !Task::IsSafeForShellFeed(_input) ) {
+        NSBeep();
+        return;
+    }
 
     auto esc = Task::EscapeShellFeed(_input);
     if( !esc.empty() ) {

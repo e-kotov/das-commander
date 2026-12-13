@@ -9,6 +9,7 @@
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "Terminal/ShellState.h"
 #include <NimbleCommander/States/Terminal/TerminalLaunch.h>
+#include <Term/Task.h>
 #include "FilePanels/Helpers/PanelCommandLine.h"
 #include "Terminal/ExternalEditorState.h"
 #include "InternalViewer/MainWindowInternalViewerState.h"
@@ -359,42 +360,45 @@ static int CountMainWindows()
     if( !m_BigFileViewLoadingQ.Empty() )
         return;
 
-    m_BigFileViewLoadingQ.Run([=] {
-        if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a state
-            if( !m_Viewer )
-                dispatch_sync(dispatch_get_main_queue(), [&] {
-                    const auto rc = NSMakeRect(0, 0, 100, 100);
-                    const auto viewer_factory = [](NSRect rc) { return [NCAppDelegate.me makeViewerWithFrame:rc]; };
-                    const auto ctrl = [NCAppDelegate.me makeViewerController];
-                    m_Viewer =
-                        [[MainWindowInternalViewerState alloc] initWithFrame:rc
-                                                               viewerFactory:viewer_factory
-                                                                  controller:ctrl
-                                                     actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
-                });
-            if( [m_Viewer openFile:_filepath atVFS:_host] ) {
-                dispatch_to_main_queue([=] { [self pushState:m_Viewer]; });
-            }
+    if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a state
+        if( !m_Viewer ) {
+            const auto rc = NSMakeRect(0, 0, 100, 100);
+            const auto viewer_factory = [](NSRect rect) { return [NCAppDelegate.me makeViewerWithFrame:rect]; };
+            const auto ctrl = [NCAppDelegate.me makeViewerController];
+            m_Viewer = [[MainWindowInternalViewerState alloc] initWithFrame:rc
+                                                              viewerFactory:viewer_factory
+                                                                 controller:ctrl
+                                                    actionsShortcutsManager:NCAppDelegate.me.actionsShortcutsManager];
         }
-        else { // as a window
-            if( auto *const ex_window = [NCAppDelegate.me findInternalViewerWindowForPath:_filepath onVFS:_host] ) {
-                // already has this one
-                dispatch_to_main_queue([=] { [ex_window showWindow:self]; });
-            }
-            else {
-                InternalViewerWindowController *window = nil;
-                dispatch_sync(dispatch_get_main_queue(), [&] {
-                    window = [NCAppDelegate.me retrieveInternalViewerWindowForPath:_filepath onVFS:_host];
-                });
-                const auto opening_result = [window performBackgrounOpening];
-                dispatch_to_main_queue([=] {
-                    if( opening_result ) {
-                        [window showAsFloatingWindow];
-                    }
-                });
-            }
+        MainWindowInternalViewerState *const viewer = m_Viewer;
+        // The controller is kept alive until the opening is done and is let go on the main queue: destroyed
+        // meanwhile, its m_BigFileViewLoadingQ would wait for this job, which itself may wait for the main
+        // queue (registering the file watch), and the two would deadlock.
+        NCMainWindowController *strong_self = self;
+        m_BigFileViewLoadingQ.Run([strong_self, viewer, _filepath, _host]() mutable {
+            const bool opened = [viewer openFile:_filepath atVFS:_host];
+            dispatch_to_main_queue([keep = std::move(strong_self), viewer, opened] {
+                if( opened )
+                    [keep pushState:viewer];
+            });
+        });
+    }
+    else { // as a window
+        if( auto *const ex_window = [NCAppDelegate.me findInternalViewerWindowForPath:_filepath onVFS:_host] ) {
+            [ex_window showWindow:self];
+            return;
         }
-    });
+        InternalViewerWindowController *const window = [NCAppDelegate.me retrieveInternalViewerWindowForPath:_filepath
+                                                                                                       onVFS:_host];
+        m_BigFileViewLoadingQ.Run([window] {
+            const auto opening_result = [window performBackgrounOpening];
+            dispatch_to_main_queue([window, opening_result] {
+                if( opening_result ) {
+                    [window showAsFloatingWindow];
+                }
+            });
+        });
+    }
 }
 
 - (bool)showIntegratedTerminal:(const std::string &)_cwd
@@ -457,6 +461,23 @@ static int CountMainWindows()
 
 - (void)requestTerminalExecution:(const char *)_filename at:(const char *)_cwd withParameters:(const char *)_params
 {
+    if( _filename == nullptr || _filename[0] == '\0' ) {
+        NSBeep();
+        return;
+    }
+    const std::string_view filename{_filename};
+    if( filename.contains('/') || !nc::term::Task::IsSafeForShellFeed(filename) ||
+        (_cwd != nullptr && !nc::term::Task::IsSafeForShellFeed(_cwd)) ||
+        (_params != nullptr && !nc::term::Task::IsSafeForShellFeed(_params)) ) {
+        NSBeep();
+        return;
+    }
+
+    if( m_Terminal != nil && m_Terminal.isShellAlive && m_Terminal.commandLineRefusal.has_value() ) {
+        NSBeep();
+        return;
+    }
+
     if( [self showIntegratedTerminal:_cwd ? std::string(_cwd) : std::string{}] )
         [m_Terminal execute:_filename at:_cwd parameters:_params];
 }
@@ -507,10 +528,27 @@ static int CountMainWindows()
 {
     dispatch_assert_main_queue();
 
+    if( _binary_path.empty() || !nc::term::Task::IsSafeForShellFeed(_binary_path.native()) ||
+        std::ranges::any_of(_params,
+                            [](const std::string &_arg) { return !nc::term::Task::IsSafeForShellFeed(_arg); }) ) {
+        NSBeep();
+        return;
+    }
+
+    if( m_Terminal != nil && m_Terminal.isShellAlive && m_Terminal.commandLineRefusal.has_value() ) {
+        NSBeep();
+        return;
+    }
+
     std::filesystem::path target_wd;
     if( PanelController *pc = m_PanelState.activePanelController )
         if( pc.isUniform && pc.vfs->IsNativeFS() )
             target_wd = pc.currentDirectoryPath;
+
+    if( !target_wd.empty() && !nc::term::Task::IsSafeForShellFeed(target_wd.native()) ) {
+        NSBeep();
+        return;
+    }
 
     if( [self showIntegratedTerminal:target_wd.native()] )
         [m_Terminal executeWithFullPath:_binary_path andArguments:_params at:target_wd];

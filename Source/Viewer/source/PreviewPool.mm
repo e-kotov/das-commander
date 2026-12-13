@@ -322,10 +322,24 @@ PreviewKind KindOf(const FileIdentity &_file)
     [self cancelPending];
     NSURL *const volume = _notification.userInfo[NSWorkspaceVolumeURLKey];
     struct stat st;
-    if( const char *const path = volume.fileSystemRepresentation; path && stat(path, &st) == 0 )
-        [self drop:m_Kept.RemoveOnDevice(static_cast<uint64_t>(st.st_dev)) reason:"volume ejected"];
-    else // Which views are on it is unknown: none may keep the volume busy.
+    if( const char *const path = volume.fileSystemRepresentation; path && stat(path, &st) == 0 ) {
+        const auto device = static_cast<uint64_t>(st.st_dev);
+        [self drop:m_Kept.RemoveOnDevice(device) reason:"volume ejected"];
+        // Other observers of the same notification (a Viewer letting go of its file) may hand a preview
+        // of that volume to the pool after this one ran: look again once they all have.
+        __weak NCViewerPreviewPool *const weak_self = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if( NCViewerPreviewPool *const me = weak_self )
+              [me drop:me->m_Kept.RemoveOnDevice(device) reason:"volume ejected"];
+        });
+    }
+    else { // Which views are on it is unknown: none may keep the volume busy.
         [self dropAll:"volume ejected"];
+        __weak NCViewerPreviewPool *const weak_self = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+          [weak_self dropAll:"volume ejected"];
+        });
+    }
 }
 
 // A background load queued from a window that is closing is no longer wanted.

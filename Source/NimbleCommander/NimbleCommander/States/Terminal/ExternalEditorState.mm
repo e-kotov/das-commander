@@ -79,11 +79,10 @@ using namespace nc::term;
                                                                      metrics:nil
                                                                        views:views]];
 
-        auto task_raw_ptr = m_Task.get();
-
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
-        m_InputTranslator->SetOuput([=](std::span<const std::byte> _bytes) {
-            task_raw_ptr->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
+        m_InputTranslator->SetOuput([weak_self](std::span<const std::byte> _bytes) {
+            if( NCTermExternalEditorState *const me = weak_self; me != nil && me->m_Task )
+                me->m_Task->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
         });
 
         ParserImpl::Params parser_params;
@@ -104,31 +103,35 @@ using namespace nc::term;
         });
 
         m_Interpreter = std::make_unique<InterpreterImpl>(m_TermScrollView.screen);
-        m_Interpreter->SetOuput([=](std::span<const std::byte> _bytes) {
-            task_raw_ptr->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
+        m_Interpreter->SetOuput([weak_self](std::span<const std::byte> _bytes) {
+            if( NCTermExternalEditorState *const me = weak_self; me != nil && me->m_Task )
+                me->m_Task->WriteChildInput(static_cast<const void *>(_bytes.data()), _bytes.size());
         });
         m_Interpreter->SetBell([] { NSBeep(); });
         m_Interpreter->SetTitle([weak_self](const std::string &_title, Interpreter::TitleKind) {
             dispatch_to_main_queue([weak_self, _title] {
-                NCTermExternalEditorState *const me = weak_self;
-                me->m_Title = _title;
-                [me updateTitle];
+                if( NCTermExternalEditorState *const me = weak_self ) {
+                    me->m_Title = _title;
+                    [me updateTitle];
+                }
             });
         });
         m_Interpreter->SetInputTranslator(m_InputTranslator.get());
         m_Interpreter->SetShowCursorChanged([weak_self](bool _show) {
-            NCTermExternalEditorState *const me = weak_self;
-            me->m_TermScrollView.view.showCursor = _show;
+            if( NCTermExternalEditorState *const me = weak_self )
+                me->m_TermScrollView.view.showCursor = _show;
         });
         m_Interpreter->SetRequstedMouseEventsChanged([weak_self](Interpreter::RequestedMouseEvents _events) {
-            NCTermExternalEditorState *const me = weak_self;
-            me->m_TermScrollView.view.mouseEvents = _events;
+            if( NCTermExternalEditorState *const me = weak_self )
+                me->m_TermScrollView.view.mouseEvents = _events;
         });
         m_Interpreter->SetScreenResizeAllowed(false);
 
         [m_TermScrollView.view AttachToInputTranslator:m_InputTranslator.get()];
         m_TermScrollView.onScreenResized = [weak_self](int _sx, int _sy) {
             NCTermExternalEditorState *const me = weak_self;
+            if( me == nil )
+                return;
             me->m_Interpreter->NotifyScreenResized();
             me->m_Task->ResizeWindow(_sx, _sy);
         };
@@ -138,8 +141,21 @@ using namespace nc::term;
 
 - (void)dealloc
 {
+    [self teardownTerminal];
+}
+
+// Stops the editor and detaches every callback that could reach this object or its task, so that a view or
+// a queued block outliving the terminal finds nothing to call.
+- (void)teardownTerminal
+{
     if( m_Task )
         m_Task->Terminate();
+    if( m_InputTranslator )
+        m_InputTranslator->SetOuput({});
+    if( m_TermScrollView ) {
+        [m_TermScrollView.view AttachToInputTranslator:nullptr];
+        m_TermScrollView.onScreenResized = nil;
+    }
     [m_GhosttyHost clearCallbacks];
 }
 
@@ -224,17 +240,13 @@ using namespace nc::term;
 
 - (void)windowStateWillClose
 {
-    if( m_Task )
-        m_Task->Terminate();
-    [m_GhosttyHost clearCallbacks];
+    [self teardownTerminal];
 }
 
 - (void)windowStateDidResign
 {
     m_TopLayoutConstraint.active = false;
-    if( m_Task )
-        m_Task->Terminate();
-    [m_GhosttyHost clearCallbacks];
+    [self teardownTerminal];
 }
 
 - (void)updateTitle

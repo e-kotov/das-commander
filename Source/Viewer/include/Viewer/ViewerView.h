@@ -51,6 +51,11 @@ class SettingsStorage;
 - (void)replaceFile:(std::shared_ptr<nc::vfs::FileWindow>)_file;
 
 /**
+ * Releases any QuickLook preview item pointing at an unmounting volume while preserving in-memory Text/Hex state.
+ */
+- (void)releasePreviewForUnmountingMount:(std::string_view)_mount_path;
+
+/**
  * This will reset the current viewer state.
  */
 - (void)detachFromFile;

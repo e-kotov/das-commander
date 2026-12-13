@@ -111,6 +111,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     // Smooth trackpad scroll accumulator and mouse drag selection state (main thread only).
     double m_ScrollPixelAccumulator;
     uint32_t m_PressedMouseButtonsMask;
+    uint32_t m_ForwardedMouseButtonsMask; // buttons whose press was reported to the terminal
     bool m_IsDraggingSelection;
     bool m_DragMoved;
     size_t m_DragAnchorRow;
@@ -142,6 +143,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         m_KeyDownHandledByTextInput = false;
         m_ScrollPixelAccumulator = 0.0;
         m_PressedMouseButtonsMask = 0;
+        m_ForwardedMouseButtonsMask = 0;
         m_IsDraggingSelection = false;
         m_DragMoved = false;
         m_DragAnchorRow = 0;
@@ -550,6 +552,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 - (BOOL)resignFirstResponder
 {
     m_IsFirstResponder = false;
+    m_ForwardedMouseButtonsMask = 0;
     [self viewFocusDidChange];
     return YES;
 }
@@ -941,6 +944,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     const CGPoint content_pt = [self contentPointForEvent:_event];
     if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
         m_IsDraggingSelection = false;
+        m_ForwardedMouseButtonsMask |= (1u << 0u);
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_PRESS,
                                     GHOSTTY_MOUSE_BUTTON_LEFT,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -976,7 +980,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         return;
 
     const CGPoint content_pt = [self contentPointForEvent:_event];
-    if( !m_IsDraggingSelection && [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    if( !m_IsDraggingSelection && (m_ForwardedMouseButtonsMask & (1u << 0u)) != 0 ) {
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_MOTION,
                                     GHOSTTY_MOUSE_BUTTON_LEFT,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1008,7 +1012,9 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         return;
     }
 
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    // Release exactly the buttons whose press was reported, whatever Option is doing now.
+    if( (m_ForwardedMouseButtonsMask & (1u << 0u)) != 0 ) {
+        m_ForwardedMouseButtonsMask &= ~(1u << 0u);
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_RELEASE,
                                     GHOSTTY_MOUSE_BUTTON_LEFT,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1023,6 +1029,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         return;
     m_PressedMouseButtonsMask |= (1u << 1u);
     if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+        m_ForwardedMouseButtonsMask |= (1u << 1u);
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_PRESS,
                                     GHOSTTY_MOUSE_BUTTON_RIGHT,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1038,7 +1045,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 {
     if( m_Adapter == nullptr )
         return;
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    if( (m_ForwardedMouseButtonsMask & (1u << 1u)) != 0 ) {
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_MOTION,
                                     GHOSTTY_MOUSE_BUTTON_RIGHT,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1052,7 +1059,9 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     m_PressedMouseButtonsMask &= ~(1u << 1u);
     if( m_Adapter == nullptr )
         return;
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    // Release exactly the buttons whose press was reported, whatever Option is doing now.
+    if( (m_ForwardedMouseButtonsMask & (1u << 1u)) != 0 ) {
+        m_ForwardedMouseButtonsMask &= ~(1u << 1u);
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_RELEASE,
                                     GHOSTTY_MOUSE_BUTTON_RIGHT,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1067,6 +1076,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
         return;
     m_PressedMouseButtonsMask |= (1u << 2u);
     if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+        m_ForwardedMouseButtonsMask |= (1u << 2u);
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_PRESS,
                                     GHOSTTY_MOUSE_BUTTON_MIDDLE,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1079,7 +1089,7 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
 {
     if( m_Adapter == nullptr )
         return;
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    if( (m_ForwardedMouseButtonsMask & (1u << 2u)) != 0 ) {
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_MOTION,
                                     GHOSTTY_MOUSE_BUTTON_MIDDLE,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),
@@ -1093,7 +1103,9 @@ bool IsFunctionKeyPrivateUse(uint32_t _cp) noexcept
     m_PressedMouseButtonsMask &= ~(1u << 2u);
     if( m_Adapter == nullptr )
         return;
-    if( [self shouldForwardMouseToTerminalForEvent:_event] ) {
+    // Release exactly the buttons whose press was reported, whatever Option is doing now.
+    if( (m_ForwardedMouseButtonsMask & (1u << 2u)) != 0 ) {
+        m_ForwardedMouseButtonsMask &= ~(1u << 2u);
         m_Adapter->HandleMouseEvent(GHOSTTY_MOUSE_ACTION_RELEASE,
                                     GHOSTTY_MOUSE_BUTTON_MIDDLE,
                                     GhosttyVTAdapter::GhosttyModsFromNSEventFlags(_event.modifierFlags),

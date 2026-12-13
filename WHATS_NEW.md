@@ -1,5 +1,50 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Parent (`..`) entry in symlinked directories.** Entering a symlinked folder such as `/tmp` now
+  shows `..` as a directory (`Up`) and navigates up when pressing `Return`, instead of treating `..`
+  as a symlink and opening the folder in Finder.
+
+Ported from Nimble Commander-Fork's 2.0.2 hardening work:
+
+- **Return and double-click no longer run scripts in the built-in terminal.** Pressing `Return` or
+  double-clicking an executable file now hands it to its default app, like any other file. To run it
+  in the built-in terminal, use the new **File → Execute in Terminal** command (also in the context
+  menu and the Command Palette). Files downloaded from the internet ask for confirmation first, and
+  nothing is sent to a terminal prompt that already has typed input.
+- **Safer file operations.** Overwriting a file writes the new copy next to it and swaps it in only
+  when complete, so a failed copy no longer leaves a truncated file. Moves between volumes ask the
+  disk to write the copy out before deleting the source, and keep the source if that fails. Batch
+  renames that swap or chain names (`a → b, b → c`) now work instead of failing halfway. Changing
+  permissions or owners no longer follows symbolic links.
+- **Admin Mode.** The privileged helper now checks the administrator authorization itself and no
+  longer follows symbolic links when changing owners, modes or dates. After updating, the helper is
+  registered again the first time Admin Mode is used.
+- **Ejecting disks.** The Viewer (including Table mode and kept Quick Look previews), the Quick Look
+  panel and the folder caches let go of files on a volume that is being ejected, so they no longer
+  block the eject.
+- **Faster and steadier panels.** Quick search filters large folders faster, folder sizes are
+  calculated in parallel, file-system change notifications are handled off the main thread, and
+  Finder tags are read without opening files. Selections and sort orders changed while a folder
+  reloads are kept.
+- **Viewer.** Local files are read without holding them open, syntax highlighting reuses one
+  connection to its helper, and searching in a file no longer misses matches across chunk
+  boundaries.
+- **Panel divider.** A divider you moved keeps its position when the window is resized.
+- **Terminal fixes from Nimble Commander-Fork.** In the Legacy terminal, holding **Option** while
+  clicking or dragging selects text even when the running program tracks the mouse, mouse reports
+  stay inside the terminal grid when you drag past its edges, and the character under a block
+  cursor is drawn in the background color so it stays readable. In both backends, pressing or
+  releasing **Option** during a click no longer leaves the program with a press and no release,
+  and a block cursor on a wide (for example Chinese) character covers both of its columns.
+  Closing a terminal now detaches its view, so late input can no longer reach a closed shell.
+  In the Ghostty terminal, clicks and scrolls reported to a program land on the column under the
+  pointer even when the font's character width is not a whole number of pixels (before, they
+  drifted by one column every 20 or so columns). The Legacy terminal no longer gets a row more
+  than it shows (which hid its top line), follows a font change in **Settings → Terminal**
+  without a window resize, and scrolls fully to the bottom.
+
 ## Version 2.6.0
 
 - **Modern macOS System Settings layout across all Settings panes.** Replaced the narrow centered

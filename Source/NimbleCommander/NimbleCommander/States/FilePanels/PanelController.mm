@@ -839,7 +839,7 @@ namespace {
 {
     Log::Debug("[PanelController refreshPanelIncrementallyWithChangedNames] {} name(s)", _names.size());
 
-    if( m_FlatView || !self.isUniform || _names.size() > 128 ) {
+    if( m_FlatView || !self.isUniform || _names.size() > 2048 ) {
         [self refreshPanel];
         return;
     }
@@ -1165,6 +1165,7 @@ namespace {
         const auto fetch_flags = m_VFSFetchingFlags | (_force ? VFSFlags::F_ForceRefresh : 0);
         const auto dirpath = m_Data.DirectoryPathWithTrailingSlash();
         const auto vfs = self.vfs;
+        const uint64_t expected_epoch = m_NavigationEpoch.load();
         // the model is main-thread-only, so its state is captured here and the heavy merging is
         // done on the reloading queue
         const auto snapshot = std::make_shared<data::Model::ReloadSnapshot>(m_Data.SnapshotForReload());
@@ -1190,7 +1191,7 @@ namespace {
                 }
             }
             dispatch_to_main_queue([=] {
-                if( self.currentDirectoryPath != dirpath ) {
+                if( m_NavigationEpoch.load() != expected_epoch || self.currentDirectoryPath != dirpath ) {
                     Log::Debug(
                         "[PanelController refreshPanelDiscardingCaches]: discarding a stale request to refresh '{}'",
                         dirpath);
@@ -1212,13 +1213,22 @@ namespace {
         });
     }
     else {
+        const VFSListingPtr captured_listing = m_Data.ListingPtr();
+        const uint64_t expected_epoch = m_NavigationEpoch.load();
+        if( !captured_listing )
+            return;
         m_DirectoryReLoadingQ.Run([=] {
             if( m_DirectoryReLoadingQ.IsStopped() )
                 return;
             const auto listing = VFSListing::ProduceUpdatedTemporaryPanelListing(
-                m_Data.Listing(), [&] { return m_DirectoryReLoadingQ.IsStopped(); });
-            if( listing )
-                dispatch_to_main_queue([=] { [self reloadRefreshedListing:listing]; });
+                *captured_listing, [&] { return m_DirectoryReLoadingQ.IsStopped(); });
+            if( listing ) {
+                dispatch_to_main_queue([=] {
+                    if( m_NavigationEpoch.load() != expected_epoch || m_Data.ListingPtr() != captured_listing )
+                        return;
+                    [self reloadRefreshedListing:listing];
+                });
+            }
         });
     }
 }
@@ -1428,6 +1438,21 @@ namespace {
         return;
     m_Data.CustomFlagsSelectSorted(_index, _selected);
     [m_View volatileDataChanged];
+}
+
+- (void)deselectItemsAtSortedIndices:(std::span<const int>)_indices
+{
+    bool changed = false;
+    for( const int index : _indices ) {
+        if( index < 0 )
+            continue;
+        if( !m_Data.VolatileDataAtSortPosition(index).is_selected() )
+            continue;
+        m_Data.CustomFlagsSelectSorted(index, false);
+        changed = true;
+    }
+    if( changed )
+        [m_View volatileDataChanged];
 }
 
 - (void)onPathChanged
@@ -2234,10 +2259,23 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
 - (void)loadListing:(const VFSListingPtr &)_listing navigationEpoch:(uint64_t)_epoch
 {
+    [self loadListing:_listing navigationEpoch:_epoch preserveFlatView:false];
+}
+
+- (void)loadListing:(const VFSListingPtr &)_listing
+     navigationEpoch:(uint64_t)_epoch
+    preserveFlatView:(bool)_preserve_flat_view
+{
     dispatch_or_run_in_main_queue([=] {
         if( _epoch != m_NavigationEpoch.load() )
             return;
         [self CancelBackgroundOperations]; // clean running operations if any
+        if( !_preserve_flat_view && m_FlatView ) {
+            m_FlatView = false;
+            m_FlatViewHost.reset();
+            m_FlatViewRoot.clear();
+            ++m_FlatViewGeneration;
+        }
         const auto perf_begin = std::chrono::steady_clock::now();
         [self setListingIncomplete:false];
         [m_View savePathState];
@@ -2356,7 +2394,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     const auto request = std::make_shared<DirectoryChangeRequest>();
     request->RequestedDirectory = root;
     request->VFS = host;
-    request->PerformAsynchronous = false;
+    request->PerformAsynchronous = true;
     [self GoToDirWithContext:request];
 }
 
@@ -2480,7 +2518,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
             PanelController *const panel = weak_self;
             if( panel == nil || !panel->m_FlatView || panel->m_FlatViewGeneration != generation )
                 return;
-            [panel loadListing:result.listing];
+            const uint64_t epoch = [panel beginNavigationEpoch];
+            [panel loadListing:result.listing navigationEpoch:epoch preserveFlatView:true];
             // report both an incomplete listing and a listing that silently left cloud-synced
             // directories out
             if( result.truncated || result.skipped_cloud_directories > 0 )

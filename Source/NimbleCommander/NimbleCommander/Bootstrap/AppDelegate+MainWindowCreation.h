@@ -13,6 +13,7 @@
 - (NCMainWindowController *)allocateDefaultMainWindow;
 - (NCMainWindowController *)allocateMainWindowRestoredManually;
 - (NCMainWindowController *)allocateMainWindowRestoredBySystem;
+- (void)purgeQLVFSBridgeIfAllocated;
 
 // Das Commander: also used by the side columns of the Columns view
 - (std::unique_ptr<nc::vfsicon::IconRepository>)allocateIconRepository;

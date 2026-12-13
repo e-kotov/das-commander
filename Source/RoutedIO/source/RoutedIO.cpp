@@ -26,7 +26,7 @@ PosixIOInterface &RoutedIO::Default = IOWrappedCreateProxy();
 
 static const char *g_HelperLabel = "pro.ekotov.dascommander.PrivilegedIOHelper";
 static const char *g_HelperPlistName = "pro.ekotov.dascommander.PrivilegedIOHelper.plist";
-static constexpr int64_t g_ExpectedHelperProtocolVersion = 4;
+static constexpr int64_t g_ExpectedHelperProtocolVersion = 5;
 static constexpr std::string_view g_ExpectedHelperPathSuffix =
     "/Contents/Library/LaunchServices/pro.ekotov.dascommander.PrivilegedIOHelper";
 
@@ -88,6 +88,8 @@ namespace {
 class SystemRoutedIOBackend final : public RoutedIOBackend
 {
 public:
+    ~SystemRoutedIOBackend() override { ClearAuth(); }
+
     bool IsSandboxed() override { return nc::utility::IsThisProcessSandboxed(); }
 
     DaemonServiceStatus QueryDaemonService() override { return QueryDaemonServiceStatus(g_HelperPlistName); }
@@ -104,6 +106,8 @@ public:
 
     bool AuthenticateAsAdmin() override
     {
+        ClearAuth();
+
         // Request to auth as admin
         AuthorizationItem auth_rights_item = {
             .name = kAuthorizationRuleAuthenticateAsAdmin, .valueLength = 0, .value = nullptr, .flags = 0};
@@ -119,12 +123,44 @@ public:
         const AuthorizationFlags flags =
             kAuthorizationFlagInteractionAllowed | kAuthorizationFlagPreAuthorize | kAuthorizationFlagExtendRights;
 
-        const OSStatus status = AuthorizationCreate(&auth_rights, &auth_env, flags, nullptr);
-        if( status != errAuthorizationSuccess ) {
+        AuthorizationRef auth_ref = nullptr;
+        const OSStatus status = AuthorizationCreate(&auth_rights, &auth_env, flags, &auth_ref);
+        if( status != errAuthorizationSuccess || auth_ref == nullptr ) {
             Log::Error("AuthorizationCreate() failed with the error: {}", AuthRCToString(status));
             return false;
         }
+
+        AuthorizationExternalForm ext_form{};
+        static_assert(sizeof(ext_form) == 32);
+        if( const OSStatus ext_rc = AuthorizationMakeExternalForm(auth_ref, &ext_form);
+            ext_rc != errAuthorizationSuccess ) {
+            AuthorizationFree(auth_ref, kAuthorizationFlagDefaults);
+            Log::Error("AuthorizationMakeExternalForm() failed with the error: {}", AuthRCToString(ext_rc));
+            return false;
+        }
+
+        std::array<std::byte, 32> ext_bytes{};
+        memcpy(ext_bytes.data(), &ext_form, sizeof(ext_form));
+        const std::lock_guard<std::mutex> guard(m_AuthLock);
+        m_AuthRef = auth_ref;
+        m_AuthExternal = ext_bytes;
         return true;
+    }
+
+    [[nodiscard]] std::optional<std::array<std::byte, 32>> ExternalizedAuth() const noexcept override
+    {
+        const std::lock_guard<std::mutex> guard(m_AuthLock);
+        return m_AuthExternal;
+    }
+
+    void ClearAuth() noexcept override
+    {
+        const std::lock_guard<std::mutex> guard(m_AuthLock);
+        m_AuthExternal.reset();
+        if( m_AuthRef != nullptr ) {
+            AuthorizationFree(m_AuthRef, kAuthorizationFlagDefaults);
+            m_AuthRef = nullptr;
+        }
     }
 
     xpc_connection_t CreateHelperConnection() override
@@ -135,6 +171,11 @@ public:
     void Sleep(std::chrono::milliseconds _duration) override { std::this_thread::sleep_for(_duration); }
 
     HelperTimeouts Timeouts() override { return {}; }
+
+private:
+    mutable std::mutex m_AuthLock;
+    AuthorizationRef m_AuthRef = nullptr;
+    std::optional<std::array<std::byte, 32>> m_AuthExternal;
 };
 
 } // namespace
@@ -368,10 +409,13 @@ void RoutedIO::TurnOff()
     const std::lock_guard<std::mutex> lifecycle_guard(m_LifecycleLock);
     Log::Info("RoutedIO::Turnoff() called");
 
-    Disconnect();
-    m_Enabled = false;
-    m_RequiresApproval = false;
+    // Cleared before disconnecting: a reconnect running on another thread checks it before publishing its
+    // connection, so it either sees it cleared or publishes before Disconnect() and is disconnected here.
     m_AuthenticatedAsAdmin = false;
+    m_Enabled = false;
+    Disconnect();
+    m_RequiresApproval = false;
+    m_Backend->ClearAuth();
 
     Log::Info("RoutedIO enabled={}", m_Enabled.load());
 }
@@ -383,6 +427,8 @@ bool RoutedIO::SayImAuthenticated(xpc_connection_t _connection, bool *_timed_out
 
     xpc_object_t message = xpc_dictionary_create(nullptr, nullptr, 0);
     xpc_dictionary_set_bool(message, "auth", m_AuthenticatedAsAdmin);
+    if( const auto ext = m_Backend->ExternalizedAuth() )
+        xpc_dictionary_set_data(message, "auth_ext", ext->data(), ext->size());
 
     xpc_object_t reply = SendMessageWithReplyTimeout(_connection, message, m_Backend->Timeouts().auth);
     xpc_release(message);
@@ -465,9 +511,15 @@ bool RoutedIO::Connect(bool *_timed_out)
 
     {
         const std::lock_guard<std::mutex> guard(m_ConnectionState->lock);
-        m_ConnectionState->connection = connection;
+        if( m_AuthenticatedAsAdmin ) {
+            m_ConnectionState->connection = connection;
+            return true;
+        }
     }
-    return true;
+    // Admin Mode was turned off while this connection was being authenticated.
+    xpc_connection_cancel(connection);
+    xpc_release(connection);
+    return false;
 }
 
 bool RoutedIO::ConnectionAvailable()
@@ -486,6 +538,21 @@ xpc_connection_t RoutedIO::Connection()
     if( Connect() ) {
         const std::lock_guard<std::mutex> guard(m_ConnectionState->lock);
         return m_ConnectionState->connection;
+    }
+    return nullptr;
+}
+
+xpc_connection_t RoutedIO::RetainedConnection()
+{
+    {
+        const std::lock_guard<std::mutex> guard(m_ConnectionState->lock);
+        if( m_ConnectionState->connection )
+            return static_cast<xpc_connection_t>(xpc_retain(m_ConnectionState->connection));
+    }
+    if( Connect() ) {
+        const std::lock_guard<std::mutex> guard(m_ConnectionState->lock);
+        if( m_ConnectionState->connection )
+            return static_cast<xpc_connection_t>(xpc_retain(m_ConnectionState->connection));
     }
     return nullptr;
 }

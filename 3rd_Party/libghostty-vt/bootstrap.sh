@@ -71,6 +71,45 @@ fi
 THIN_LIB="${SCRATCH}/libghostty-vt.a"
 lipo "${FAT_LIB}" -thin arm64 -output "${THIN_LIB}"
 
+# Zig bundles its own ___ubsan_* handlers as private externs. Turn them into local symbols so that
+# UBSAN builds resolve those handlers against Clang's runtime instead of Zig's copies. nmedit changes
+# only the listed symbols and keeps the debug information.
+UBSAN_PRIVATE_EXTERN='\) private external .*___ubsan_'
+OBJ_DIR="${SCRATCH}/objs"
+mkdir -p "${OBJ_DIR}"
+(
+    cd "${OBJ_DIR}"
+    members=()
+    while IFS= read -r member; do
+        case "${member}" in
+            __.SYMDEF*) ;;
+            *) members+=("${member}") ;;
+        esac
+    done < <(ar t "${THIN_LIB}")
+    if [ -n "$(printf '%s\n' "${members[@]}" | sort | uniq -d)" ]; then
+        echo "Duplicate member names in ${THIN_LIB}; cannot rebuild it member by member" >&2
+        exit 1
+    fi
+    ar x "${THIN_LIB}"
+    chmod u+rw "${members[@]}"
+    for obj in "${members[@]}"; do
+        symbols="$(nm -m "${obj}")"
+        ubsan_symbols="$(grep -E "${UBSAN_PRIVATE_EXTERN}" <<<"${symbols}" | awk '{print $NF}' || true)"
+        [ -z "${ubsan_symbols}" ] && continue
+        printf '%s\n' "${ubsan_symbols}" > "${obj}.ubsan"
+        nmedit -R "${obj}.ubsan" "${obj}" -o "${obj}.localized"
+        mv "${obj}.localized" "${obj}"
+    done
+    rm -f "${THIN_LIB}"
+    libtool -static -o "${THIN_LIB}" "${members[@]}"
+)
+lib_symbols="$(nm -m "${THIN_LIB}")"
+remaining_ubsan="$(grep -cE "${UBSAN_PRIVATE_EXTERN}" <<<"${lib_symbols}" || true)"
+if [ "${remaining_ubsan}" -ne 0 ]; then
+    echo "${remaining_ubsan} ___ubsan_* handlers are still private externs in ${THIN_LIB}" >&2
+    exit 1
+fi
+
 # Verify every arm64 archive member matches the macOS 13.0 deployment target.
 OBJ_CHECK="${SCRATCH}/objcheck"
 mkdir -p "${OBJ_CHECK}"

@@ -106,7 +106,6 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
         m_InitalWD = nc::base::CommonPaths::Home();
 
         m_Task = std::make_unique<ShellTask>();
-        auto task_ptr = m_Task.get();
 
         if( [self setupGhosttyTerminalIfSelected] ) {
             self.wantsLayer = true;
@@ -133,20 +132,23 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
                                                                        views:views]];
 
         m_InputTranslator = std::make_unique<InputTranslatorImpl>();
-        m_InputTranslator->SetOuput([weak_self, task_ptr](std::span<const std::byte> _bytes) {
-            if( NCTermShellState *const me = weak_self; me != nil && !_bytes.empty() ) {
+        m_InputTranslator->SetOuput([weak_self](std::span<const std::byte> _bytes) {
+            NCTermShellState *const me = weak_self;
+            if( me == nil || !me->m_Task )
+                return;
+            if( !_bytes.empty() ) {
                 // Text typed at the prompt would become a part of a command line typed from the panels.
                 me->m_TypedAtPrompt.Typed(
                     std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                    task_ptr->State() == ShellTask::TaskState::Shell,
-                    _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || task_ptr->IsAtIdlePrompt());
+                    me->m_Task->State() == ShellTask::TaskState::Shell,
+                    _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
                 // The user takes over: a command line from the panels waiting for the first prompt is given up.
                 dispatch_or_run_in_main_queue([weak_self] {
                     if( NCTermShellState *const strong = weak_self )
                         [strong finishPendingCommandLine:RunResult::TextAtPrompt];
                 });
             }
-            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+            me->m_Task->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
 
         ParserImpl::Params parser_params;
@@ -154,8 +156,10 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
         m_Parser = std::make_unique<ParserImpl>(parser_params);
 
         m_Interpreter = std::make_unique<InterpreterImpl>(m_TermScrollView.screen);
-        m_Interpreter->SetOuput([=](std::span<const std::byte> _bytes) {
-            task_ptr->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
+        m_Interpreter->SetOuput([weak_self](std::span<const std::byte> _bytes) {
+            if( NCTermShellState *const me = weak_self; me != nil && me->m_Task )
+                me->m_Task->WriteChildInput(
+                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
         m_Interpreter->SetBell([] { NSBeep(); });
         m_Interpreter->SetTitle([weak_self](const std::string &_title, Interpreter::TitleKind _kind) {
@@ -171,25 +175,29 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
         });
         m_Interpreter->SetInputTranslator(m_InputTranslator.get());
         m_Interpreter->SetShowCursorChanged([weak_self](bool _show) {
-            NCTermShellState *const me = weak_self;
-            me->m_TermScrollView.view.showCursor = _show;
+            if( NCTermShellState *const me = weak_self )
+                me->m_TermScrollView.view.showCursor = _show;
         });
         m_Interpreter->SetCursorStyleChanged([weak_self](std::optional<CursorMode> _mode) {
             NCTermShellState *const me = weak_self;
+            if( me == nil )
+                return;
             if( _mode )
                 me->m_TermScrollView.view.cursorMode = *_mode;
             else
                 me->m_TermScrollView.view.cursorMode = me->m_TermScrollView.view.settings->CursorMode();
         });
         m_Interpreter->SetRequstedMouseEventsChanged([weak_self](Interpreter::RequestedMouseEvents _events) {
-            NCTermShellState *const me = weak_self;
-            me->m_TermScrollView.view.mouseEvents = _events;
+            if( NCTermShellState *const me = weak_self )
+                me->m_TermScrollView.view.mouseEvents = _events;
         });
         m_Interpreter->SetScreenResizeAllowed(false);
 
         [m_TermScrollView.view AttachToInputTranslator:m_InputTranslator.get()];
         m_TermScrollView.onScreenResized = [weak_self](int _sx, int _sy) {
             NCTermShellState *const me = weak_self;
+            if( me == nil )
+                return;
             me->m_Interpreter->NotifyScreenResized();
             me->m_Task->ResizeWindow(_sx, _sy);
             [me updateTitle];
@@ -207,8 +215,8 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 
 - (void)dealloc
 {
-    [m_GhosttyHost clearCallbacks];
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
+    [self teardownTerminal];
 }
 
 - (bool)setupGhosttyTerminalIfSelected
@@ -400,7 +408,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
     }
     else {
         [m_TermScrollView tile];
-        [m_TermScrollView.view scrollToBottom];
+        [m_TermScrollView.view adjustSizes:true]; // refreshes the intrinsic height, then scrolls to the bottom
     }
 }
 
@@ -615,10 +623,25 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 - (void)terminate
 {
     dispatch_assert_main_queue();
-    m_Task->SetOnChildOutput({});
-    m_Task->SetOnPwdPrompt({});
-    m_Task->SetOnStateChange({});
-    m_Task->Terminate();
+    [self teardownTerminal];
+}
+
+// Stops the shell and detaches every callback that could reach this object or its task, so that a view or
+// a queued block outliving the terminal finds nothing to call.
+- (void)teardownTerminal
+{
+    if( m_Task ) {
+        m_Task->SetOnChildOutput({});
+        m_Task->SetOnPwdPrompt({});
+        m_Task->SetOnStateChange({});
+        m_Task->Terminate();
+    }
+    if( m_InputTranslator )
+        m_InputTranslator->SetOuput({});
+    if( m_TermScrollView ) {
+        [m_TermScrollView.view AttachToInputTranslator:nullptr];
+        m_TermScrollView.onScreenResized = nil;
+    }
     [m_GhosttyHost clearCallbacks];
 }
 

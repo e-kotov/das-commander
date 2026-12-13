@@ -193,19 +193,21 @@ void ControllerStateJSONDecoder::RecoverSavedContentAsync(PersistentLocation _lo
     [_panel commitCancelableLoadingTask:std::move(workload)];
 }
 
-void ControllerStateJSONDecoder::RecoverSavedContent(const config::Value &_saved_state, PanelController *_panel)
+void ControllerStateJSONDecoder::RecoverSavedContent(const config::Value &_saved_state,
+                                                     PanelController *_panel,
+                                                     bool _allow_sync)
 {
     auto location = m_Persistency.JSONToLocation(_saved_state);
     if( location == std::nullopt )
         return;
 
-    if( AllowSyncRecovery(*location) )
+    if( _allow_sync && AllowSyncRecovery(*location) )
         RecoverSavedContentSync(*location, _panel);
     else
         RecoverSavedContentAsync(std::move(*location), _panel);
 }
 
-void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelController *_panel)
+void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelController *_panel, bool _allow_sync)
 {
     assert(dispatch_is_main_queue());
 
@@ -221,7 +223,7 @@ void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelContro
         _panel.layoutIndex = RestorableLayoutIndex(*layout_index, _panel.layoutStorage.GetAllLayouts());
 
     if( const auto it = _state.FindMember(g_RestorationDataKey); it != _state.MemberEnd() ) {
-        RecoverSavedContent(it->value, _panel);
+        RecoverSavedContent(it->value, _panel, _allow_sync);
     }
 }
 

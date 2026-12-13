@@ -562,6 +562,7 @@ static NCAppDelegate *g_Me = nil;
     // last cleanup before shutting down here:
     if( m_Favorites )
         m_Favorites->StoreData(StateConfig(), "filePanel.favorites");
+    [self purgeQLVFSBridgeIfAllocated];
 
     return NSTerminateNow;
 }

@@ -13,8 +13,11 @@
 #include <Panel/PanelData.h>
 #include "PanelAux.h"
 #include "PanelHistory.h"
+#include "Helpers/PanelCommandLine.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
+#include <Term/Task.h>
+#include <filesystem>
 
 using namespace nc::panel;
 using namespace nc::term;
@@ -301,14 +304,19 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     if( PanelController *const pc = self.activePanelController;
         pc && pc.data.IsTreeComposed() && _path != pc.currentDirectoryPath )
         return false;
-    if( self.overlappedTerminalVisible && m_OverlappedTerminal->terminal.state == ShellTask::TaskState::Shell &&
-        m_OverlappedTerminal->terminal.isShellVirgin ) {
-        // assumes that _filename is eligible to execute in terminal (should be check by PanelController before)
-        [m_OverlappedTerminal->terminal feedShellWithInput:"./"s + _filename];
-        [m_OverlappedTerminal->terminal commitShell];
-        return true;
-    }
-    return false;
+    if( !self.overlappedTerminalVisible || m_OverlappedTerminal->terminal.state != ShellTask::TaskState::Shell )
+        return false;
+
+    if( _filename.empty() || _filename.contains('/') || !Task::IsSafeForShellFeed(_filename) || _path.empty() )
+        return false;
+
+    // assumes that _filename is eligible to execute in terminal (checked by caller)
+    // Das Commander: sent like a command-line command, so it is refused whenever anything was typed at the prompt
+    // (e.g. Escape in a vi-mode line editor, which leaves the screen unchanged) and written in one checked step,
+    // changing to the item's folder first if the shell is elsewhere.
+    const auto rc = [m_OverlappedTerminal->terminal runCommandLine:"./"s + Task::EscapeShellFeed(_filename)
+                                                          inFolder:_path];
+    return rc == nc::panel::cmdline::RunResult::Sent;
 }
 
 - (bool)isAnythingRunningInOverlappedTerminal

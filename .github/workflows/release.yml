@@ -14,6 +14,11 @@ on:
         description: 'Publish GitHub Release, Sparkle appcast, and Homebrew tap (false = dry-run smoke test)'
         default: false
         type: boolean
+      source_ref:
+        description: 'Optional branch or commit to build instead of the tag (a signed test build; never published)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -44,14 +49,21 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_PUBLISH: ${{ inputs.publish }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
+          source_ref=""
           if [ "$EVENT_NAME" = "push" ]; then
             tag="$REF_NAME"
             publish="true"
           else
             tag="$INPUT_TAG"
             publish="$INPUT_PUBLISH"
+            source_ref="$INPUT_SOURCE_REF"
+          fi
+          # A test build of another ref only produces the workflow artifact.
+          if [ -n "$source_ref" ]; then
+            publish="false"
           fi
           case "$tag" in
             v[0-9]*) ;;
@@ -61,7 +73,8 @@ jobs:
               ;;
           esac
           version="${tag#v}"
-          printf 'tag=%s\nversion=%s\npublish=%s\n' "$tag" "$version" "$publish" >> "$GITHUB_OUTPUT"
+          checkout_ref="${source_ref:-$tag}"
+          printf 'tag=%s\nversion=%s\npublish=%s\ncheckout_ref=%s\n' "$tag" "$version" "$publish" "$checkout_ref" >> "$GITHUB_OUTPUT"
 
       - name: Select the Xcode version
         run: |
@@ -72,9 +85,19 @@ jobs:
 
       - uses: actions/checkout@v5
         with:
-          ref: ${{ steps.meta.outputs.tag }}
+          ref: ${{ steps.meta.outputs.checkout_ref }}
           fetch-depth: 0 # CFBundleVersion uses the full commit count
           persist-credentials: false
+
+      - name: Tag a test build locally
+        if: steps.meta.outputs.checkout_ref != steps.meta.outputs.tag
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # build_release.sh only builds a tagged commit whose tag matches the app version. This tag exists
+          # only on the runner: the checkout keeps no credentials, so it cannot be pushed.
+          git tag -f "$RELEASE_TAG" HEAD
 
       - name: Cache the Homebrew downloads
         uses: actions/cache@v5
