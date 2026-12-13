@@ -86,6 +86,7 @@ private:
         int source_index = -1;
         std::string dst_path;
         std::string staged_path;
+        bool has_skipped_descendant = false;
     };
 
     void Perform() override;
@@ -173,6 +174,7 @@ private:
     int SyncDestinationFileForCommit(int _fd) const noexcept;
     std::string RewriteStagedDestinationPath(std::string _path) const;
     bool CommitStagedDirectoryReplacements();
+    void DeleteStagedDirectory(const std::string &_staged_path) const;
     void CleanupStagedDirectoryReplacements();
     void ApplyPermissionFixups();
     void ApplyTimestampsFixups();

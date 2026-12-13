@@ -211,8 +211,19 @@ void CopyingJob::ProcessItems()
 
         const auto step_result = ProcessItemNo(index);
 
-        if( step_result == StepResult::Skipped )
+        if( step_result == StepResult::Skipped ) {
             skipped_items[static_cast<size_t>(index)] = 1;
+            if( !m_StagedDirectoryReplacements.empty() ) {
+                int ancestor = m_SourceItems.ItemParentIndex(index);
+                while( ancestor >= 0 ) {
+                    for( auto &staged : m_StagedDirectoryReplacements ) {
+                        if( staged.source_index == ancestor )
+                            staged.has_skipped_descendant = true;
+                    }
+                    ancestor = m_SourceItems.ItemParentIndex(ancestor);
+                }
+            }
+        }
 
         // check current item result
         if( step_result == StepResult::Stop ) {
@@ -3272,6 +3283,13 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
         }
     };
 
+    const auto drop_moved_dirs = [&](const std::string &_prefix) {
+        std::erase_if(m_MovedDestinationParentDirs, [&](const std::string &_dir) {
+            return _dir == _prefix ||
+                   (_dir.size() > _prefix.size() && _dir.starts_with(_prefix) && _dir[_prefix.size()] == '/');
+        });
+    };
+
     const auto drop_source_subtree_from_delete = [&](int _root_index) {
         if( _root_index < 0 )
             return;
@@ -3286,11 +3304,25 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
         });
     };
 
+    const auto discard_staged = [&](StagedDirectoryReplacement &_staged) {
+        drop_moved_dirs(_staged.staged_path);
+        drop_source_subtree_from_delete(_staged.source_index);
+        DeleteStagedDirectory(_staged.staged_path);
+        _staged.staged_path.clear();
+    };
+
     for( auto &staged : m_StagedDirectoryReplacements ) {
         if( staged.staged_path.empty() )
             continue;
         if( BlockIfPaused(); IsStopped() )
             return false;
+
+        if( staged.has_skipped_descendant ) {
+            // At least one item inside the replacement folder was skipped: do not replace the
+            // original destination file with an incomplete directory.
+            discard_staged(staged);
+            continue;
+        }
 
         if( m_IsDestinationHostNative ) {
             auto &io = routedio::RoutedIO::Default;
@@ -3375,18 +3407,26 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
                         break;
                 }
                 if( skip_this ) {
-                    drop_source_subtree_from_delete(staged.source_index);
-                    std::ignore = vfs::easy::VFSEasyDelete(staged.staged_path.c_str(), m_DestinationHost);
-                    staged.staged_path.clear();
+                    discard_staged(staged);
                     continue;
                 }
 
                 if( io.rename(staged.staged_path.c_str(), staged.dst_path.c_str()) != 0 ) {
                     const int err = errno;
-                    if( has_backup )
-                        std::ignore = io.rename(backup_path.c_str(), staged.dst_path.c_str());
+                    bool restored = false;
+                    int restore_err = 0;
+                    if( has_backup ) {
+                        restored = io.rename(backup_path.c_str(), staged.dst_path.c_str()) == 0;
+                        if( !restored )
+                            restore_err = errno;
+                    }
                     std::ignore =
                         m_OnDestinationFileWriteError(Error{Error::POSIX, err}, staged.dst_path, *m_DestinationHost);
+                    if( has_backup && !restored ) {
+                        // Keep backup_path intact and report its exact path so the user can recover the original file.
+                        std::ignore = m_OnDestinationFileWriteError(
+                            Error{Error::POSIX, restore_err}, backup_path, *m_DestinationHost);
+                    }
                     return false;
                 }
                 if( has_backup )
@@ -3426,17 +3466,25 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
                     break;
             }
             if( skip_this ) {
-                drop_source_subtree_from_delete(staged.source_index);
-                std::ignore = vfs::easy::VFSEasyDelete(staged.staged_path.c_str(), m_DestinationHost);
-                staged.staged_path.clear();
+                discard_staged(staged);
                 continue;
             }
 
             if( const std::expected<void, Error> rc = m_DestinationHost->Rename(staged.staged_path, staged.dst_path);
                 !rc ) {
-                if( has_backup )
-                    std::ignore = m_DestinationHost->Rename(backup_path, staged.dst_path);
+                std::optional<Error> restore_err;
+                if( has_backup ) {
+                    if( const std::expected<void, Error> restore_rc =
+                            m_DestinationHost->Rename(backup_path, staged.dst_path);
+                        !restore_rc ) {
+                        restore_err = restore_rc.error();
+                    }
+                }
                 std::ignore = m_OnDestinationFileWriteError(rc.error(), staged.dst_path, *m_DestinationHost);
+                if( restore_err ) {
+                    // Keep backup_path intact and report its exact path so the user can recover the original file.
+                    std::ignore = m_OnDestinationFileWriteError(*restore_err, backup_path, *m_DestinationHost);
+                }
                 return false;
             }
             if( has_backup )
@@ -3447,25 +3495,31 @@ bool CopyingJob::CommitStagedDirectoryReplacements()
     return true;
 }
 
+void CopyingJob::DeleteStagedDirectory(const std::string &_staged_path) const
+{
+    if( _staged_path.empty() )
+        return;
+    // Restore write permission on any read-only directories inside the staged tree so cleanup succeeds
+    // even if ApplyPermissionFixups() already ran before verification or commit failed.
+    if( m_IsDestinationHostNative ) {
+        auto &io = routedio::RoutedIO::Default;
+        for( const auto &fix : m_TargetPermissionsFixupEpilogue ) {
+            const std::string p = fix.path.native();
+            if( p == _staged_path ||
+                (p.size() > _staged_path.size() && p.starts_with(_staged_path) && p[_staged_path.size()] == '/') ) {
+                std::ignore = io.lchmod(p.c_str(), copying::g_NewDirectoryMode);
+            }
+        }
+    }
+    std::ignore = vfs::easy::VFSEasyDelete(_staged_path.c_str(), m_DestinationHost);
+}
+
 void CopyingJob::CleanupStagedDirectoryReplacements()
 {
     for( auto &staged : m_StagedDirectoryReplacements ) {
         if( staged.staged_path.empty() )
             continue;
-        // Restore write permission on any read-only directories inside the staged tree so cleanup succeeds
-        // even if ApplyPermissionFixups() already ran before verification or commit failed.
-        if( m_IsDestinationHostNative ) {
-            auto &io = routedio::RoutedIO::Default;
-            for( const auto &fix : m_TargetPermissionsFixupEpilogue ) {
-                const std::string p = fix.path.native();
-                if( p == staged.staged_path ||
-                    (p.size() > staged.staged_path.size() && p.starts_with(staged.staged_path) &&
-                     p[staged.staged_path.size()] == '/') ) {
-                    std::ignore = io.lchmod(p.c_str(), copying::g_NewDirectoryMode);
-                }
-            }
-        }
-        std::ignore = vfs::easy::VFSEasyDelete(staged.staged_path.c_str(), m_DestinationHost);
+        DeleteStagedDirectory(staged.staged_path);
         staged.staged_path.clear();
     }
 }
