@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "BatchRenamingJob.h"
+#include <optional>
 #include <RoutedIO/RoutedIO.h>
 #include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
@@ -219,17 +220,28 @@ void BatchRenamingJob::Perform()
         }
 
         if( cycle_aborted ) {
-            // Roll back in reverse so temp_path never remains stranded on disk.
-            bool rollback_ok = true;
+            // Roll back in reverse so temp_path never remains stranded on disk. The rollback renames are
+            // exclusive too: a file that appeared at an original name meanwhile must not be overwritten.
+            std::optional<Error> rollback_error;
+            std::string rollback_blocked_path;
             for( size_t step = completed_in_cycle; step >= 1; --step ) {
                 const size_t c_idx = cycle[step];
-                if( !m_VFS->Rename(m_Destination[c_idx], m_Source[c_idx]) ) {
-                    rollback_ok = false;
+                if( auto rc = TryExclusiveOrSameInodeRename(m_Destination[c_idx], m_Source[c_idx]); !rc ) {
+                    rollback_error = rc.error();
+                    rollback_blocked_path = m_Destination[c_idx];
                     break;
                 }
             }
-            if( rollback_ok )
-                std::ignore = m_VFS->Rename(temp_path, m_Source[pivot]);
+            if( !rollback_error ) {
+                if( auto rc = TryExclusiveOrSameInodeRename(temp_path, m_Source[pivot]); !rc ) {
+                    rollback_error = rc.error();
+                    rollback_blocked_path = temp_path;
+                }
+            }
+            // Report where the item that could not be put back now is, so it can be recovered by hand.
+            if( rollback_error && !IsStopped() &&
+                m_OnRenameError(*rollback_error, rollback_blocked_path, *m_VFS) == RenameErrorResolution::Stop )
+                Stop();
 
             if( done[pivot] == 0 ) {
                 if( !IsStopped() )

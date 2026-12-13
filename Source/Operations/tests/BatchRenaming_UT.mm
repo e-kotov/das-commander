@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <fstream>
 #include <mutex>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define PREFIX "Operations::BatchRenaming "
@@ -569,6 +570,40 @@ TEST_CASE(PREFIX "BatchRenamingJob - shift chains, swap cycles, and exclusive no
         CHECK(errors == 2);
         CHECK(std::filesystem::symlink_status(dangling_lnk).type() == std::filesystem::file_type::symlink);
         CHECK(ReadText(src) == "new-data");
+    }
+
+    SECTION("Rolling back an aborted cycle never overwrites a file that appeared at an original name")
+    {
+        // Cycle a->b, b->c, c->a: a is staged, c moves to a, then b->c fails because b is locked.
+        const auto a = tmp_dir.directory / "r1.txt";
+        const auto b = tmp_dir.directory / "r2.txt";
+        const auto c = tmp_dir.directory / "r3.txt";
+        WriteText(a, "first");
+        WriteText(b, "second");
+        WriteText(c, "third");
+        REQUIRE(::chflags(b.c_str(), UF_IMMUTABLE) == 0);
+
+        std::vector<std::string> reported;
+        BatchRenamingJob job({a.native(), b.native(), c.native()}, {b.native(), c.native(), a.native()}, host);
+        job.m_OnRenameError = [&](Error, const std::string &_path, VFSHost &) {
+            if( reported.empty() )
+                WriteText(c, "intruder"); // another app takes the freed name c before the rollback
+            reported.push_back(_path);
+            return BatchRenamingJobCallbacks::RenameErrorResolution::Skip;
+        };
+        RunJobAndWait(job);
+        REQUIRE(::chflags(b.c_str(), 0) == 0);
+
+        CHECK(ReadText(c) == "intruder");
+        CHECK(ReadText(a) == "third"); // could not go back to c, stays where it is and is reported
+        CHECK(ReadText(b) == "second");
+        REQUIRE(reported.size() == 2);
+        CHECK(reported[1] == a.native());
+        bool staged_first_kept = false;
+        for( const auto &entry : std::filesystem::directory_iterator(tmp_dir.directory) )
+            if( entry.path().filename().native().starts_with(".nc.batchtmp.") )
+                staged_first_kept = ReadText(entry.path()) == "first";
+        CHECK(staged_first_kept);
     }
 }
 
