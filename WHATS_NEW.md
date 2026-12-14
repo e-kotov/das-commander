@@ -1,5 +1,23 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Large selection responsiveness and safety caps.** Selecting tens of thousands of items no longer
+  freezes the UI on drag-and-drop, context menus, or clipboard/bulk actions: drag visuals cap at 10
+  individual previews with a count-badged proxy (external drag URLs cap at 2,000 while in-app
+  transfers remain unlimited), LaunchServices handler lookups are deduplicated above 32 items, macOS
+  Services submenus are scoped to single-item selections, Finder tag aggregation uses linear-time
+  lookups, Share and Reveal in Finder cap at 200 items, Copy Names/Paths builds strings in linear
+  time, and bulk Open / Duplicate actions ask for confirmation above safe thresholds. Ported from
+  Nimble Commander-Fork (`cfanmaoli`).
+- **Scroll anchoring, coalesced live refreshes, and pause/resume reliability.** Fixed the list view
+  scroll anchor accounting for the floating table header (so `..` no longer slides under the header
+  during live refreshes) and Brief view horizontal scroll restoration; coalesced live filesystem
+  refreshes that arrive while a reload is already running instead of dropping them (and ensured
+  stopped/partial drag-and-drop operations still refresh panels); and replaced a shared mutex in
+  `Operations::Job::BlockIfPaused` with a per-job lock to eliminate pause/resume wakeup races.
+  Ported from Nimble Commander-Fork (`cfanmaoli`).
+
 ## Version 2.8.0
 
 - **Open folders in Das Commander (`public.folder` handler).** A new **Settings → General →
