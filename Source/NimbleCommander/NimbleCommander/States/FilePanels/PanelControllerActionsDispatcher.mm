@@ -5,6 +5,7 @@
 #include <Utility/NSMenu+Hierarchical.h>
 #include "PanelController.h"
 #include "PanelView.h"
+#include <Panel/PanelData.h>
 #include "MainWindowFilePanelState.h"
 #include "Helpers/Pasteboard.h"
 #include "Actions/GoToFolder.h"
@@ -233,8 +234,13 @@ static void Perform(SEL _sel, const PanelActionsMap &_map, PanelController *_tar
 
 - (id)validRequestorForSendType:(NSString *)sendType returnType:(NSString *)returnType
 {
-    if( [sendType isEqualToString:NSPasteboardTypeFileURL] )
+    if( [sendType isEqualToString:NSPasteboardTypeFileURL] ) {
+        // Expose macOS Services only for a single file/folder so opening context menus on large
+        // multi-selections does not synchronously serialize thousands of URLs over pasteboard XPC.
+        if( m_PC.data.Stats().selected_entries_amount > 1 )
+            return nil;
         return self;
+    }
 
     return [super validRequestorForSendType:sendType returnType:returnType];
 }
