@@ -49,7 +49,7 @@ void PinWidth(NSView *_view, CGFloat _width)
 
 } // namespace
 
-NSView *NCModernizeGeneralPaneView(NSView *_legacy_view)
+NSView *NCModernizeGeneralPaneView(NSView *_legacy_view, NSSwitch *_Nullable _folder_handler_switch)
 {
     NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:g_DefaultFormWidth];
 
@@ -74,6 +74,17 @@ NSView *NCModernizeGeneralPaneView(NSView *_legacy_view)
 
     // Integration
     NCSettingsCard *const integration = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+    if( _folder_handler_switch != nil ) {
+        AddControlRow(
+            integration,
+            _folder_handler_switch,
+            NSLocalizedStringFromTable(@"Open folders in Das Commander", @"Preferences", ""),
+            NSLocalizedStringFromTable(
+                @"Handle folder-opening requests from other apps instead of Finder. Turning this off restores the "
+                @"previous default.",
+                @"Preferences",
+                ""));
+    }
     if( NSControl *const reveal =
             NCSettingsFindControlByBinding(_legacy_view, NSSelectedTagBinding, @"externalRevealTarget") ) {
         AddControlRow(

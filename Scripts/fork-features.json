@@ -166,5 +166,17 @@
       "Source/NimbleCommander/NimbleCommander/Tests/FilePanelMainSplitView_UT.mm"
     ],
     "manual": "Drag the panel divider to about a third, resize the window narrower and wider several times and confirm the divider returns to the same proportion. Collapse the left and then the right panel with View > Panels Position (move left or right until a panel hides), resize the window, expand the panel again and confirm the earlier proportion is restored."
+  },
+  "Folder previews in the opposite-panel Viewer": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FolderBriefInfo_UT.mm"
+    ],
+    "manual": "Select Opposite panel in Settings > Viewer. F3 on a native folder with nested files, hidden items, and more than 15 direct entries. Verify the permissions, recursive size, direct counts, contents list and hidden-files toggle. Move over another folder and a CSV or text file, and close the preview while a large folder is still calculating. With the Viewer closed, Space should still calculate the size of the selected folder."
+  },
+  "Default folder handler toggle (public.folder)": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FolderHandler_UT.mm"
+    ],
+    "manual": "Open Settings > General > System Integration. Toggle 'Open folders in Das Commander' on, verify macOS registers Das Commander for public.folder and opening a folder from another app opens in Das Commander. Toggle off and verify the previous handler (usually Finder) is restored."
   }
 }

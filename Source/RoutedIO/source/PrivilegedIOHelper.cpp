@@ -25,7 +25,7 @@ static const char *g_SignatureRequirement = "identifier pro.ekotov.dascommander 
                                             "certificate leaf[subject.OU] = \"2MC7X68AVT\"";
 
 static const char *g_ServiceName = "pro.ekotov.dascommander.PrivilegedIOHelper";
-static constexpr int64_t g_HelperProtocolVersion = 5;
+static constexpr int64_t g_HelperProtocolVersion = 6;
 
 #define syslog_error(...) syslog(LOG_ERR, __VA_ARGS__)
 #define syslog_warning(...) syslog(LOG_WARNING, __VA_ARGS__)
@@ -126,13 +126,40 @@ static bool HandleOpen(xpc_object_t _event) noexcept
         return false;
     const int mode = static_cast<int>(xpc_int64_get_value(xpc_mode));
 
-    const int fd = open(path, flags, mode);
+    xpc_connection_t remote = xpc_dictionary_get_remote_connection(_event);
+    const uid_t peer_euid = remote != nullptr ? xpc_connection_get_euid(remote) : static_cast<uid_t>(-1);
+    const bool wants_owner_fixup =
+        (flags & O_CREAT) != 0 && peer_euid != static_cast<uid_t>(-1) &&
+        (xpc_dictionary_get_value(_event, "owner_uid") != nullptr || xpc_dictionary_get_bool(_event, "fix_owner"));
+
+    int fd = -1;
+    bool newly_created = false;
+    if( wants_owner_fixup && (flags & O_EXCL) == 0 ) {
+        // Atomically detect whether this open() actually created the file so we never fchown a
+        // pre-existing file/symlink placed at `path` concurrently (TOCTOU-free). Retry on
+        // EEXIST -> ENOENT race when another process unlinks between the two open() calls.
+        for( int attempt = 0; attempt < 4; ++attempt ) {
+            fd = open(path, flags | O_EXCL, mode);
+            if( fd >= 0 ) {
+                newly_created = true;
+                break;
+            }
+            if( errno != EEXIST )
+                break;
+            fd = open(path, flags & ~O_CREAT, mode);
+            if( fd >= 0 || errno != ENOENT )
+                break;
+        }
+    }
+    else {
+        fd = open(path, flags, mode);
+        newly_created = (fd >= 0 && wants_owner_fixup && (flags & O_EXCL) != 0);
+    }
+
     if( fd >= 0 ) {
         bool owner_fixed = false;
-        if( xpc_object_t xpc_owner_uid = xpc_dictionary_get_value(_event, "owner_uid");
-            xpc_owner_uid != nullptr && xpc_get_type(xpc_owner_uid) == XPC_TYPE_INT64 ) {
-            const uid_t owner_uid = static_cast<uid_t>(xpc_int64_get_value(xpc_owner_uid));
-            if( fchown(fd, owner_uid, static_cast<gid_t>(-1)) == 0 )
+        if( newly_created ) {
+            if( fchown(fd, peer_euid, static_cast<gid_t>(-1)) == 0 )
                 owner_fixed = true;
         }
         send_reply_fd(_event, fd, owner_fixed);
@@ -202,6 +229,12 @@ static bool HandleMkDir(xpc_object_t _event) noexcept
 
     const int result = mkdir(path, static_cast<mode_t>(mode));
     if( result == 0 ) {
+        xpc_connection_t remote = xpc_dictionary_get_remote_connection(_event);
+        if( remote != nullptr ) {
+            const uid_t peer_euid = xpc_connection_get_euid(remote);
+            if( peer_euid != static_cast<uid_t>(-1) )
+                std::ignore = lchown(path, peer_euid, static_cast<gid_t>(-1));
+        }
         send_reply_ok(_event);
     }
     else {

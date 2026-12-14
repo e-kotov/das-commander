@@ -191,6 +191,21 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     }
 }
 
+- (void)dealloc
+{
+    if( m_PreviewCopy ) {
+        m_PreviewCopy->store(true);
+        m_PreviewCopy.reset();
+    }
+    if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
+        [preview_view releasePreviewForUnmount];
+    m_View = nil;
+    if( m_NativeStoredFile ) {
+        std::error_code ec;
+        std::filesystem::remove_all(*m_NativeStoredFile, ec);
+        m_NativeStoredFile.reset();
+    }
+}
 - (void)setFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
        encoding:(std::optional<nc::utility::Encoding>)_encoding
            mode:(std::optional<nc::viewer::ViewMode>)_mode
@@ -236,25 +251,22 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         [self detachFromFile];
     m_File = std::move(_file);
     m_Data = std::make_shared<DataBackend>(m_File, _encoding);
+    m_VerticalPositionInBytes = m_File->WindowPos();
+    m_HighlightingLanguage =
+        _language ? _language.value() : m_HighlightingSettings->Language(m_Data->FileName().native()).value_or("");
 
     m_Footer.tableModeAvailable = IsTableFile(m_File->File()->Path());
     self.mode = _mode;
     self.verticalPositionInBytes = 0;
     self.selectionInFile = CFRangeMake(-1, 0);
-    self.language =
-        _language ? _language.value() : m_HighlightingSettings->Language(m_Data->FileName().native()).value_or("");
 
     [self willChangeValueForKey:@"encoding"];
     [self didChangeValueForKey:@"encoding"];
 
+    m_Footer.highlightingLanguage = m_HighlightingLanguage;
     m_Footer.fileSize = m_File->FileSize();
     m_Footer.encoding = m_Data->Encoding();
     m_Footer.wrapLines = m_WrapWords;
-}
-
-- (void)dealloc
-{
-    [self cancelPreviewCopy];
 }
 
 - (void)detachFromFile
@@ -276,11 +288,17 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     const char *raw_path = m_File->File()->Path();
     if( raw_path == nullptr || !nc::viewer::IsViewerPathUnderMount(raw_path, _mount_path) )
         return;
+    [self cancelPreviewCopy];
     if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
-        [preview_view attachToNewFilepath:{}];
+        [preview_view releasePreviewForUnmount];
     // Das Commander: a table reads a local file through a descriptor of its own.
     if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) )
         [table attachToFile:nullptr];
+}
+
+- (bool)isAtTheEnd
+{
+    return m_View != nil && [m_View respondsToSelector:@selector(isAtTheEnd)] && [m_View isAtTheEnd];
 }
 
 - (void)replaceFile:(std::shared_ptr<nc::vfs::FileWindow>)_file
@@ -291,6 +309,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
                                   [m_View respondsToSelector:@selector(isAtTheEnd)] && [m_View isAtTheEnd];
 
     [self cancelPreviewCopy];
+    if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
+        [preview_view releasePreviewForUnmount];
     m_File = _file;
     m_Data = std::make_shared<DataBackend>(m_File, m_Data->Encoding());
     m_Footer.fileSize = m_File->FileSize();
@@ -509,10 +529,22 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         const auto host = file->Host();
         auto path =
             nc::vfs::easy::CopyFileToTempStorage(file->Path(), *host, *storage, [request] { return request->load(); });
+        if( request->load() ) {
+            if( path ) {
+                std::error_code ec;
+                std::filesystem::remove_all(*path, ec);
+            }
+            return;
+        }
         dispatch_to_main_queue([weak_self, request, path = std::move(path)] {
             NCViewerView *const view = weak_self;
-            if( !view || view->m_PreviewCopy != request )
+            if( !view || view->m_PreviewCopy != request ) {
+                if( path ) {
+                    std::error_code ec;
+                    std::filesystem::remove_all(*path, ec);
+                }
                 return;
+            }
             view->m_PreviewCopy.reset();
             view->m_NativeStoredFile = path;
             if( [view->m_View respondsToSelector:@selector(attachToNewFilepath:)] ) {

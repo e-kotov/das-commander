@@ -44,6 +44,7 @@ public:
               const std::lock_guard lock{m_Lock};
               m_Peers.push_back(static_cast<xpc_connection_t>(xpc_retain(peer)));
           }
+          xpc_connection_set_target_queue(peer, m_Queue);
           xpc_connection_set_event_handler(peer, ^(xpc_object_t _message) {
             if( xpc_get_type(_message) == XPC_TYPE_DICTIONARY )
                 Handle(peer, _message);
@@ -138,7 +139,7 @@ private:
         }
         else if( what == "heartbeat" ) {
             xpc_dictionary_set_bool(reply, "ok", true);
-            xpc_dictionary_set_int64(reply, "protocol", mode == Mode::Outdated ? 4 : 5);
+            xpc_dictionary_set_int64(reply, "protocol", mode == Mode::Outdated ? 5 : 6);
             xpc_dictionary_set_string(reply,
                                       "path",
                                       "/Applications/Das Commander.app/Contents/Library/LaunchServices/"

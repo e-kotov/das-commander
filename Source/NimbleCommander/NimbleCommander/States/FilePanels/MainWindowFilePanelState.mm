@@ -513,6 +513,7 @@ static bool Has(std::span<PanelController *> _c, PanelController *_p) noexcept
 
 - (void)ActivatePanelByController:(PanelController *)controller
 {
+    [controller triggerDeferredInitialLoadIfNeeded];
     if( [self isLeftController:controller] ) {
         if( m_SplitView.leftTabbedHolder.current == controller.view ) {
             [self.window makeFirstResponder:m_SplitView.leftTabbedHolder.current];
@@ -701,6 +702,8 @@ static const std::string &SessionTag()
                 [self.leftTabbedHolder selectTabAtIndex:*sel_left];
             if( auto sel_right = GetOptionalIntFromObject(json_ui, g_ResorationUISelectedRightTab) )
                 [self.rightTabbedHolder selectTabAtIndex:*sel_right];
+            [self.leftPanelController triggerDeferredInitialLoadIfNeeded];
+            [self.rightPanelController triggerDeferredInitialLoadIfNeeded];
             if( auto side = GetOptionalStringFromObject(json_ui, g_ResorationUIFocusedSide) ) {
                 const auto focus = [&]() -> PanelController * {
                     if( *side == "right"s )
@@ -721,10 +724,15 @@ static const std::string &SessionTag()
         }
     }
 
-    return (m_LeftPanelControllers.front().data.IsLoaded() ||
-            m_LeftPanelControllers.front().isDoingBackgroundLoading) &&
-           (m_RightPanelControllers.front().data.IsLoaded() ||
-            m_RightPanelControllers.front().isDoingBackgroundLoading);
+    for( const auto &pc : m_LeftPanelControllers )
+        [self updateTabNameForController:pc];
+    for( const auto &pc : m_RightPanelControllers )
+        [self updateTabNameForController:pc];
+
+    const auto panel_restored = [](PanelController *const _pc) {
+        return _pc != nil && (_pc.data.IsLoaded() || _pc.isDoingBackgroundLoading || _pc.hasDeferredInitialLoad);
+    };
+    return panel_restored(self.leftPanelController) && panel_restored(self.rightPanelController);
 }
 
 - (void)markRestorableStateAsInvalid

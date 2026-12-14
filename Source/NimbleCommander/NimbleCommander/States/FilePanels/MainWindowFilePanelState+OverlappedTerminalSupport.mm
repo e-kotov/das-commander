@@ -253,7 +253,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     auto pc = self.activePanelController;
     if( !pc )
         pc = m_LastFocusedPanelController;
-    if( pc && pc.vfs->IsNativeFS() )
+    if( pc && pc.isUniform && pc.vfs->IsNativeFS() )
         if( auto entry = pc.view.item ) {
             // Das Commander: an entry of an expanded folder is given relative to the panel's folder
             std::string name{entry.Filename()};
@@ -283,11 +283,11 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
                 strings.emplace_back(_s);
         };
 
-        if( cpc.vfs->IsNativeFS() ) {
+        if( cpc.isUniform && cpc.vfs->IsNativeFS() ) {
             add(cpc.currentFocusedEntryFilename);
             add(cpc.currentFocusedEntryPath);
         }
-        if( opc.vfs->IsNativeFS() ) {
+        if( opc && opc.isUniform && opc.vfs->IsNativeFS() ) {
             add(opc.currentFocusedEntryFilename);
             add(opc.currentFocusedEntryPath);
         }

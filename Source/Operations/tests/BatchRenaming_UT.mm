@@ -574,76 +574,154 @@ TEST_CASE(PREFIX "BatchRenamingJob - shift chains, swap cycles, and exclusive no
 
     SECTION("Rolling back an aborted cycle never overwrites a file that appeared at an original name")
     {
-        // Cycle a->b, b->c, c->a: a is staged, c moves to a, then b->c fails because b is locked.
+        // Cycle a->b, b->c, c->a: cycle order [c->a, b->c, a->b] stages c, moves b to c,
+        // then a->b fails because a is locked.
         const auto a = tmp_dir.directory / "r1.txt";
         const auto b = tmp_dir.directory / "r2.txt";
         const auto c = tmp_dir.directory / "r3.txt";
         WriteText(a, "first");
         WriteText(b, "second");
         WriteText(c, "third");
-        REQUIRE(::chflags(b.c_str(), UF_IMMUTABLE) == 0);
+        REQUIRE(::chflags(a.c_str(), UF_IMMUTABLE) == 0);
 
         std::vector<std::string> reported;
         BatchRenamingJob job({a.native(), b.native(), c.native()}, {b.native(), c.native(), a.native()}, host);
         job.m_OnRenameError = [&](Error, const std::string &_path, VFSHost &) {
             if( reported.empty() )
-                WriteText(c, "intruder"); // another app takes the freed name c before the rollback
+                WriteText(b, "intruder"); // another app takes the freed name b before the rollback
             reported.push_back(_path);
             return BatchRenamingJobCallbacks::RenameErrorResolution::Skip;
         };
         RunJobAndWait(job);
-        REQUIRE(::chflags(b.c_str(), 0) == 0);
+        REQUIRE(::chflags(a.c_str(), 0) == 0);
 
-        CHECK(ReadText(c) == "intruder");
-        CHECK(ReadText(a) == "third"); // could not go back to c, stays where it is and is reported
-        CHECK(ReadText(b) == "second");
+        CHECK(ReadText(b) == "intruder");
+        CHECK(ReadText(c) == "second"); // could not go back to b, stays where it is and is reported
+        CHECK(ReadText(a) == "first");
         std::filesystem::path staged_path;
         for( const auto &entry : std::filesystem::directory_iterator(tmp_dir.directory) )
             if( entry.path().filename().native().starts_with(".nc.batchtmp.") )
                 staged_path = entry.path();
         REQUIRE(!staged_path.empty());
-        CHECK(ReadText(staged_path) == "first");
+        CHECK(ReadText(staged_path) == "third");
         REQUIRE(reported.size() == 3);
-        CHECK(reported[1] == a.native());
+        CHECK(reported[1] == c.native());
         CHECK(reported[2] == staged_path.native());
     }
 
     SECTION("Cancelling mid-cycle still reports stranded rollback paths")
     {
-        // Cycle a->b, b->c, c->a: a is staged, c moves to a, b->c fails and returns Stop (stopping the job).
-        // Rollback of c->a is blocked by an intruder at c, leaving both a and the hidden staging path stranded.
+        // Cycle a->b, b->c, c->a: c is staged, b moves to c, a->b fails and returns Stop (stopping the job).
+        // Rollback of b->c is blocked by an intruder at b, leaving both c and the hidden staging path stranded.
         const auto a = tmp_dir.directory / "c1.txt";
         const auto b = tmp_dir.directory / "c2.txt";
         const auto c = tmp_dir.directory / "c3.txt";
         WriteText(a, "first");
         WriteText(b, "second");
         WriteText(c, "third");
-        REQUIRE(::chflags(b.c_str(), UF_IMMUTABLE) == 0);
+        REQUIRE(::chflags(a.c_str(), UF_IMMUTABLE) == 0);
 
         std::vector<std::string> reported;
         BatchRenamingJob job({a.native(), b.native(), c.native()}, {b.native(), c.native(), a.native()}, host);
         job.m_OnRenameError = [&](Error, const std::string &_path, VFSHost &) {
             if( reported.empty() )
-                WriteText(c, "intruder");
+                WriteText(b, "intruder");
             reported.push_back(_path);
             return BatchRenamingJobCallbacks::RenameErrorResolution::Stop;
         };
         RunJobAndWait(job);
-        REQUIRE(::chflags(b.c_str(), 0) == 0);
+        REQUIRE(::chflags(a.c_str(), 0) == 0);
 
         std::filesystem::path staged_path;
         for( const auto &entry : std::filesystem::directory_iterator(tmp_dir.directory) )
             if( entry.path().filename().native().starts_with(".nc.batchtmp.") )
                 staged_path = entry.path();
         REQUIRE(!staged_path.empty());
-        CHECK(ReadText(staged_path) == "first");
-        CHECK(ReadText(c) == "intruder");
-        CHECK(ReadText(a) == "third");
-        CHECK(ReadText(b) == "second");
+        CHECK(ReadText(staged_path) == "third");
+        CHECK(ReadText(b) == "intruder");
+        CHECK(ReadText(c) == "second");
+        CHECK(ReadText(a) == "first");
         // Even though the job was already stopped, both the blocked path and the hidden staging file must be reported.
         REQUIRE(reported.size() == 3);
-        CHECK(reported[1] == a.native());
+        CHECK(reported[1] == c.native());
         CHECK(reported[2] == staged_path.native());
+    }
+
+    SECTION("Lollipop graph (a->b feeding into b<->c cycle) swaps cycle and rejects colliding tail without data loss")
+    {
+        const auto a = tmp_dir.directory / "l_a.txt";
+        const auto b = tmp_dir.directory / "l_b.txt";
+        const auto c = tmp_dir.directory / "l_c.txt";
+        WriteText(a, "A");
+        WriteText(b, "B");
+        WriteText(c, "C");
+
+        int errors = 0;
+        BatchRenamingJob job({a.native(), b.native(), c.native()}, {b.native(), c.native(), b.native()}, host);
+        job.m_OnRenameError = [&](Error _err, const std::string &, VFSHost &) {
+            CHECK(_err == Error{Error::POSIX, EEXIST});
+            ++errors;
+            return BatchRenamingJobCallbacks::RenameErrorResolution::Skip;
+        };
+        RunJobAndWait(job);
+
+        CHECK(!job.IsStopped());
+        CHECK(errors == 1);
+        CHECK(ReadText(a) == "A");
+        CHECK(ReadText(b) == "C");
+        CHECK(ReadText(c) == "B");
+    }
+
+    SECTION("Fan-in duplicate target (a->dst, b->dst) renames first and preserves second")
+    {
+        const auto a = tmp_dir.directory / "f_a.txt";
+        const auto b = tmp_dir.directory / "f_b.txt";
+        const auto dst = tmp_dir.directory / "f_dst.txt";
+        WriteText(a, "first");
+        WriteText(b, "second");
+
+        int errors = 0;
+        BatchRenamingJob job({a.native(), b.native()}, {dst.native(), dst.native()}, host);
+        job.m_OnRenameError = [&](Error _err, const std::string &, VFSHost &) {
+            CHECK(_err == Error{Error::POSIX, EEXIST});
+            ++errors;
+            return BatchRenamingJobCallbacks::RenameErrorResolution::Skip;
+        };
+        RunJobAndWait(job);
+
+        CHECK(!job.IsStopped());
+        CHECK(errors == 1);
+        CHECK(!std::filesystem::exists(a));
+        CHECK(ReadText(dst) == "first");
+        CHECK(ReadText(b) == "second");
+    }
+
+    SECTION("Notifies native host DirectoryCache after direct rename")
+    {
+        const auto src = tmp_dir.directory / "cached_old.txt";
+        const auto dst = tmp_dir.directory / "cached_new.txt";
+        WriteText(src, "payload");
+
+        // Prime directory cache
+        const auto before = host->FetchDirectoryListing(tmp_dir.directory.native(), 0);
+        REQUIRE(before.has_value());
+
+        BatchRenamingJob job({src.native()}, {dst.native()}, host);
+        RunJobAndWait(job);
+        CHECK(!job.IsStopped());
+
+        const auto after = host->FetchDirectoryListing(tmp_dir.directory.native(), 0);
+        REQUIRE(after.has_value());
+        bool saw_old = false;
+        bool saw_new = false;
+        for( unsigned i = 0; i < (*after)->Count(); ++i ) {
+            if( (*after)->Filename(i) == "cached_old.txt" )
+                saw_old = true;
+            if( (*after)->Filename(i) == "cached_new.txt" )
+                saw_new = true;
+        }
+        CHECK(!saw_old);
+        CHECK(saw_new);
     }
 }
 

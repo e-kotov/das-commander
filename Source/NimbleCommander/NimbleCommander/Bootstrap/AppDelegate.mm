@@ -4,6 +4,7 @@
 #include "AppDelegate+Migration.h"
 #include "AppDelegate+MainWindowCreation.h"
 #include "AppDelegate+ViewerCreation.h"
+#include "../Core/FolderHandler.h"
 #include "Config.h"
 #include "ConfigWiring.h"
 #include "VFSInit.h"
@@ -312,6 +313,9 @@ static NCAppDelegate *g_Me = nil;
                 [ctrl showWindow:self];
             }
         }
+    }
+    else {
+        nc::core::FolderHandler::ApplyStoredPreference();
     }
 }
 

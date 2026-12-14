@@ -76,6 +76,7 @@ public:
         Statistics statistics;
         TreeState tree; // Das Commander: expandable folders
         bool is_reload = false;
+        bool preserve_current_view_state = false;
         uint64_t reloaded_from_selection_generation = 0;
     };
 
@@ -433,7 +434,7 @@ private:
     void ClearSelectedFlagsFromHiddenElements();
     void UpdateStatictics();
     void BuildSoftFilteringIndeces();
-    void FinalizeSettingCalculatedSizes();
+    void FinalizeSettingCalculatedSizes(int64_t _selected_size_delta);
     // Das Commander: expandable folders, implemented in PanelDataTree.mm.
     void InstallTree(TreeState &&_tree);
     void KeepTreeAncestorsOfFilteredEntries();

@@ -1,5 +1,30 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- **Open folders in Das Commander (`public.folder` handler).** A new **Settings → General →
+  System Integration → Open folders in Das Commander** switch registers Das Commander as macOS's
+  default handler for folder-opening requests from other apps (using `NSWorkspace`'s content-type
+  API) and restores the previous handler (typically Finder) when turned off. Adapted from
+  Nimble Commander-wl (`lidwt721`).
+- **Folder previews in the opposite-panel Viewer.** When the Viewer is open in the opposite panel,
+  focusing a local folder now shows its permissions, item counts, contents preview, and recursive
+  size calculation while keeping `Space` size calculation when the Viewer is closed. Adapted from
+  Nimble Commander-Fork (`cfanmaoli`).
+- **Shift-drag subfolder shield mode.** Holding **Shift** while dragging items into a panel
+  (including from Finder) shields all subfolder and `..` rows with a clear overlay banner so drops
+  always land in the panel's current folder across List, Brief, and Gallery views. Adapted from
+  Nimble Commander-Fork (`cfanmaoli`).
+- **Keep Both for folder move/rename conflicts.** Choosing **Keep Both** when moving or renaming a
+  folder onto an existing folder now selects a free sibling name and atomically moves it instead of
+  stopping. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Stability and concurrency hardening (second wave from Nimble Commander-Fork).** Fixes shutdown
+  deadlocks in operation pools, XPC reconnection ABA races and TOCTOU-free file creation in Admin
+  Mode (helper protocol bumped to 6), `NativeHost`/`Columnar` deadlocks and buffer bounds, Viewer
+  and Quick Look off-main lifecycle races (including active-path cache pinning), incremental
+  listing visibility/selection invariants, parallel search accuracy, and `F_FULLFSYNC`/attribute
+  hardening in file operations.
+
 ## Version 2.7.0
 
 - **Parent (`..`) entry in symlinked directories.** Entering a symlinked folder such as `/tmp` now
