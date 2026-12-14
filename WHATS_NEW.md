@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.8.0
 
 - **Open folders in Das Commander (`public.folder` handler).** A new **Settings → General →
   System Integration → Open folders in Das Commander** switch registers Das Commander as macOS's

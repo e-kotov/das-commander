@@ -25,6 +25,24 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.8.0
+
+See [What's New](WHATS_NEW.md#version-280) for the full list of changes.
+
+- **[Open folders in Das Commander](Docs/Help.md#language--importing-settings)**: a new switch in
+  **Settings → General → System Integration** registers Das Commander as macOS's default folder
+  handler (`public.folder`) for other apps and restores the previous handler when turned off.
+- **[Folder previews in the opposite-panel Viewer](Docs/Help.md#viewer)**: focusing a local folder
+  while the Viewer is open in the opposite panel shows its permissions, item counts, contents
+  preview, and recursive size calculation.
+- **[Shift-drag subfolder shield & Keep Both for folders](Docs/Help.md#move)**: hold **Shift** while
+  dragging into a panel to shield subfolder rows and drop directly into the panel's current folder;
+  choose **Keep Both** when moving or renaming a folder onto an existing folder to pick a free name.
+- **[Second concurrency & stability hardening wave](WHATS_NEW.md#version-280)**: fixes operation
+  pool shutdown deadlocks, Admin Mode XPC reconnection/TOCTOU races (helper protocol 6),
+  `NativeHost`/`Columnar` deadlocks, Viewer/Quick Look off-main races, incremental listing
+  invariants, and parallel search accuracy.
+
 ## New in 2.7.0
 
 See [What's New](WHATS_NEW.md#version-270) for the full list of changes.

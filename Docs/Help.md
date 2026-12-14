@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.7.0. See
+This guide covers Das Commander 2.8.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -88,6 +88,7 @@ Admin Mode lets Das Commander perform privileged filesystem operations (reading 
   [Language pack instructions](../Tools/language-packs.md)
 - **Import Settings.** **Settings → General → Import Settings** can bring over preferences, saved
   tabs, network connections, language packs, and syntax highlighting from the original Nimble Commander.
+- **Default folder handler.** **Settings → General → System Integration → Open folders in Das Commander** registers Das Commander as macOS's default handler for folder-opening requests (`public.folder`) from other apps, and restores the previous handler when turned off.
 
 # File Panels
 
@@ -618,7 +619,7 @@ To move items from one location to another:
 - Using `F6` or `Command > Rename/Move To...`: opens the Move dialog. Similar to copying, it lets you select which file attributes to preserve when moving across filesystems and whether to verify the result (using SHA-256).
 - Using `Shift + F6` or `Command > Rename/Move As...`: pre-fills the dialog with the original item's name to quickly rename or move into a subfolder.
 - Using `Opt + Cmd + V`: moves the item(s) currently on the pasteboard into the active panel's folder.
-- Dragging items with the mouse: moves the selected item(s) to the destination.
+- Dragging items with the mouse: moves the selected item(s) to the destination. Hold `Shift` during a drag over a panel to shield subfolder rows so the drop always lands in the panel's current folder.
 
 ## Rename
 To quickly rename an item in place, single-click its filename or press `Ctrl + F6` (`Command > Rename In Place`).
@@ -937,7 +938,7 @@ Known limitations of Table mode:
 - **Very dense files cost memory.** Rows are fetched about 4 MB at a time and the table keeps about 64 MB of rows besides those on screen, but every column of the rows on screen is drawn: with 1,000 columns of long text, the web view behind the table took 220 to 550 MB in our measurements, against about 80 MB for an ordinary file.
 - **Rows deep in a stretch of very long rows** are read from the nearest indexed row (every 32nd), so reaching them can take a moment.
 
-The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file under the cursor (`Settings > Viewer`).
+The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file or local folder under the cursor (`Settings > Viewer`). Focusing a local folder while the opposite-panel Viewer is open shows its permissions, item counts, contents preview, and recursive size calculation.
 Open it with `Space` or `F3` (`Command > Viewer`), and close it with `Esc`, `F3`, or `Space` (in opposite-panel mode).
 
 - **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
