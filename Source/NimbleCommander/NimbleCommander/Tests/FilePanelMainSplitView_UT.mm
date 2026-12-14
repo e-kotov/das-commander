@@ -5,8 +5,16 @@
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <NimbleCommander/Core/Theming/ThemesManager.h>
 #include <NimbleCommander/States/FilePanels/List/PanelListView.h>
+#include <NimbleCommander/States/FilePanels/PanelView.h>
 #include <NimbleCommander/States/FilePanels/Views/FilePanelMainSplitView.h>
+#include <Panel/PanelData.h>
+#include <VFS/VFSListingInput.h>
 #include <cmath>
+#include <dirent.h>
+#include <memory>
+#include <string>
+#include <sys/stat.h>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -335,4 +343,79 @@ TEST_CASE("PanelListView scroll anchor accounts for floating table header")
         table_view.delegate = nil;
         [window close];
     }
+}
+
+TEST_CASE("ScrollAnchor distinguishes same-named files by host and full path in non-uniform listings")
+{
+    const auto &host1 = VFSHost::DummyHost();
+    const auto host2 = std::make_shared<VFSHost>("", nullptr, "dummy_alt");
+
+    auto make_non_uniform = [](const std::vector<std::tuple<VFSHostPtr, std::string, std::string>> &_entries) {
+        nc::vfs::ListingInput input;
+        input.hosts.reset(nc::base::variable_container<>::type::dense);
+        input.directories.reset(nc::base::variable_container<>::type::dense);
+        for( size_t i = 0; i < _entries.size(); ++i ) {
+            input.hosts.insert(static_cast<unsigned>(i), std::get<0>(_entries[i]));
+            input.directories.insert(static_cast<unsigned>(i), std::get<1>(_entries[i]));
+            input.filenames.emplace_back(std::get<2>(_entries[i]));
+            input.unix_modes.emplace_back(S_IRUSR | S_IWUSR | S_IFREG);
+            input.unix_types.emplace_back(DT_REG);
+        }
+        return VFSListing::Build(std::move(input));
+    };
+
+    auto find_entry = [](const nc::panel::data::Model &_model, const VFSHostPtr &_host, std::string_view _path) {
+        for( int i = 0; i < _model.SortedEntriesCount(); ++i ) {
+            const auto item = _model.EntryAtSortPosition(i);
+            if( item.Host() == _host && item.Path() == _path )
+                return i;
+        }
+        return -1;
+    };
+
+    nc::panel::data::Model model;
+    model.Load(make_non_uniform({
+                   {host1, "/a/", "report.txt"},
+                   {host1, "/b/", "report.txt"},
+                   {host2, "/a/", "report.txt"},
+               }),
+               nc::panel::data::Model::PanelType::Temporary);
+
+    const int b_index = find_entry(model, host1, "/b/report.txt");
+    const int host2_a_index = find_entry(model, host2, "/a/report.txt");
+    REQUIRE(b_index >= 0);
+    REQUIRE(host2_a_index >= 0);
+
+    const auto anchor_b = nc::panel::ScrollAnchor::Capture(model, b_index);
+    const auto anchor_host2_a = nc::panel::ScrollAnchor::Capture(model, host2_a_index);
+    REQUIRE(anchor_b.has_value());
+    REQUIRE(anchor_host2_a.has_value());
+    CHECK_FALSE(anchor_b->uniform);
+
+    // Reload with reordered/extra entries: each anchor must resolve back to its exact (host, path).
+    model.ReLoad(make_non_uniform({
+        {host1, "/0/", "alpha.txt"},
+        {host1, "/a/", "report.txt"},
+        {host2, "/a/", "report.txt"},
+        {host1, "/b/", "report.txt"},
+        {host1, "/c/", "report.txt"},
+    }));
+    const int resolved_b = anchor_b->Resolve(model);
+    REQUIRE(resolved_b >= 0);
+    CHECK(model.EntryAtSortPosition(resolved_b).Host() == host1);
+    CHECK(model.EntryAtSortPosition(resolved_b).Path() == "/b/report.txt");
+
+    const int resolved_host2_a = anchor_host2_a->Resolve(model);
+    REQUIRE(resolved_host2_a >= 0);
+    CHECK(model.EntryAtSortPosition(resolved_host2_a).Host() == host2);
+    CHECK(model.EntryAtSortPosition(resolved_host2_a).Path() == "/a/report.txt");
+
+    // When /b/report.txt (host1) and /a/report.txt (host2) disappear while /a/report.txt (host1)
+    // remains, neither anchor may jump to /a/report.txt (host1).
+    model.ReLoad(make_non_uniform({
+        {host1, "/a/", "report.txt"},
+        {host1, "/c/", "report.txt"},
+    }));
+    CHECK(anchor_b->Resolve(model) == -1);
+    CHECK(anchor_host2_a->Resolve(model) == -1);
 }

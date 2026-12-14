@@ -1154,13 +1154,13 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 {
     [m_Active setupFieldEditor:_editor forItemAtIndex:_index];
 }
-- (std::optional<std::string>)topVisibleItemName
+- (int)topVisibleItemIndex
 {
-    return m_Active.topVisibleItemName;
+    return m_Active.topVisibleItemIndex;
 }
-- (void)scrollToTopItemNamed:(std::string_view)_name
+- (void)scrollToTopItemAtIndex:(int)_sorted_index
 {
-    [m_Active scrollToTopItemNamed:_name];
+    [m_Active scrollToTopItemAtIndex:_sorted_index];
 }
 - (NSPoint)viewportScrollPosition
 {

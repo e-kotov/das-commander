@@ -43,6 +43,37 @@ struct StateStorage {
     std::string focused_item;
 };
 
+std::optional<ScrollAnchor> ScrollAnchor::Capture(const data::Model &_data, int _sorted_index)
+{
+    if( !_data.IsValidSortPosition(_sorted_index) )
+        return std::nullopt;
+    const auto item = _data.EntryAtSortPosition(_sorted_index);
+    if( !item )
+        return std::nullopt;
+    return ScrollAnchor{
+        .filename = std::string{item.Filename()},
+        .full_path = item.Path(),
+        .host = item.Host(),
+        .uniform = _data.Listing().IsUniform(),
+    };
+}
+
+int ScrollAnchor::Resolve(const data::Model &_data) const noexcept
+{
+    if( uniform && _data.Listing().IsUniform() )
+        return _data.SortedIndexForName(filename);
+
+    for( const unsigned raw_index : _data.RawIndicesForName(filename) ) {
+        const auto item = _data.EntryAtRawPosition(static_cast<int>(raw_index));
+        if( item.Host() == host && item.Path() == full_path ) {
+            const int sorted = _data.SortedIndexForRawIndex(static_cast<int>(raw_index));
+            if( sorted >= 0 )
+                return sorted;
+        }
+    }
+    return -1;
+}
+
 } // namespace nc::panel
 
 static bool IsShiftModifierPressed() noexcept
@@ -1079,17 +1110,21 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
     }
 }
 
-- (std::optional<std::string>)topVisibleItemName
+- (std::optional<nc::panel::ScrollAnchor>)topVisibleItemAnchor
 {
-    if( [m_ItemsView respondsToSelector:@selector(topVisibleItemName)] )
-        return [m_ItemsView topVisibleItemName];
-    return std::nullopt;
+    if( m_Data == nullptr || ![m_ItemsView respondsToSelector:@selector(topVisibleItemIndex)] )
+        return std::nullopt;
+    const int index = [m_ItemsView topVisibleItemIndex];
+    return nc::panel::ScrollAnchor::Capture(*m_Data, index);
 }
 
-- (void)scrollToTopItemNamed:(std::string_view)_filename
+- (void)scrollToTopItemAnchor:(const nc::panel::ScrollAnchor &)_anchor
 {
-    if( [m_ItemsView respondsToSelector:@selector(scrollToTopItemNamed:)] )
-        [m_ItemsView scrollToTopItemNamed:_filename];
+    if( m_Data == nullptr || ![m_ItemsView respondsToSelector:@selector(scrollToTopItemAtIndex:)] )
+        return;
+    const int index = _anchor.Resolve(*m_Data);
+    if( index >= 0 )
+        [m_ItemsView scrollToTopItemAtIndex:index];
 }
 
 - (NSPoint)viewportScrollPosition

@@ -382,22 +382,16 @@ void FileOpener::OpenInExternalEditorTerminal(std::string _filepath,
 
 std::string FileOpener::DeduceDefaultAppBundleForOpeningFiles(std::span<std::string> _filepaths, VFSHostPtr _host) const
 {
-    const auto rep_indices = core::LauchServicesHandlers::SelectRepresentativePathIndices(_filepaths);
-    std::vector<core::LauchServicesHandlers> per_item_handlers;
-    per_item_handlers.reserve(rep_indices.size());
-    for( const size_t idx : rep_indices )
-        per_item_handlers.emplace_back(_filepaths[idx], *_host, m_UTIDB);
-
-    const core::LauchServicesHandlers items_handlers{per_item_handlers};
-
-    if( items_handlers.DefaultHandlerPath().empty() ) {
+    const std::string default_handler_path =
+        core::LauchServicesHandlers::CommonDefaultHandlerPath(_filepaths, *_host, m_UTIDB);
+    if( default_handler_path.empty() ) {
         // give up - there's no common default handler, the content is heterogeneous
         // maybe it's a bit better to "cluster" the files by their default handlers, but that's rather complex.
         return {};
     }
 
     try {
-        const core::LaunchServiceHandler handler{items_handlers.DefaultHandlerPath()};
+        const core::LaunchServiceHandler handler{default_handler_path};
         return handler.Path();
     } catch( ... ) {
         return {};

@@ -3,6 +3,7 @@
 
 #include <VFS/VFS.h>
 #include <Utility/UTI.h>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -22,9 +23,17 @@ public:
 
     // Selects representative items when _items.size() > kDeduplicateThreshold by deduplicating on
     // (is_dir, host_is_native, ascii_lowercase_extension) so huge selections avoid thousands of
-    // redundant LaunchServices IPC calls.
+    // redundant LaunchServices IPC calls when populating the Open With submenu.
     static std::vector<size_t> SelectRepresentativeItemIndices(std::span<const VFSListingItem> _items);
-    static std::vector<size_t> SelectRepresentativePathIndices(std::span<const std::string> _paths);
+
+    // Resolves a single common default handler path across all _paths, or returns empty if any
+    // path has no default handler or differs. On native filesystems, checks every path
+    // individually so per-file macOS default-app overrides are respected even above
+    // kDeduplicateThreshold.
+    static std::string
+    CommonDefaultHandlerPath(std::span<const std::string> _paths, VFSHost &_host, const nc::utility::UTIDB &_uti_db);
+    static std::string CommonDefaultHandlerPath(std::span<const std::string> _paths,
+                                                const std::function<std::string(std::string_view)> &_resolve);
 
     [[nodiscard]] const std::vector<std::string> &HandlersPaths() const noexcept;
     [[nodiscard]] const std::string &DefaultHandlerPath() const noexcept; // may be empty after merge

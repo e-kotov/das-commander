@@ -771,14 +771,14 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
     }
 }
 
-- (std::optional<std::string>)topVisibleItemName
+- (int)topVisibleItemIndex
 {
     if( m_Data == nullptr )
-        return std::nullopt;
+        return -1;
     const NSInteger row = TopVisibleTableRow(m_ScrollView, m_TableView);
     if( row < 0 || row >= static_cast<NSInteger>(m_Data->SortedEntriesCount()) )
-        return std::nullopt;
-    return std::string{m_Data->EntryAtSortPosition(static_cast<int>(row)).Filename()};
+        return -1;
+    return static_cast<int>(row);
 }
 
 - (NSPoint)viewportScrollPosition
@@ -791,14 +791,11 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
     [m_ScrollView.contentView scrollPoint:_position];
 }
 
-- (void)scrollToTopItemNamed:(std::string_view)_filename
+- (void)scrollToTopItemAtIndex:(int)_sorted_index
 {
-    if( m_Data == nullptr )
+    if( m_Data == nullptr || _sorted_index < 0 || _sorted_index >= m_Data->SortedEntriesCount() )
         return;
-    const int row = m_Data->SortedIndexForName(_filename);
-    if( row < 0 )
-        return;
-    ScrollTableRowToTop(m_ScrollView, m_TableView, row);
+    ScrollTableRowToTop(m_ScrollView, m_TableView, _sorted_index);
 }
 
 - (void)ensureItemIsVisible:(int)_item_index

@@ -530,6 +530,49 @@ TEST_CASE("Large selection (20k) drag source, OpenWith dedup, and JoinItemString
         CHECK(reps.size() == 4);
     }
 
+    SECTION("CommonDefaultHandlerPath resolves every file above deduplicate threshold")
+    {
+        std::vector<std::string> txt_paths;
+        txt_paths.reserve(40);
+        for( size_t i = 0; i < 40; ++i )
+            txt_paths.push_back("/tmp/file_" + std::to_string(i) + ".txt");
+
+        // All 40 .txt files share one default app -> returns that app after checking every path.
+        size_t calls = 0;
+        const std::string common =
+            nc::core::LauchServicesHandlers::CommonDefaultHandlerPath(txt_paths, [&](std::string_view) {
+                ++calls;
+                return std::string{"/System/Applications/TextEdit.app"};
+            });
+        CHECK(common == "/System/Applications/TextEdit.app");
+        CHECK(calls == txt_paths.size());
+
+        // File #39 (past the 32-item threshold) has a per-file macOS default-app override ->
+        // must NOT assume all .txt files share TextEdit, so bulk Open falls back to per-file open.
+        calls = 0;
+        const std::string mixed =
+            nc::core::LauchServicesHandlers::CommonDefaultHandlerPath(txt_paths, [&](std::string_view _path) {
+                ++calls;
+                if( _path == txt_paths.back() )
+                    return std::string{"/Applications/CustomEditor.app"};
+                return std::string{"/System/Applications/TextEdit.app"};
+            });
+        CHECK(mixed.empty());
+        CHECK(calls == txt_paths.size());
+
+        // Early mismatch short-circuits instead of querying all remaining files.
+        calls = 0;
+        const std::string early_mismatch =
+            nc::core::LauchServicesHandlers::CommonDefaultHandlerPath(txt_paths, [&](std::string_view _path) {
+                ++calls;
+                if( _path == txt_paths[1] )
+                    return std::string{"/Applications/Other.app"};
+                return std::string{"/System/Applications/TextEdit.app"};
+            });
+        CHECK(early_mismatch.empty());
+        CHECK(calls == 2);
+    }
+
     SECTION("JoinItemStrings joins 20,000 items linearly with exact output")
     {
         const std::string joined =

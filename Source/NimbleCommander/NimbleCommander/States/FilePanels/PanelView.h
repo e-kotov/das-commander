@@ -41,6 +41,20 @@ struct PresentationFactory {
     std::function<NCPanelGalleryView *(NSRect, nc::vfsicon::IconRepository &)> create_gallery_view;
 };
 
+// Identifies the item anchored at the top of a panel viewport across refreshes.
+// Uniform listings match by filename; non-uniform listings (flattened, search results, or
+// tree-composed) match by both host and full path so same-named entries in different folders do
+// not collide.
+struct ScrollAnchor {
+    std::string filename;
+    std::string full_path;
+    VFSHostPtr host;
+    bool uniform = true;
+
+    [[nodiscard]] static std::optional<ScrollAnchor> Capture(const data::Model &_data, int _sorted_index);
+    [[nodiscard]] int Resolve(const data::Model &_data) const noexcept;
+};
+
 } // namespace nc::panel
 
 @interface PanelView : NSView <NSDraggingDestination>
@@ -111,14 +125,14 @@ struct PresentationFactory {
 - (NSPoint)viewportScrollPosition;
 - (void)restoreViewportScrollPosition:(NSPoint)_position;
 
-// The name of the item currently shown at the top of the viewport, if there is one. Views that
-// cannot answer return std::nullopt. Used to keep the scroll position stable when the listing
-// under the view is extended or replaced.
-- (std::optional<std::string>)topVisibleItemName;
+// The item currently shown at the top of the viewport, if there is one. Views that cannot answer
+// return std::nullopt. Used to keep the scroll position stable when the listing under the view is
+// extended or replaced.
+- (std::optional<nc::panel::ScrollAnchor>)topVisibleItemAnchor;
 
-// Scrolls the view so that the item with the given name sits at the top of the viewport. Does
-// nothing if the item is not there anymore.
-- (void)scrollToTopItemNamed:(std::string_view)_filename;
+// Scrolls the view so that the anchored item sits at the top of the viewport. Does nothing if the
+// item is not there anymore.
+- (void)scrollToTopItemAnchor:(const nc::panel::ScrollAnchor &)_anchor;
 
 /*
  * PanelView implementation hooks.
