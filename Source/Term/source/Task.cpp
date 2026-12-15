@@ -151,6 +151,20 @@ std::span<const std::pair<std::string, std::string>> Task::BuildEnv()
     return env;
 }
 
+void Task::SetAdvertisesTrueColor(bool _enabled) noexcept
+{
+    m_AdvertisesTrueColor = _enabled;
+}
+
+std::vector<std::pair<std::string, std::string>> Task::ChildEnv() const
+{
+    const auto base = BuildEnv();
+    std::vector<std::pair<std::string, std::string>> env(base.begin(), base.end());
+    if( m_AdvertisesTrueColor )
+        env.emplace_back("COLORTERM", "truecolor");
+    return env;
+}
+
 void Task::SetEnv(std::span<const std::pair<std::string, std::string>> _env)
 {
     for( auto &i : _env )

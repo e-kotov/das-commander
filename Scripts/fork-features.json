@@ -64,7 +64,8 @@
   },
   "Legacy terminal fixes from Nimble Commander-Fork": {
     "tests": [
-      "Source/Term/tests/LegacyTermView_UT.mm"
+      "Source/Term/tests/LegacyTermView_UT.mm",
+      "Source/Term/tests/Task_UT.cpp"
     ],
     "manual": "With the Legacy terminal backend, run a program that tracks the mouse (for example mc or vim with mouse=a): clicks reach it, Option-drag selects text locally instead, and dragging past the terminal edges keeps reporting edge cells. With a block cursor, the character under the cursor (also a wide one) stays readable. Change the font in Settings -> Terminal with a full-window shell open: the rows follow without a window resize and the top line stays visible. Close windows and hide the overlapped terminal and the external editor while they produce output."
   },
