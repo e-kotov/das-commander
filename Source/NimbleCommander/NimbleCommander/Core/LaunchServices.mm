@@ -284,6 +284,11 @@ std::string LauchServicesHandlers::CommonDefaultHandlerPath(std::span<const std:
     return common;
 }
 
+std::string LauchServicesHandlers::DefaultHandlerPathForNativePath(std::string_view _path)
+{
+    return GetDefaultHandlerPathForNativeItem(_path);
+}
+
 struct CachedLaunchServiceHandler {
     std::string path;
     time_t mtime;

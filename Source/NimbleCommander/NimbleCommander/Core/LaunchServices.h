@@ -35,6 +35,9 @@ public:
     static std::string CommonDefaultHandlerPath(std::span<const std::string> _paths,
                                                 const std::function<std::string(std::string_view)> &_resolve);
 
+    // Default handler macOS uses for the local file at _path, honouring per-file overrides.
+    [[nodiscard]] static std::string DefaultHandlerPathForNativePath(std::string_view _path);
+
     [[nodiscard]] const std::vector<std::string> &HandlersPaths() const noexcept;
     [[nodiscard]] const std::string &DefaultHandlerPath() const noexcept; // may be empty after merge
     [[nodiscard]] const std::string &CommonUTI() const noexcept;          // may be empty after merge

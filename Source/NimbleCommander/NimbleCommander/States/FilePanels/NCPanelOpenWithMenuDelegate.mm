@@ -64,6 +64,8 @@ FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB
     }
 
     LauchServicesHandlers items_handlers{per_item_handlers};
+    const std::string default_handler_path = ConfirmOpenWithDefaultHandler(
+        _items, items_handlers.DefaultHandlerPath(), &LauchServicesHandlers::DefaultHandlerPathForNativePath);
 
     std::vector<LaunchServiceHandler> handlers;
     for( const auto &path : items_handlers.HandlersPaths() )
@@ -74,17 +76,39 @@ FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB
 
     SortAndPurgeDuplicateHandlers(handlers);
 
-    std::ranges::stable_partition(handlers,
-                                  [&](const auto &_i) { return _i.Path() == items_handlers.DefaultHandlerPath(); });
+    std::ranges::stable_partition(handlers, [&](const auto &_i) { return _i.Path() == default_handler_path; });
 
     FetchResult result;
     result.handlers = std::move(handlers);
-    result.default_handler_path = items_handlers.DefaultHandlerPath();
+    result.default_handler_path = default_handler_path;
     result.uti = items_handlers.CommonUTI();
     return result;
 }
 
 } // namespace
+
+std::string
+nc::panel::ConfirmOpenWithDefaultHandler(std::span<const VFSListingItem> _items,
+                                         std::string _sampled_default,
+                                         const std::function<std::string(std::string_view)> &_resolve_native)
+{
+    if( _sampled_default.empty() || _items.size() <= LauchServicesHandlers::kDeduplicateThreshold )
+        return _sampled_default; // every item was resolved individually already
+
+    for( const auto &item : _items ) {
+        std::string path;
+        if( item.IsDotDot() )
+            path = LocalParentForDotDot(item);
+        else if( item.Host()->IsNativeFS() )
+            path = item.Path();
+        // Non-native items have no per-file overrides; their representative covers them exactly.
+        if( path.empty() )
+            continue;
+        if( _resolve_native(path) != _sampled_default )
+            return {};
+    }
+    return _sampled_default;
+}
 
 @implementation NCPanelOpenWithMenuDelegate {
     std::shared_ptr<const std::vector<VFSListingItem>> m_ContextItems;

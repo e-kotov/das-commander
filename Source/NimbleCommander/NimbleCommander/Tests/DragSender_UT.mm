@@ -5,6 +5,7 @@
 #include <NimbleCommander/States/FilePanels/DragReceiver.h>
 #include <NimbleCommander/States/FilePanels/DragSender.h>
 #include <NimbleCommander/States/FilePanels/FilesDraggingSource.h>
+#include <NimbleCommander/States/FilePanels/NCPanelOpenWithMenuDelegate.h>
 #include <VFS/VFS.h>
 #include <VFS/Native.h>
 #include <VFS/VFSListingInput.h>
@@ -571,6 +572,37 @@ TEST_CASE("Large selection (20k) drag source, OpenWith dedup, and JoinItemString
             });
         CHECK(early_mismatch.empty());
         CHECK(calls == 2);
+
+        // The Open With menu samples one local .txt file for its app list, so the default it
+        // sampled must be confirmed against every local file before it is marked "(default)".
+        std::vector<VFSListingItem> txt_items;
+        for( const auto &item : all_items )
+            if( item.HasExtension() && item.Extension() == std::string_view{"txt"} && txt_items.size() < 40 )
+                txt_items.push_back(item);
+        REQUIRE(txt_items.size() == 40);
+        REQUIRE(nc::core::LauchServicesHandlers::SelectRepresentativeItemIndices(txt_items).size() == 1);
+        const std::string sampled = "/System/Applications/TextEdit.app";
+
+        calls = 0;
+        CHECK(nc::panel::ConfirmOpenWithDefaultHandler(txt_items, sampled, [&](std::string_view) {
+                  ++calls;
+                  return std::string{sampled};
+              }) == sampled);
+        CHECK(calls == txt_items.size());
+
+        // Last of 40 files opens in another app -> the menu must not mark TextEdit as the default.
+        CHECK(nc::panel::ConfirmOpenWithDefaultHandler(txt_items, sampled, [&](std::string_view _path) {
+                  return _path == txt_items.back().Path() ? std::string{"/Applications/CustomEditor.app"} : sampled;
+              }).empty());
+
+        // Up to the threshold every item was already resolved for the sampled default.
+        calls = 0;
+        const auto small_txt = std::span<const VFSListingItem>{txt_items.data(), 32};
+        CHECK(nc::panel::ConfirmOpenWithDefaultHandler(small_txt, sampled, [&](std::string_view) {
+                  ++calls;
+                  return std::string{"/Applications/CustomEditor.app"};
+              }) == sampled);
+        CHECK(calls == 0);
     }
 
     SECTION("JoinItemStrings joins 20,000 items linearly with exact output")
