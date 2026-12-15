@@ -453,6 +453,9 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     // of changes (e.g. unpacking an archive into a directory) results in a handful of patches
     // instead of a reload per file.
     std::vector<std::string> m_PendingChangedNames;
+    std::chrono::nanoseconds m_LastFullReloadStartTicks;
+    bool m_PendingFullRefresh;
+    bool m_PendingFullRefreshForce;
     bool m_PendingRefreshScheduled;
 
     // VFS listing fetch flags
@@ -599,6 +602,9 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
         m_PendingStreamingInstalls = 0;
         m_NavigationEpoch = 0;
         m_IsAnythingWorksInBackground = false;
+        m_LastFullReloadStartTicks = std::chrono::nanoseconds{0};
+        m_PendingFullRefresh = false;
+        m_PendingFullRefreshForce = false;
         m_PendingRefreshScheduled = false;
         m_FlatTruncationReported = false;
         m_ViewLayoutIndex = m_Layouts->DefaultLayoutIndex();
@@ -778,6 +784,7 @@ namespace {
     Log::Info("Reloading refreshed listing, {}", _ptr->IsUniform() ? _ptr->Directory().c_str() : "uniform");
 
     m_StreamingLoadId.fetch_add(1);
+    const std::optional<nc::panel::ScrollAnchor> top_item = [m_View topVisibleItemAnchor];
     const auto pers = CursorBackup{m_View.curpos, m_Data};
 
     m_Data.ReLoad(_ptr);
@@ -785,7 +792,8 @@ namespace {
     [m_View dataUpdated];
     [m_QuickSearch dataUpdated];
 
-    if( [self checkAgainstRequestedFocusing] ) {
+    const bool focused_requested = [self checkAgainstRequestedFocusing];
+    if( focused_requested ) {
         Log::Trace("Cursor position was changed by requested focusing, skipping RestoredCursorPosition()");
     }
     else {
@@ -793,6 +801,8 @@ namespace {
     }
 
     [self onCursorChanged];
+    if( !focused_requested && top_item )
+        [m_View scrollToTopItemAnchor:*top_item];
     [m_View setNeedsDisplay];
 }
 
@@ -802,6 +812,8 @@ namespace {
 {
     if( _names.empty() )
         return;
+    if( m_PendingFullRefresh )
+        return; // a pending full reload supersedes individual name patches
     m_PendingChangedNames.insert(m_PendingChangedNames.end(), _names.begin(), _names.end());
     [self schedulePendingRefresh];
 }
@@ -825,13 +837,22 @@ namespace {
           return;
       }
 
+      if( pc->m_PendingFullRefresh ) {
+          const bool force = pc->m_PendingFullRefreshForce;
+          pc->m_PendingFullRefresh = false;
+          pc->m_PendingFullRefreshForce = false;
+          pc->m_PendingChangedNames.clear();
+          [pc refreshPanelDiscardingCaches:force];
+          return;
+      }
+
       std::vector<std::string> names;
       names.swap(pc->m_PendingChangedNames);
       if( names.empty() )
           return;
       std::ranges::sort(names);
       names.erase(std::ranges::unique(names).begin(), names.end());
-      if( names.size() > 4096 ) {
+      if( names.size() > 2048 ) {
           // too many to patch, the bookkeeping would cost more than a reload
           [pc refreshPanel];
           return;
@@ -969,13 +990,15 @@ namespace {
                 // Another load, streaming chunk, or reload replaced the model while this patch was
                 // built - applying raw indices computed against the old listing would mismatch or
                 // corrupt the model. Replay the changed names against the current listing instead.
-                Log::Debug("[PanelController] discarding stale incremental patch; replaying {} change(s)",
-                           changes.size());
-                std::vector<std::string> replay_names;
-                replay_names.reserve(changes.size());
-                for( const auto &change : changes )
-                    replay_names.push_back(change.name);
-                [pc accumulateChangedNames:replay_names];
+                if( !pc->m_PendingFullRefresh ) {
+                    Log::Debug("[PanelController] discarding stale incremental patch; replaying {} change(s)",
+                               changes.size());
+                    std::vector<std::string> replay_names;
+                    replay_names.reserve(changes.size());
+                    for( const auto &change : changes )
+                        replay_names.push_back(change.name);
+                    [pc accumulateChangedNames:replay_names];
+                }
                 return;
             }
             [pc applyPatchedListing:patched removed:removed appended:appended_count];
@@ -1001,10 +1024,10 @@ namespace {
         [self CancelBackgroundOperations];
     // The table reloads its rows wholesale when the count changes by more than a thousand - keep
     // the item the user is looking at in place instead of dropping the viewport to the top.
-    const std::optional<std::string> top_item = [m_View topVisibleItemName];
+    const std::optional<nc::panel::ScrollAnchor> top_item = [m_View topVisibleItemAnchor];
     const NSPoint viewport_position = [m_View viewportScrollPosition];
     if( std::getenv("NC_PERF_LOG") != nullptr )
-        PerfLog("[perf] anchor {}", top_item ? *top_item : std::string{"<none>"});
+        PerfLog("[perf] anchor {}", top_item ? top_item->filename : std::string{"<none>"});
     const auto perf_begin = std::chrono::steady_clock::now();
     const auto pers = CursorBackup{m_View.curpos, m_Data};
     m_Data.ApplyPatchedListing(_listing, _removed, _appended);
@@ -1015,17 +1038,20 @@ namespace {
     const auto perf_view_done = std::chrono::steady_clock::now();
     [m_QuickSearch dataUpdated];
     const auto perf_qs_done = std::chrono::steady_clock::now();
-    if( [self checkAgainstRequestedFocusing] ) {
+    const bool focused_requested = [self checkAgainstRequestedFocusing];
+    if( focused_requested ) {
         Log::Trace("Cursor position was changed by requested focusing, skipping RestoredCursorPosition()");
     }
     else {
         m_View.curpos = pers.RestoredCursorPosition();
     }
     [self onCursorChanged];
-    if( _removed.empty() && _appended != 0 && !std::isnan(viewport_position.x) && !std::isnan(viewport_position.y) )
-        [m_View restoreViewportScrollPosition:viewport_position];
-    else if( top_item )
-        [m_View scrollToTopItemNamed:*top_item];
+    if( !focused_requested ) {
+        if( _removed.empty() && _appended != 0 && !std::isnan(viewport_position.x) && !std::isnan(viewport_position.y) )
+            [m_View restoreViewportScrollPosition:viewport_position];
+        else if( top_item )
+            [m_View scrollToTopItemAnchor:*top_item];
+    }
     [m_View setNeedsDisplay];
     if( std::getenv("NC_PERF_LOG") != nullptr ) {
         using namespace std::chrono;
@@ -1065,10 +1091,10 @@ namespace {
     const unsigned appended = _prepared.appended_count;
     Log::Info("Applying a prepared streaming append, {} entries ({} added)", patched_listing->Count(), appended);
 
-    const std::optional<std::string> top_item = [m_View topVisibleItemName];
+    const std::optional<nc::panel::ScrollAnchor> top_item = [m_View topVisibleItemAnchor];
     const NSPoint viewport_position = [m_View viewportScrollPosition];
     if( std::getenv("NC_PERF_LOG") != nullptr )
-        PerfLog("[perf] anchor {}", top_item ? *top_item : std::string{"<none>"});
+        PerfLog("[perf] anchor {}", top_item ? top_item->filename : std::string{"<none>"});
     const auto perf_begin = std::chrono::steady_clock::now();
     const auto pers = CursorBackup{m_View.curpos, m_Data};
     if( !m_Data.TryInstallPreparedAppend(std::move(_prepared)) )
@@ -1080,17 +1106,20 @@ namespace {
     const auto perf_view_done = std::chrono::steady_clock::now();
     [m_QuickSearch dataUpdated];
     const auto perf_qs_done = std::chrono::steady_clock::now();
-    if( [self checkAgainstRequestedFocusing] ) {
+    const bool focused_requested = [self checkAgainstRequestedFocusing];
+    if( focused_requested ) {
         Log::Trace("Cursor position was changed by requested focusing, skipping RestoredCursorPosition()");
     }
     else {
         m_View.curpos = pers.RestoredCursorPosition();
     }
     [self onCursorChanged];
-    if( appended != 0 && !std::isnan(viewport_position.x) && !std::isnan(viewport_position.y) )
-        [m_View restoreViewportScrollPosition:viewport_position];
-    else if( top_item )
-        [m_View scrollToTopItemNamed:*top_item];
+    if( !focused_requested ) {
+        if( appended != 0 && !std::isnan(viewport_position.x) && !std::isnan(viewport_position.y) )
+            [m_View restoreViewportScrollPosition:viewport_position];
+        else if( top_item )
+            [m_View scrollToTopItemAnchor:*top_item];
+    }
     [m_View setNeedsDisplay];
     if( std::getenv("NC_PERF_LOG") != nullptr ) {
         using namespace std::chrono;
@@ -1118,19 +1147,23 @@ namespace {
 {
     assert(dispatch_is_main_queue());
     [self CancelBackgroundOperations];
+    const std::optional<nc::panel::ScrollAnchor> top_item = [m_View topVisibleItemAnchor];
     const auto pers = CursorBackup{m_View.curpos, m_Data};
     m_Data.InstallLoad(std::move(_prepared));
     [self setListingIncomplete:false];
     m_DataGeneration++;
     [m_View dataUpdated];
     [m_QuickSearch dataUpdated];
-    if( [self checkAgainstRequestedFocusing] ) {
+    const bool focused_requested = [self checkAgainstRequestedFocusing];
+    if( focused_requested ) {
         Log::Trace("Cursor position was changed by requested focusing, skipping RestoredCursorPosition()");
     }
     else {
         m_View.curpos = pers.RestoredCursorPosition();
     }
     [self onCursorChanged];
+    if( !focused_requested && top_item )
+        [m_View scrollToTopItemAnchor:*top_item];
     [m_View setNeedsDisplay];
 }
 
@@ -1143,15 +1176,15 @@ namespace {
     if( &m_Data.Listing() == VFSListing::EmptyListing().get() )
         return; // guard agains calls from init process
 
-    if( !m_DirectoryLoadingQ.Empty() || m_PendingStreamingInstalls.load(std::memory_order_acquire) != 0 ) {
-        Log::Debug("Discarding the refresh request as there is a load request in place");
-        return; // reducing overhead
-    }
-
-    if( m_DirectoryReLoadingQ.Length() >= 2 ) {
-        Log::Debug("Discarding the refresh request as the current length of reload queue is {}",
+    if( !m_DirectoryLoadingQ.Empty() || m_PendingStreamingInstalls.load(std::memory_order_acquire) != 0 ||
+        m_DirectoryReLoadingQ.Length() >= 2 ) {
+        Log::Debug("Coalescing refresh request while loading/reloading is busy (reload queue len={})",
                    m_DirectoryReLoadingQ.Length());
-        return; // reducing overhead
+        m_PendingFullRefresh = true;
+        m_PendingFullRefreshForce = m_PendingFullRefreshForce || _force;
+        m_PendingChangedNames.clear();
+        [self schedulePendingRefresh];
+        return;
     }
 
     // later: maybe check PanelType somehow
@@ -1180,6 +1213,7 @@ namespace {
                 Log::Trace("[PanelController refreshPanelDiscardingCaches] cancelled the refresh");
                 return;
             }
+            const auto fetch_start_ticks = nc::base::machtime();
             const std::expected<VFSListingPtr, Error> listing =
                 vfs->FetchDirectoryListing(dirpath, fetch_flags, [&] { return m_DirectoryReLoadingQ.IsStopped(); });
             if( m_DirectoryReLoadingQ.IsStopped() ) {
@@ -1208,10 +1242,14 @@ namespace {
                     return;
                 }
 
-                if( prepared )
+                if( prepared ) {
+                    m_LastFullReloadStartTicks = std::max(m_LastFullReloadStartTicks, fetch_start_ticks);
                     [self installPreparedReload:std::move(*prepared)];
-                else if( listing )
+                }
+                else if( listing ) {
+                    m_LastFullReloadStartTicks = std::max(m_LastFullReloadStartTicks, fetch_start_ticks);
                     [self reloadRefreshedListing:*listing];
+                }
                 else
                     [self recoverFromInvalidDirectory];
             });
@@ -1225,12 +1263,14 @@ namespace {
         m_DirectoryReLoadingQ.Run([=] {
             if( m_DirectoryReLoadingQ.IsStopped() )
                 return;
+            const auto fetch_start_ticks = nc::base::machtime();
             const auto listing = VFSListing::ProduceUpdatedTemporaryPanelListing(
                 *captured_listing, [&] { return m_DirectoryReLoadingQ.IsStopped(); });
             if( listing ) {
                 dispatch_to_main_queue([=] {
                     if( m_NavigationEpoch.load() != expected_epoch || m_Data.ListingPtr() != captured_listing )
                         return;
+                    m_LastFullReloadStartTicks = std::max(m_LastFullReloadStartTicks, fetch_start_ticks);
                     [self reloadRefreshedListing:listing];
                 });
             }
@@ -1487,6 +1527,9 @@ namespace {
     __weak PanelController *weakself = self;
     m_UpdatesObservationTicket.reset();
     m_PendingChangedNames.clear();
+    m_PendingFullRefresh = false;
+    m_PendingFullRefreshForce = false;
+    m_LastFullReloadStartTicks = nc::base::machtime();
     if( self.isUniform ) {
         const std::string current_directory_path = self.currentDirectoryPath;
         auto dir_change_callback = [=](std::span<const std::string> _changed_names) {
@@ -2859,12 +2902,16 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     if( self.receivesUpdateNotifications ) {
         // check in some future that the notification actually came
         const auto timestamp = nc::base::machtime();
+        const uint64_t expected_epoch = m_NavigationEpoch.load();
         __weak PanelController *weak_me = self;
-        dispatch_to_main_queue_after(g_FilesystemHintTriggerDelay, [weak_me, timestamp] {
+        dispatch_to_main_queue_after(g_FilesystemHintTriggerDelay, [weak_me, timestamp, expected_epoch] {
             if( PanelController *const me = weak_me ) {
-                // now check if our listing was created after we were hinted
-                if( me->m_Data.Listing().BuildTicksTimestamp() > timestamp )
-                    return; // yep, fresh enough.
+                if( me->m_NavigationEpoch.load() != expected_epoch )
+                    return;
+                // Only a full reload whose directory enumeration started strictly after the hint
+                // is guaranteed to reflect all filesystem changes completed before the hint.
+                if( me->m_LastFullReloadStartTicks > timestamp )
+                    return;
 
                 // nope, stale -> refresh
                 [me refreshPanel];

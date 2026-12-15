@@ -52,16 +52,13 @@ void SortAndPurgeDuplicateHandlers(std::vector<LaunchServiceHandler> &_handlers)
 
 FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB &_db)
 {
-    std::vector<LauchServicesHandlers> per_item_handlers;
-    per_item_handlers.reserve(_items.size());
-    for( const auto &item : _items ) {
-        if( !item.IsDotDot() )
-            per_item_handlers.emplace_back(item, _db);
-        else if( const auto parent = LocalParentForDotDot(item); !parent.empty() )
-            per_item_handlers.emplace_back(parent, *item.Host(), _db);
-    }
-
-    LauchServicesHandlers items_handlers{per_item_handlers};
+    const LauchServicesHandlers items_handlers =
+        MergeOpenWithHandlers(_items, [&](const VFSListingItem &_item) -> LauchServicesHandlers {
+            if( _item.IsDotDot() )
+                return {LocalParentForDotDot(_item), *_item.Host(), _db};
+            return {_item, _db};
+        });
+    const std::string &default_handler_path = items_handlers.DefaultHandlerPath();
 
     std::vector<LaunchServiceHandler> handlers;
     for( const auto &path : items_handlers.HandlersPaths() )
@@ -72,20 +69,37 @@ FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB
 
     SortAndPurgeDuplicateHandlers(handlers);
 
-    std::ranges::stable_partition(handlers,
-                                  [&](const auto &_i) { return _i.Path() == items_handlers.DefaultHandlerPath(); });
+    std::ranges::stable_partition(handlers, [&](const auto &_i) { return _i.Path() == default_handler_path; });
 
     FetchResult result;
     result.handlers = std::move(handlers);
-    result.default_handler_path = items_handlers.DefaultHandlerPath();
+    result.default_handler_path = default_handler_path;
     result.uti = items_handlers.CommonUTI();
     return result;
 }
 
 } // namespace
 
+LauchServicesHandlers
+nc::panel::MergeOpenWithHandlers(std::span<const VFSListingItem> _items,
+                                 const std::function<LauchServicesHandlers(const VFSListingItem &)> &_lookup)
+{
+    std::vector<LauchServicesHandlers> per_item_handlers;
+    std::vector<VFSListingItem> non_native_items;
+    for( const auto &item : _items ) {
+        if( !item.Host()->IsNativeFS() )
+            non_native_items.push_back(item);
+        else if( !item.IsDotDot() || !LocalParentForDotDot(item).empty() )
+            per_item_handlers.emplace_back(_lookup(item));
+    }
+    for( const size_t idx : LauchServicesHandlers::SelectRepresentativeItemIndices(non_native_items) )
+        if( !non_native_items[idx].IsDotDot() )
+            per_item_handlers.emplace_back(_lookup(non_native_items[idx]));
+    return LauchServicesHandlers{per_item_handlers};
+}
+
 @implementation NCPanelOpenWithMenuDelegate {
-    std::vector<VFSListingItem> m_ContextItems;
+    std::shared_ptr<const std::vector<VFSListingItem>> m_ContextItems;
     std::vector<LaunchServiceHandler> m_OpenWithHandlers;
     std::string m_DefaultHandlerPath;
     std::string m_ItemsUTI;
@@ -118,7 +132,12 @@ FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB
 
 - (void)setContextSource:(const std::vector<VFSListingItem> &)_items
 {
-    m_ContextItems = _items;
+    m_ContextItems = std::make_shared<const std::vector<VFSListingItem>>(_items);
+}
+
+- (void)setSharedContextSource:(std::shared_ptr<const std::vector<VFSListingItem>>)_items
+{
+    m_ContextItems = std::move(_items);
 }
 
 - (BOOL)menuHasKeyEquivalent:(NSMenu *) [[maybe_unused]] _menu
@@ -135,9 +154,11 @@ FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB
         return;
 
     auto source_items =
-        m_ContextItems.empty() && self.target != nil
-            ? std::make_shared<std::vector<VFSListingItem>>(self.target.selectedEntriesOrFocusedEntryWithDotDot)
-            : std::make_shared<std::vector<VFSListingItem>>(m_ContextItems);
+        (!m_ContextItems || m_ContextItems->empty()) && self.target != nil
+            ? std::make_shared<const std::vector<VFSListingItem>>(self.target.selectedEntriesOrFocusedEntryWithDotDot)
+            : m_ContextItems;
+    if( !source_items || source_items->empty() )
+        return;
 
     m_FetchQueue.Run([source_items, self] {
         const auto f = std::make_shared<FetchResult>(FetchHandlers(*source_items, *m_UTIDB));
@@ -320,10 +341,13 @@ static void ShowOpenPanel(NSOpenPanel *_panel, NSWindow *_window, std::function<
 
 - (void)openItemsWithHandler:(const LaunchServiceHandler &)_handler
 {
-    const auto &source_items = m_ContextItems.empty() && self.target != nil
-                                   ? self.target.selectedEntriesOrFocusedEntryWithDotDot
-                                   : m_ContextItems;
-    actions::OpenPanelItems(source_items, self.target, *m_FileOpener, _handler.Path());
+    if( m_ContextItems && !m_ContextItems->empty() ) {
+        actions::OpenPanelItems(*m_ContextItems, self.target, *m_FileOpener, _handler.Path());
+    }
+    else if( self.target != nil ) {
+        const auto source_items = self.target.selectedEntriesOrFocusedEntryWithDotDot;
+        actions::OpenPanelItems(source_items, self.target, *m_FileOpener, _handler.Path());
+    }
 }
 
 @end

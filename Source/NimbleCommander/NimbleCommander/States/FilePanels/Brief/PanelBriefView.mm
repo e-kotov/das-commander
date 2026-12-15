@@ -682,43 +682,40 @@ static void PadWithSpaceForTags(std::span<unsigned short> _widths, const data::M
         [m_CollectionView.backgroundView setNeedsDisplay:true];
 }
 
-- (std::optional<std::string>)topVisibleItemName
+- (int)topVisibleItemIndex
 {
     if( m_Data == nullptr )
-        return std::nullopt;
+        return -1;
     const NSRect visible_rect = m_ScrollView.documentVisibleRect;
     PanelBriefViewItem *top_item = nil;
     for( PanelBriefViewItem *item in m_CollectionView.visibleItems ) {
         if( !NSIntersectsRect(item.view.frame, visible_rect) )
             continue;
-        if( top_item == nil || item.view.frame.origin.y < top_item.view.frame.origin.y ||
-            (item.view.frame.origin.y == top_item.view.frame.origin.y &&
-             item.view.frame.origin.x < top_item.view.frame.origin.x) )
+        if( top_item == nil || item.view.frame.origin.x < top_item.view.frame.origin.x ||
+            (item.view.frame.origin.x == top_item.view.frame.origin.x &&
+             item.view.frame.origin.y < top_item.view.frame.origin.y) )
             top_item = item;
     }
     if( top_item == nil )
-        return std::nullopt;
+        return -1;
     const NSIndexPath *const index_path = [m_CollectionView indexPathForItem:top_item];
     if( index_path == nil )
-        return std::nullopt;
+        return -1;
     const auto index = static_cast<int>(index_path.item);
     if( index < 0 || index >= m_Data->SortedEntriesCount() )
-        return std::nullopt;
-    return std::string{m_Data->EntryAtSortPosition(index).Filename()};
+        return -1;
+    return index;
 }
 
-- (void)scrollToTopItemNamed:(std::string_view)_filename
+- (void)scrollToTopItemAtIndex:(int)_sorted_index
 {
-    if( m_Data == nullptr )
+    if( m_Data == nullptr || _sorted_index < 0 || _sorted_index >= m_Data->SortedEntriesCount() )
         return;
-    const int index = m_Data->SortedIndexForName(_filename);
-    if( index < 0 )
-        return;
-    const auto index_path = [NSIndexPath indexPathForItem:index inSection:0];
+    const auto index_path = [NSIndexPath indexPathForItem:_sorted_index inSection:0];
     NSCollectionViewLayoutAttributes *const attrs = [m_CollectionView layoutAttributesForItemAtIndexPath:index_path];
     if( attrs == nil )
         return;
-    [m_ScrollView.contentView scrollPoint:NSMakePoint(m_ScrollView.contentView.bounds.origin.x, attrs.frame.origin.y)];
+    [m_ScrollView.contentView scrollPoint:NSMakePoint(attrs.frame.origin.x, m_ScrollView.contentView.bounds.origin.y)];
 }
 
 - (std::optional<NSRect>)frameOfItemAtIndex:(int)_sorted_item_index

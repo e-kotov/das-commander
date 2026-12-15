@@ -137,6 +137,14 @@ LauchServicesHandlers::LauchServicesHandlers(std::string_view _item_path,
     }
 }
 
+LauchServicesHandlers::LauchServicesHandlers(std::vector<std::string> _handlers_paths,
+                                             std::string _default_handler_path,
+                                             std::string _uti)
+    : m_Paths(std::move(_handlers_paths)), m_UTI(std::move(_uti)),
+      m_DefaultHandlerPath(std::move(_default_handler_path))
+{
+}
+
 LauchServicesHandlers::LauchServicesHandlers(const std::vector<LauchServicesHandlers> &_handlers_to_merge)
 {
     // empty handler path means that there's no default handler available
@@ -183,6 +191,105 @@ const std::string &LauchServicesHandlers::DefaultHandlerPath() const noexcept
 const std::string &LauchServicesHandlers::CommonUTI() const noexcept
 {
     return m_UTI;
+}
+
+static std::string AsciiLowercase(std::string_view _s)
+{
+    std::string out;
+    out.reserve(_s.size());
+    for( const unsigned char ch : _s )
+        out.push_back(static_cast<char>((ch >= 'A' && ch <= 'Z') ? (ch - 'A' + 'a') : ch));
+    return out;
+}
+
+std::vector<size_t> LauchServicesHandlers::SelectRepresentativeItemIndices(std::span<const VFSListingItem> _items)
+{
+    std::vector<size_t> indices;
+    if( _items.empty() )
+        return indices;
+
+    if( _items.size() <= kDeduplicateThreshold ) {
+        indices.reserve(_items.size());
+        for( size_t i = 0; i < _items.size(); ++i )
+            indices.push_back(i);
+        return indices;
+    }
+
+    ankerl::unordered_dense::set<std::string, nc::UnorderedStringHashEqual, nc::UnorderedStringHashEqual> seen;
+    for( size_t i = 0; i < _items.size(); ++i ) {
+        const auto &item = _items[i];
+        std::string key;
+        key.reserve(32);
+        char kind = 'f';
+        if( item.IsDotDot() )
+            kind = 'p';
+        else if( item.IsDir() )
+            kind = 'd';
+        key.push_back(kind);
+        key.push_back(item.Host()->IsNativeFS() ? 'n' : 'v');
+        if( !item.IsDotDot() && item.HasExtension() ) {
+            key.push_back(':');
+            key.append(AsciiLowercase(item.Extension()));
+        }
+        if( seen.emplace(std::move(key)).second )
+            indices.push_back(i);
+    }
+    return indices;
+}
+
+std::string
+LauchServicesHandlers::CommonDefaultHandlerPath(std::span<const std::string> _paths,
+                                                const std::function<std::string(std::string_view)> &_resolve)
+{
+    if( _paths.empty() )
+        return {};
+
+    std::string common = _resolve(_paths.front());
+    if( common.empty() )
+        return {};
+
+    for( size_t i = 1; i < _paths.size(); ++i ) {
+        if( _resolve(_paths[i]) != common )
+            return {};
+    }
+    return common;
+}
+
+std::string LauchServicesHandlers::CommonDefaultHandlerPath(std::span<const std::string> _paths,
+                                                            VFSHost &_host,
+                                                            const nc::utility::UTIDB &_uti_db)
+{
+    if( _paths.empty() )
+        return {};
+
+    if( _host.IsNativeFS() ) {
+        // Resolve every native file individually so per-file macOS default-app overrides are never
+        // collapsed into a single representative per extension.
+        return CommonDefaultHandlerPath(
+            _paths, [](std::string_view _path) { return GetDefaultHandlerPathForNativeItem(_path); });
+    }
+
+    // Non-native VFS items have no per-file LaunchServices overrides; their default handler is
+    // determined solely by the UTI of their extension, so deduplicating by extension is exact.
+    ankerl::unordered_dense::set<std::string, nc::UnorderedStringHashEqual, nc::UnorderedStringHashEqual> seen;
+    std::string common;
+    for( const std::string &path : _paths ) {
+        const std::string_view ext = nc::utility::PathManip::Extension(path);
+        if( ext.empty() )
+            return {};
+        std::string key = AsciiLowercase(ext);
+        if( !seen.emplace(std::move(key)).second )
+            continue;
+        const std::string uti = _uti_db.UTIForExtension(ext);
+        const std::string handler = GetDefaultHandlerPathForUTI(uti);
+        if( handler.empty() )
+            return {};
+        if( common.empty() )
+            common = handler;
+        else if( handler != common )
+            return {};
+    }
+    return common;
 }
 
 struct CachedLaunchServiceHandler {

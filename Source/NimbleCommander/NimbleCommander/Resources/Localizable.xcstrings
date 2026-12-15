@@ -959,6 +959,27 @@
     },
     "Run Anyway" : {
       "comment" : "Confirm running a quarantined file in terminal"
+    },
+    "%zu items" : {
+      "comment" : "Drag badge label when dragging many items at once"
+    },
+    "Are you sure you want to duplicate %zu items?" : {
+      "comment" : "Confirmation dialog title when duplicating many selected items at once"
+    },
+    "Are you sure you want to open %zu items?" : {
+      "comment" : "Confirmation dialog title when opening many selected items at once"
+    },
+    "Duplicate" : {
+      "comment" : "Confirm button when duplicating many items"
+    },
+    "Duplicating a large number of items may take a while and consume significant disk space." : {
+      "comment" : "Confirmation dialog body when duplicating many selected items at once"
+    },
+    "Open" : {
+      "comment" : "Confirm button when opening many items"
+    },
+    "Opening a large number of items at once may slow down your Mac." : {
+      "comment" : "Confirmation dialog body when opening many selected items at once"
     }
   },
   "version" : "1.0"

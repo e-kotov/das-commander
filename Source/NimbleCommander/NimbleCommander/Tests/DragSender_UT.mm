@@ -1,8 +1,11 @@
 // Copyright (C) 2019-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <NimbleCommander/Core/LaunchServices.h>
+#include <NimbleCommander/States/FilePanels/Actions/CopyFilePaths.h>
 #include <NimbleCommander/States/FilePanels/DragReceiver.h>
 #include <NimbleCommander/States/FilePanels/DragSender.h>
 #include <NimbleCommander/States/FilePanels/FilesDraggingSource.h>
+#include <NimbleCommander/States/FilePanels/NCPanelOpenWithMenuDelegate.h>
 #include <VFS/VFS.h>
 #include <VFS/Native.h>
 #include <VFS/VFSListingInput.h>
@@ -10,6 +13,7 @@
 #include <Utility/NativeFSManagerImpl.h>
 #include <Panel/PanelData.h>
 #include <Panel/PanelDataSelection.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sys/dirent.h>
@@ -180,6 +184,11 @@ static id<NSDraggingInfo> AsDragInfo(id _obj)
 }
 
 static NSPasteboard *AsPasteboard(id _obj)
+{
+    return _obj;
+}
+
+static NSDraggingSession *AsDraggingSession(id _obj)
 {
     return _obj;
 }
@@ -435,6 +444,220 @@ TEST_CASE("DragReceiver subfolder shield mode")
         CHECK(make_receiver(dst_panel, info, subfolder_idx, true, true).Validate() == NSDragOperationNone);
         CHECK(make_receiver(dst_panel, info, dotdot_idx, true, true).Validate() == NSDragOperationNone);
         CHECK(make_receiver(dst_panel, info, -1, true, true).Validate() != NSDragOperationNone);
+    }
+}
+
+TEST_CASE("Large selection (20k) drag source, OpenWith dedup, and JoinItemStrings")
+{
+    const auto &env = NativeEnv();
+    const TempTestDir tmp;
+    const auto src_dir = tmp.directory / "src_20k";
+    const auto dst_dir = tmp.directory / "dst_20k";
+    std::filesystem::create_directories(src_dir);
+    std::filesystem::create_directories(dst_dir);
+    const std::string src_dir_str = src_dir.string() + "/";
+    const std::string dst_dir_str = dst_dir.string() + "/";
+
+    constexpr size_t kItemCount = 20000;
+    std::vector<std::pair<std::string, bool>> entries;
+    entries.reserve(kItemCount);
+    entries.emplace_back("folder_0", true);
+    static constexpr std::array<const char *, 4> kExts = {".txt", ".TXT", ".jpg", ""};
+    for( size_t i = 1; i < kItemCount; ++i ) {
+        entries.emplace_back("file_" + std::to_string(i) + kExts[i % kExts.size()], false);
+    }
+
+    auto *const src_panel = [[DragReceiverTestPanelStub alloc] initWithDirectory:src_dir_str
+                                                                            host:env.host
+                                                                         uniform:true
+                                                                         entries:entries];
+    auto *const dst_panel = [[DragReceiverTestPanelStub alloc] initWithDirectory:dst_dir_str
+                                                                            host:env.host
+                                                                         uniform:true
+                                                                         entries:{{"existing_sub", true}}];
+
+    std::vector<VFSListingItem> all_items;
+    all_items.reserve(kItemCount);
+    for( int i = 0; i < src_panel.data.SortedEntriesCount(); ++i )
+        all_items.emplace_back(src_panel.data.EntryAtSortPosition(i));
+    REQUIRE(all_items.size() == kItemCount);
+
+    SECTION("FilesDraggingSource precomputes O(1) metadata and gates external drops above 2000 items")
+    {
+        NSDraggingSession *const dummy_session = AsDraggingSession([NSObject new]);
+        auto *source = [[FilesDraggingSource alloc] initWithSourceController:AsPanel(src_panel)];
+        [source setItems:all_items allowExternalDrop:(all_items.size() <= DragSender::Impl::kMaxExternalDragItems)];
+
+        CHECK(source.items.size() == kItemCount);
+        CHECK(source.hasCommonDirectory);
+        CHECK(source.commonDirectory == src_dir_str);
+        CHECK(source.areAllHostsNative);
+        CHECK_FALSE(source.allowExternalDrop);
+        CHECK([source draggingSession:dummy_session
+                  sourceOperationMaskForDraggingContext:NSDraggingContextOutsideApplication] == NSDragOperationNone);
+        CHECK([source draggingSession:dummy_session
+                  sourceOperationMaskForDraggingContext:NSDraggingContextWithinApplication] != NSDragOperationNone);
+
+        CHECK([source containsItemInDirectory:src_dir_str host:env.host]);
+        CHECK_FALSE([source containsItemInDirectory:dst_dir_str host:env.host]);
+        CHECK([source containsDraggedDirectoryWithTrailingSlash:(src_dir_str + "folder_0/") host:env.host]);
+        CHECK_FALSE([source containsDraggedDirectoryWithTrailingSlash:(dst_dir_str + "existing_sub/") host:env.host]);
+
+        auto *drag = [DragReceiverTestDraggingInfo new];
+        drag.draggingSource = source;
+        drag.draggingSourceOperationMask = NSDragOperationEvery;
+        drag.draggingPasteboard = AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[] urls:@[]]);
+
+        CHECK(DragReceiver(AsPanel(dst_panel), AsDragInfo(drag), -1, *env.fs_man, *env.host, true, true).Validate() ==
+              NSDragOperationMove);
+
+        // Verify <= 2000 items keeps external drop enabled.
+        std::vector<VFSListingItem> small_batch(all_items.begin(), all_items.begin() + 200);
+        auto *small_source = [[FilesDraggingSource alloc] initWithSourceController:AsPanel(src_panel)];
+        [small_source setItems:std::move(small_batch)
+             allowExternalDrop:(200 <= DragSender::Impl::kMaxExternalDragItems)];
+        CHECK(small_source.allowExternalDrop);
+        CHECK([small_source draggingSession:dummy_session
+                  sourceOperationMaskForDraggingContext:NSDraggingContextOutsideApplication] != NSDragOperationNone);
+    }
+
+    SECTION("LauchServicesHandlers deduplicates representative items above threshold")
+    {
+        // <= 32 items: exact 1-to-1 indices.
+        const auto small_span = std::span<const VFSListingItem>{all_items.data(), 20};
+        CHECK(nc::core::LauchServicesHandlers::SelectRepresentativeItemIndices(small_span).size() == 20);
+
+        // 20,000 items with 1 dir + .txt/.TXT (merged case-insensitively) + .jpg + no-ext => 4 reps.
+        const auto reps = nc::core::LauchServicesHandlers::SelectRepresentativeItemIndices(all_items);
+        CHECK(reps.size() == 4);
+    }
+
+    SECTION("CommonDefaultHandlerPath resolves every file above deduplicate threshold")
+    {
+        std::vector<std::string> txt_paths;
+        txt_paths.reserve(40);
+        for( size_t i = 0; i < 40; ++i )
+            txt_paths.push_back("/tmp/file_" + std::to_string(i) + ".txt");
+
+        // All 40 .txt files share one default app -> returns that app after checking every path.
+        size_t calls = 0;
+        const std::string common =
+            nc::core::LauchServicesHandlers::CommonDefaultHandlerPath(txt_paths, [&](std::string_view) {
+                ++calls;
+                return std::string{"/System/Applications/TextEdit.app"};
+            });
+        CHECK(common == "/System/Applications/TextEdit.app");
+        CHECK(calls == txt_paths.size());
+
+        // File #39 (past the 32-item threshold) has a per-file macOS default-app override ->
+        // must NOT assume all .txt files share TextEdit, so bulk Open falls back to per-file open.
+        calls = 0;
+        const std::string mixed =
+            nc::core::LauchServicesHandlers::CommonDefaultHandlerPath(txt_paths, [&](std::string_view _path) {
+                ++calls;
+                if( _path == txt_paths.back() )
+                    return std::string{"/Applications/CustomEditor.app"};
+                return std::string{"/System/Applications/TextEdit.app"};
+            });
+        CHECK(mixed.empty());
+        CHECK(calls == txt_paths.size());
+
+        // Early mismatch short-circuits instead of querying all remaining files.
+        calls = 0;
+        const std::string early_mismatch =
+            nc::core::LauchServicesHandlers::CommonDefaultHandlerPath(txt_paths, [&](std::string_view _path) {
+                ++calls;
+                if( _path == txt_paths[1] )
+                    return std::string{"/Applications/Other.app"};
+                return std::string{"/System/Applications/TextEdit.app"};
+            });
+        CHECK(early_mismatch.empty());
+        CHECK(calls == 2);
+
+        // The Open With menu looks up every local file, so one file with its own default app keeps
+        // the menu from marking TextEdit as "(default)" for all 40.
+        std::vector<VFSListingItem> txt_items;
+        for( const auto &item : all_items )
+            if( item.HasExtension() && item.Extension() == std::string_view{"txt"} && txt_items.size() < 40 )
+                txt_items.push_back(item);
+        REQUIRE(txt_items.size() == 40);
+        const std::string text_edit = "/System/Applications/TextEdit.app";
+        const std::string custom_editor = "/Applications/CustomEditor.app";
+
+        calls = 0;
+        const auto same_default = nc::panel::MergeOpenWithHandlers(txt_items, [&](const VFSListingItem &) {
+            ++calls;
+            return nc::core::LauchServicesHandlers{{text_edit, custom_editor}, text_edit, "public.plain-text"};
+        });
+        CHECK(same_default.DefaultHandlerPath() == text_edit);
+        CHECK(calls == txt_items.size());
+
+        const auto last_differs = nc::panel::MergeOpenWithHandlers(txt_items, [&](const VFSListingItem &_item) {
+            const bool last = _item.Path() == txt_items.back().Path();
+            return nc::core::LauchServicesHandlers{
+                {text_edit, custom_editor}, last ? custom_editor : text_edit, "public.plain-text"};
+        });
+        CHECK(last_differs.DefaultHandlerPath().empty());
+    }
+
+    SECTION("Open With menu offers only apps that every local file supports")
+    {
+        std::vector<VFSListingItem> txt_items;
+        for( const auto &item : all_items )
+            if( item.HasExtension() && item.Extension() == std::string_view{"txt"} && txt_items.size() < 40 )
+                txt_items.push_back(item);
+        REQUIRE(txt_items.size() == 40);
+        const std::string app_a = "/Applications/A.app";
+        const std::string app_b = "/Applications/B.app";
+        const auto sorted_paths = [](const nc::core::LauchServicesHandlers &_handlers) {
+            auto paths = _handlers.HandlersPaths();
+            std::ranges::sort(paths);
+            return paths;
+        };
+
+        // All 40 files default to A, but the last one cannot be opened with B -> B is not offered.
+        size_t calls = 0;
+        const auto merged = nc::panel::MergeOpenWithHandlers(txt_items, [&](const VFSListingItem &_item) {
+            ++calls;
+            const bool last = _item.Path() == txt_items.back().Path();
+            return nc::core::LauchServicesHandlers{last ? std::vector<std::string>{app_a}
+                                                        : std::vector<std::string>{app_a, app_b},
+                                                   app_a,
+                                                   "public.plain-text"};
+        });
+        CHECK(calls == txt_items.size());
+        CHECK(merged.DefaultHandlerPath() == app_a);
+        CHECK(sorted_paths(merged) == std::vector<std::string>{app_a});
+
+        // Files in a virtual file system have no per-file app settings: one lookup per extension.
+        std::vector<std::pair<std::string, bool>> vfs_entries;
+        vfs_entries.reserve(40);
+        for( size_t i = 0; i < 40; ++i )
+            vfs_entries.emplace_back("archived_" + std::to_string(i) + ".txt", false);
+        const auto vfs_listing = ProduceListing("/archive/", VFSHost::DummyHost(), vfs_entries);
+        std::vector<VFSListingItem> vfs_items;
+        vfs_items.reserve(vfs_listing->Count());
+        for( unsigned i = 0; i < vfs_listing->Count(); ++i )
+            vfs_items.push_back(vfs_listing->Item(i));
+        REQUIRE(vfs_items.size() == 40);
+        REQUIRE_FALSE(vfs_items.front().Host()->IsNativeFS());
+
+        calls = 0;
+        const auto vfs_merged = nc::panel::MergeOpenWithHandlers(vfs_items, [&](const VFSListingItem &) {
+            ++calls;
+            return nc::core::LauchServicesHandlers{{app_a, app_b}, app_a, "public.plain-text"};
+        });
+        CHECK(calls == 1);
+        CHECK(sorted_paths(vfs_merged) == std::vector<std::string>{app_a, app_b});
+    }
+
+    SECTION("JoinItemStrings joins 20,000 items linearly with exact output")
+    {
+        const std::string joined =
+            nc::panel::actions::JoinItemStrings(all_items, "\n", [](const VFSListingItem &_i) { return _i.Path(); });
+        CHECK(std::ranges::count(joined, '\n') == static_cast<ptrdiff_t>(kItemCount - 1));
+        CHECK(joined.starts_with(all_items.front().Path()));
+        CHECK(joined.ends_with(all_items.back().Path()));
     }
 }
 
