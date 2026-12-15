@@ -137,6 +137,14 @@ LauchServicesHandlers::LauchServicesHandlers(std::string_view _item_path,
     }
 }
 
+LauchServicesHandlers::LauchServicesHandlers(std::vector<std::string> _handlers_paths,
+                                             std::string _default_handler_path,
+                                             std::string _uti)
+    : m_Paths(std::move(_handlers_paths)), m_UTI(std::move(_uti)),
+      m_DefaultHandlerPath(std::move(_default_handler_path))
+{
+}
+
 LauchServicesHandlers::LauchServicesHandlers(const std::vector<LauchServicesHandlers> &_handlers_to_merge)
 {
     // empty handler path means that there's no default handler available
@@ -282,11 +290,6 @@ std::string LauchServicesHandlers::CommonDefaultHandlerPath(std::span<const std:
             return {};
     }
     return common;
-}
-
-std::string LauchServicesHandlers::DefaultHandlerPathForNativePath(std::string_view _path)
-{
-    return GetDefaultHandlerPathForNativeItem(_path);
 }
 
 struct CachedLaunchServiceHandler {

@@ -52,20 +52,13 @@ void SortAndPurgeDuplicateHandlers(std::vector<LaunchServiceHandler> &_handlers)
 
 FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB &_db)
 {
-    const auto rep_indices = LauchServicesHandlers::SelectRepresentativeItemIndices(_items);
-    std::vector<LauchServicesHandlers> per_item_handlers;
-    per_item_handlers.reserve(rep_indices.size());
-    for( const size_t idx : rep_indices ) {
-        const auto &item = _items[idx];
-        if( !item.IsDotDot() )
-            per_item_handlers.emplace_back(item, _db);
-        else if( const auto parent = LocalParentForDotDot(item); !parent.empty() )
-            per_item_handlers.emplace_back(parent, *item.Host(), _db);
-    }
-
-    LauchServicesHandlers items_handlers{per_item_handlers};
-    const std::string default_handler_path = ConfirmOpenWithDefaultHandler(
-        _items, items_handlers.DefaultHandlerPath(), &LauchServicesHandlers::DefaultHandlerPathForNativePath);
+    const LauchServicesHandlers items_handlers =
+        MergeOpenWithHandlers(_items, [&](const VFSListingItem &_item) -> LauchServicesHandlers {
+            if( _item.IsDotDot() )
+                return {LocalParentForDotDot(_item), *_item.Host(), _db};
+            return {_item, _db};
+        });
+    const std::string &default_handler_path = items_handlers.DefaultHandlerPath();
 
     std::vector<LaunchServiceHandler> handlers;
     for( const auto &path : items_handlers.HandlersPaths() )
@@ -87,27 +80,22 @@ FetchResult FetchHandlers(const std::vector<VFSListingItem> &_items, const UTIDB
 
 } // namespace
 
-std::string
-nc::panel::ConfirmOpenWithDefaultHandler(std::span<const VFSListingItem> _items,
-                                         std::string _sampled_default,
-                                         const std::function<std::string(std::string_view)> &_resolve_native)
+LauchServicesHandlers
+nc::panel::MergeOpenWithHandlers(std::span<const VFSListingItem> _items,
+                                 const std::function<LauchServicesHandlers(const VFSListingItem &)> &_lookup)
 {
-    if( _sampled_default.empty() || _items.size() <= LauchServicesHandlers::kDeduplicateThreshold )
-        return _sampled_default; // every item was resolved individually already
-
+    std::vector<LauchServicesHandlers> per_item_handlers;
+    std::vector<VFSListingItem> non_native_items;
     for( const auto &item : _items ) {
-        std::string path;
-        if( item.IsDotDot() )
-            path = LocalParentForDotDot(item);
-        else if( item.Host()->IsNativeFS() )
-            path = item.Path();
-        // Non-native items have no per-file overrides; their representative covers them exactly.
-        if( path.empty() )
-            continue;
-        if( _resolve_native(path) != _sampled_default )
-            return {};
+        if( !item.Host()->IsNativeFS() )
+            non_native_items.push_back(item);
+        else if( !item.IsDotDot() || !LocalParentForDotDot(item).empty() )
+            per_item_handlers.emplace_back(_lookup(item));
     }
-    return _sampled_default;
+    for( const size_t idx : LauchServicesHandlers::SelectRepresentativeItemIndices(non_native_items) )
+        if( !non_native_items[idx].IsDotDot() )
+            per_item_handlers.emplace_back(_lookup(non_native_items[idx]));
+    return LauchServicesHandlers{per_item_handlers};
 }
 
 @implementation NCPanelOpenWithMenuDelegate {

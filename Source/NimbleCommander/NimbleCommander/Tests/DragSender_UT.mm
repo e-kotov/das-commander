@@ -13,6 +13,7 @@
 #include <Utility/NativeFSManagerImpl.h>
 #include <Panel/PanelData.h>
 #include <Panel/PanelDataSelection.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sys/dirent.h>
@@ -573,36 +574,81 @@ TEST_CASE("Large selection (20k) drag source, OpenWith dedup, and JoinItemString
         CHECK(early_mismatch.empty());
         CHECK(calls == 2);
 
-        // The Open With menu samples one local .txt file for its app list, so the default it
-        // sampled must be confirmed against every local file before it is marked "(default)".
+        // The Open With menu looks up every local file, so one file with its own default app keeps
+        // the menu from marking TextEdit as "(default)" for all 40.
         std::vector<VFSListingItem> txt_items;
         for( const auto &item : all_items )
             if( item.HasExtension() && item.Extension() == std::string_view{"txt"} && txt_items.size() < 40 )
                 txt_items.push_back(item);
         REQUIRE(txt_items.size() == 40);
-        REQUIRE(nc::core::LauchServicesHandlers::SelectRepresentativeItemIndices(txt_items).size() == 1);
-        const std::string sampled = "/System/Applications/TextEdit.app";
+        const std::string text_edit = "/System/Applications/TextEdit.app";
+        const std::string custom_editor = "/Applications/CustomEditor.app";
 
         calls = 0;
-        CHECK(nc::panel::ConfirmOpenWithDefaultHandler(txt_items, sampled, [&](std::string_view) {
-                  ++calls;
-                  return std::string{sampled};
-              }) == sampled);
+        const auto same_default = nc::panel::MergeOpenWithHandlers(txt_items, [&](const VFSListingItem &) {
+            ++calls;
+            return nc::core::LauchServicesHandlers{{text_edit, custom_editor}, text_edit, "public.plain-text"};
+        });
+        CHECK(same_default.DefaultHandlerPath() == text_edit);
         CHECK(calls == txt_items.size());
 
-        // Last of 40 files opens in another app -> the menu must not mark TextEdit as the default.
-        CHECK(nc::panel::ConfirmOpenWithDefaultHandler(txt_items, sampled, [&](std::string_view _path) {
-                  return _path == txt_items.back().Path() ? std::string{"/Applications/CustomEditor.app"} : sampled;
-              }).empty());
+        const auto last_differs = nc::panel::MergeOpenWithHandlers(txt_items, [&](const VFSListingItem &_item) {
+            const bool last = _item.Path() == txt_items.back().Path();
+            return nc::core::LauchServicesHandlers{
+                {text_edit, custom_editor}, last ? custom_editor : text_edit, "public.plain-text"};
+        });
+        CHECK(last_differs.DefaultHandlerPath().empty());
+    }
 
-        // Up to the threshold every item was already resolved for the sampled default.
+    SECTION("Open With menu offers only apps that every local file supports")
+    {
+        std::vector<VFSListingItem> txt_items;
+        for( const auto &item : all_items )
+            if( item.HasExtension() && item.Extension() == std::string_view{"txt"} && txt_items.size() < 40 )
+                txt_items.push_back(item);
+        REQUIRE(txt_items.size() == 40);
+        const std::string app_a = "/Applications/A.app";
+        const std::string app_b = "/Applications/B.app";
+        const auto sorted_paths = [](const nc::core::LauchServicesHandlers &_handlers) {
+            auto paths = _handlers.HandlersPaths();
+            std::ranges::sort(paths);
+            return paths;
+        };
+
+        // All 40 files default to A, but the last one cannot be opened with B -> B is not offered.
+        size_t calls = 0;
+        const auto merged = nc::panel::MergeOpenWithHandlers(txt_items, [&](const VFSListingItem &_item) {
+            ++calls;
+            const bool last = _item.Path() == txt_items.back().Path();
+            return nc::core::LauchServicesHandlers{last ? std::vector<std::string>{app_a}
+                                                        : std::vector<std::string>{app_a, app_b},
+                                                   app_a,
+                                                   "public.plain-text"};
+        });
+        CHECK(calls == txt_items.size());
+        CHECK(merged.DefaultHandlerPath() == app_a);
+        CHECK(sorted_paths(merged) == std::vector<std::string>{app_a});
+
+        // Files in a virtual file system have no per-file app settings: one lookup per extension.
+        std::vector<std::pair<std::string, bool>> vfs_entries;
+        vfs_entries.reserve(40);
+        for( size_t i = 0; i < 40; ++i )
+            vfs_entries.emplace_back("archived_" + std::to_string(i) + ".txt", false);
+        const auto vfs_listing = ProduceListing("/archive/", VFSHost::DummyHost(), vfs_entries);
+        std::vector<VFSListingItem> vfs_items;
+        vfs_items.reserve(vfs_listing->Count());
+        for( unsigned i = 0; i < vfs_listing->Count(); ++i )
+            vfs_items.push_back(vfs_listing->Item(i));
+        REQUIRE(vfs_items.size() == 40);
+        REQUIRE_FALSE(vfs_items.front().Host()->IsNativeFS());
+
         calls = 0;
-        const auto small_txt = std::span<const VFSListingItem>{txt_items.data(), 32};
-        CHECK(nc::panel::ConfirmOpenWithDefaultHandler(small_txt, sampled, [&](std::string_view) {
-                  ++calls;
-                  return std::string{"/Applications/CustomEditor.app"};
-              }) == sampled);
-        CHECK(calls == 0);
+        const auto vfs_merged = nc::panel::MergeOpenWithHandlers(vfs_items, [&](const VFSListingItem &) {
+            ++calls;
+            return nc::core::LauchServicesHandlers{{app_a, app_b}, app_a, "public.plain-text"};
+        });
+        CHECK(calls == 1);
+        CHECK(sorted_paths(vfs_merged) == std::vector<std::string>{app_a, app_b});
     }
 
     SECTION("JoinItemStrings joins 20,000 items linearly with exact output")

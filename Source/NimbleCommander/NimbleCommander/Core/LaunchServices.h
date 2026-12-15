@@ -20,6 +20,10 @@ public:
     LauchServicesHandlers(const VFSListingItem &_item, const nc::utility::UTIDB &_uti_db);
     LauchServicesHandlers(std::string_view _item_path, VFSHost &_host, const nc::utility::UTIDB &_uti_db);
     LauchServicesHandlers(const std::vector<LauchServicesHandlers> &_handlers_to_merge);
+    // Handlers that were already looked up, e.g. supplied by tests.
+    LauchServicesHandlers(std::vector<std::string> _handlers_paths,
+                          std::string _default_handler_path,
+                          std::string _uti);
 
     // Selects representative items when _items.size() > kDeduplicateThreshold by deduplicating on
     // (is_dir, host_is_native, ascii_lowercase_extension) so huge selections avoid thousands of
@@ -34,9 +38,6 @@ public:
     CommonDefaultHandlerPath(std::span<const std::string> _paths, VFSHost &_host, const nc::utility::UTIDB &_uti_db);
     static std::string CommonDefaultHandlerPath(std::span<const std::string> _paths,
                                                 const std::function<std::string(std::string_view)> &_resolve);
-
-    // Default handler macOS uses for the local file at _path, honouring per-file overrides.
-    [[nodiscard]] static std::string DefaultHandlerPathForNativePath(std::string_view _path);
 
     [[nodiscard]] const std::vector<std::string> &HandlersPaths() const noexcept;
     [[nodiscard]] const std::string &DefaultHandlerPath() const noexcept; // may be empty after merge

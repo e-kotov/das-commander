@@ -5,8 +5,8 @@
 - **Large selection responsiveness and safety caps.** Selecting tens of thousands of items no longer
   freezes the UI on drag-and-drop, context menus, or clipboard/bulk actions: drag visuals cap at 10
   individual previews with a count-badged proxy (external drag URLs cap at 2,000 while in-app
-  transfers remain unlimited), Open With app lists are sampled per file type above 32 items (the
-  default app is still checked for every local file, so per-file overrides are respected), macOS
+  transfers remain unlimited), Open With looks up apps for archive and remote items once per file
+  type above 32 items (local files are still checked one by one, as macOS reports apps per file), macOS
   Services submenus are scoped to single-item selections, Finder tag aggregation uses linear-time
   lookups, Share and Reveal in Finder cap at 200 items, Copy Names/Paths builds strings in linear
   time, and bulk Open / Duplicate actions ask for confirmation above safe thresholds. Ported from
