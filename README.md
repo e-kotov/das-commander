@@ -25,6 +25,17 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.8.1
+
+See [What's New](WHATS_NEW.md#version-281) for the full list of changes.
+
+- **[Large selections stay responsive](WHATS_NEW.md#version-281)**: selecting tens of thousands of
+  items no longer freezes drag-and-drop, context menus, Open With, or copying names and paths;
+  bulk Open and Duplicate ask before acting on very large selections.
+- **[Steadier live refreshes](WHATS_NEW.md#version-281)**: the list keeps its scroll position under
+  the header during refreshes, changes that arrive during a reload are no longer dropped, and
+  pausing or resuming operations no longer races.
+
 ## New in 2.8.0
 
 See [What's New](WHATS_NEW.md#version-280) for the full list of changes.

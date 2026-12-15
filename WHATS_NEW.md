@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.8.1
 
 - **Large selection responsiveness and safety caps.** Selecting tens of thousands of items no longer
   freezes the UI on drag-and-drop, context menus, or clipboard/bulk actions: drag visuals cap at 10
