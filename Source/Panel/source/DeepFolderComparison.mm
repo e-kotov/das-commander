@@ -336,6 +336,8 @@ struct Walker {
             }
             if( r.empty() ) {
                 const Item &li = *l.front().item;
+                if( li.kind == Kind::Folder && !options.include_subfolders )
+                    continue; // without subfolders, folders are left out
                 result.push_back(Entry{.path = JoinRelative(_left_rel, li.name),
                                        .difference = Difference::LeftOnly,
                                        .left = ToSide(li, _left_rel),
@@ -346,6 +348,8 @@ struct Walker {
             }
             if( l.empty() ) {
                 const Item &ri = *r.front().item;
+                if( ri.kind == Kind::Folder && !options.include_subfolders )
+                    continue;
                 result.push_back(Entry{.path = JoinRelative(_right_rel, ri.name),
                                        .difference = Difference::RightOnly,
                                        .left = std::nullopt,

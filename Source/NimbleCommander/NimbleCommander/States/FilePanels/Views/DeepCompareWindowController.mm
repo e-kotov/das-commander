@@ -1028,19 +1028,31 @@ NSString *DescribeSync(const dc::Entry &_entry, dc::SyncMode _mode)
                                                                     "Synchronize Folders: alert"),
                                                   to_right,
                                                   to_left]];
-    if( _ask != 0 )
+    if( _ask == 1 )
+        [details addObject:NSLocalizedString(@"1 of them already exists on the target and is newer there or differs "
+                                             @"otherwise: you'll be asked before it is replaced.",
+                                             "Synchronize Folders: alert")];
+    else if( _ask > 1 )
         [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu of them already exist on the target "
                                                                         @"and are newer there or differ otherwise: "
                                                                         @"you'll be asked before each is replaced.",
                                                                         "Synchronize Folders: alert"),
                                                       _ask]];
-    if( _kept != 0 )
+    if( _kept == 1 )
+        [details addObject:NSLocalizedString(@"1 item that exists only on the target is kept: Synchronize Folders "
+                                             @"never deletes anything.",
+                                             "Synchronize Folders: alert")];
+    else if( _kept > 1 )
         [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu items that exist only on the target are "
                                                                         @"kept: Synchronize Folders never deletes "
                                                                         @"anything.",
                                                                         "Synchronize Folders: alert"),
                                                       _kept]];
-    if( _skipped != 0 )
+    if( _skipped == 1 )
+        [details addObject:NSLocalizedString(@"1 item will be left alone: a special file, or a pair whose names differ "
+                                             @"only in case or Unicode form.",
+                                             "Synchronize Folders: alert")];
+    else if( _skipped > 1 )
         [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu items will be left alone: special files, "
                                                                         @"or pairs whose names differ only in case or "
                                                                         @"Unicode form.",

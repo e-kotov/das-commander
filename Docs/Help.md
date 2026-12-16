@@ -327,7 +327,7 @@ The quick `Compare Folders` above stays available; both commands can be given ot
 ### Synchronizing Folders
 `Edit > Synchronize Folders…` opens the same comparison as a synchronization window, like "Synchronize directories" in Total Commander. It has no default shortcut; you can give it one in Settings > Hotkeys.
 
-Besides the options of the detailed comparison, it can ignore dates, so that files of the same size are treated as the same (or compared by their contents, if that option is on), and leave out subfolders, so that only the items of the two folders themselves are compared. The `Action` column shows what will happen to each item in the chosen direction:
+Besides the options of the detailed comparison, it can ignore dates, so that files of the same size are treated as the same (or compared by their contents, if that option is on), and leave out subfolders, so that only the files directly in the two folders are compared and folders are left out. The `Action` column shows what will happen to each item in the chosen direction:
 
 - `Left → Right` makes the right side like the left: items missing on the right are copied, a newer file on the left replaces the older one, and a file on the right that is newer or differs otherwise is replaced only after you are asked.
 - `Right → Left` does the same the other way.

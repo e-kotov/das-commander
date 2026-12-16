@@ -140,8 +140,11 @@ static void ShowDetailWindow(MainWindowFilePanelState *_target, bool _synchroniz
         nested = AreNestedByPath(left_path, right_path, !left.vfs->IsCaseSensitiveAtPath(left_path));
     if( nested ) {
         Alert *const alert = [[Alert alloc] init];
-        alert.messageText = NSLocalizedString(@"These folders can't be compared in detail",
-                                              "Compare Folders in Detail: refusing to compare nested folders");
+        alert.messageText = _synchronize
+                                ? NSLocalizedString(@"These folders can't be synchronized",
+                                                    "Synchronize Folders: refusing to synchronize nested folders")
+                                : NSLocalizedString(@"These folders can't be compared in detail",
+                                                    "Compare Folders in Detail: refusing to compare nested folders");
         alert.informativeText =
             NSLocalizedString(@"One panel shows the same folder as the other, or a folder inside it.",
                               "Compare Folders in Detail: refusing to compare nested folders");

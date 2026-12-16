@@ -12,6 +12,8 @@ namespace folder_sync_ut {
 
 using namespace nc::panel::deep_compare;
 
+namespace {
+
 constexpr time_t base_time = 1'700'000'000;
 
 void WriteFile(const std::filesystem::path &_path, std::string_view _contents, time_t _mtime)
@@ -45,6 +47,8 @@ constexpr Difference all_differences[] = {Difference::LeftOnly,
                                           Difference::NameClash,
                                           Difference::Unreadable,
                                           Difference::Same};
+
+} // namespace
 
 } // namespace folder_sync_ut
 
@@ -167,7 +171,7 @@ TEST_CASE(PREFIX "ignoring dates compares files by size, and by bytes if asked t
     CHECK(by_contents.at("grown.txt") == Difference::SizeDiffers);
 }
 
-TEST_CASE(PREFIX "without subfolders only the two folders themselves are compared")
+TEST_CASE(PREFIX "without subfolders only the items directly in the two folders are compared")
 {
     using namespace folder_sync_ut;
     const TempTestDir dir;
@@ -179,6 +183,7 @@ TEST_CASE(PREFIX "without subfolders only the two folders themselves are compare
     WriteFile(right / "common" / "inner.txt", "a", base_time);
     WriteFile(left / "common" / "only-left.txt", "a", base_time);
     WriteFile(left / "left-folder" / "inner.txt", "a", base_time);
+    WriteFile(right / "right-folder" / "inner.txt", "a", base_time);
 
     const auto deep = CompareTrees(left, right, Options{});
     CHECK(deep.at("common/inner.txt") == Difference::LeftNewer);
@@ -188,7 +193,9 @@ TEST_CASE(PREFIX "without subfolders only the two folders themselves are compare
     options.include_subfolders = false;
     const auto flat = CompareTrees(left, right, options);
     CHECK(flat.at("top.txt") == Difference::LeftNewer);
-    CHECK(flat.at("left-folder") == Difference::LeftOnly);
+    // A folder on one side only would otherwise be copied with everything in it.
+    CHECK_FALSE(flat.contains("left-folder"));
+    CHECK_FALSE(flat.contains("right-folder"));
     CHECK_FALSE(flat.contains("common/inner.txt"));
     CHECK_FALSE(flat.contains("common/only-left.txt"));
     CHECK_FALSE(flat.contains("common"));

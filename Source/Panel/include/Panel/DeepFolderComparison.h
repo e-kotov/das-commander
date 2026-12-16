@@ -70,8 +70,9 @@ struct Options {
     // Don't tell regular files apart by their modification times: files of the same size are the same (or, with
     // compare_contents, are compared by their bytes), and none is ever newer.
     bool ignore_date = false;
-    // Descend into folders present on both sides. When false, only the items of the two folders themselves are
-    // compared.
+    // Look into subfolders. When false, only the files, symlinks and special files directly in the two folders are
+    // compared: folders on one side only are left out, and folders on both sides are reported only with
+    // report_common_folders.
     bool include_subfolders = true;
     // Folders on both sides are reported as Same entries too, which makes the result a complete tree.
     bool report_common_folders = false;
