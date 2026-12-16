@@ -82,7 +82,9 @@ Admin Mode lets Das Commander perform privileged filesystem operations (reading 
   Choose a result with `Return` or a click to open its pane and outline the option; `Esc` clears
   the search.
 - **Themes.** Choose or edit themes in **Settings → Themes**, including Nord, Dracula, Solarized,
-  and Catppuccin. The same pane controls automatic switching with macOS Light and Dark appearance.
+  Catppuccin, GitHub and Rosé Pine. **Revert All Themes…** resets every changed bundled theme to
+  its defaults and keeps your own themes. The same pane controls automatic switching with macOS
+  Light and Dark appearance.
 - **Language packs.** English is bundled. **Settings → Language** can import or export JSON
   language packs. Select a pack and choose **Restart to Apply**.
   [Language pack instructions](../Tools/language-packs.md)

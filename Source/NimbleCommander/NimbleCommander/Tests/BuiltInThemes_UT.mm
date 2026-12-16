@@ -166,11 +166,13 @@ TEST_CASE(PREFIX "have a light or dark appearance and only colours that parse")
         const std::string_view appearance = theme["themeAppearance"].GetString();
         CHECK((appearance == "light" || appearance == "dark"));
         for( auto it = theme.MemberBegin(); it != theme.MemberEnd(); ++it ) {
-            const std::string_view key = it->name.GetString();
-            if( !key.contains("Color") ) // also terminalAnsiColor0 to terminalAnsiColorF
+            // Every string entry named ...Color..., including terminalAnsiColor0 to terminalAnsiColorF but not the
+            // filePanelsColoringRules_v1 array.
+            const char *const key = it->name.GetString();
+            if( !it->value.IsString() || !std::string_view{key}.contains("Color") )
                 continue;
             INFO(key);
-            CHECK(ThemePersistence::ExtractColor(theme, key.data()) != nil);
+            CHECK(ThemePersistence::ExtractColor(theme, key) != nil);
         }
     }
 }
