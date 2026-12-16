@@ -43,10 +43,12 @@ Handlers ReadSecureLSHandlers()
     return handlers != nil ? handlers : @[];
 }
 
+// An empty array removes the key: ReadSecureLSHandlers reports a missing key as empty, which is the usual state to
+// put back.
 bool WriteSecureLSHandlers(Handlers _handlers)
 {
     CFPreferencesSetValue(g_LSHandlersKey,
-                          (__bridge CFArrayRef)_handlers,
+                          _handlers.count > 0 ? (__bridge CFArrayRef)_handlers : nullptr,
                           g_LaunchServicesDomain,
                           kCFPreferencesCurrentUser,
                           kCFPreferencesAnyHost);
@@ -110,9 +112,11 @@ NSDictionary<NSString *, id> *MakeFolderHandlerEntry(NSString *_bundle_id)
     };
 }
 
-// What turning the switch off puts back: the recorded entries, or for a switch turned on by Das Commander 2.8,
-// which recorded only the bundle ID that NSWorkspace reported, an entry for that app. 2.8 recorded Finder also when
-// no handler was set, so Finder, like no record at all, means no entry.
+// The entries that replace ours when LSHandlers no longer equals the array written on enabling: the recorded
+// entries. A switch turned on by Das Commander 2.8 recorded only the bundle ID that NSWorkspace reported, so its
+// restore is best effort: an entry for that app, or no entry for Finder (which 2.8 recorded also when no handler was
+// set) or no record. 2.8 asked NSWorkspace, which current macOS rejects for public.folder, so that switch rarely took
+// effect anyway.
 Handlers FolderHandlerRestoreEntries(NSUserDefaults *_defaults, NSString *_self_bundle_id)
 {
     const Handlers snapshot = SystemIntegration::StoredFolderHandlerSnapshot(_defaults);
@@ -125,11 +129,29 @@ Handlers FolderHandlerRestoreEntries(NSUserDefaults *_defaults, NSString *_self_
     return @[];
 }
 
-void ForgetFolderHandlerState(NSUserDefaults *_defaults)
+void ForgetFolderHandlerRecord(NSUserDefaults *_defaults)
 {
     [_defaults removeObjectForKey:@(SystemIntegration::g_FolderHandlerSnapshotKey)];
+    [_defaults removeObjectForKey:@(SystemIntegration::g_FolderHandlerOriginalKey)];
+    [_defaults removeObjectForKey:@(SystemIntegration::g_FolderHandlerWrittenKey)];
+}
+
+void ForgetFolderHandlerState(NSUserDefaults *_defaults)
+{
+    ForgetFolderHandlerRecord(_defaults);
     FolderHandler::ForgetPrevious(_defaults);
     FolderHandler::SetEnabled(false, _defaults);
+}
+
+// A writer can change the store and still report failure (CFPreferencesSynchronize fails after
+// CFPreferencesSetValue). True if the store holds _original again, confirmed by reading it back.
+bool UndoFailedHandlersWrite(Handlers _original,
+                             const SystemIntegration::HandlersReader &_read,
+                             const SystemIntegration::HandlersWriter &_write)
+{
+    if( [(_read() ?: @[]) isEqualToArray:_original] )
+        return true;
+    return _write(_original) && [(_read() ?: @[]) isEqualToArray:_original];
 }
 
 NSString *ReadGlobalFileViewer()
@@ -150,10 +172,45 @@ bool WriteGlobalFileViewer(NSString *_bundle_id)
     return CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
 }
 
-void ForgetFileViewerState(NSUserDefaults *_defaults)
+NSDictionary *FileViewerRecord(NSUserDefaults *_defaults)
 {
-    [_defaults removeObjectForKey:@(SystemIntegration::g_PreviousFileViewerKey)];
-    [_defaults removeObjectForKey:@(SystemIntegration::g_FileViewerKey)];
+    return [_defaults dictionaryForKey:@(SystemIntegration::g_FileViewerRecordKey)];
+}
+
+// NSFileViewer in the persistent domain of _defaults itself, without NSGlobalDomain from the search list.
+id OwnFileViewerValue(NSUserDefaults *_defaults, NSString *_domain)
+{
+    if( _domain.length == 0 )
+        return nil;
+    return [_defaults persistentDomainForName:_domain][@(SystemIntegration::g_FileViewerKey)];
+}
+
+// Puts back the own-domain NSFileViewer value that enabling replaced, or removes the key if there was none. Does
+// nothing without a record.
+void RestoreOwnFileViewer(NSUserDefaults *_defaults, NSDictionary *_record)
+{
+    if( _record == nil )
+        return;
+    const id own = _record[@"own"];
+    if( own != nil )
+        [_defaults setObject:own forKey:@(SystemIntegration::g_FileViewerKey)];
+    else
+        [_defaults removeObjectForKey:@(SystemIntegration::g_FileViewerKey)];
+}
+
+bool SameFileViewer(NSString *_lhs, NSString *_rhs)
+{
+    return (_lhs.length == 0 && _rhs.length == 0) || [_lhs isEqualToString:_rhs];
+}
+
+// As UndoFailedHandlersWrite, for the global NSFileViewer value.
+bool UndoFailedFileViewerWrite(NSString *_original,
+                               const SystemIntegration::FileViewerReader &_read,
+                               const SystemIntegration::FileViewerWriter &_write)
+{
+    if( SameFileViewer(_read(), _original) )
+        return true;
+    return _write(_original) && SameFileViewer(_read(), _original);
 }
 
 } // namespace
@@ -234,10 +291,17 @@ bool SystemIntegration::SetDefaultFolderHandler(bool _enable,
         // Already the handler: keep the record from the first time, which holds the state to restore.
         if( handled_by_self )
             return true;
-        const Handlers previous = FolderEntries(current);
-        if( !_write_handlers(ReplaceFolderEntries(current, @[MakeFolderHandlerEntry(_self_bundle_id)])) )
+        const Handlers written = ReplaceFolderEntries(current, @[MakeFolderHandlerEntry(_self_bundle_id)]);
+        // Record before writing, since a failed write may still have changed the store.
+        [_defaults setObject:FolderEntries(current) forKey:@(g_FolderHandlerSnapshotKey)];
+        [_defaults setObject:current forKey:@(g_FolderHandlerOriginalKey)];
+        [_defaults setObject:written forKey:@(g_FolderHandlerWrittenKey)];
+        if( !_write_handlers(written) ) {
+            // Keep the record unless the store is confirmed to be as before, so that turning off still restores.
+            if( UndoFailedHandlersWrite(current, _read_handlers, _write_handlers) )
+                ForgetFolderHandlerRecord(_defaults);
             return false;
-        [_defaults setObject:previous forKey:@(g_FolderHandlerSnapshotKey)];
+        }
         FolderHandler::ForgetPrevious(_defaults);
         FolderHandler::SetEnabled(true, _defaults);
         return BundleIDsEqual(FolderHandlerInHandlers(_read_handlers() ?: @[]), _self_bundle_id);
@@ -249,11 +313,17 @@ bool SystemIntegration::SetDefaultFolderHandler(bool _enable,
         return true;
     }
 
-    const Handlers restore = FolderHandlerRestoreEntries(_defaults, _self_bundle_id);
-    if( !_write_handlers(ReplaceFolderEntries(current, restore)) )
+    // Unchanged since enabling: write the original array back as it was, with every entry in its place. Otherwise
+    // keep the other changes and replace only our entry.
+    const Handlers original = [_defaults arrayForKey:@(g_FolderHandlerOriginalKey)];
+    const Handlers written = [_defaults arrayForKey:@(g_FolderHandlerWrittenKey)];
+    const bool unchanged = original != nil && written != nil && [current isEqualToArray:written];
+    const Handlers target =
+        unchanged ? original : ReplaceFolderEntries(current, FolderHandlerRestoreEntries(_defaults, _self_bundle_id));
+    if( !_write_handlers(target) )
         return false;
     ForgetFolderHandlerState(_defaults);
-    return [FolderEntries(_read_handlers() ?: @[]) isEqualToArray:restore];
+    return [(_read_handlers() ?: @[]) isEqualToArray:target];
 }
 
 // ============================================================================
@@ -274,7 +344,7 @@ bool SystemIntegration::IsDefaultFileViewer(NSString *_self_bundle_id)
 
 NSString *SystemIntegration::StoredPreviousFileViewer(NSUserDefaults *_defaults)
 {
-    return [_defaults stringForKey:@(g_PreviousFileViewerKey)];
+    return nc::objc_cast<NSString>(FileViewerRecord(_defaults)[@"global"]);
 }
 
 bool SystemIntegration::SetDefaultFileViewer(bool _enable)
@@ -283,6 +353,7 @@ bool SystemIntegration::SetDefaultFileViewer(bool _enable)
         _enable,
         NSBundle.mainBundle.bundleIdentifier,
         NSUserDefaults.standardUserDefaults,
+        NSBundle.mainBundle.bundleIdentifier,
         [] { return ReadGlobalFileViewer(); },
         [](NSString *_val) { return WriteGlobalFileViewer(_val); });
 }
@@ -290,6 +361,7 @@ bool SystemIntegration::SetDefaultFileViewer(bool _enable)
 bool SystemIntegration::SetDefaultFileViewer(bool _enable,
                                              NSString *_self_bundle_id,
                                              NSUserDefaults *_defaults,
+                                             NSString *_defaults_domain,
                                              const FileViewerReader &_read_global,
                                              const FileViewerWriter &_write_global)
 {
@@ -300,30 +372,46 @@ bool SystemIntegration::SetDefaultFileViewer(bool _enable,
     const bool viewer_is_self = BundleIDsEqual(current, _self_bundle_id);
 
     if( _enable ) {
-        // Already the file viewer: keep the record from the first time.
-        if( viewer_is_self )
+        // Already the file viewer: keep the record from the first time. A record kept after a failed write that
+        // could not be undone has no own-domain override yet, so set it.
+        if( viewer_is_self ) {
+            if( FileViewerRecord(_defaults) != nil )
+                [_defaults setObject:@(g_FinderBundleID) forKey:@(g_FileViewerKey)];
             return true;
-        if( !_write_global(_self_bundle_id) )
-            return false;
+        }
+        // Record before writing, since a failed write may still have changed the global value.
+        NSMutableDictionary *const record = [NSMutableDictionary dictionary];
         if( current.length > 0 )
-            [_defaults setObject:current forKey:@(g_PreviousFileViewerKey)];
-        else
-            [_defaults removeObjectForKey:@(g_PreviousFileViewerKey)];
+            record[@"global"] = current;
+        const id own = OwnFileViewerValue(_defaults, _defaults_domain);
+        if( own != nil )
+            record[@"own"] = own;
+        [_defaults setObject:record forKey:@(g_FileViewerRecordKey)];
+        if( !_write_global(_self_bundle_id) ) {
+            // Keep the record unless the value is confirmed to be as before, so that turning off still restores.
+            if( UndoFailedFileViewerWrite(current, _read_global, _write_global) )
+                [_defaults removeObjectForKey:@(g_FileViewerRecordKey)];
+            return false;
+        }
         [_defaults setObject:@(g_FinderBundleID) forKey:@(g_FileViewerKey)];
         return BundleIDsEqual(_read_global(), _self_bundle_id);
     }
 
-    // Another app has taken over since: leave its choice alone and drop the outdated record.
+    NSDictionary *const record = FileViewerRecord(_defaults);
+
+    // Another app has taken over since: leave its choice alone, undo the own-domain override and drop the record.
     if( !viewer_is_self ) {
-        ForgetFileViewerState(_defaults);
+        RestoreOwnFileViewer(_defaults, record);
+        [_defaults removeObjectForKey:@(g_FileViewerRecordKey)];
         return true;
     }
 
-    NSString *const previous = StoredPreviousFileViewer(_defaults);
+    NSString *const previous = nc::objc_cast<NSString>(record[@"global"]);
     NSString *const restore = (previous.length > 0 && !BundleIDsEqual(previous, _self_bundle_id)) ? previous : nil;
     if( !_write_global(restore) )
         return false;
-    ForgetFileViewerState(_defaults);
+    RestoreOwnFileViewer(_defaults, record);
+    [_defaults removeObjectForKey:@(g_FileViewerRecordKey)];
 
     NSString *const verified = _read_global();
     if( restore == nil )

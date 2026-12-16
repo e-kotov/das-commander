@@ -17,8 +17,9 @@ namespace nc::core {
 //    It also allows an exact undo, which those APIs cannot do: they have no way to unset a handler.
 // 2) Global NSFileViewer preference for "Reveal / Show in Finder" requests from other apps.
 //
-// Enabling records what was set before; disabling restores exactly that, or removes the setting when nothing was
-// set. Both do nothing to a setting that another app has changed since.
+// Enabling records what was set before, ahead of writing; disabling restores exactly that, or removes the setting
+// when nothing was set. Both do nothing to a setting that another app has changed since. A switch turned on by
+// Das Commander 2.8 recorded only a bundle ID, so turning it off is a best-effort restore.
 class SystemIntegration
 {
 public:
@@ -30,8 +31,13 @@ public:
     // The public.folder LSHandlers entries found before enabling, stored verbatim. An empty array means that
     // there were none, a missing key that nothing was recorded.
     static constexpr const char *g_FolderHandlerSnapshotKey = "nc.integration.folderHandler.snapshot";
-    // The NSFileViewer value found before enabling; missing when it was not set.
-    static constexpr const char *g_PreviousFileViewerKey = "nc.integration.fileViewer.previous";
+    // The complete LSHandlers array found before enabling, and the one written instead. While LSHandlers still equals
+    // the written array, turning off writes the original back as it was; otherwise the snapshot entries replace ours.
+    static constexpr const char *g_FolderHandlerOriginalKey = "nc.integration.folderHandler.original";
+    static constexpr const char *g_FolderHandlerWrittenKey = "nc.integration.folderHandler.written";
+    // What enabling NSFileViewer replaced: a dictionary with the global value under "global" and the value in
+    // Das Commander's own domain under "own", each missing when it was not set. A missing key: nothing recorded.
+    static constexpr const char *g_FileViewerRecordKey = "nc.integration.fileViewer.record";
     // NSFileViewer in Das Commander's own defaults domain, which takes precedence over NSGlobalDomain in this
     // process, so that its own "Reveal in Finder" commands keep going to Finder.
     static constexpr const char *g_FileViewerKey = "NSFileViewer";
@@ -66,10 +72,12 @@ public:
 
     [[nodiscard]] static bool SetDefaultFileViewer(bool _enable);
 
-    // Testable overload for NSFileViewer state transitions without touching NSGlobalDomain.
+    // Testable overload for NSFileViewer state transitions without touching NSGlobalDomain. _defaults_domain names
+    // the persistent domain of _defaults (the bundle ID, or a test suite), read to record its own NSFileViewer value.
     [[nodiscard]] static bool SetDefaultFileViewer(bool _enable,
                                                    NSString *_self_bundle_id,
                                                    NSUserDefaults *_defaults,
+                                                   NSString *_defaults_domain,
                                                    const FileViewerReader &_read_global,
                                                    const FileViewerWriter &_write_global);
 };

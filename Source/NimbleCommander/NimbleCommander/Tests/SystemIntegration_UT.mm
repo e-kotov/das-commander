@@ -49,6 +49,11 @@ NSDictionary<NSString *, id> *ForkLiftEntry()
     };
 }
 
+NSDictionary<NSString *, id> *PathFinderEntry()
+{
+    return @{@"LSHandlerContentType": @"public.folder", @"LSHandlerRoleViewer": @"com.cocoatech.PathFinder"};
+}
+
 NCSettingsSearchEntry *FirstResult(NSArray<NCSettingsSearchEntry *> *_entries, NSString *_query)
 {
     return [NCSettingsSearch resultsForQuery:_query inEntries:_entries].firstObject;
@@ -149,6 +154,98 @@ TEST_CASE(PREFIX "folder handler restores the exact earlier LSHandlers entries")
         CHECK([store isEqualToArray:original]);
     }
 
+    SECTION("Several earlier folder entries come back in their places")
+    {
+        const Handlers original = @[ForkLiftEntry(), TextEditEntry(), PathFinderEntry()];
+        Handlers store = original;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            store = [_h copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        REQUIRE(store.count == 2);
+        CHECK([store[0][@"LSHandlerRoleAll"] isEqualToString:g_SelfLSID]);
+        CHECK([store[1] isEqualToDictionary:TextEditEntry()]);
+
+        SECTION("Unchanged since: the original array is written back exactly")
+        {
+            CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+            CHECK([store isEqualToArray:original]);
+        }
+        SECTION("An unrelated entry changed since: it is kept and the earlier entries replace ours")
+        {
+            store = [store arrayByAddingObject:SafariEntry()];
+            CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+            const Handlers expected = @[ForkLiftEntry(), PathFinderEntry(), TextEditEntry(), SafariEntry()];
+            CHECK([store isEqualToArray:expected]);
+        }
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+        CHECK([defaults objectForKey:@(SystemIntegration::g_FolderHandlerOriginalKey)] == nil);
+        CHECK([defaults objectForKey:@(SystemIntegration::g_FolderHandlerWrittenKey)] == nil);
+    }
+
+    SECTION("A write that changes the store and then fails is undone, and the record is dropped")
+    {
+        const Handlers original = @[TextEditEntry(), ForkLiftEntry()];
+        Handlers store = original;
+        int calls = 0;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            ++calls;
+            store = [_h copy];
+            return calls != 1; // the first write changes the store, then reports failure
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK(calls == 2);
+        CHECK([store isEqualToArray:original]);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+        CHECK([defaults objectForKey:@(SystemIntegration::g_FolderHandlerOriginalKey)] == nil);
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK([store isEqualToArray:original]);
+    }
+
+    SECTION("A write that changes the store and fails, with a failed undo, keeps the record for later")
+    {
+        const Handlers original = @[TextEditEntry(), ForkLiftEntry()];
+        Handlers store = original;
+        bool broken = true;
+        bool changed_once = false;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            if( broken ) {
+                if( !changed_once )
+                    store = [_h copy]; // changes the store once, then every write fails without effect
+                changed_once = true;
+                return false;
+            }
+            store = [_h copy];
+            return true;
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK([SystemIntegration::FolderHandlerInHandlers(store) isEqualToString:g_SelfLSID]);
+        CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+        broken = false;
+
+        SECTION("Turning off later restores the original")
+        {
+            CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+            CHECK([store isEqualToArray:original]);
+        }
+        SECTION("Turning on later keeps the record, and turning off then restores the original")
+        {
+            CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+            CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+            CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+            CHECK([store isEqualToArray:original]);
+        }
+    }
+
     SECTION("When another app has taken over, turning off leaves its entry alone")
     {
         Handlers store = @[TextEditEntry()];
@@ -243,13 +340,14 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
             return true;
         };
 
-        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        REQUIRE(own_value() == nil);
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
         CHECK([global_val isEqualToString:g_SelfID]);
         CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
         // Das Commander's own "Reveal in Finder" keeps going to Finder.
         CHECK([own_value() isEqual:@"com.apple.finder"]);
 
-        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
         CHECK(global_val == nil);
         CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
         CHECK(own_value() == nil);
@@ -266,15 +364,15 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
             return true;
         };
 
-        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
         CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:@"com.binarynights.ForkLift-3"]);
 
         global_val = g_SelfLSID; // compared without regard to case
-        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
         CHECK(writes == 1);
         CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:@"com.binarynights.ForkLift-3"]);
 
-        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
         CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
         CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
         CHECK(own_value() == nil);
@@ -286,9 +384,95 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
         auto reader = [&] { return global_val; };
         auto failing_writer = [](NSString *) { return false; };
 
-        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, failing_writer));
+        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, failing_writer));
         CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
         CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
+        CHECK(own_value() == nil);
+    }
+
+    SECTION("An app-local NSFileViewer value is put back after the Finder override")
+    {
+        [defaults setObject:@"com.cocoatech.PathFinder" forKey:@(SystemIntegration::g_FileViewerKey)];
+        NSString *global_val = nil;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            global_val = [_v copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+        CHECK([own_value() isEqual:@"com.apple.finder"]);
+
+        SECTION("Turned off")
+        {
+            CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+            CHECK(global_val == nil);
+        }
+        SECTION("Turned off after another app took over")
+        {
+            global_val = @"com.binarynights.ForkLift-3";
+            CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+            CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
+        }
+        CHECK([own_value() isEqual:@"com.cocoatech.PathFinder"]);
+    }
+
+    SECTION("A write that changes the value and then fails is undone, and the record is dropped")
+    {
+        NSString *global_val = @"com.cocoatech.PathFinder";
+        int calls = 0;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            ++calls;
+            global_val = [_v copy];
+            return calls != 1; // the first write changes the value, then reports failure
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+        CHECK(calls == 2);
+        CHECK([global_val isEqualToString:@"com.cocoatech.PathFinder"]);
+        CHECK([defaults objectForKey:@(SystemIntegration::g_FileViewerRecordKey)] == nil);
+        CHECK(own_value() == nil);
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+        CHECK([global_val isEqualToString:@"com.cocoatech.PathFinder"]);
+    }
+
+    SECTION("A write that changes the value and fails, with a failed undo, keeps the record for later")
+    {
+        NSString *global_val = @"com.cocoatech.PathFinder";
+        bool broken = true;
+        bool changed_once = false;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            if( broken ) {
+                if( !changed_once )
+                    global_val = [_v copy]; // changes the value once, then every write fails without effect
+                changed_once = true;
+                return false;
+            }
+            global_val = [_v copy];
+            return true;
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+        CHECK([global_val isEqualToString:g_SelfID]);
+        CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:@"com.cocoatech.PathFinder"]);
+        broken = false;
+
+        SECTION("Turning off later restores the earlier viewer")
+        {
+            CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+        }
+        SECTION("Turning on later keeps the record, and turning off then restores the earlier viewer")
+        {
+            CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+            CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:@"com.cocoatech.PathFinder"]);
+            CHECK([own_value() isEqual:@"com.apple.finder"]);
+            CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+        }
+        CHECK([global_val isEqualToString:@"com.cocoatech.PathFinder"]);
         CHECK(own_value() == nil);
     }
 
@@ -303,10 +487,10 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
             return true;
         };
 
-        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
         global_val = @"com.cocoatech.PathFinder";
 
-        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, reader, writer));
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
         CHECK(writes == 1);
         CHECK([global_val isEqualToString:@"com.cocoatech.PathFinder"]);
         CHECK(own_value() == nil);

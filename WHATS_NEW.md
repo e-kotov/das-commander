@@ -16,11 +16,12 @@
   System Integration** has a new **Handle “Show in Finder” from other apps** switch. It sets the
   macOS file viewer (`NSFileViewer`) to Das Commander, so other apps reveal files here. **Open
   folders in Das Commander** now writes the Launch Services folder handler directly instead of
-  asking `NSWorkspace`. Turning either switch off puts back exactly what was set before, or
-  removes the setting if there was none, and leaves it alone if another app has taken over since.
-  Both switches are off by default, show the current macOS setting, and are no longer re-applied
-  at every launch. macOS may apply the folder change only after you log out. Adapted from Nimble
-  Commander-Fork (`cfanmaoli`).
+  asking `NSWorkspace`, which current macOS rejects for folders, so the 2.8 switch rarely took
+  effect. Turning either switch off puts back exactly what was set before (best effort for a
+  switch turned on in 2.8), or removes the setting if there was none, and leaves it alone if
+  another app has taken over since. Both switches are off by default, show the current macOS
+  setting, and are no longer re-applied at every launch. macOS may apply the folder change only
+  after you log out. Adapted from Nimble Commander-Fork (`cfanmaoli`).
 - **Admin Mode badge always visible.** The red **ADMIN** label on the Dock icon is now drawn into
   the icon itself. The standard Dock badge can be hidden when an app is not allowed to show
   notification badges, so the warning could be missing while Admin Mode was on. Adapted from
