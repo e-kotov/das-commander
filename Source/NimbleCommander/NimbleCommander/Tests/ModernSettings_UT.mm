@@ -6,7 +6,9 @@
 #include <NimbleCommander/Preferences/SettingsModernPanes.h>
 #include <NimbleCommander/Preferences/SettingsModernUI.h>
 #include <NimbleCommander/Preferences/SettingsSearch.h>
+#include <Utility/ObjCpp.h>
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -335,4 +337,76 @@ TEST_CASE(PREFIX "NCSettingsRow links switches and trailing controls to their vi
     CHECK(push.accessibilityTitleUIElement == cluster_row.titleLabel);
     CHECK(![push.accessibilityLabel isEqualToString:@"Simultaneous operations per window"]);
     CHECK([push.title isEqualToString:@"Choose operations..."]);
+}
+
+TEST_CASE(PREFIX "NCSettingsAddMasterDetailFooterButton adds a button below the detail view that search finds")
+{
+    // A pane laid out like the Themes XIB: a list with its +/- control below it on the left, and a detail
+    // view pinned to the pane's bottom edge on the right.
+    NSView *const pane = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 730., 372.)];
+    NSScrollView *const list = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    NSSegmentedControl *const plus_minus =
+        [NSSegmentedControl segmentedControlWithLabels:@[@"+", @"-"]
+                                          trackingMode:NSSegmentSwitchTrackingMomentary
+                                                target:nil
+                                                action:nil];
+    NSScrollView *const detail = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    for( NSView *view in @[list, plus_minus, detail] ) {
+        view.translatesAutoresizingMaskIntoConstraints = false;
+        [pane addSubview:view];
+    }
+    NSLayoutConstraint *const detail_bottom = [pane.bottomAnchor constraintEqualToAnchor:detail.bottomAnchor
+                                                                                constant:20.];
+    [NSLayoutConstraint activateConstraints:@[
+        [list.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor constant:20.],
+        [list.topAnchor constraintEqualToAnchor:pane.topAnchor constant:20.],
+        [list.widthAnchor constraintEqualToConstant:144.],
+        [plus_minus.leadingAnchor constraintEqualToAnchor:list.leadingAnchor],
+        [plus_minus.topAnchor constraintEqualToAnchor:list.bottomAnchor constant:1.],
+        [pane.bottomAnchor constraintEqualToAnchor:plus_minus.bottomAnchor constant:20.],
+        [detail.leadingAnchor constraintEqualToAnchor:list.trailingAnchor constant:8.],
+        [detail.topAnchor constraintEqualToAnchor:pane.topAnchor constant:20.],
+        [pane.trailingAnchor constraintEqualToAnchor:detail.trailingAnchor constant:20.],
+        detail_bottom,
+    ]];
+
+    NCModernSettingsUTTarget *const target = [[NCModernSettingsUTTarget alloc] init];
+    NSButton *const button = NCSettingsAddMasterDetailFooterButton(
+        pane, detail, plus_minus, @"Revert All Themes…", target, @selector(onToggle:));
+    REQUIRE(button != nil);
+    CHECK(button.superview == pane);
+    CHECK(button.target == target);
+    CHECK(button.action == @selector(onToggle:));
+    CHECK(!detail_bottom.active);
+
+    NSView *const wrapped = NCModernizeMasterDetailPaneView(pane, 560., 360.);
+    NCSettingsResponsiveContainerView *const container = nc::objc_cast<NCSettingsResponsiveContainerView>(wrapped);
+    REQUIRE(container != nil);
+    [container settingsLayoutForWidth:760. minimumHeight:480.];
+
+    // The button sits in the bottom row at the detail view's trailing edge, and the two do not overlap.
+    const NSRect button_rect = [button alignmentRectForFrame:button.frame];
+    const NSRect control_rect = [plus_minus alignmentRectForFrame:plus_minus.frame];
+    CHECK(std::abs(NSMaxX(button_rect) - NSMaxX(detail.frame)) <= 1.);
+    CHECK(std::abs(NSMidY(button_rect) - NSMidY(control_rect)) <= 1.);
+    CHECK(NSMinX(button_rect) >= NSMaxX(control_rect) + 8.);
+    CHECK(NSMinY(detail.frame) >= NSMaxY(button_rect));
+    CHECK(detail.frame.size.height > 300.);
+
+    NSArray<NCSettingsSearchEntry *> *const entries = [NCSettingsSearch entriesForPaneView:wrapped
+                                                                                identifier:@"PreferencesWindowThemesTab"
+                                                                                     title:@"Themes"
+                                                                                     group:@"General"];
+    const auto results = EntryTitles([NCSettingsSearch resultsForQuery:@"revert all" inEntries:entries]);
+    REQUIRE(!results.empty());
+    CHECK(results.front() == "Revert All Themes…");
+
+    // Disabled while nothing can be reverted, it is still found.
+    button.enabled = false;
+    NSArray<NCSettingsSearchEntry *> *const disabled_entries =
+        [NCSettingsSearch entriesForPaneView:wrapped
+                                  identifier:@"PreferencesWindowThemesTab"
+                                       title:@"Themes"
+                                       group:@"General"];
+    CHECK([NCSettingsSearch resultsForQuery:@"revert all" inEntries:disabled_entries].count == 1);
 }

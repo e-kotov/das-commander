@@ -599,6 +599,43 @@ NSView *NCModernizePanelsTagsPaneView(NSView *_legacy_view)
     return form;
 }
 
+NSButton *NCSettingsAddMasterDetailFooterButton(NSView *_legacy_view,
+                                                NSView *_detail,
+                                                NSView *_row_anchor,
+                                                NSString *_title,
+                                                id _Nullable _target,
+                                                SEL _action)
+{
+    // The button row takes the space below the detail view, so release its bottom from the pane's edge.
+    NSMutableArray<NSLayoutConstraint *> *const bottom_pins = [NSMutableArray array];
+    for( NSLayoutConstraint *constraint in _legacy_view.constraints ) {
+        const bool links_detail_and_pane = (constraint.firstItem == _detail && constraint.secondItem == _legacy_view) ||
+                                           (constraint.firstItem == _legacy_view && constraint.secondItem == _detail);
+        if( links_detail_and_pane && constraint.firstAttribute == NSLayoutAttributeBottom &&
+            constraint.secondAttribute == NSLayoutAttributeBottom )
+            [bottom_pins addObject:constraint];
+    }
+    [NSLayoutConstraint deactivateConstraints:bottom_pins];
+
+    NSButton *const button = [NSButton buttonWithTitle:_title target:_target action:_action];
+    button.translatesAutoresizingMaskIntoConstraints = false;
+    [_legacy_view addSubview:button];
+
+    // End the detail view where the list above _row_anchor ends (1pt above it, as in the XIBs), unless a
+    // button taller than _row_anchor needs the room.
+    NSLayoutConstraint *const aligned = [_detail.bottomAnchor constraintEqualToAnchor:_row_anchor.topAnchor
+                                                                             constant:-1.];
+    aligned.priority = NSLayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [button.trailingAnchor constraintEqualToAnchor:_detail.trailingAnchor],
+        [button.centerYAnchor constraintEqualToAnchor:_row_anchor.centerYAnchor],
+        [button.leadingAnchor constraintGreaterThanOrEqualToAnchor:_row_anchor.trailingAnchor constant:8.],
+        [_detail.bottomAnchor constraintLessThanOrEqualToAnchor:button.topAnchor constant:-1.],
+        aligned,
+    ]];
+    return button;
+}
+
 NSView *NCModernizeMasterDetailPaneView(NSView *_legacy_view, CGFloat _min_width, CGFloat _min_height)
 {
     return [[NCSettingsResponsiveContainerView alloc] initWithContentView:_legacy_view

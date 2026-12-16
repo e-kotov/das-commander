@@ -11,6 +11,10 @@
   New: GitHub Light, Rosé Pine and Rosé Pine Dawn. If you have ever changed, added or imported a
   theme, Das Commander keeps your saved copies of the bundled themes, so they keep their old colours
   until you revert them in Settings → Themes. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Revert All Themes.** A new button in Settings → Themes (also in the pane's gear menu) resets
+  every changed bundled theme to the current defaults in one step. It first lists the themes it
+  will reset and asks for confirmation; custom themes are kept. Adapted from Nimble Commander-Fork
+  (`cfanmaoli`).
 
 ## Version 2.8.1
 

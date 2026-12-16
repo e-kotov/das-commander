@@ -92,6 +92,7 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     bool m_IgnoreThemeCursorChange;
     bool m_SelectedThemeCanBeRemoved;
     bool m_SelectedThemeCanBeReverted;
+    NSButton *m_RevertAllButton;
 }
 @synthesize tableAdditionalMenu;
 @synthesize tableButtons;
@@ -132,6 +133,13 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
 - (void)loadView
 {
     [super loadView];
+    m_RevertAllButton = NCSettingsAddMasterDetailFooterButton(
+        self.view,
+        self.outlineView.enclosingScrollView,
+        self.tableButtons,
+        NSLocalizedString(@"Revert All Themes…", "Preferences window themes button reverting all built-in themes"),
+        self,
+        @selector(onRevertAllClicked:));
     self.view = NCModernizeMasterDetailPaneView(self.view, 560., 360.);
 }
 
@@ -446,6 +454,7 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     // CHECKS!!!
     const auto &theme_name = m_ThemeNames[m_SelectedTheme];
     m_Manager->SetThemeValue(theme_name, _key, _value);
+    m_RevertAllButton.enabled = m_Manager->HasAnyModifiedDefaultTheme();
 }
 
 - (CGFloat)outlineView:(NSOutlineView *) [[maybe_unused]] outlineView heightOfRowByItem:(id)item
@@ -466,6 +475,7 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
     m_SelectedThemeCanBeRemoved = m_Manager->CanBeRemoved(theme_name);
     m_SelectedThemeCanBeReverted = m_Manager->HasDefaultSettings(theme_name);
     [self.tableButtons setEnabled:m_SelectedThemeCanBeRemoved forSegment:1];
+    m_RevertAllButton.enabled = m_Manager->HasAnyModifiedDefaultTheme();
 }
 
 - (IBAction)onTableButtonClicked:(id)sender
@@ -519,6 +529,36 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
         const auto &theme_name = m_ThemeNames.at(m_SelectedTheme);
         if( m_Manager->DiscardThemeChanges(theme_name) ) {
             [self reloadSelectedTheme];
+        }
+    }
+}
+
+- (IBAction)onRevertAllClicked:(id) [[maybe_unused]] sender
+{
+    const std::vector<std::string> names = m_Manager->ModifiedDefaultThemeNames();
+    if( names.empty() )
+        return;
+    NSMutableArray<NSString *> *const titles = [NSMutableArray array];
+    for( const std::string &name : names )
+        [titles addObject:[NSString stringWithUTF8StdString:name]];
+
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = NSLocalizedString(@"Are you sure you want to revert all built-in themes to their defaults?",
+                                          "Asking user for confirmation on reverting all standard themes - message");
+    alert.informativeText = [NSString
+        localizedStringWithFormat:NSLocalizedString(@"These themes will get the colours and fonts of this version, "
+                                                    @"and your changes to them will be lost: %@.\n\nCustom themes "
+                                                    @"will be kept. To keep a copy of a changed theme, duplicate it "
+                                                    @"with the + button first. You can’t undo this action.",
+                                                    "Asking user for confirmation on reverting all standard themes - "
+                                                    "informative text, %@ is a list of theme names"),
+                                  [titles componentsJoinedByString:@", "]];
+    [alert addButtonWithTitle:NSLocalizedString(@"Revert All", "Confirmation button reverting all standard themes")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Cancel", "")];
+    alert.buttons.firstObject.hasDestructiveAction = true;
+    if( [alert runModal] == NSAlertFirstButtonReturn ) {
+        if( m_Manager->DiscardAllThemesChanges() ) {
+            [self reloadAll];
         }
     }
 }
@@ -632,6 +672,8 @@ static NSTableCellView *SpawnEntryTitle(NSString *_title)
         return false;
     if( _item.action == @selector(onRevertClicked:) )
         return m_SelectedThemeCanBeReverted;
+    if( _item.action == @selector(onRevertAllClicked:) )
+        return m_Manager->HasAnyModifiedDefaultTheme();
     return true;
 }
 

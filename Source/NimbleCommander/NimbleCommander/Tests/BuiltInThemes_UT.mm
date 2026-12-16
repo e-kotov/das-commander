@@ -167,7 +167,7 @@ TEST_CASE(PREFIX "have a light or dark appearance and only colours that parse")
         CHECK((appearance == "light" || appearance == "dark"));
         for( auto it = theme.MemberBegin(); it != theme.MemberEnd(); ++it ) {
             const std::string_view key = it->name.GetString();
-            if( !key.ends_with("Color") )
+            if( !key.contains("Color") ) // also terminalAnsiColor0 to terminalAnsiColorF
                 continue;
             INFO(key);
             CHECK(ThemePersistence::ExtractColor(theme, key.data()) != nil);
@@ -214,4 +214,51 @@ TEST_CASE(PREFIX "changed in an update reach users who never saved a theme")
     CHECK(HeaderTextColor(man, "Light") == "#525866");
     CHECK(HeaderTextColor(man, "Dark") == "#9898A2");
     CHECK(HeaderTextColor(man, "Rosé Pine") == "#A39FBE");
+}
+
+TEST_CASE(PREFIX "can all be reverted after an update, which names the changed ones and keeps custom themes")
+{
+    ConfigImpl config{ReplQuotes(g_NewDefaults),
+                      std::make_shared<NonPersistentOverwritesStorage>(ReplQuotes(g_SavedByOlderVersion))};
+    ThemesManager man(config, "current", "themes");
+
+    // The confirmation lists these, including the custom theme that now has a bundled theme's name.
+    CHECK(man.HasAnyModifiedDefaultTheme());
+    CHECK(man.ModifiedDefaultThemeNames() == std::vector<std::string>{"Light", "Dark", "Rosé Pine"});
+
+    CHECK(man.DiscardAllThemesChanges());
+    CHECK(!man.HasAnyModifiedDefaultTheme());
+    CHECK(man.ModifiedDefaultThemeNames().empty());
+    CHECK(man.ThemeNames() == std::vector<std::string>{"Light", "Dark", "Rosé Pine", "GitHub Light", "Mine"});
+    CHECK(HeaderTextColor(man, "Light") == "#525866");
+    CHECK(HeaderTextColor(man, "Dark") == "#9898A2");
+    CHECK(HeaderTextColor(man, "Rosé Pine") == "#A39FBE");
+    CHECK(HeaderTextColor(man, "Mine") == "#123456");
+    CHECK(!man.DiscardAllThemesChanges());
+}
+
+TEST_CASE(PREFIX "follow later updates again once all are reverted and no custom theme is left")
+{
+    // Only Light was changed, and there is no custom theme.
+    const auto saved = "\
+    {\
+        'themes': {\
+            'themes_v1': [\
+                {'themeName': 'Light', 'themeAppearance': 'light', 'filePanelsHeaderTextColor': '#FF0000'},\
+                {'themeName': 'Dark', 'themeAppearance': 'dark', 'filePanelsHeaderTextColor': '#9898A2'},\
+                {'themeName': 'Rosé Pine', 'themeAppearance': 'dark', 'filePanelsHeaderTextColor': '#A39FBE'},\
+                {'themeName': 'GitHub Light', 'themeAppearance': 'light', 'filePanelsHeaderTextColor': '#59636E'}\
+            ]\
+        }\
+    }";
+    ConfigImpl config{ReplQuotes(g_NewDefaults), std::make_shared<NonPersistentOverwritesStorage>(ReplQuotes(saved))};
+    ThemesManager man(config, "current", "themes");
+    CHECK(man.ModifiedDefaultThemeNames() == std::vector<std::string>{"Light"});
+    REQUIRE(man.DiscardAllThemesChanges());
+
+    // The saved list equals the bundled one again, so it is no longer kept as an override.
+    const nc::config::Value stored = config.Get("themes.themes_v1");
+    const nc::config::Value bundled = config.GetDefault("themes.themes_v1");
+    const bool same = stored == bundled;
+    CHECK(same);
 }
