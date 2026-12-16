@@ -6,6 +6,15 @@
   builds), the terminal now sets `COLORTERM=truecolor`, so tools such as `bat`, `delta`, and Vim use
   24-bit colour instead of the 256-colour palette. The Legacy backend, which shows 256 colours, does
   not advertise it. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Show in Finder from other apps, and an exact undo for folder handling.** **Settings → General →
+  System Integration** has a new **Handle “Show in Finder” from other apps** switch. It sets the
+  macOS file viewer (`NSFileViewer`) to Das Commander, so other apps reveal files here. **Open
+  folders in Das Commander** now writes the Launch Services folder handler directly instead of
+  asking `NSWorkspace`. Turning either switch off puts back exactly what was set before, or
+  removes the setting if there was none, and leaves it alone if another app has taken over since.
+  Both switches are off by default, show the current macOS setting, and are no longer re-applied
+  at every launch. macOS may apply the folder change only after you log out. Adapted from Nimble
+  Commander-Fork (`cfanmaoli`).
 
 ## Version 2.8.1
 

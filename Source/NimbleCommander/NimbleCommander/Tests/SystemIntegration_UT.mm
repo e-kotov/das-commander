@@ -1,0 +1,355 @@
+// Copyright (C) 2026 Michael Kazakov and Nimble Commander-Fork contributors. Subject to GNU General Public License
+// version 3.
+// Adapted for Das Commander from Nimble Commander-Fork (cfanmaoli) commit 01d64a154. Every test passes fake readers
+// and writers and its own defaults suite, so no test changes Launch Services or NSFileViewer on the machine.
+#include "Tests.h"
+#include <Base/algo.h>
+#include <NimbleCommander/Core/FolderHandler.h>
+#include <NimbleCommander/Core/SystemIntegration.h>
+#include <NimbleCommander/Preferences/SettingsModernPanes.h>
+#include <NimbleCommander/Preferences/SettingsSearch.h>
+
+#define PREFIX "SystemIntegration "
+
+using nc::core::FolderHandler;
+using nc::core::SystemIntegration;
+
+namespace {
+
+using Handlers = NSArray<NSDictionary<NSString *, id> *> *;
+
+// Mixed case, so that the tests notice where bundle IDs must be compared without regard to case.
+NSString *const g_SelfID = @"pro.ekotov.DasCommander.Tests";
+NSString *const g_SelfLSID = @"pro.ekotov.dascommander.tests";
+
+NSUserDefaults *MakeIsolatedDefaults(NSString *_suite)
+{
+    NSUserDefaults *const defaults = [[NSUserDefaults alloc] initWithSuiteName:_suite];
+    [defaults removePersistentDomainForName:_suite];
+    return defaults;
+}
+
+NSDictionary<NSString *, id> *TextEditEntry()
+{
+    return @{@"LSHandlerContentType": @"public.plain-text", @"LSHandlerRoleAll": @"com.apple.TextEdit"};
+}
+
+NSDictionary<NSString *, id> *SafariEntry()
+{
+    return @{@"LSHandlerURLScheme": @"https", @"LSHandlerRoleAll": @"com.apple.Safari"};
+}
+
+NSDictionary<NSString *, id> *ForkLiftEntry()
+{
+    return @{
+        @"LSHandlerContentType": @"public.folder",
+        @"LSHandlerRoleAll": @"com.binarynights.ForkLift-3",
+        @"LSHandlerRoleViewer": @"com.binarynights.ForkLift-3",
+        @"LSHandlerPreferredVersions": @{@"LSHandlerRoleAll": @"-"},
+    };
+}
+
+NCSettingsSearchEntry *FirstResult(NSArray<NCSettingsSearchEntry *> *_entries, NSString *_query)
+{
+    return [NCSettingsSearch resultsForQuery:_query inEntries:_entries].firstObject;
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "folder handler restores the exact earlier LSHandlers entries")
+{
+    NSString *const suite = @"pro.ekotov.dascommander.tests.SystemIntegration.folder";
+    NSUserDefaults *const defaults = MakeIsolatedDefaults(suite);
+    const auto cleanup = at_scope_end([&] { [defaults removePersistentDomainForName:suite]; });
+
+    SECTION("No earlier public.folder entry: turning off removes ours and keeps the other entries")
+    {
+        const Handlers original = @[TextEditEntry(), SafariEntry()];
+        Handlers store = original;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            store = [_h copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        REQUIRE(store.count == 3);
+        CHECK([store[0] isEqualToDictionary:TextEditEntry()]);
+        CHECK([store[1] isEqualToDictionary:SafariEntry()]);
+        CHECK([store[2][@"LSHandlerContentType"] isEqualToString:@"public.folder"]);
+        CHECK([store[2][@"LSHandlerRoleAll"] isEqualToString:g_SelfLSID]);
+        CHECK([SystemIntegration::FolderHandlerInHandlers(store) isEqualToString:g_SelfLSID]);
+        const Handlers snapshot = SystemIntegration::StoredFolderHandlerSnapshot(defaults);
+        REQUIRE(snapshot != nil);
+        CHECK(snapshot.count == 0);
+        CHECK(FolderHandler::IsEnabled(defaults));
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK([store isEqualToArray:original]);
+        CHECK(SystemIntegration::FolderHandlerInHandlers(store) == nil);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    }
+
+    SECTION("An earlier third-party entry is put back verbatim and in place, also after enabling twice")
+    {
+        const Handlers original = @[TextEditEntry(), ForkLiftEntry(), SafariEntry()];
+        Handlers store = original;
+        int writes = 0;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            ++writes;
+            store = [_h copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        REQUIRE(store.count == 3);
+        CHECK([store[1][@"LSHandlerRoleAll"] isEqualToString:g_SelfLSID]);
+        CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+        CHECK(writes == 1);
+
+        // Already the handler (stored in lower case): the record of the earlier handler stays and nothing is written.
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK(writes == 1);
+        CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK([store isEqualToArray:original]);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+    }
+
+    SECTION("A failed write changes and records nothing; a failed restore keeps the record for a retry")
+    {
+        const Handlers original = @[ForkLiftEntry()];
+        Handlers store = original;
+        bool fail = true;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            if( fail )
+                return false;
+            store = [_h copy];
+            return true;
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK([store isEqualToArray:original]);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+
+        fail = false;
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        fail = true;
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK([SystemIntegration::FolderHandlerInHandlers(store) isEqualToString:g_SelfLSID]);
+        CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+
+        fail = false;
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK([store isEqualToArray:original]);
+    }
+
+    SECTION("When another app has taken over, turning off leaves its entry alone")
+    {
+        Handlers store = @[TextEditEntry()];
+        int writes = 0;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            ++writes;
+            store = [_h copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        const Handlers taken_over = @[TextEditEntry(), ForkLiftEntry()];
+        store = taken_over;
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK(writes == 1);
+        CHECK([store isEqualToArray:taken_over]);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    }
+
+    SECTION("A switch turned on by Das Commander 2.8 restores the bundle ID it recorded")
+    {
+        // 2.8 asked NSWorkspace, which wrote a lower-case entry, and recorded only the earlier handler's bundle ID.
+        Handlers store =
+            @[TextEditEntry(), @{@"LSHandlerContentType": @"public.folder", @"LSHandlerRoleAll": g_SelfLSID}];
+        int writes = 0;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            ++writes;
+            store = [_h copy];
+            return true;
+        };
+        FolderHandler::SetEnabled(true, defaults);
+        FolderHandler::RememberPrevious(@"com.binarynights.ForkLift-3", g_SelfID, defaults);
+
+        // Turning it on again must not record Das Commander itself as the earlier handler.
+        CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK(writes == 0);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        REQUIRE(store.count == 2);
+        CHECK([store[0] isEqualToDictionary:TextEditEntry()]);
+        CHECK([store[1][@"LSHandlerRoleAll"] isEqualToString:@"com.binarynights.forklift-3"]);
+        CHECK(FolderHandler::StoredPreviousBundleID(defaults) == nil);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    }
+
+    SECTION("A switch turned on by Das Commander 2.8 over Finder or without a record removes its entry")
+    {
+        Handlers store = @[@{@"LSHandlerContentType": @"public.folder", @"LSHandlerRoleAll": g_SelfLSID}];
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            store = [_h copy];
+            return true;
+        };
+        FolderHandler::SetEnabled(true, defaults);
+        SECTION("2.8 recorded Finder, which NSWorkspace also reports when no handler is set")
+        {
+            FolderHandler::RememberPrevious(@"com.apple.finder", g_SelfID, defaults);
+        }
+        SECTION("2.8 recorded nothing")
+        {
+        }
+
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK(store.count == 0);
+        CHECK(FolderHandler::StoredPreviousBundleID(defaults) == nil);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    }
+}
+
+TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
+{
+    NSString *const suite = @"pro.ekotov.dascommander.tests.SystemIntegration.fileviewer";
+    NSUserDefaults *const defaults = MakeIsolatedDefaults(suite);
+    const auto cleanup = at_scope_end([&] { [defaults removePersistentDomainForName:suite]; });
+    // Read the suite's own domain: the defaults search list also includes NSGlobalDomain, where the machine's real
+    // NSFileViewer may be set.
+    const auto own_value = [&]() -> id {
+        return [defaults persistentDomainForName:suite][@(SystemIntegration::g_FileViewerKey)];
+    };
+
+    SECTION("Unset before: turning off deletes the key again")
+    {
+        NSString *global_val = nil;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            global_val = [_v copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        CHECK([global_val isEqualToString:g_SelfID]);
+        CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
+        // Das Commander's own "Reveal in Finder" keeps going to Finder.
+        CHECK([own_value() isEqual:@"com.apple.finder"]);
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, reader, writer));
+        CHECK(global_val == nil);
+        CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
+        CHECK(own_value() == nil);
+    }
+
+    SECTION("A third-party file viewer is put back with its exact spelling, also after enabling twice")
+    {
+        NSString *global_val = @"com.binarynights.ForkLift-3";
+        int writes = 0;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            ++writes;
+            global_val = [_v copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:@"com.binarynights.ForkLift-3"]);
+
+        global_val = g_SelfLSID; // compared without regard to case
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        CHECK(writes == 1);
+        CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:@"com.binarynights.ForkLift-3"]);
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, reader, writer));
+        CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
+        CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
+        CHECK(own_value() == nil);
+    }
+
+    SECTION("A failed write changes and records nothing")
+    {
+        NSString *global_val = @"com.binarynights.ForkLift-3";
+        auto reader = [&] { return global_val; };
+        auto failing_writer = [](NSString *) { return false; };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, failing_writer));
+        CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
+        CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
+        CHECK(own_value() == nil);
+    }
+
+    SECTION("When another app has taken over, turning off leaves it alone")
+    {
+        NSString *global_val = nil;
+        int writes = 0;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            ++writes;
+            global_val = [_v copy];
+            return true;
+        };
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, reader, writer));
+        global_val = @"com.cocoatech.PathFinder";
+
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, reader, writer));
+        CHECK(writes == 1);
+        CHECK([global_val isEqualToString:@"com.cocoatech.PathFinder"]);
+        CHECK(own_value() == nil);
+    }
+}
+
+TEST_CASE(PREFIX "Settings search finds the System Integration switches")
+{
+    NSView *const legacy = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 400.)];
+
+    SECTION("Non-sandboxed build: both rows are found by title and description")
+    {
+        NSSwitch *const folder_switch = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+        NSSwitch *const viewer_switch = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+        NSView *const pane = NCModernizeGeneralPaneView(legacy, folder_switch, viewer_switch);
+        NSArray<NCSettingsSearchEntry *> *const entries =
+            [NCSettingsSearch entriesForPaneView:pane identifier:@"PreferencesWindowGeneralTab" title:@"General"];
+
+        NCSettingsSearchEntry *const folders = FirstResult(entries, @"open folders");
+        REQUIRE(folders != nil);
+        CHECK([folders.title isEqualToString:@"Open folders in Das Commander"]);
+        CHECK([folders.breadcrumb isEqualToString:@"General › System Integration"]);
+
+        NCSettingsSearchEntry *const folders_by_text = FirstResult(entries, @"default app for folders");
+        REQUIRE(folders_by_text != nil);
+        CHECK([folders_by_text.title isEqualToString:@"Open folders in Das Commander"]);
+
+        NCSettingsSearchEntry *const viewer = FirstResult(entries, @"show in finder");
+        REQUIRE(viewer != nil);
+        CHECK([viewer.title hasPrefix:@"Handle"]);
+        CHECK([viewer.title containsString:@"Show in Finder"]);
+
+        NCSettingsSearchEntry *const viewer_by_text = FirstResult(entries, @"NSFileViewer");
+        REQUIRE(viewer_by_text != nil);
+        CHECK([viewer_by_text.title isEqualToString:viewer.title]);
+    }
+
+    SECTION("Sandboxed build: no switches, nothing to find")
+    {
+        NSView *const pane = NCModernizeGeneralPaneView(legacy, nil, nil);
+        NSArray<NCSettingsSearchEntry *> *const entries =
+            [NCSettingsSearch entriesForPaneView:pane identifier:@"PreferencesWindowGeneralTab" title:@"General"];
+        CHECK(FirstResult(entries, @"open folders") == nil);
+        CHECK(FirstResult(entries, @"NSFileViewer") == nil);
+    }
+}

@@ -179,5 +179,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/FolderHandler_UT.mm"
     ],
     "manual": "Open Settings > General > System Integration. Toggle 'Open folders in Das Commander' on, verify macOS registers Das Commander for public.folder and opening a folder from another app opens in Das Commander. Toggle off and verify the previous handler (usually Finder) is restored."
+  },
+  "System Integration: folder handler and NSFileViewer switches with exact restore": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/SystemIntegration_UT.mm"
+    ],
+    "manual": "Back up first: `defaults read ~/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers` and `defaults read -g NSFileViewer`. Open Settings > General > System Integration; both switches start off. Search Settings for 'open folders' and 'NSFileViewer' and confirm each finds its row. Turn on 'Open folders in Das Commander', confirm a public.folder entry for pro.ekotov.dascommander appears in LSHandlers, log out and in if needed, and open a folder from another app (for example `open ~/Desktop` in Terminal): it opens in Das Commander. Turn it off and confirm LSHandlers again matches the backup (no public.folder entry if there was none). Turn on 'Handle Show in Finder from other apps', restart another app and use its Show in Finder: the item is revealed in Das Commander. Then check whether Das Commander's own Reveal in Finder (context menu on a file) still opens Finder rather than a Das Commander tab. Turn it off and confirm `defaults read -g NSFileViewer` matches the backup."
   }
 }
