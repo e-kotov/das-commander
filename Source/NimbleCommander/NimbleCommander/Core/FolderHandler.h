@@ -3,12 +3,12 @@
 #pragma once
 
 #include <Cocoa/Cocoa.h>
-#include <functional>
 
 namespace nc::core {
 
-// Manages the "Open folders in Das Commander" System Integration switch (public.folder handler).
-// Keeps the user-defaults bookkeeping testable and separate from the async NSWorkspace UI prompt.
+// The user-defaults bookkeeping of the "Open folders in Das Commander" switch from Das Commander 2.8, which asked
+// NSWorkspace to change the public.folder handler. SystemIntegration now changes the handler; it reads the bundle ID
+// recorded here to restore a handler that was replaced by 2.8, and keeps the enabled flag in step.
 class FolderHandler
 {
 public:
@@ -31,22 +31,6 @@ public:
                                  NSString *_self_bundle_id = NSBundle.mainBundle.bundleIdentifier,
                                  NSUserDefaults *_defaults = NSUserDefaults.standardUserDefaults);
     static void ForgetPrevious(NSUserDefaults *_defaults = NSUserDefaults.standardUserDefaults);
-
-    // Bundle ID of the application currently handling public.folder, or nil.
-    [[nodiscard]] static NSString *CurrentHandlerBundleID();
-
-    // Forces Launch Services to re-index this app bundle so newly declared CFBundleDocumentTypes
-    // (public.folder) are immediately visible to NSWorkspace.
-    static void RegisterCurrentBundleWithLaunchServices();
-
-    // Re-asserts the stored preference on launch, or clears any stale stored previous ID if disabled.
-    static void ApplyStoredPreference();
-
-    // Testable overload of ApplyStoredPreference with injectable handler query and request callback.
-    static void ApplyStoredPreference(NSUserDefaults *_defaults,
-                                      NSString *_self_bundle_id,
-                                      const std::function<NSString *()> &_current_handler,
-                                      const std::function<void()> &_request_self);
 };
 
 } // namespace nc::core

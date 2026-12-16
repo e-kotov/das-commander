@@ -7,7 +7,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Modernizes legacy XIB-backed Settings pane views into full-width macOS System Settings grouped
 // cards while preserving every Cocoa binding, outlet, action, and modal sheet from the XIB.
-NSView *NCModernizeGeneralPaneView(NSView *_legacy_view, NSSwitch *_Nullable _folder_handler_switch);
+// The System Integration switches are nil in the sandboxed build, which cannot change these macOS settings.
+NSView *NCModernizeGeneralPaneView(NSView *_legacy_view,
+                                   NSSwitch *_Nullable _folder_handler_switch,
+                                   NSSwitch *_Nullable _file_viewer_switch);
 NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
                                   NSPopUpButton *_default_encoding,
                                   NSSwitch *_prepare_ql_switch,

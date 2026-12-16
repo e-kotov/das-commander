@@ -19,6 +19,7 @@
 		DA5E7E000000000000000005 /* ExternalReveal_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E7E000000000000000004 /* ExternalReveal_UT.mm */; };
 		DA5E7F100000000000000002 /* BuiltInThemes_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */; };
 		DA5F01D00000000000000005 /* FolderHandler_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F01D00000000000000004 /* FolderHandler_UT.mm */; };
+		DA5F51A00000000000000008 /* SystemIntegration_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F51A00000000000000007 /* SystemIntegration_UT.mm */; };
 		CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */; };
 		CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000013 /* PanelDataPersistency_UT.mm */; };
 		CFA120000000000000000024 /* FavoritesImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000014 /* FavoritesImpl_UT.mm */; };
@@ -66,6 +67,8 @@
 		CF0A47FE2BDD9F2200833160 /* ServicesHandler.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF46C23520317FD700A91E2F /* ServicesHandler.mm */; };
 		DA5E7E000000000000000003 /* ExternalReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E7E000000000000000002 /* ExternalReveal.mm */; };
 		DA5F01D00000000000000003 /* FolderHandler.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F01D00000000000000002 /* FolderHandler.mm */; };
+		DA5F51A00000000000000003 /* SystemIntegration.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F51A00000000000000002 /* SystemIntegration.mm */; };
+		DA5F51A00000000000000006 /* SettingsSystemIntegration.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F51A00000000000000005 /* SettingsSystemIntegration.mm */; };
 		CF0A47FF2BDD9F2600833160 /* ActionsShortcutsManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2401DFBE18C0039A104 /* ActionsShortcutsManager.cpp */; };
 		CF0A48002BDD9F3200833160 /* SimpleComboBoxPersistentDataSource.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2B11DFD0ABC0039A104 /* SimpleComboBoxPersistentDataSource.mm */; };
 		CF0A48012BDD9F3600833160 /* TemporaryNativeFileChangesSentinel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC29E1DFBFBA10039A104 /* TemporaryNativeFileChangesSentinel.cpp */; };
@@ -969,6 +972,7 @@
 		DA5E7E000000000000000004 /* ExternalReveal_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ExternalReveal_UT.mm; path = NimbleCommander/Tests/ExternalReveal_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = BuiltInThemes_UT.mm; path = NimbleCommander/Tests/BuiltInThemes_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5F01D00000000000000004 /* FolderHandler_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FolderHandler_UT.mm; path = NimbleCommander/Tests/FolderHandler_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5F51A00000000000000007 /* SystemIntegration_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SystemIntegration_UT.mm; path = NimbleCommander/Tests/SystemIntegration_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ConfigBackedNetworkConnectionsManager_UT.mm; path = NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000013 /* PanelDataPersistency_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelDataPersistency_UT.mm; path = NimbleCommander/Tests/PanelDataPersistency_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000014 /* FavoritesImpl_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FavoritesImpl_UT.mm; path = NimbleCommander/Tests/FavoritesImpl_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -1108,6 +1112,8 @@
 		DA5E7E000000000000000002 /* ExternalReveal.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ExternalReveal.mm; path = NimbleCommander/Core/ExternalReveal.mm; sourceTree = SOURCE_ROOT; };
 		DA5F01D00000000000000001 /* FolderHandler.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FolderHandler.h; path = NimbleCommander/Core/FolderHandler.h; sourceTree = SOURCE_ROOT; };
 		DA5F01D00000000000000002 /* FolderHandler.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FolderHandler.mm; path = NimbleCommander/Core/FolderHandler.mm; sourceTree = SOURCE_ROOT; };
+		DA5F51A00000000000000001 /* SystemIntegration.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SystemIntegration.h; path = NimbleCommander/Core/SystemIntegration.h; sourceTree = SOURCE_ROOT; };
+		DA5F51A00000000000000002 /* SystemIntegration.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SystemIntegration.mm; path = NimbleCommander/Core/SystemIntegration.mm; sourceTree = SOURCE_ROOT; };
 		CF4840C71927C8E10066A235 /* FTPConnectionSheetController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FTPConnectionSheetController.h; path = NimbleCommander/States/FilePanels/Views/FTPConnectionSheetController.h; sourceTree = SOURCE_ROOT; };
 		CF4840C81927C8E10066A235 /* FTPConnectionSheetController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FTPConnectionSheetController.mm; path = NimbleCommander/States/FilePanels/Views/FTPConnectionSheetController.mm; sourceTree = SOURCE_ROOT; };
 		CF4D98A520284C1500ECE06D /* PanelControllerActions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelControllerActions.h; path = NimbleCommander/States/FilePanels/PanelControllerActions.h; sourceTree = SOURCE_ROOT; };
@@ -1577,6 +1583,8 @@
 		DA5E77800000000000000002 /* SettingsModernUI.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsModernUI.mm; path = NimbleCommander/Preferences/SettingsModernUI.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77800000000000000004 /* SettingsModernPanes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsModernPanes.h; path = NimbleCommander/Preferences/SettingsModernPanes.h; sourceTree = SOURCE_ROOT; };
 		DA5E77800000000000000005 /* SettingsModernPanes.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsModernPanes.mm; path = NimbleCommander/Preferences/SettingsModernPanes.mm; sourceTree = SOURCE_ROOT; };
+		DA5F51A00000000000000004 /* SettingsSystemIntegration.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsSystemIntegration.h; path = NimbleCommander/Preferences/SettingsSystemIntegration.h; sourceTree = SOURCE_ROOT; };
+		DA5F51A00000000000000005 /* SettingsSystemIntegration.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsSystemIntegration.mm; path = NimbleCommander/Preferences/SettingsSystemIntegration.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77800000000000000007 /* ModernSettings_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ModernSettings_UT.mm; path = NimbleCommander/Tests/ModernSettings_UT.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000101 /* CompareFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CompareFolders.h; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000102 /* CompareFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CompareFolders.mm; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.mm; sourceTree = SOURCE_ROOT; };
@@ -1994,6 +2002,7 @@
 				DA5E7E000000000000000004 /* ExternalReveal_UT.mm */,
 				DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */,
 				DA5F01D00000000000000004 /* FolderHandler_UT.mm */,
+				DA5F51A00000000000000007 /* SystemIntegration_UT.mm */,
 				CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */,
 				CFA120000000000000000013 /* PanelDataPersistency_UT.mm */,
 				CFA120000000000000000014 /* FavoritesImpl_UT.mm */,
@@ -2292,6 +2301,8 @@
 				DA5E7E000000000000000002 /* ExternalReveal.mm */,
 				DA5F01D00000000000000001 /* FolderHandler.h */,
 				DA5F01D00000000000000002 /* FolderHandler.mm */,
+				DA5F51A00000000000000001 /* SystemIntegration.h */,
+				DA5F51A00000000000000002 /* SystemIntegration.mm */,
 				CFDAC23F1DFBE18C0039A104 /* ActionsShortcutsManager.h */,
 				CFDAC2401DFBE18C0039A104 /* ActionsShortcutsManager.cpp */,
 				CF2740821E57F5DD000D4365 /* Alert.h */,
@@ -2588,6 +2599,8 @@
 				DA5E77800000000000000002 /* SettingsModernUI.mm */,
 				DA5E77800000000000000004 /* SettingsModernPanes.h */,
 				DA5E77800000000000000005 /* SettingsModernPanes.mm */,
+				DA5F51A00000000000000004 /* SettingsSystemIntegration.h */,
+				DA5F51A00000000000000005 /* SettingsSystemIntegration.mm */,
 				DA5E77500000000000000004 /* SettingsWindow.swift */,
 				DA5E77600000000000000006 /* SettingsPanelsPages.h */,
 				DA5E77600000000000000007 /* SettingsPanelsPages.mm */,
@@ -3394,6 +3407,7 @@
 				CF0A47FE2BDD9F2200833160 /* ServicesHandler.mm in Sources */,
 				DA5E7E000000000000000003 /* ExternalReveal.mm in Sources */,
 				DA5F01D00000000000000003 /* FolderHandler.mm in Sources */,
+				DA5F51A00000000000000003 /* SystemIntegration.mm in Sources */,
 				CF0A48382BDDA18200833160 /* ExecuteExternalTool.mm in Sources */,
 				CF0A48522BDDA2B900833160 /* TabsManagement.mm in Sources */,
 				CF0A48732BDDA42700833160 /* PanelViewHeaderTheme.mm in Sources */,
@@ -3507,6 +3521,7 @@
 				DA5E77700000000000000003 /* HotkeyScopes.cpp in Sources */,
 				DA5E77800000000000000003 /* SettingsModernUI.mm in Sources */,
 				DA5E77800000000000000006 /* SettingsModernPanes.mm in Sources */,
+				DA5F51A00000000000000006 /* SettingsSystemIntegration.mm in Sources */,
 				DA5E77500000000000000005 /* SettingsWindow.swift in Sources */,
 				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
 				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
@@ -3640,6 +3655,7 @@
 				DA5E7E000000000000000005 /* ExternalReveal_UT.mm in Sources */,
 				DA5E7F100000000000000002 /* BuiltInThemes_UT.mm in Sources */,
 				DA5F01D00000000000000005 /* FolderHandler_UT.mm in Sources */,
+				DA5F51A00000000000000008 /* SystemIntegration_UT.mm in Sources */,
 				CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */,
 				CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */,
 				CFA120000000000000000024 /* FavoritesImpl_UT.mm in Sources */,

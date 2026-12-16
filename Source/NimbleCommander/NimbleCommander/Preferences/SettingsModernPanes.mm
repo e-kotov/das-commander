@@ -49,7 +49,9 @@ void PinWidth(NSView *_view, CGFloat _width)
 
 } // namespace
 
-NSView *NCModernizeGeneralPaneView(NSView *_legacy_view, NSSwitch *_Nullable _folder_handler_switch)
+NSView *NCModernizeGeneralPaneView(NSView *_legacy_view,
+                                   NSSwitch *_Nullable _folder_handler_switch,
+                                   NSSwitch *_Nullable _file_viewer_switch)
 {
     NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:g_DefaultFormWidth];
 
@@ -79,11 +81,21 @@ NSView *NCModernizeGeneralPaneView(NSView *_legacy_view, NSSwitch *_Nullable _fo
             integration,
             _folder_handler_switch,
             NSLocalizedStringFromTable(@"Open folders in Das Commander", @"Preferences", ""),
-            NSLocalizedStringFromTable(
-                @"Handle folder-opening requests from other apps instead of Finder. Turning this off restores the "
-                @"previous default.",
-                @"Preferences",
-                ""));
+            NSLocalizedStringFromTable(@"Makes Das Commander the default app for folders, so folders opened from "
+                                       @"other apps open here instead of in Finder. macOS may apply the change only "
+                                       @"after you log out and back in.",
+                                       @"Preferences",
+                                       ""));
+    }
+    if( _file_viewer_switch != nil ) {
+        AddControlRow(integration,
+                      _file_viewer_switch,
+                      NSLocalizedStringFromTable(@"Handle “Show in Finder” from other apps", @"Preferences", ""),
+                      NSLocalizedStringFromTable(@"Sets the macOS file viewer (NSFileViewer) to Das Commander, so "
+                                                 @"other apps reveal files here. Apps that are already running may "
+                                                 @"need to be restarted.",
+                                                 @"Preferences",
+                                                 ""));
     }
     if( NSControl *const reveal =
             NCSettingsFindControlByBinding(_legacy_view, NSSelectedTagBinding, @"externalRevealTarget") ) {
@@ -93,10 +105,17 @@ NSView *NCModernizeGeneralPaneView(NSView *_legacy_view, NSSwitch *_Nullable _fo
             NSLocalizedStringFromTable(@"Reveal from other apps in", @"Preferences", ""),
             NSLocalizedStringFromTable(@"Where files revealed from Finder or other apps open.", @"Preferences", ""));
     }
+    NSString *const integration_footer =
+        _folder_handler_switch != nil || _file_viewer_switch != nil
+            ? NSLocalizedStringFromTable(@"These switches change macOS settings for your user account and are off by "
+                                         @"default. Turning one off puts back the previous setting.",
+                                         @"Preferences",
+                                         "")
+            : nil;
     [form addSectionWithTitle:NSLocalizedStringFromTable(
                                   @"System Integration", @"Preferences", "General settings section")
                          card:integration
-                       footer:nil];
+                       footer:integration_footer];
 
     // Data & Reset
     NCSettingsCard *const data_card = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
