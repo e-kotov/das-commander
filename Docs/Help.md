@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.8.1. See
+This guide covers Das Commander 2.9.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -90,7 +90,8 @@ Admin Mode lets Das Commander perform privileged filesystem operations (reading 
   [Language pack instructions](../Tools/language-packs.md)
 - **Import Settings.** **Settings → General → Import Settings** can bring over preferences, saved
   tabs, network connections, language packs, and syntax highlighting from the original Nimble Commander.
-- **Default folder handler.** **Settings → General → System Integration → Open folders in Das Commander** registers Das Commander as macOS's default handler for folder-opening requests (`public.folder`) from other apps, and restores the previous handler when turned off.
+- **Default folder handler.** **Settings → General → System Integration → Open folders in Das Commander** registers Das Commander as macOS's default handler for folder-opening requests (`public.folder`) from other apps, and restores the previous handler when turned off. macOS may apply the change only after you log out.
+- **Show in Finder from other apps.** **Settings → General → System Integration → Handle “Show in Finder” from other apps** sets the macOS file viewer (`NSFileViewer`) to Das Commander, so other apps reveal files in a Das Commander panel. Turning the switch off restores the previous file viewer. Both switches are off by default.
 
 # File Panels
 

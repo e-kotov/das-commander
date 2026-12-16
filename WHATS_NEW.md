@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.9.0
 
 - **Synchronize Folders.** `Edit > Synchronize Folders…` opens the detailed folder comparison as a
   synchronization window: copy the differences from left to right, from right to left, or both ways

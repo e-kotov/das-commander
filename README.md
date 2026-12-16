@@ -25,6 +25,21 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.9.0
+
+See [What's New](WHATS_NEW.md#version-290) for the full list of changes.
+
+- **[Synchronize Folders](WHATS_NEW.md#version-290)**: copy the differences between two folders
+  one way or both ways (newer file wins), with a planned action per item and a confirmation
+  before copying. It never deletes anything.
+- **[System Integration](WHATS_NEW.md#version-290)**: open folders from other apps in Das
+  Commander and handle their "Show in Finder", with an exact undo when you turn either off.
+- **[Retuned themes](WHATS_NEW.md#version-290)**: stronger contrast in every bundled theme, three
+  new themes (GitHub Light, Rosé Pine, Rosé Pine Dawn), **Revert All Themes**, and a title bar
+  that follows the theme.
+- **[Full colour in the terminal](WHATS_NEW.md#version-290)**: the Ghostty backend advertises
+  24-bit colour to terminal programs.
+
 ## New in 2.8.1
 
 See [What's New](WHATS_NEW.md#version-281) for the full list of changes.
