@@ -22,7 +22,8 @@ enum class Difference : uint8_t {
     RightOnly,      // the item exists only on the right
     LeftNewer,      // both are regular files, the left one was modified later
     RightNewer,     // both are regular files, the right one was modified later
-    SizeDiffers,    // both are regular files with the same modification time but different sizes
+    SizeDiffers,    // both are regular files with the same modification time (or any, with ignore_date) but different
+                    // sizes
     ContentDiffers, // both are regular files with the same time and size but different bytes (content check only)
     LinkDiffers,    // both are symlinks pointing to different targets
     TypeDiffers,    // different kinds of items: folder, regular file, symlink or a special file
@@ -66,6 +67,12 @@ struct Options {
     time_t time_tolerance = 2;
     // Compare the bytes of regular files that have the same time and size.
     bool compare_contents = false;
+    // Don't tell regular files apart by their modification times: files of the same size are the same (or, with
+    // compare_contents, are compared by their bytes), and none is ever newer.
+    bool ignore_date = false;
+    // Descend into folders present on both sides. When false, only the items of the two folders themselves are
+    // compared.
+    bool include_subfolders = true;
     // Folders on both sides are reported as Same entries too, which makes the result a complete tree.
     bool report_common_folders = false;
     // Match names case-insensitively. Should be set when either side is case-insensitive (the macOS default),

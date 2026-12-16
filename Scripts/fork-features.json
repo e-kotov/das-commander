@@ -17,6 +17,13 @@
       "Source/Operations/tests/Copying_IT.cpp"
     ]
   },
+  "Synchronize Folders": {
+    "tests": [
+      "Source/Panel/tests/FolderSync_UT.mm",
+      "Source/Panel/tests/DeepFolderComparison_UT.mm"
+    ],
+    "manual": "Use /tmp fixture folders. Choose Edit > Synchronize Folders... with the two folders in the panels. For each direction (Left > Right, Right > Left, Both ways, newer wins), check the Action column, then click Synchronize... and check the counts in the confirmation, including items newer on the target (asked before replacing) and items only on the target (kept). Confirm the copies run in the main window, that replacing a newer target file shows the existing-file dialog, that nothing is deleted, and that the window compares again afterwards. Check Ignore dates and Include subfolders rescan with the expected rows. Open it on a folder and its own subfolder and confirm it refuses. Check Compare Folders in Detail and Compare Folders still look and behave as before."
+  },
   "Command palette, Open With, and Finder reveal": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"

@@ -370,6 +370,8 @@ struct Walker {
                 case Kind::Folder: {
                     if( options.report_common_folders )
                         result.push_back(std::move(entry));
+                    if( !options.include_subfolders )
+                        break;
                     if( auto rc = Walk(Join(_left_dir, li.name),
                                        Join(_right_dir, ri.name),
                                        JoinRelative(_left_rel, li.name),
@@ -414,7 +416,7 @@ struct Walker {
     std::expected<Difference, Error>
     CompareFiles(const std::string &_left_path, const std::string &_right_path, const Item &_left, const Item &_right)
     {
-        if( _left.mtime && _right.mtime ) {
+        if( !options.ignore_date && _left.mtime && _right.mtime ) {
             // Widen before adding the tolerance, so that a bogus timestamp near the limits can't overflow.
             const __int128 l = *_left.mtime;
             const __int128 r = *_right.mtime;
