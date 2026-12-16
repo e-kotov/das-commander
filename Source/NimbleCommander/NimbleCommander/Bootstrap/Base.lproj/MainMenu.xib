@@ -306,6 +306,12 @@ DQ
                                     <action selector="OnCompareFoldersInDetail:" target="-1" id="CmD-mn-Act"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Synchronize Folders…" tag="12080" id="SyF-mn-Itm">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnSynchronizeFolders:" target="-1" id="SyF-mn-Act"/>
+                                </connections>
+                            </menuItem>
                         </items>
                     </menu>
                 </menuItem>

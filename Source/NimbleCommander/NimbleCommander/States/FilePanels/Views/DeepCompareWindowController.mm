@@ -5,6 +5,7 @@
 #include <NimbleCommander/Core/Alert.h>
 #include <Operations/Copying.h>
 #include <Panel/DeepFolderComparison.h>
+#include <Panel/FolderSync.h>
 #include <Utility/StringExtras.h>
 #include <atomic>
 #include <chrono>
@@ -194,6 +195,27 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     return true;
 }
 
+// What Synchronize Folders will do with an entry, for its Action column.
+NSString *DescribeSync(const dc::Entry &_entry, dc::SyncMode _mode)
+{
+    if( _entry.difference == dc::Difference::Same )
+        return @"";
+    if( dc::OnlyOnTarget(_entry.difference, _mode) )
+        return NSLocalizedString(@"Keep", "Synchronize Folders: action for an item that exists only on the target");
+    const dc::SyncDecision decision = dc::DecideSync(_entry.difference, _mode);
+    if( decision.action == dc::SyncAction::None )
+        return NSLocalizedString(@"Leave alone", "Synchronize Folders: action for an item that won't be copied");
+    const Direction direction = decision.action == dc::SyncAction::CopyToRight ? Direction::ToRight : Direction::ToLeft;
+    if( !CanCopy(_entry, direction) )
+        return NSLocalizedString(@"Leave alone", "Synchronize Folders: action for an item that won't be copied");
+    const bool to_right = direction == Direction::ToRight;
+    if( decision.policy == dc::ExistingItemPolicy::Ask )
+        return to_right ? NSLocalizedString(@"Ask, replace →", "Synchronize Folders: action for an item")
+                        : NSLocalizedString(@"← Ask, replace", "Synchronize Folders: action for an item");
+    return to_right ? NSLocalizedString(@"Copy →", "Synchronize Folders: action for an item")
+                    : NSLocalizedString(@"← Copy", "Synchronize Folders: action for an item");
+}
+
 } // namespace
 
 // A table cell whose text switches to the selection's contrasting colour on emphasized (selected) rows.
@@ -242,6 +264,11 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     NSButton *m_CopyRight;
     NSButton *m_CopyLeft;
     NSButton *m_Sync;
+    bool m_Synchronize; // the window shows Synchronize Folders; the controls below exist only then
+    NSButton *m_IgnoreDates;
+    NSButton *m_Subfolders;
+    NSPopUpButton *m_SyncMode;
+    NSButton *m_SyncButton;
     NSDateFormatter *m_DateFormatter;
     NSByteCountFormatter *m_SizeFormatter;
 }
@@ -253,6 +280,19 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                        rightHost:(VFSHostPtr)_right_host
                        rightPath:(std::string)_right_path
 {
+    return [self initWithLeftHost:std::move(_left_host)
+                         leftPath:std::move(_left_path)
+                        rightHost:std::move(_right_host)
+                        rightPath:std::move(_right_path)
+                      synchronize:false];
+}
+
+- (instancetype)initWithLeftHost:(VFSHostPtr)_left_host
+                        leftPath:(std::string)_left_path
+                       rightHost:(VFSHostPtr)_right_host
+                       rightPath:(std::string)_right_path
+                     synchronize:(bool)_synchronize
+{
     NSWindow *const window =
         [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 900, 560)
                                     styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
@@ -261,7 +301,9 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
                                         defer:true];
     window.minSize = NSMakeSize(720, 380);
     window.releasedWhenClosed = false;
-    window.title = NSLocalizedString(@"Compare Folders in Detail", "Compare Folders in Detail: window title");
+    window.title = _synchronize
+                       ? NSLocalizedString(@"Synchronize Folders", "Synchronize Folders: window title")
+                       : NSLocalizedString(@"Compare Folders in Detail", "Compare Folders in Detail: window title");
     self = [super initWithWindow:window];
     if( !self )
         return nil;
@@ -280,6 +322,7 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     m_PendingOperations = 0;
     m_ShowScanSummary = false;
     m_Closed = false;
+    m_Synchronize = _synchronize;
     m_DateFormatter = [[NSDateFormatter alloc] init];
     m_DateFormatter.dateStyle = NSDateFormatterShortStyle;
     m_DateFormatter.timeStyle = NSDateFormatterShortStyle;
@@ -333,6 +376,10 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
 
 - (void)buildInterface
 {
+    if( m_Synchronize ) {
+        [self buildSyncInterface];
+        return;
+    }
     NSView *const content = self.window.contentView;
 
     NSTextField *const left_label =
@@ -441,6 +488,171 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
         [content addConstraint:[v.centerYAnchor constraintEqualToAnchor:m_CopyRight.centerYAnchor]];
 }
 
+// The layout of Synchronize Folders: the comparison options of Compare Folders in Detail plus whether to ignore dates
+// and subfolders, an Action column, and a direction with a single command in place of the three copy buttons.
+- (void)buildSyncInterface
+{
+    NSView *const content = self.window.contentView;
+
+    NSTextField *const left_label =
+        [self label:[NSString stringWithFormat:NSLocalizedString(@"Left: %@", "Compare Folders in Detail: left folder"),
+                                               ToNS(m_LeftHost->MakePathVerbose(m_LeftPath))]];
+    NSTextField *const right_label = [self
+        label:[NSString stringWithFormat:NSLocalizedString(@"Right: %@", "Compare Folders in Detail: right folder"),
+                                         ToNS(m_RightHost->MakePathVerbose(m_RightPath))]];
+
+    m_CompareContents = [self checkbox:NSLocalizedString(@"Also compare contents of files with equal date and size",
+                                                         "Compare Folders in Detail: option")
+                                action:@selector(onRescan:)];
+    m_ShowIdentical = [self checkbox:NSLocalizedString(@"Show identical items", "Compare Folders in Detail: option")
+                              action:@selector(onShowIdentical:)];
+    m_IgnoreDates = [self checkbox:NSLocalizedString(@"Ignore dates", "Synchronize Folders: option")
+                            action:@selector(onRescan:)];
+    m_IgnoreDates.toolTip = NSLocalizedString(@"Files of the same size are treated as the same, or compared by their "
+                                              @"contents if that option is on.",
+                                              "Synchronize Folders: option tooltip");
+    m_Subfolders = [self checkbox:NSLocalizedString(@"Include subfolders", "Synchronize Folders: option")
+                           action:@selector(onRescan:)];
+    m_Subfolders.state = NSControlStateValueOn;
+    m_Rescan = [self button:NSLocalizedString(@"Rescan", "Compare Folders in Detail: button")
+                     action:@selector(onRescan:)];
+    m_Spinner = [[NSProgressIndicator alloc] init];
+    m_Spinner.translatesAutoresizingMaskIntoConstraints = false;
+    m_Spinner.style = NSProgressIndicatorStyleSpinning;
+    m_Spinner.controlSize = NSControlSizeSmall;
+    m_Spinner.displayedWhenStopped = false;
+    m_Spinner.accessibilityLabel = NSLocalizedString(@"Working", "Compare Folders in Detail: spinner");
+    m_Status = [self label:@""];
+
+    m_Table = [[NSTableView alloc] init];
+    m_Table.allowsMultipleSelection = true;
+    m_Table.usesAlternatingRowBackgroundColors = true;
+    m_Table.dataSource = self;
+    m_Table.delegate = self;
+    m_Table.accessibilityLabel = NSLocalizedString(@"Differences", "Compare Folders in Detail: table");
+    [self addColumn:@"status" title:NSLocalizedString(@"Status", "Compare Folders in Detail: column") width:120];
+    [self addColumn:@"action" title:NSLocalizedString(@"Action", "Synchronize Folders: column") width:120];
+    [self addColumn:@"path" title:NSLocalizedString(@"Path", "Compare Folders in Detail: column") width:300];
+    [self addColumn:@"left" title:NSLocalizedString(@"Left", "Compare Folders in Detail: column") width:160];
+    [self addColumn:@"right" title:NSLocalizedString(@"Right", "Compare Folders in Detail: column") width:160];
+    NSScrollView *const scroll = [[NSScrollView alloc] init];
+    scroll.translatesAutoresizingMaskIntoConstraints = false;
+    scroll.documentView = m_Table;
+    scroll.hasVerticalScroller = true;
+    scroll.hasHorizontalScroller = true;
+    scroll.autohidesScrollers = true;
+    scroll.borderType = NSBezelBorder;
+
+    NSTextField *const direction_label =
+        [NSTextField labelWithString:NSLocalizedString(@"Direction:", "Synchronize Folders: label")];
+    direction_label.translatesAutoresizingMaskIntoConstraints = false;
+    m_SyncMode = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
+    m_SyncMode.translatesAutoresizingMaskIntoConstraints = false;
+    [m_SyncMode addItemWithTitle:NSLocalizedString(@"Left → Right", "Synchronize Folders: direction")];
+    m_SyncMode.lastItem.tag = 0;
+    [m_SyncMode addItemWithTitle:NSLocalizedString(@"Right → Left", "Synchronize Folders: direction")];
+    m_SyncMode.lastItem.tag = 1;
+    [m_SyncMode addItemWithTitle:NSLocalizedString(@"Both ways, newer wins", "Synchronize Folders: direction")];
+    m_SyncMode.lastItem.tag = 2;
+    m_SyncMode.target = self;
+    m_SyncMode.action = @selector(onSyncModeChanged:);
+    m_SyncButton = [self button:NSLocalizedString(@"Synchronize…", "Synchronize Folders: button")
+                         action:@selector(onSynchronize:)];
+    NSButton *const close = [self button:NSLocalizedString(@"Close", "Compare Folders in Detail: button")
+                                  action:@selector(onClose:)];
+    close.keyEquivalent = @"\e";
+    NSTextField *const hint =
+        [self label:NSLocalizedString(@"Synchronize acts on the selected rows, or on all listed rows if none is "
+                                      @"selected. It only copies and never deletes anything.",
+                                      "Synchronize Folders: hint")];
+    hint.textColor = NSColor.secondaryLabelColor;
+    hint.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+
+    for( NSView *v in @[
+             left_label,
+             right_label,
+             m_CompareContents,
+             m_ShowIdentical,
+             m_IgnoreDates,
+             m_Subfolders,
+             m_Rescan,
+             m_Spinner,
+             m_Status,
+             scroll,
+             hint,
+             direction_label,
+             m_SyncMode,
+             m_SyncButton,
+             close
+         ] )
+        [content addSubview:v];
+
+    const auto views = NSDictionaryOfVariableBindings(left_label,
+                                                      right_label,
+                                                      scroll,
+                                                      hint,
+                                                      direction_label,
+                                                      close,
+                                                      m_CompareContents,
+                                                      m_ShowIdentical,
+                                                      m_IgnoreDates,
+                                                      m_Subfolders,
+                                                      m_Rescan,
+                                                      m_Spinner,
+                                                      m_Status,
+                                                      m_SyncMode,
+                                                      m_SyncButton);
+    const auto add = [&](NSString *_format) {
+        [content addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:_format
+                                                                        options:0
+                                                                        metrics:nil
+                                                                          views:views]];
+    };
+    add(@"|-[left_label]-|");
+    add(@"|-[right_label]-|");
+    add(@"|-[m_CompareContents]-[m_ShowIdentical]-(>=8)-[m_Rescan]-|");
+    add(@"|-[m_IgnoreDates]-[m_Subfolders]-(>=8)-|");
+    add(@"|-[m_Spinner]-[m_Status]-|");
+    add(@"|-[scroll]-|");
+    add(@"|-[hint]-|");
+    add(@"|-[direction_label]-[m_SyncMode]-(>=8)-[m_SyncButton]-[close]-|");
+    add(@"V:|-[left_label]-(4)-[right_label]-[m_Rescan]-(4)-[m_IgnoreDates]-(6)-[m_Status]-(6)-[scroll(>=160)]-(6)-"
+        @"[hint]-[m_SyncButton]-|");
+    for( NSView *v in @[m_CompareContents, m_ShowIdentical] )
+        [content addConstraint:[v.centerYAnchor constraintEqualToAnchor:m_Rescan.centerYAnchor]];
+    [content addConstraint:[m_Subfolders.centerYAnchor constraintEqualToAnchor:m_IgnoreDates.centerYAnchor]];
+    [content addConstraint:[m_Spinner.centerYAnchor constraintEqualToAnchor:m_Status.centerYAnchor]];
+    for( NSView *v in @[direction_label, m_SyncMode, close] )
+        [content addConstraint:[v.centerYAnchor constraintEqualToAnchor:m_SyncButton.centerYAnchor]];
+}
+
+// The direction chosen in Synchronize Folders.
+- (dc::SyncMode)syncMode
+{
+    switch( m_SyncMode.selectedTag ) {
+        case 1:
+            return dc::SyncMode::RightToLeft;
+        case 2:
+            return dc::SyncMode::BothWays;
+        default:
+            return dc::SyncMode::LeftToRight;
+    }
+}
+
+// Whether the sides Synchronize Folders would copy to in its current direction can be written to.
+- (bool)syncTargetsWritable
+{
+    switch( [self syncMode] ) {
+        case dc::SyncMode::LeftToRight:
+            return m_RightWritable;
+        case dc::SyncMode::RightToLeft:
+            return m_LeftWritable;
+        case dc::SyncMode::BothWays:
+            return m_LeftWritable && m_RightWritable;
+    }
+    return false;
+}
+
 - (void)showOverWindow:(NSWindow *)_parent
 {
     m_KeepAlive = self;
@@ -496,6 +708,9 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
 
     dc::Options options;
     options.compare_contents = m_CompareContents.state == NSControlStateValueOn;
+    // Only Synchronize Folders has these two options.
+    options.ignore_date = m_IgnoreDates != nil && m_IgnoreDates.state == NSControlStateValueOn;
+    options.include_subfolders = m_Subfolders == nil || m_Subfolders.state == NSControlStateValueOn;
     options.case_insensitive = m_CaseInsensitive;
     options.cancel = [scan] { return scan->cancelled.load(); };
     __weak NCDeepCompareWindowController *weak_self = self;
@@ -586,6 +801,12 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
     const bool copying = m_Preparing || m_PendingOperations != 0 || !m_QueuedJobs.empty();
     m_Rescan.enabled = !copying;
     m_CompareContents.enabled = !copying;
+    if( m_Synchronize ) {
+        m_IgnoreDates.enabled = !copying;
+        m_Subfolders.enabled = !copying;
+        m_SyncMode.enabled = !copying;
+        m_SyncButton.enabled = can_copy && [self syncTargetsWritable];
+    }
 }
 
 #pragma mark - Table
@@ -648,6 +869,8 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
         if( !entry.error.empty() )
             cell.textField.toolTip = ToNS(entry.error);
     }
+    else if( [identifier isEqualToString:@"action"] )
+        value = DescribeSync(entry, [self syncMode]);
     else if( [identifier isEqualToString:@"path"] )
         value = ToNS(entry.path);
     else if( [identifier isEqualToString:@"left"] )
@@ -739,6 +962,108 @@ bool CanCopy(const dc::Entry &_entry, Direction _direction)
             ++skipped;
     }
     [self confirmAndCopy:std::move(plan) skipped:skipped];
+}
+
+- (void)onSyncModeChanged:(id) [[maybe_unused]] _sender
+{
+    [m_Table reloadData]; // the Action column follows the direction
+    [self updateControls];
+}
+
+// Synchronize Folders: plans the copies of its direction for the selected or listed rows, and asks before copying
+// them through the same checks and queue as the copy buttons of Compare Folders in Detail.
+- (void)onSynchronize:(id) [[maybe_unused]] _sender
+{
+    const dc::SyncMode mode = [self syncMode];
+    std::vector<PlannedCopy> plan;
+    size_t ask = 0;
+    size_t skipped = 0;
+    size_t kept = 0;
+    for( const dc::Entry *e : [self targetEntries] ) {
+        if( dc::OnlyOnTarget(e->difference, mode) ) {
+            ++kept;
+            continue;
+        }
+        const dc::SyncDecision decision = dc::DecideSync(e->difference, mode);
+        if( decision.action == dc::SyncAction::None )
+            continue;
+        const Direction direction =
+            decision.action == dc::SyncAction::CopyToRight ? Direction::ToRight : Direction::ToLeft;
+        if( !CanCopy(*e, direction) ) {
+            ++skipped;
+            continue;
+        }
+        PlannedCopy copy = Plan(*e, direction);
+        copy.policy = decision.policy; // one way, a target that is newer or differs is replaced only after asking
+        if( copy.policy == dc::ExistingItemPolicy::Ask )
+            ++ask;
+        plan.push_back(std::move(copy));
+    }
+    [self confirmSync:std::move(plan) ask:ask skipped:skipped kept:kept];
+}
+
+- (void)confirmSync:(std::vector<PlannedCopy>)_plan ask:(size_t)_ask skipped:(size_t)_skipped kept:(size_t)_kept
+{
+    if( m_Closed || self.busy )
+        return;
+    if( _plan.empty() ) {
+        [self showMessage:NSLocalizedString(@"Nothing to synchronize", "Synchronize Folders: alert")
+                  details:NSLocalizedString(
+                              @"None of these rows needs copying in this direction. Items of different kinds, name "
+                              @"clashes, unreadable items, special files and pairs whose names differ only in case "
+                              @"or Unicode form are never copied, and nothing is ever deleted.",
+                              "Synchronize Folders: alert")];
+        return;
+    }
+    size_t to_right = 0;
+    for( const auto &item : _plan )
+        if( item.direction == Direction::ToRight )
+            ++to_right;
+    const size_t to_left = _plan.size() - to_right;
+
+    NSMutableArray<NSString *> *const details = [NSMutableArray array];
+    [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu to the right, %zu to the left. Items "
+                                                                    @"missing on the other side are copied unless "
+                                                                    @"something with that name appeared meanwhile.",
+                                                                    "Synchronize Folders: alert"),
+                                                  to_right,
+                                                  to_left]];
+    if( _ask != 0 )
+        [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu of them already exist on the target "
+                                                                        @"and are newer there or differ otherwise: "
+                                                                        @"you'll be asked before each is replaced.",
+                                                                        "Synchronize Folders: alert"),
+                                                      _ask]];
+    if( _kept != 0 )
+        [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu items that exist only on the target are "
+                                                                        @"kept: Synchronize Folders never deletes "
+                                                                        @"anything.",
+                                                                        "Synchronize Folders: alert"),
+                                                      _kept]];
+    if( _skipped != 0 )
+        [details addObject:[NSString stringWithFormat:NSLocalizedString(@"%zu items will be left alone: special files, "
+                                                                        @"or pairs whose names differ only in case or "
+                                                                        @"Unicode form.",
+                                                                        "Synchronize Folders: alert"),
+                                                      _skipped]];
+
+    Alert *const alert = [[Alert alloc] init];
+    alert.messageText =
+        _plan.size() == 1
+            ? NSLocalizedString(@"Synchronize 1 item?", "Synchronize Folders: alert")
+            : [NSString stringWithFormat:NSLocalizedString(@"Synchronize %zu items?", "Synchronize Folders: alert"),
+                                         _plan.size()];
+    alert.informativeText = [details componentsJoinedByString:@"\n\n"];
+    [alert addButtonWithTitle:NSLocalizedString(@"Synchronize", "Synchronize Folders: alert button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Cancel", "")];
+    __weak NCDeepCompareWindowController *weak_self = self;
+    auto plan = std::make_shared<std::vector<PlannedCopy>>(std::move(_plan));
+    [alert beginSheetModalForWindow:self.window
+                  completionHandler:^(NSModalResponse _response) {
+                    if( _response == NSAlertFirstButtonReturn )
+                        if( NCDeepCompareWindowController *const me = weak_self; me && !me->m_Closed )
+                            [me prepareCopying:plan];
+                  }];
 }
 
 - (void)showMessage:(NSString *)_message details:(NSString *)_details

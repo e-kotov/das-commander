@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Synchronize Folders.** `Edit > Synchronize Folders…` opens the detailed folder comparison as a
+  synchronization window: copy the differences from left to right, from right to left, or both ways
+  with the newer file winning. It can ignore dates and leave out subfolders, shows the planned action
+  for every item, and asks for confirmation with counts before copying. One way, a file that is newer
+  on the target is replaced only after asking. It copies through the same checks and queue as Compare
+  Folders in Detail and never deletes anything. Adapted from Nimble Commander-Fork (`cfanmaoli`).
 - **Full colour in terminal programs.** With the Ghostty terminal backend (the default in release
   builds), the terminal now sets `COLORTERM=truecolor`, so tools such as `bat`, `delta`, and Vim use
   24-bit colour instead of the 256-colour palette. The Legacy backend, which shows 256 colours, does
