@@ -258,7 +258,7 @@
   "Source/Panel/resources/mul.lproj/SelectionWithMaskPopupViewController.xcstrings": 8,
   "Source/Panel/source/CursorBackup.mm": 12,
   "Source/Panel/source/NetworkConnectionsManager.mm": 51,
-  "Source/Panel/source/PanelData.mm": 395,
+  "Source/Panel/source/PanelData.mm": 393,
   "Source/Panel/source/PanelDataFilter.mm": 218,
   "Source/Panel/source/PanelDataSelection.mm": 92,
   "Source/Panel/source/QuickSearch.mm": 89,
