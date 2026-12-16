@@ -100,7 +100,7 @@ TEST_CASE(PREFIX "Lazy CTLine materialization and LRU cache handle large frames 
     REQUIRE(frame->MaterializeLine(0).get() != nullptr);
     // Hit testing on a line beyond the cache window returns working-set-global char index.
     const double line650_y = (650.5) * frame->FontGeometryInfo().LineHeight();
-    const int hit = frame->CharIndexForPosition({.x = 0., .y = line650_y});
+    const int hit = frame->CharIndexForPosition(CGPoint{.x = 0., .y = line650_y});
     CHECK(hit == frame->Line(650).UniCharsStart());
 }
 
@@ -113,7 +113,7 @@ TEST_CASE(PREFIX "Handles narrow wrapping widths and empty working sets safely")
     const auto empty_ws = ProduceWorkingSet(u"", 0);
     const auto empty_frame = ProduceFrame(empty_ws, 100., 4, font);
     CHECK(empty_frame->LinesNumber() == 0);
-    const auto empty_word = empty_frame->WordRangeForPosition({.x = 0., .y = 0.});
+    const auto empty_word = empty_frame->WordRangeForPosition(CGPoint{.x = 0., .y = 0.});
     CHECK(empty_word.first == 0);
     CHECK(empty_word.second == 0);
 

@@ -12,6 +12,14 @@
   builds), the terminal now sets `COLORTERM=truecolor`, so tools such as `bat`, `delta`, and Vim use
   24-bit colour instead of the 256-colour palette. The Legacy backend, which shows 256 colours, does
   not advertise it. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Admin Mode badge always visible.** The red **ADMIN** label on the Dock icon is now drawn into
+  the icon itself. The standard Dock badge can be hidden when an app is not allowed to show
+  notification badges, so the warning could be missing while Admin Mode was on. Adapted from
+  Nimble Commander-Fork (`cfanmaoli`).
+- **Title bar follows the theme.** The main window's title bar and toolbar area now show the
+  current theme's background: the file panels colour, the Viewer colour while a file is open in the
+  same window, and the terminal colour for the full-window terminal and external terminal editors.
+  Adapted from Nimble Commander-Fork (`cfanmaoli`).
 
 ## Version 2.8.1
 

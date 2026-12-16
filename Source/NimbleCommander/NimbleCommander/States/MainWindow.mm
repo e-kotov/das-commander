@@ -4,6 +4,7 @@
 #include <Utility/NSMenu+Hierarchical.h>
 #include <Utility/ActionsShortcutsManager.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h> // TODO: bad, remove me!
+#include <NimbleCommander/Core/Theming/Theme.h>
 #include "MainWindowController.h"
 #include <Utility/ObjCpp.h>
 
@@ -63,8 +64,11 @@ static bool NCKeyWindowFirstResponderIsTextEditing(NSWindow *_Nonnull window)
         self.restorable = true;
         self.identifier = g_Identifier;
         self.title = @"";
+        self.titlebarAppearsTransparent = true;
         self.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         self.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
+        // Each window state sets the colour when it is shown and when its theme colours change.
+        self.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor();
 
         // window placement logic below:
         // (it may be later overwritten by Cocoa's restoration mechanism)
