@@ -20,6 +20,14 @@ class Operation;
                        rightHost:(VFSHostPtr)_right_host
                        rightPath:(std::string)_right_path;
 
+// With _synchronize, the window shows Synchronize Folders instead: the same comparison, with options to ignore dates
+// and subfolders, and a single command that copies the differences one way or both ways. It never deletes anything.
+- (instancetype)initWithLeftHost:(VFSHostPtr)_left_host
+                        leftPath:(std::string)_left_path
+                       rightHost:(VFSHostPtr)_right_host
+                       rightPath:(std::string)_right_path
+                     synchronize:(bool)_synchronize;
+
 // Called on the main queue with each copy operation to run. Returns false if it could not be started, e.g.
 // because the main window is gone.
 @property(nonatomic) std::function<bool(const std::shared_ptr<nc::ops::Operation> &, bool)> enqueueOperation;

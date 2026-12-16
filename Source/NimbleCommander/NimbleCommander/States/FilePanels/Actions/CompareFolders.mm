@@ -121,9 +121,11 @@ static bool AreNestedByPath(const std::string &_a, const std::string &_b, bool _
     return a.starts_with(b) || b.starts_with(a);
 }
 
-void CompareFoldersInDetail::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+// Opens the detailed comparison window for the folders of both panels, as Compare Folders in Detail or as
+// Synchronize Folders. Both refuse nested folders.
+static void ShowDetailWindow(MainWindowFilePanelState *_target, bool _synchronize)
 {
-    if( !Predicate(_target) )
+    if( !CompareFoldersInDetail{}.Predicate(_target) )
         return;
     const auto left = _target.leftPanelController;
     const auto right = _target.rightPanelController;
@@ -138,8 +140,11 @@ void CompareFoldersInDetail::Perform(MainWindowFilePanelState *_target, id /*_se
         nested = AreNestedByPath(left_path, right_path, !left.vfs->IsCaseSensitiveAtPath(left_path));
     if( nested ) {
         Alert *const alert = [[Alert alloc] init];
-        alert.messageText = NSLocalizedString(@"These folders can't be compared in detail",
-                                              "Compare Folders in Detail: refusing to compare nested folders");
+        alert.messageText = _synchronize
+                                ? NSLocalizedString(@"These folders can't be synchronized",
+                                                    "Synchronize Folders: refusing to synchronize nested folders")
+                                : NSLocalizedString(@"These folders can't be compared in detail",
+                                                    "Compare Folders in Detail: refusing to compare nested folders");
         alert.informativeText =
             NSLocalizedString(@"One panel shows the same folder as the other, or a folder inside it.",
                               "Compare Folders in Detail: refusing to compare nested folders");
@@ -153,7 +158,8 @@ void CompareFoldersInDetail::Perform(MainWindowFilePanelState *_target, id /*_se
     NCDeepCompareWindowController *const window = [[NCDeepCompareWindowController alloc] initWithLeftHost:left.vfs
                                                                                                  leftPath:left_path
                                                                                                 rightHost:right.vfs
-                                                                                                rightPath:right_path];
+                                                                                                rightPath:right_path
+                                                                                              synchronize:_synchronize];
     __weak MainWindowFilePanelState *weak_target = _target;
     window.enqueueOperation = [weak_target](const std::shared_ptr<nc::ops::Operation> &_operation, bool _first) {
         MainWindowFilePanelState *const target = weak_target;
@@ -175,6 +181,21 @@ void CompareFoldersInDetail::Perform(MainWindowFilePanelState *_target, id /*_se
         return true;
     };
     [window showOverWindow:_target.window];
+}
+
+void CompareFoldersInDetail::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    ShowDetailWindow(_target, false);
+}
+
+bool SynchronizeFolders::Predicate(MainWindowFilePanelState *_target) const
+{
+    return CompareFoldersInDetail{}.Predicate(_target);
+}
+
+void SynchronizeFolders::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    ShowDetailWindow(_target, true);
 }
 
 } // namespace nc::panel::actions
