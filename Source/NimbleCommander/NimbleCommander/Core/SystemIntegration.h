@@ -23,6 +23,8 @@ namespace nc::core {
 class SystemIntegration
 {
 public:
+    // The LSHandlers array, or nil when the key is missing. The writer removes the key for nil and stores any array,
+    // including an empty one, as it is.
     using HandlersReader = std::function<NSArray<NSDictionary<NSString *, id> *> *()>;
     using HandlersWriter = std::function<bool(NSArray<NSDictionary<NSString *, id> *> *)>;
     using FileViewerReader = std::function<NSString *()>;
@@ -31,8 +33,10 @@ public:
     // The public.folder LSHandlers entries found before enabling, stored verbatim. An empty array means that
     // there were none, a missing key that nothing was recorded.
     static constexpr const char *g_FolderHandlerSnapshotKey = "nc.integration.folderHandler.snapshot";
-    // The complete LSHandlers array found before enabling, and the one written instead. While LSHandlers still equals
-    // the written array, turning off writes the original back as it was; otherwise the snapshot entries replace ours.
+    // The complete LSHandlers state found before enabling, and the array written instead. While LSHandlers still
+    // equals the written array, turning off writes the original back as it was; otherwise the snapshot entries
+    // replace ours. The original is a dictionary holding the array under "handlers", without it when the key was
+    // missing, so that a missing key and an empty array stay distinct.
     static constexpr const char *g_FolderHandlerOriginalKey = "nc.integration.folderHandler.original";
     static constexpr const char *g_FolderHandlerWrittenKey = "nc.integration.folderHandler.written";
     // What enabling NSFileViewer replaced: a dictionary with the global value under "global" and the value in

@@ -230,6 +230,7 @@ TEST_CASE(PREFIX "folder handler restores the exact earlier LSHandlers entries")
         CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
         CHECK([SystemIntegration::FolderHandlerInHandlers(store) isEqualToString:g_SelfLSID]);
         CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
         broken = false;
 
         SECTION("Turning off later restores the original")
@@ -241,9 +242,65 @@ TEST_CASE(PREFIX "folder handler restores the exact earlier LSHandlers entries")
         {
             CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
             CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+            CHECK(FolderHandler::IsEnabled(defaults));
             CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
             CHECK([store isEqualToArray:original]);
         }
+    }
+
+    SECTION("A missing LSHandlers key and a present empty array stay distinct")
+    {
+        // The fakes model the real reader and writer: nil is a missing key, and an empty array is stored as it is.
+        for( const bool missing : {true, false} ) {
+            CAPTURE(missing);
+            const Handlers initial = missing ? nil : @[];
+            const auto check_initial = [&](Handlers _store) {
+                if( missing )
+                    return _store == nil;
+                return _store != nil && _store.count == 0;
+            };
+
+            // Turned on and off.
+            Handlers store = initial;
+            auto reader = [&] { return store; };
+            auto writer = [&](Handlers _h) {
+                store = [_h copy];
+                return true;
+            };
+            CHECK(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+            CHECK(store.count == 1);
+            CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+            CHECK(check_initial(store));
+
+            // A write that changes the store and then fails is undone to the same state.
+            store = initial;
+            int calls = 0;
+            auto failing_once = [&](Handlers _h) {
+                ++calls;
+                store = [_h copy];
+                return calls != 1;
+            };
+            CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, failing_once));
+            CHECK(calls == 2);
+            CHECK(check_initial(store));
+            CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+        }
+    }
+
+    SECTION("An undo that leaves an empty array where the key was missing keeps the record")
+    {
+        Handlers store = nil;
+        int calls = 0;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            ++calls;
+            store = calls == 1 ? [_h copy] : @[]; // the undo empties the array instead of removing the key
+            return calls != 1;
+        };
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        REQUIRE(store != nil);
+        CHECK(store.count == 0);
+        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) != nil);
     }
 
     SECTION("When another app has taken over, turning off leaves its entry alone")
@@ -415,6 +472,54 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
             CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
         }
         CHECK([own_value() isEqual:@"com.cocoatech.PathFinder"]);
+    }
+
+    SECTION("Enabling again keeps the original own-domain value")
+    {
+        NSString *const originals[] = {nil, @"com.cocoatech.PathFinder"};
+        for( NSString *const &original_own : originals ) {
+            CAPTURE(original_own == nil);
+            const auto own_is_original = [&] {
+                return original_own == nil ? own_value() == nil : [own_value() isEqual:original_own];
+            };
+            const auto reset = [&] {
+                [defaults removePersistentDomainForName:suite];
+                if( original_own != nil )
+                    [defaults setObject:original_own forKey:@(SystemIntegration::g_FileViewerKey)];
+            };
+            NSString *global_val = nil;
+            bool fail = false;
+            auto reader = [&] { return global_val; };
+            auto writer = [&](NSString *_v) {
+                global_val = [_v copy];
+                return !fail; // a failing write still changes the value
+            };
+
+            // Another app takes over, then Das Commander is enabled again.
+            reset();
+            global_val = nil;
+            CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+            global_val = @"com.binarynights.ForkLift-3";
+            CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+            CHECK([own_value() isEqual:@"com.apple.finder"]);
+            CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+            CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
+            CHECK(own_is_original());
+
+            // A disable whose write changes the value but reports failure, then enable and disable.
+            reset();
+            global_val = @"com.binarynights.ForkLift-3";
+            CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+            fail = true;
+            CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+            CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
+            CHECK([own_value() isEqual:@"com.apple.finder"]);
+            fail = false;
+            CHECK(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+            CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+            CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
+            CHECK(own_is_original());
+        }
     }
 
     SECTION("A write that changes the value and then fails is undone, and the record is dropped")
