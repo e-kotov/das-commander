@@ -207,6 +207,10 @@ static void Perform(SEL _sel, const StateActionsMap &_map, MainWindowFilePanelSt
 {
     PERFORM;
 }
+- (IBAction)OnSynchronizeFolders:(id)sender
+{
+    PERFORM;
+}
 - (IBAction)OnShowTerminal:(id)sender
 {
     PERFORM;

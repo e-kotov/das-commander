@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Synchronize Folders.** `Edit > Synchronize Folders…` opens the detailed folder comparison as a
+  synchronization window: copy the differences from left to right, from right to left, or both ways
+  with the newer file winning. It can ignore dates and leave out subfolders, shows the planned action
+  for every item, and asks for confirmation with counts before copying. One way, a file that is newer
+  on the target is replaced only after asking. It copies through the same checks and queue as Compare
+  Folders in Detail and never deletes anything. Adapted from Nimble Commander-Fork (`cfanmaoli`).
 - **Full colour in terminal programs.** With the Ghostty terminal backend (the default in release
   builds), the terminal now sets `COLORTERM=truecolor`, so tools such as `bat`, `delta`, and Vim use
   24-bit colour instead of the 256-colour palette. The Legacy backend, which shows 256 colours, does
@@ -15,6 +21,23 @@
   Both switches are off by default, show the current macOS setting, and are no longer re-applied
   at every launch. macOS may apply the folder change only after you log out. Adapted from Nimble
   Commander-Fork (`cfanmaoli`).
+- **Admin Mode badge always visible.** The red **ADMIN** label on the Dock icon is now drawn into
+  the icon itself. The standard Dock badge can be hidden when an app is not allowed to show
+  notification badges, so the warning could be missing while Admin Mode was on. Adapted from
+  Nimble Commander-Fork (`cfanmaoli`).
+- **Title bar follows the theme.** The main window's title bar and toolbar area now show the
+  current theme's background: the file panels colour, the Viewer colour while a file is open in the
+  same window, and the terminal colour for the full-window terminal and external terminal editors.
+  Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Retuned themes and three new ones.** All bundled themes have new colours with stronger contrast
+  for text, selections and the header breadcrumbs, and Classic now uses the dark window appearance.
+  New: GitHub Light, Rosé Pine and Rosé Pine Dawn. If you have changed, added or imported a
+  theme, Das Commander keeps your saved copies of the bundled themes, so they keep their old colours
+  until you revert them in Settings → Themes. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Revert All Themes.** A new button in Settings → Themes (also in the pane's gear menu) resets
+  every changed bundled theme to the current defaults in one step. It first lists the themes it
+  will reset and asks for confirmation; custom themes are kept. Adapted from Nimble Commander-Fork
+  (`cfanmaoli`).
 
 ## Version 2.8.1
 

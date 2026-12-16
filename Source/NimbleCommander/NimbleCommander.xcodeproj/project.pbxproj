@@ -17,6 +17,7 @@
 		DA5F1C0000000000000000A1 /* VFSInstanceManagerImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */; };
 		DA5C0000000000000000A002 /* WindowRestorationPolicy_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5C0000000000000000A001 /* WindowRestorationPolicy_UT.mm */; };
 		DA5E7E000000000000000005 /* ExternalReveal_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E7E000000000000000004 /* ExternalReveal_UT.mm */; };
+		DA5E7F100000000000000002 /* BuiltInThemes_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */; };
 		DA5F01D00000000000000005 /* FolderHandler_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F01D00000000000000004 /* FolderHandler_UT.mm */; };
 		DA5F51A00000000000000008 /* SystemIntegration_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F51A00000000000000007 /* SystemIntegration_UT.mm */; };
 		CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */; };
@@ -969,6 +970,7 @@
 		DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = VFSInstanceManagerImpl_UT.mm; path = NimbleCommander/Tests/VFSInstanceManagerImpl_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5C0000000000000000A001 /* WindowRestorationPolicy_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = WindowRestorationPolicy_UT.mm; path = NimbleCommander/Tests/WindowRestorationPolicy_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5E7E000000000000000004 /* ExternalReveal_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ExternalReveal_UT.mm; path = NimbleCommander/Tests/ExternalReveal_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = BuiltInThemes_UT.mm; path = NimbleCommander/Tests/BuiltInThemes_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5F01D00000000000000004 /* FolderHandler_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FolderHandler_UT.mm; path = NimbleCommander/Tests/FolderHandler_UT.mm; sourceTree = SOURCE_ROOT; };
 		DA5F51A00000000000000007 /* SystemIntegration_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SystemIntegration_UT.mm; path = NimbleCommander/Tests/SystemIntegration_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ConfigBackedNetworkConnectionsManager_UT.mm; path = NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -1998,6 +2000,7 @@
 				DA5F1C0000000000000000B1 /* VFSInstanceManagerImpl_UT.mm */,
 				DA5C0000000000000000A001 /* WindowRestorationPolicy_UT.mm */,
 				DA5E7E000000000000000004 /* ExternalReveal_UT.mm */,
+				DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */,
 				DA5F01D00000000000000004 /* FolderHandler_UT.mm */,
 				DA5F51A00000000000000007 /* SystemIntegration_UT.mm */,
 				CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */,
@@ -3650,6 +3653,7 @@
 				DA5F1C0000000000000000A1 /* VFSInstanceManagerImpl_UT.mm in Sources */,
 				DA5C0000000000000000A002 /* WindowRestorationPolicy_UT.mm in Sources */,
 				DA5E7E000000000000000005 /* ExternalReveal_UT.mm in Sources */,
+				DA5E7F100000000000000002 /* BuiltInThemes_UT.mm in Sources */,
 				DA5F01D00000000000000005 /* FolderHandler_UT.mm in Sources */,
 				DA5F51A00000000000000008 /* SystemIntegration_UT.mm in Sources */,
 				CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */,

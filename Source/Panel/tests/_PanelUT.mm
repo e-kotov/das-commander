@@ -2,6 +2,7 @@
 #include "DeepFolderComparison_UT.mm"
 #include "ExternalTools_IT.mm"
 #include "ExternalTools_UT.mm"
+#include "FolderSync_UT.mm"
 #include "ItemVolatileData_UT.mm"
 #include "PanelData_UT.mm"
 #include "PanelDataTree_UT.mm"

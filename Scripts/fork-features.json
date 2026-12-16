@@ -17,6 +17,13 @@
       "Source/Operations/tests/Copying_IT.cpp"
     ]
   },
+  "Synchronize Folders": {
+    "tests": [
+      "Source/Panel/tests/FolderSync_UT.mm",
+      "Source/Panel/tests/DeepFolderComparison_UT.mm"
+    ],
+    "manual": "Use /tmp fixture folders. Choose Edit > Synchronize Folders... with the two folders in the panels. For each direction (Left > Right, Right > Left, Both ways, newer wins), check the Action column, then click Synchronize... and check the counts in the confirmation, including items newer on the target (asked before replacing) and items only on the target (kept). Confirm the copies run in the main window, that replacing a newer target file shows the existing-file dialog, that nothing is deleted, and that the window compares again afterwards. Check Ignore dates and Include subfolders rescan with the expected rows. Open it on a folder and its own subfolder and confirm it refuses. Check Compare Folders in Detail and Compare Folders still look and behave as before."
+  },
   "Command palette, Open With, and Finder reveal": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/CommandPalette_UT.mm"
@@ -185,5 +192,19 @@
       "Source/NimbleCommander/NimbleCommander/Tests/SystemIntegration_UT.mm"
     ],
     "manual": "Back up first: `defaults read ~/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers` and `defaults read -g NSFileViewer`. Open Settings > General > System Integration; both switches start off. Search Settings for 'open folders' and 'NSFileViewer' and confirm each finds its row. Turn on 'Open folders in Das Commander', confirm a public.folder entry for pro.ekotov.dascommander appears in LSHandlers, log out and in if needed, and open a folder from another app (for example `open ~/Desktop` in Terminal): it opens in Das Commander. Turn it off and confirm LSHandlers again matches the backup (no public.folder entry if there was none). Turn on 'Handle Show in Finder from other apps', restart another app and use its Show in Finder: the item is revealed in Das Commander. Then check whether Das Commander's own Reveal in Finder (context menu on a file) still opens Finder rather than a Das Commander tab. Turn it off and confirm `defaults read -g NSFileViewer` matches the backup."
+  },
+  "Admin Mode badge on the Dock icon": {
+    "manual": "On a Mac where Das Commander may not show notification badges (it is missing from System Settings > Notifications, or Badges is off there), choose Das Commander > Turn Admin Mode On and approve the helper. The Dock icon shows a red ADMIN pill in its top-right corner. Start a long copy: the progress bar draws at the bottom of the icon while the pill stays. Turn Admin Mode off: the pill disappears and the plain icon returns."
+  },
+  "Theme-coloured title bar": {
+    "manual": "With the toolbar shown (View > Show/Hide Toolbar), pick a dark theme in Settings > Themes while macOS uses Light appearance, then a light theme under Dark appearance. The title bar and toolbar area take the file panels background colour with no grey strip, toolbar buttons and the window title stay legible, and the tab bar, panel headers with breadcrumbs, and the first row of each panel sit fully below the toolbar. Hide the toolbar and check the window title over the theme colour. With Settings > Viewer set to Same window, open a file with F3: the title bar takes the Viewer background colour; close the Viewer and the panels colour returns. Change the theme while that Viewer is open and confirm the Viewer colour stays. Open the full-window terminal and an external terminal editor (e.g. vi): the title bar takes the terminal background colour. Resize the window and enter and leave full screen."
+  },
+  "Retuned built-in themes and Revert All Themes": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/BuiltInThemes_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/ThemesManager_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/ModernSettings_UT.mm"
+    ],
+    "manual": "In Settings > Themes, select each of the 18 themes, including GitHub Light, Rosé Pine and Rosé Pine Dawn, and check the panels, tabs, header breadcrumbs (separators and hover highlight), footer, Viewer and terminal for readable text in light and dark appearance. Revert All Themes... sits at the bottom right of the Themes pane, level with the +/- buttons, and is disabled while every built-in theme matches its defaults. Change a colour of Dark and add a custom theme: the button becomes enabled, and clicking it asks for confirmation naming Dark. Cancel changes nothing; Revert All restores Dark and keeps the custom theme. The gear menu's Revert all themes item does the same. Searching Settings for \"revert all\" opens the Themes pane and outlines the button."
   }
 }

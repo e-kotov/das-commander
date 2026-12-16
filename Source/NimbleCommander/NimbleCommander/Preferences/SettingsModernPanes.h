@@ -28,4 +28,14 @@ NSView *NCModernizePanelsTagsPaneView(NSView *_legacy_view);
 // full-bleed container so they expand cleanly with the Settings window.
 NSView *NCModernizeMasterDetailPaneView(NSView *_legacy_view, CGFloat _min_width, CGFloat _min_height);
 
+// Adds a push button at the trailing end of a master-detail pane's bottom row, level with _row_anchor
+// (such as the list's +/- control), and ends _detail above it. Call it on the legacy view before
+// wrapping it. As an ordinary button of the pane, Settings search finds it by its title.
+NSButton *NCSettingsAddMasterDetailFooterButton(NSView *_legacy_view,
+                                                NSView *_detail,
+                                                NSView *_row_anchor,
+                                                NSString *_title,
+                                                id _Nullable _target,
+                                                SEL _action);
+
 NS_ASSUME_NONNULL_END

@@ -82,7 +82,9 @@ Admin Mode lets Das Commander perform privileged filesystem operations (reading 
   Choose a result with `Return` or a click to open its pane and outline the option; `Esc` clears
   the search.
 - **Themes.** Choose or edit themes in **Settings → Themes**, including Nord, Dracula, Solarized,
-  and Catppuccin. The same pane controls automatic switching with macOS Light and Dark appearance.
+  Catppuccin, GitHub and Rosé Pine. **Revert All Themes…** resets every changed bundled theme to
+  its defaults and keeps your own themes. The same pane controls automatic switching with macOS
+  Light and Dark appearance.
 - **Language packs.** English is bundled. **Settings → Language** can import or export JSON
   language packs. Select a pack and choose **Restart to Apply**.
   [Language pack instructions](../Tools/language-packs.md)
@@ -323,6 +325,17 @@ Names are matched the way macOS does: `Report.txt` and `report.txt` are the same
 `Copy to Right →` copies items that are missing on the right, newer on the left, or of the same date but different size, contents or link target. `← Copy to Left` does the opposite. `Sync Both Ways` copies only missing and newer items, each in its own direction. The buttons act on the selected rows, or on all listed rows if none is selected, and ask for confirmation first. Before copying, Das Commander reads the folders involved again: if an item to copy is gone or has changed, or something appeared where a missing item would go, nothing is copied and you are asked to compare again. A newer file only replaces an older one, and for files of the same date and for changed links you are asked. The copies run one after another. Each job checks its source and destination again when it starts. A changed item or a folder replaced by a symlink stops the remaining jobs. Stopping a copy also stops the rest. Items newer on the other side, items of different kinds, name clashes, unreadable items, special files, and pairs whose names differ only in case or Unicode form are never copied. The comparison runs again when the copying has finished. A folder can't be compared with a folder inside it.
 
 The quick `Compare Folders` above stays available; both commands can be given other shortcuts in Settings > Hotkeys.
+
+### Synchronizing Folders
+`Edit > Synchronize Folders…` opens the same comparison as a synchronization window, like "Synchronize directories" in Total Commander. It has no default shortcut; you can give it one in Settings > Hotkeys.
+
+Besides the options of the detailed comparison, it can ignore dates, so that files of the same size are treated as the same (or compared by their contents, if that option is on), and leave out subfolders, so that only the files directly in the two folders are compared and folders are left out. The `Action` column shows what will happen to each item in the chosen direction:
+
+- `Left → Right` makes the right side like the left: items missing on the right are copied, a newer file on the left replaces the older one, and a file on the right that is newer or differs otherwise is replaced only after you are asked.
+- `Right → Left` does the same the other way.
+- `Both ways, newer wins` copies missing items to the other side and the newer of two files over the older one, like `Sync Both Ways`. Files that differ without a newer side are left alone.
+
+`Synchronize…` acts on the selected rows, or on all listed rows if none is selected. It first shows how many items go each way, how many will ask before replacing, and how many are kept or left alone. The copies then go through the same checks and queue as the copy buttons above. Synchronize Folders never deletes anything: items that exist only on the target are kept. Items of different kinds, name clashes, unreadable items, special files, and pairs whose names differ only in case or Unicode form are never copied. A folder can't be synchronized with a folder inside it.
 
 ## Sorting Modes
 Das Commander offers various ways to organize items in a folder.
@@ -1040,6 +1053,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; Invert Selection                      | Ctrl + Cmd + A            |
 | &nbsp; Compare Folders                       | Shift + F2                |
 | &nbsp; Compare Folders in Detail             | Shift + Alt + F2          |
+| &nbsp; Synchronize Folders                   |                           |
 | _**View Menu**_                              |                           |
 | &nbsp; Switch Dual/Single Pane               | Shift + Cmd + P           |
 | &nbsp; Swap Panels                           | Cmd + U                   |

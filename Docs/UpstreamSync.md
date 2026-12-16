@@ -1,6 +1,6 @@
 # Tracking upstream
 
-Das Commander follows the `main` branch of `cfanmaoli/nimble-commander`. The `cfanmaoli`
+Das Commander watches the `main` branch of `cfanmaoli/nimble-commander`. The `cfanmaoli`
 remote is the direct parent. The `upstream` remote points to Michael Kazakov's original
 Nimble Commander for reference. Das Commander's `main` tracks `origin/main`.
 
@@ -12,25 +12,37 @@ git remote set-url --push cfanmaoli DISABLED
 git config rerere.enabled true
 ```
 
-Fetch and inspect new parent commits before starting a sync.
+Das Commander takes changes from the parent **selectively**: each useful commit is
+cherry-picked or adapted onto a `fork/` branch and reviewed as its own pull request. Do not
+merge `cfanmaoli/main` wholesale. The parent has removed features Das Commander keeps (the
+legacy terminal backend, single-pane mode, the quick Compare Folders action and the
+built-in command line), and a merge would delete them. Ports from the other forks (`upstream`,
+`dextra`, `yuriipavlov` and others) follow the same route.
+
+Fetch the parent and list what is new. Cherry-picks do not change the ancestry, so
+`main..cfanmaoli/main` also lists commits that are already ported. `git cherry` marks
+commits whose patch is already on `main` with `-`. An adapted port has a different patch, so
+also search the log for the source commit, which ports name in their commit messages.
 
 ```sh
 git fetch --no-tags cfanmaoli
-git log --oneline main..cfanmaoli/main
+git cherry -v main cfanmaoli/main
+git log --oneline main --grep <source-commit>
 ```
 
-If there are new commits, start a `sync/` branch from Das Commander's current `main` and
-merge `cfanmaoli/main` there. A merge keeps the ancestry of both projects. Review the
-integration changes and run both guards, the unit tests, and the integration tests affected
-by the merge. Check any changed UI through its normal entry point. Follow the
-maintainer approval rules in [AGENTS.md](../AGENTS.md) for publishing the sync.
+Port one topic per `fork/` branch, started from the current `main`. Use `git cherry-pick -x`
+when a commit applies as it is. When it needs changes, adapt it and credit the source in the
+commit message, for example "Adapted from Nimble Commander-Fork (cfanmaoli) commit
+`7acffea13`", and explain what differs. Add a regression test, register it in the feature
+inventory, and add a WHATS_NEW entry for visible changes. Then run both guards and the unit
+tests, and check any changed UI through its normal entry point. Follow the maintainer
+approval rules in [AGENTS.md](../AGENTS.md) for publishing.
 
 ```sh
-git switch -c sync/nimble-commander-fork main
-before=$(git rev-parse HEAD)
-git merge --no-ff cfanmaoli/main
+git switch -c fork/<topic> main
+git cherry-pick -x <commit>
 python3 Scripts/fork-footprint.py
-python3 Scripts/fork-feature-guard.py --before "$before"
+python3 Scripts/fork-feature-guard.py --before main
 SHELL=/bin/zsh RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
 ```
 
@@ -45,7 +57,9 @@ with a regression test. The app project groups its extracted file panel and term
 under **Das Commander Features**.
 
 The footprint check counts changed lines per inherited file under `Source/` since the
-common ancestor with `cfanmaoli/main`. A changed binary file counts as one line.
+common ancestor with `cfanmaoli/main`. A changed binary file counts as one line. Ported parent
+commits do not move that ancestor, so their lines count as fork changes too. Record them with
+`--write` in a separate "Footprint budget: ..." commit after the port.
 Fork-owned additions have no budget cost. The check flags new or larger edits and previously
 budgeted changes that disappeared. Inspect the feature wiring, especially after upstream deletes
 or moves a file.
@@ -59,6 +73,7 @@ through a combined test source. It also flags fork-owned tests with no feature. 
 fork-owned source files and previous test registrations that disappear from the merge.
 Review changes to the registered tests and run the relevant manual checks in the inventory.
 
-Both guards are part of the Build and Test workflow before the macOS test jobs. Pull requests
-from `sync/` branches also check that the merge retains fork files and test registrations from
-the base branch. The local merge commands work before opening a pull request.
+Both guards are part of the Build and Test workflow before the macOS test jobs. If the
+maintainer ever decides on a full merge of `cfanmaoli/main`, do it on a `sync/` branch with
+`git merge --no-ff cfanmaoli/main`; pull requests from `sync/` branches also check that the
+merge retains fork files and test registrations from the base branch.

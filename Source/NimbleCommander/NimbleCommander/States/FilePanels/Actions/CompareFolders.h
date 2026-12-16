@@ -16,4 +16,10 @@ struct CompareFoldersInDetail final : StateAction {
     void Perform(MainWindowFilePanelState *_target, id _sender) const override;
 };
 
+// Opens that window as Synchronize Folders, which copies the differences one way or both ways in one go.
+struct SynchronizeFolders final : StateAction {
+    [[nodiscard]] bool Predicate(MainWindowFilePanelState *_target) const override;
+    void Perform(MainWindowFilePanelState *_target, id _sender) const override;
+};
+
 } // namespace nc::panel::actions

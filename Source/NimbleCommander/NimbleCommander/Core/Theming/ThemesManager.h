@@ -114,6 +114,20 @@ public:
     bool DiscardThemeChanges(const std::string &_theme_name);
 
     /**
+     * Returns true if at least one built-in default theme has been modified from its default state.
+     */
+    bool HasAnyModifiedDefaultTheme() const noexcept;
+
+    // The built-in themes whose saved data differs from this version's defaults, in the list's order.
+    std::vector<std::string> ModifiedDefaultThemeNames() const;
+
+    /**
+     * Reverts all modified built-in default themes back to their default values while keeping
+     * custom user-created themes intact. Returns false if no built-in themes had changes.
+     */
+    bool DiscardAllThemesChanges();
+
+    /**
      * Deletes specified theme. Only non-default themes can be removed.
      * If it was a selected theme - changes it too.
      */
