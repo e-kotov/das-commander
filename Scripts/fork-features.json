@@ -182,5 +182,8 @@
   },
   "Admin Mode badge on the Dock icon": {
     "manual": "On a Mac where Das Commander may not show notification badges (it is missing from System Settings > Notifications, or Badges is off there), choose Das Commander > Turn Admin Mode On and approve the helper. The Dock icon shows a red ADMIN pill in its top-right corner. Start a long copy: the progress bar draws at the bottom of the icon while the pill stays. Turn Admin Mode off: the pill disappears and the plain icon returns."
+  },
+  "Theme-coloured title bar": {
+    "manual": "With the toolbar shown (View > Show/Hide Toolbar), pick a dark theme in Settings > Themes while macOS uses Light appearance, then a light theme under Dark appearance. The title bar and toolbar area take the file panels background colour with no grey strip, toolbar buttons and the window title stay legible, and the tab bar, panel headers with breadcrumbs, and the first row of each panel sit fully below the toolbar. Hide the toolbar and check the window title over the theme colour. With Settings > Viewer set to Same window, open a file with F3: the title bar takes the Viewer background colour; close the Viewer and the panels colour returns. Change the theme while that Viewer is open and confirm the Viewer colour stays. Open the full-window terminal and an external terminal editor (e.g. vi): the title bar takes the terminal background colour. Resize the window and enter and leave full screen."
   }
 }

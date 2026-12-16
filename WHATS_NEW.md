@@ -10,6 +10,10 @@
   the icon itself. macOS hides the standard Dock badge for apps that are not allowed to show
   notification badges, so the warning could be missing while Admin Mode was on. Adapted from
   Nimble Commander-Fork (`cfanmaoli`).
+- **Title bar follows the theme.** The main window's title bar and toolbar area now show the
+  current theme's background: the file panels colour, the Viewer colour while a file is open in the
+  same window, and the terminal colour for the full-window terminal and external terminal editors.
+  Adapted from Nimble Commander-Fork (`cfanmaoli`).
 
 ## Version 2.8.1
 
