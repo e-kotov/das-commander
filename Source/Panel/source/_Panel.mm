@@ -1,6 +1,7 @@
 #include "CursorBackup.mm"
 #include "DeepFolderComparison.mm"
 #include "ExternalTools.mm"
+#include "FolderSync.mm"
 #include "Internal.mm"
 #include "NetworkConnectionsManager.mm"
 #include "PanelData.mm"

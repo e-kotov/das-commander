@@ -12,6 +12,7 @@
 #include <Term/ScrollView.h>
 #include <Term/InputTranslatorImpl.h>
 #include "SettingsAdaptor.h"
+#include <NimbleCommander/Core/Theming/Theme.h>
 #include <Base/dispatch_cpp.h>
 #include <Utility/StringExtras.h>
 
@@ -229,6 +230,8 @@ using namespace nc::term;
                                                         multiplier:1
                                                           constant:0];
     m_TopLayoutConstraint.active = true;
+    // The title bar is transparent and this view draws no background of its own.
+    self.window.backgroundColor = CurrentTheme().TerminalOverlayColor();
     [self layoutSubtreeIfNeeded];
 
     const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();

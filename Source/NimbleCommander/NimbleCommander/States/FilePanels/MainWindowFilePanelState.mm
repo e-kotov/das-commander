@@ -358,6 +358,8 @@ static NSString *TitleForData(const data::Model *_data);
                                                         multiplier:1
                                                           constant:0];
     c.active = true;
+    self.window.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor();
+    [self setNeedsDisplay:true];
 
     if( m_LastResponder ) {
         // if we already were active and have some focused view - restore it
@@ -1191,6 +1193,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
 - (void)onThemeChanged
 {
     m_SeparatorLine.borderColor = nc::CurrentTheme().FilePanelsGeneralTopSeparatorColor();
+    self.window.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor();
     [self setNeedsDisplay:true];
 }
 

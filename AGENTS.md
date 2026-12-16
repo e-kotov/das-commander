@@ -50,10 +50,11 @@ product name, the bundle ID (`pro.ekotov.dascommander`) and the privileged helpe
 
 ## Tracking upstream
 
-Follow `cfanmaoli/main` through dedicated sync branches. Keep Das Commander feature logic and tests
-in separate files, with small calls and registrations in inherited code. Register new fork tests in
-the feature inventory. Run both guards on feature and sync branches. See [Upstream sync](Docs/UpstreamSync.md)
-for the commands.
+Port useful `cfanmaoli/main` commits selectively on `fork/` branches (cherry-pick or adapt, crediting
+the source commit); do not merge it wholesale, because it removes features Das Commander keeps. Keep
+Das Commander feature logic and tests in separate files, with small calls and registrations in
+inherited code. Register new fork tests in the feature inventory. Run both guards on every port.
+See [Upstream sync](Docs/UpstreamSync.md) for the commands.
 
 ## Porting features from other forks
 
