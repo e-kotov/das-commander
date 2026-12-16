@@ -179,5 +179,8 @@
       "Source/NimbleCommander/NimbleCommander/Tests/FolderHandler_UT.mm"
     ],
     "manual": "Open Settings > General > System Integration. Toggle 'Open folders in Das Commander' on, verify macOS registers Das Commander for public.folder and opening a folder from another app opens in Das Commander. Toggle off and verify the previous handler (usually Finder) is restored."
+  },
+  "Admin Mode badge on the Dock icon": {
+    "manual": "On a Mac where Das Commander may not show notification badges (it is missing from System Settings > Notifications, or Badges is off there), choose Das Commander > Turn Admin Mode On and approve the helper. The Dock icon shows a red ADMIN pill in its top-right corner. Start a long copy: the progress bar draws at the bottom of the icon while the pill stays. Turn Admin Mode off: the pill disappears and the plain icon returns."
   }
 }
