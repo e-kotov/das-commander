@@ -6,6 +6,11 @@
   builds), the terminal now sets `COLORTERM=truecolor`, so tools such as `bat`, `delta`, and Vim use
   24-bit colour instead of the 256-colour palette. The Legacy backend, which shows 256 colours, does
   not advertise it. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Retuned themes and three new ones.** All bundled themes have new colours with stronger contrast
+  for text, selections and the header breadcrumbs, and Classic now uses the dark window appearance.
+  New: GitHub Light, Rosé Pine and Rosé Pine Dawn. If you have ever changed, added or imported a
+  theme, Das Commander keeps your saved copies of the bundled themes, so they keep their old colours
+  until you revert them in Settings → Themes. Adapted from Nimble Commander-Fork (`cfanmaoli`).
 
 ## Version 2.8.1
 

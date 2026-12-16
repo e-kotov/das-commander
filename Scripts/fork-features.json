@@ -179,5 +179,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/FolderHandler_UT.mm"
     ],
     "manual": "Open Settings > General > System Integration. Toggle 'Open folders in Das Commander' on, verify macOS registers Das Commander for public.folder and opening a folder from another app opens in Das Commander. Toggle off and verify the previous handler (usually Finder) is restored."
+  },
+  "Retuned built-in themes and Revert All Themes": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/BuiltInThemes_UT.mm"
+    ],
+    "manual": "In Settings > Themes, select each of the 18 themes, including GitHub Light, Rosé Pine and Rosé Pine Dawn, and check the panels, tabs, header breadcrumbs (separators and hover highlight), footer, Viewer and terminal for readable text in light and dark appearance."
   }
 }
