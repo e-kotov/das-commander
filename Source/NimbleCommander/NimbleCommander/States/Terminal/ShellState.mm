@@ -223,6 +223,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 {
     if( SelectedTerminalBackend() != TerminalBackend::Ghostty )
         return false;
+    m_Task->SetAdvertisesTrueColor(true); // Ghostty renders 24-bit colour exactly
     __weak NCTermShellState *weak_self = self;
     GhosttyShellCallbacks cbs = {
         .on_user_input =

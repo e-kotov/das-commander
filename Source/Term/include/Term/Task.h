@@ -19,6 +19,13 @@ public:
 
     void SetOnChildOutput(std::function<void(const void *_d, size_t _sz)> _callback);
 
+    // Advertises 24-bit colour to child processes (COLORTERM=truecolor). Enable it before launching,
+    // and only for a view that renders 24-bit colour exactly instead of mapping it to 256 colours.
+    void SetAdvertisesTrueColor(bool _enabled) noexcept;
+
+    // The environment variables set for a child process launched by this task.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> ChildEnv() const;
+
     // Returns false if _feed contains ASCII/C1 control characters (including CR, LF, TAB, NUL, ESC)
     // or Unicode line/paragraph separators that cannot be transported safely through interactive PTY input.
     static bool IsSafeForShellFeed(std::string_view _feed) noexcept;
@@ -55,6 +62,7 @@ protected:
 private:
     std::shared_ptr<std::function<void(const void *_d, size_t _sz)>> m_OnChildOutput;
     std::mutex m_OnChildOutputLock;
+    bool m_AdvertisesTrueColor = false;
 };
 
 } // namespace nc::term

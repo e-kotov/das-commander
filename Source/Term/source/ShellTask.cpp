@@ -312,7 +312,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     Log::Info("Initial work directory: {}", I->cwd);
 
     // remember current locale and stuff
-    const auto env = BuildEnv();
+    const auto env = ChildEnv();
     Log::Debug("Environment:");
     for( auto &env_record : env )
         Log::Debug("\t{} = {}", env_record.first, env_record.second);

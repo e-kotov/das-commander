@@ -163,6 +163,7 @@ using namespace nc::term;
 {
     if( SelectedTerminalBackend() != TerminalBackend::Ghostty )
         return false;
+    m_Task->SetAdvertisesTrueColor(true); // Ghostty renders 24-bit colour exactly
     __weak NCTermExternalEditorState *weak_self = self;
     GhosttyShellCallbacks cbs = {
         .on_user_input =
