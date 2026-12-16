@@ -27,6 +27,8 @@
   "Source/NimbleCommander/NimbleCommander/Bootstrap/mul.lproj/MainMenu.xcstrings": 1268,
   "Source/NimbleCommander/NimbleCommander/Core/ConfigBackedNetworkConnectionsManager.h": 7,
   "Source/NimbleCommander/NimbleCommander/Core/ConfigBackedNetworkConnectionsManager.mm": 113,
+  "Source/NimbleCommander/NimbleCommander/Core/Dock.h": 1,
+  "Source/NimbleCommander/NimbleCommander/Core/Dock.mm": 91,
   "Source/NimbleCommander/NimbleCommander/Core/LanguagePack.mm": 5,
   "Source/NimbleCommander/NimbleCommander/Core/LaunchServices.h": 24,
   "Source/NimbleCommander/NimbleCommander/Core/LaunchServices.mm": 107,
