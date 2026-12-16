@@ -20,6 +20,15 @@
   current theme's background: the file panels colour, the Viewer colour while a file is open in the
   same window, and the terminal colour for the full-window terminal and external terminal editors.
   Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Retuned themes and three new ones.** All bundled themes have new colours with stronger contrast
+  for text, selections and the header breadcrumbs, and Classic now uses the dark window appearance.
+  New: GitHub Light, Rosé Pine and Rosé Pine Dawn. If you have changed, added or imported a
+  theme, Das Commander keeps your saved copies of the bundled themes, so they keep their old colours
+  until you revert them in Settings → Themes. Adapted from Nimble Commander-Fork (`cfanmaoli`).
+- **Revert All Themes.** A new button in Settings → Themes (also in the pane's gear menu) resets
+  every changed bundled theme to the current defaults in one step. It first lists the themes it
+  will reset and asks for confirmation; custom themes are kept. Adapted from Nimble Commander-Fork
+  (`cfanmaoli`).
 
 ## Version 2.8.1
 

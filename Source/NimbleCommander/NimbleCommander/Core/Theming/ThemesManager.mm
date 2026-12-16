@@ -405,6 +405,53 @@ bool ThemesManager::DiscardThemeChanges(const std::string &_theme_name)
     return true;
 }
 
+bool ThemesManager::HasAnyModifiedDefaultTheme() const noexcept
+{
+    for( const auto &[name, def_doc] : m_DefaultThemes ) {
+        const auto ci = m_Themes.find(name);
+        if( ci != m_Themes.end() && *ci->second != *def_doc )
+            return true;
+    }
+    return false;
+}
+
+std::vector<std::string> ThemesManager::ModifiedDefaultThemeNames() const
+{
+    std::vector<std::string> names;
+    for( const auto &name : m_OrderedDefaultThemeNames ) {
+        const auto ci = m_Themes.find(name);
+        if( ci != m_Themes.end() && *ci->second != *m_DefaultThemes.at(name) )
+            names.emplace_back(name);
+    }
+    return names;
+}
+
+bool ThemesManager::DiscardAllThemesChanges()
+{
+    bool any_changed = false;
+    bool selected_changed = false;
+    for( const auto &[name, def_doc] : m_DefaultThemes ) {
+        const auto ci = m_Themes.find(name);
+        if( ci == m_Themes.end() || *ci->second == *def_doc )
+            continue;
+        ci->second = def_doc;
+        any_changed = true;
+        if( name == m_SelectedThemeName )
+            selected_changed = true;
+    }
+
+    if( !any_changed )
+        return false;
+
+    if( selected_changed ) {
+        UpdateCurrentTheme();
+        FireObservers();
+    }
+
+    WriteThemes();
+    return true;
+}
+
 bool ThemesManager::ImportThemeData(const std::string &_theme_name, const nc::config::Value &_data)
 {
     if( _data.GetType() != rapidjson::kObjectType )
