@@ -1,5 +1,11 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- Fixed dialog handling for Batch Rename, compression, path autocomplete, Connect to Server, and
+  Volume Information. Adapted from Nimble Commander-Fork.
+- System Integration keeps the previous app and can retry if macOS does not confirm a change.
+
 ## Version 2.9.0
 
 - **Synchronize Folders.** `Edit > Synchronize Folders…` opens the detailed folder comparison as a

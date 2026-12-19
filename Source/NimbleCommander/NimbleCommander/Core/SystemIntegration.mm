@@ -317,9 +317,11 @@ bool SystemIntegration::SetDefaultFolderHandler(bool _enable,
                 ForgetFolderHandlerRecord(_defaults);
             return false;
         }
+        if( !BundleIDsEqual(FolderHandlerInHandlers(_read_handlers() ?: @[]), _self_bundle_id) )
+            return false;
         FolderHandler::ForgetPrevious(_defaults);
         FolderHandler::SetEnabled(true, _defaults);
-        return BundleIDsEqual(FolderHandlerInHandlers(_read_handlers() ?: @[]), _self_bundle_id);
+        return true;
     }
 
     // Another app has taken over since: leave its choice alone and drop the outdated record.
@@ -339,10 +341,16 @@ bool SystemIntegration::SetDefaultFolderHandler(bool _enable,
         target = nc::objc_cast<NSArray>(original[@"handlers"]);
     else
         target = ReplaceFolderEntries(current, FolderHandlerRestoreEntries(_defaults, _self_bundle_id));
+    // A failed synchronization can leave only an in-process change. Keep the durable restore record for retry.
     if( !_write_handlers(target) )
         return false;
+    const Handlers actual = _read_handlers();
+    const bool restored = SameHandlers(actual, target);
+    // Keep retry state only while we still own the setting. Never overwrite an app that took over during the write.
+    if( !restored && BundleIDsEqual(FolderHandlerInHandlers(actual), _self_bundle_id) )
+        return false;
     ForgetFolderHandlerState(_defaults);
-    return SameHandlers(_read_handlers(), target);
+    return restored;
 }
 
 // ============================================================================
@@ -420,8 +428,10 @@ bool SystemIntegration::SetDefaultFileViewer(bool _enable,
             }
             return false;
         }
+        if( !BundleIDsEqual(_read_global(), _self_bundle_id) )
+            return false;
         [_defaults setObject:@(g_FinderBundleID) forKey:@(g_FileViewerKey)];
-        return BundleIDsEqual(_read_global(), _self_bundle_id);
+        return true;
     }
 
     NSDictionary *const record = FileViewerRecord(_defaults);
@@ -435,15 +445,17 @@ bool SystemIntegration::SetDefaultFileViewer(bool _enable,
 
     NSString *const previous = nc::objc_cast<NSString>(record[@"global"]);
     NSString *const restore = (previous.length > 0 && !BundleIDsEqual(previous, _self_bundle_id)) ? previous : nil;
+    // A cached value after failed synchronization does not confirm that we lost ownership.
     if( !_write_global(restore) )
+        return false;
+    NSString *const actual = _read_global();
+    const bool restored = SameFileViewer(actual, restore);
+    // Losing ownership still ends our local Finder override, even if the exact restore did not succeed.
+    if( !restored && BundleIDsEqual(actual, _self_bundle_id) )
         return false;
     RestoreOwnFileViewer(_defaults, record);
     [_defaults removeObjectForKey:@(g_FileViewerRecordKey)];
-
-    NSString *const verified = _read_global();
-    if( restore == nil )
-        return verified.length == 0;
-    return [verified isEqualToString:restore];
+    return restored;
 }
 
 } // namespace nc::core
