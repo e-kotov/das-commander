@@ -49,9 +49,9 @@ namespace {
 class SingleDirectoryCompletion : public nc::ops::DirectoryPathAutoCompetion
 {
 public:
-    std::vector<std::string> PossibleCompletions(const std::string &) override { return {"directory"}; }
+    std::vector<std::string> PossibleCompletions(const std::string & /*_path*/) override { return {"directory"}; }
 
-    std::string Complete(const std::string &, const std::string &_completion) override
+    std::string Complete(const std::string & /*_path*/, const std::string &_completion) override
     {
         return "/tmp/" + _completion + "/";
     }
