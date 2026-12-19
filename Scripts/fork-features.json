@@ -61,6 +61,11 @@
     ],
     "manual": "Show the terminal in the opposite panel, switch focus with Ctrl-Tab, change folders, then hide and reopen the same session. Try an unsupported shell path and confirm the startup error."
   },
+  "Terminal child process tracking": {
+    "tests": [
+      "Source/Term/tests/ChildrenTracker_UT.cpp"
+    ]
+  },
   "Ghostty terminal backend (opt-in)": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/GhosttyShellViewHost_UT.mm",
