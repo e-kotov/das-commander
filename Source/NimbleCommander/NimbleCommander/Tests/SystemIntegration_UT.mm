@@ -154,6 +154,34 @@ TEST_CASE(PREFIX "folder handler restores the exact earlier LSHandlers entries")
         CHECK([store isEqualToArray:original]);
     }
 
+    SECTION("A write reporting success must be confirmed before changing local state")
+    {
+        const Handlers original = @[TextEditEntry(), ForkLiftEntry(), SafariEntry()];
+        Handlers store = original;
+        bool ignore_write = true;
+        auto reader = [&] { return store; };
+        auto writer = [&](Handlers _h) {
+            if( !ignore_write )
+                store = [_h copy];
+            return true;
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+
+        ignore_write = false;
+        REQUIRE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+        ignore_write = true;
+        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK(FolderHandler::IsEnabled(defaults));
+        CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:@[ForkLiftEntry()]]);
+
+        ignore_write = false;
+        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+        CHECK([store isEqualToArray:original]);
+        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    }
+
     SECTION("Several earlier folder entries come back in their places")
     {
         const Handlers original = @[ForkLiftEntry(), TextEditEntry(), PathFinderEntry()];
@@ -445,6 +473,36 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
         CHECK([global_val isEqualToString:@"com.binarynights.ForkLift-3"]);
         CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
         CHECK(own_value() == nil);
+    }
+
+    SECTION("A write reporting success must be confirmed before changing the Finder override")
+    {
+        NSString *const original_global = @"com.binarynights.ForkLift-3";
+        NSString *const original_own = @"com.cocoatech.PathFinder";
+        [defaults setObject:original_own forKey:@(SystemIntegration::g_FileViewerKey)];
+        NSString *global_val = original_global;
+        bool ignore_write = true;
+        auto reader = [&] { return global_val; };
+        auto writer = [&](NSString *_v) {
+            if( !ignore_write )
+                global_val = [_v copy];
+            return true;
+        };
+
+        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+        CHECK([own_value() isEqual:original_own]);
+
+        ignore_write = false;
+        REQUIRE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, writer));
+        ignore_write = true;
+        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+        CHECK([own_value() isEqual:@(SystemIntegration::g_FinderBundleID)]);
+        CHECK([SystemIntegration::StoredPreviousFileViewer(defaults) isEqualToString:original_global]);
+
+        ignore_write = false;
+        CHECK(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, writer));
+        CHECK([global_val isEqualToString:original_global]);
+        CHECK([own_value() isEqual:original_own]);
     }
 
     SECTION("An app-local NSFileViewer value is put back after the Finder override")
