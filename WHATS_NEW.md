@@ -5,7 +5,6 @@
 - Fixed dialog handling for Batch Rename, compression, path autocomplete, Connect to Server, and
   Volume Information. Adapted from Nimble Commander-Fork.
 - System Integration keeps the previous app and can retry if macOS does not confirm a change.
-- Avoided redundant terminal-title refreshes from rapid subprocess starts.
 
 ## Version 2.9.0
 

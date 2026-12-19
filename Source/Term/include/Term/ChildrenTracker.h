@@ -1,7 +1,6 @@
 // Copyright (C) 2023-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #pragma once
 #include <stdint.h>
-#include <chrono>
 #include <compare>
 #include <functional>
 #include <vector>
@@ -46,8 +45,6 @@ private:
     struct ProcessInfo {
         pid_t pid = -1;
         uint32_t status = 0; // SIDL | SRUN | SSLEEP | SSTOP | SZOMB
-        bool has_extra_discovered_fork = false;
-        std::chrono::steady_clock::time_point extra_discovered_until;
     };
 
     void Drain();
