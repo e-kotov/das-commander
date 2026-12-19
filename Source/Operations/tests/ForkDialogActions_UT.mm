@@ -14,6 +14,8 @@
 @end
 
 @implementation ForkDialogTestTable
+@synthesize testClickedRow;
+
 - (NSInteger)clickedRow
 {
     return self.testClickedRow;
@@ -30,6 +32,8 @@
 @end
 
 @implementation ForkBatchRenameDialogProbe
+@synthesize removedIndex;
+
 - (void)removeItemAtIndex:(size_t)_index
 {
     self.removedIndex = static_cast<NSInteger>(_index);
@@ -37,7 +41,7 @@
 @end
 
 @interface NCOpsCompressDialog (ForkDialogActionsTests)
-- (IBAction)onCompress:(id)_sender;
+- (IBAction)onCompress:(id _Nullable)_sender;
 @end
 
 namespace {
