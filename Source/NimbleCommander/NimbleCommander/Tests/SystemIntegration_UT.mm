@@ -182,58 +182,6 @@ TEST_CASE(PREFIX "folder handler restores the exact earlier LSHandlers entries")
         CHECK_FALSE(FolderHandler::IsEnabled(defaults));
     }
 
-    SECTION("A failed restore that changes only the cached folder handler keeps the record")
-    {
-        const Handlers original = @[ForkLiftEntry()];
-        Handlers store = original;
-        bool fail = false;
-        auto reader = [&] { return store; };
-        auto writer = [&](Handlers _h) {
-            store = [_h copy];
-            return !fail;
-        };
-        REQUIRE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
-
-        const Handlers persisted = store;
-        fail = true;
-        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
-        CHECK([store isEqualToArray:original]);
-        CHECK(FolderHandler::IsEnabled(defaults));
-        CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:original]);
-
-        // Reopening preferences sees the persisted value rather than the failed write's cached value.
-        store = persisted;
-        fail = false;
-        CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
-        CHECK([store isEqualToArray:original]);
-        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
-        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
-    }
-
-    SECTION("Another app taking over during restore clears the folder handler state")
-    {
-        Handlers store = @[ForkLiftEntry()];
-        const Handlers takeover = @[TextEditEntry(), PathFinderEntry()];
-        auto reader = [&] { return store; };
-        auto enable_writer = [&](Handlers _h) {
-            store = [_h copy];
-            return true;
-        };
-        REQUIRE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, enable_writer));
-
-        int writes = 0;
-        auto takeover_writer = [&](Handlers) {
-            ++writes;
-            store = takeover;
-            return true;
-        };
-        CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, takeover_writer));
-        CHECK(writes == 1);
-        CHECK([store isEqualToArray:takeover]);
-        CHECK_FALSE(FolderHandler::IsEnabled(defaults));
-        CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
-    }
-
     SECTION("Several earlier folder entries come back in their places")
     {
         const Handlers original = @[ForkLiftEntry(), TextEditEntry(), PathFinderEntry()];
@@ -557,33 +505,6 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
         CHECK([own_value() isEqual:original_own]);
     }
 
-    SECTION("Another app taking over during restore clears the Finder override")
-    {
-        NSString *global_val = @"com.binarynights.ForkLift-3";
-        NSString *const original_own = @"com.cocoatech.PathFinder";
-        NSString *const takeover = @"com.example.FileViewer";
-        [defaults setObject:original_own forKey:@(SystemIntegration::g_FileViewerKey)];
-        auto reader = [&] { return global_val; };
-        auto enable_writer = [&](NSString *_v) {
-            global_val = [_v copy];
-            return true;
-        };
-        REQUIRE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, enable_writer));
-        REQUIRE([own_value() isEqual:@(SystemIntegration::g_FinderBundleID)]);
-
-        int writes = 0;
-        auto takeover_writer = [&](NSString *) {
-            ++writes;
-            global_val = takeover;
-            return true;
-        };
-        CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, takeover_writer));
-        CHECK(writes == 1);
-        CHECK([global_val isEqualToString:takeover]);
-        CHECK([own_value() isEqual:original_own]);
-        CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
-    }
-
     SECTION("An app-local NSFileViewer value is put back after the Finder override")
     {
         [defaults setObject:@"com.cocoatech.PathFinder" forKey:@(SystemIntegration::g_FileViewerKey)];
@@ -739,6 +660,102 @@ TEST_CASE(PREFIX "NSFileViewer restores the exact earlier value")
         CHECK([global_val isEqualToString:@"com.cocoatech.PathFinder"]);
         CHECK(own_value() == nil);
     }
+}
+
+TEST_CASE(PREFIX "A failed restore that changes only the cached folder handler keeps the record")
+{
+    NSString *const suite = @"pro.ekotov.dascommander.tests.SystemIntegration.folder.cachedRestore";
+    NSUserDefaults *const defaults = MakeIsolatedDefaults(suite);
+    const auto cleanup = at_scope_end([&] { [defaults removePersistentDomainForName:suite]; });
+
+    const Handlers original = @[ForkLiftEntry()];
+    Handlers store = original;
+    bool fail = false;
+    auto reader = [&] { return store; };
+    auto writer = [&](Handlers _h) {
+        store = [_h copy];
+        return !fail;
+    };
+    REQUIRE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, writer));
+
+    const Handlers persisted = store;
+    fail = true;
+    CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+    CHECK([store isEqualToArray:original]);
+    CHECK(FolderHandler::IsEnabled(defaults));
+    CHECK([SystemIntegration::StoredFolderHandlerSnapshot(defaults) isEqualToArray:original]);
+
+    // Reopening preferences sees the persisted value rather than the failed write's cached value.
+    store = persisted;
+    fail = false;
+    CHECK(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, writer));
+    CHECK([store isEqualToArray:original]);
+    CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+}
+
+TEST_CASE(PREFIX "Another app taking over during restore clears the folder handler state")
+{
+    NSString *const suite = @"pro.ekotov.dascommander.tests.SystemIntegration.folder.takeover";
+    NSUserDefaults *const defaults = MakeIsolatedDefaults(suite);
+    const auto cleanup = at_scope_end([&] { [defaults removePersistentDomainForName:suite]; });
+
+    Handlers store = @[ForkLiftEntry()];
+    const Handlers takeover = @[TextEditEntry(), PathFinderEntry()];
+    auto reader = [&] { return store; };
+    auto enable_writer = [&](Handlers _h) {
+        store = [_h copy];
+        return true;
+    };
+    REQUIRE(SystemIntegration::SetDefaultFolderHandler(true, g_SelfID, defaults, reader, enable_writer));
+
+    int writes = 0;
+    auto takeover_writer = [&](Handlers) {
+        ++writes;
+        store = takeover;
+        return true;
+    };
+    CHECK_FALSE(SystemIntegration::SetDefaultFolderHandler(false, g_SelfID, defaults, reader, takeover_writer));
+    CHECK(writes == 1);
+    CHECK([store isEqualToArray:takeover]);
+    CHECK_FALSE(FolderHandler::IsEnabled(defaults));
+    CHECK(SystemIntegration::StoredFolderHandlerSnapshot(defaults) == nil);
+}
+
+TEST_CASE(PREFIX "Another app taking over during restore clears the Finder override")
+{
+    NSString *const suite = @"pro.ekotov.dascommander.tests.SystemIntegration.fileviewer.takeover";
+    NSUserDefaults *const defaults = MakeIsolatedDefaults(suite);
+    const auto cleanup = at_scope_end([&] { [defaults removePersistentDomainForName:suite]; });
+    // Read the suite's own domain: the defaults search list also includes NSGlobalDomain, where the machine's real
+    // NSFileViewer may be set.
+    const auto own_value = [&]() -> id {
+        return [defaults persistentDomainForName:suite][@(SystemIntegration::g_FileViewerKey)];
+    };
+
+    NSString *global_val = @"com.binarynights.ForkLift-3";
+    NSString *const original_own = @"com.cocoatech.PathFinder";
+    NSString *const takeover = @"com.example.FileViewer";
+    [defaults setObject:original_own forKey:@(SystemIntegration::g_FileViewerKey)];
+    auto reader = [&] { return global_val; };
+    auto enable_writer = [&](NSString *_v) {
+        global_val = [_v copy];
+        return true;
+    };
+    REQUIRE(SystemIntegration::SetDefaultFileViewer(true, g_SelfID, defaults, suite, reader, enable_writer));
+    REQUIRE([own_value() isEqual:@(SystemIntegration::g_FinderBundleID)]);
+
+    int writes = 0;
+    auto takeover_writer = [&](NSString *) {
+        ++writes;
+        global_val = takeover;
+        return true;
+    };
+    CHECK_FALSE(SystemIntegration::SetDefaultFileViewer(false, g_SelfID, defaults, suite, reader, takeover_writer));
+    CHECK(writes == 1);
+    CHECK([global_val isEqualToString:takeover]);
+    CHECK([own_value() isEqual:original_own]);
+    CHECK(SystemIntegration::StoredPreviousFileViewer(defaults) == nil);
 }
 
 TEST_CASE(PREFIX "Settings search finds the System Integration switches")
