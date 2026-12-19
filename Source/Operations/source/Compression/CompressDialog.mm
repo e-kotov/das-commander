@@ -106,10 +106,17 @@
 
 - (IBAction)onCompress:(id) [[maybe_unused]] _sender
 {
-    m_FinalDestination = self.destinationString.decomposedStringWithCanonicalMapping.UTF8String;
+    [self validate];
+    if( !self.validInput )
+        return;
 
-    if( self.protectWithPassword )
-        m_FinalPassword = self.passwordString.UTF8String;
+    const char *const destination = self.destinationString.decomposedStringWithCanonicalMapping.UTF8String;
+    const char *const password = self.protectWithPassword ? self.passwordString.UTF8String : "";
+    if( destination == nullptr || password == nullptr )
+        return;
+
+    m_FinalDestination = destination;
+    m_FinalPassword = password;
 
     [self.window.sheetParent endSheet:self.window returnCode:NSModalResponseOK];
 }

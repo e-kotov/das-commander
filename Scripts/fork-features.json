@@ -211,5 +211,11 @@
       "Source/NimbleCommander/NimbleCommander/Tests/ModernSettings_UT.mm"
     ],
     "manual": "In Settings > Themes, select each of the 18 themes, including GitHub Light, Rosé Pine and Rosé Pine Dawn, and check the panels, tabs, header breadcrumbs (separators and hover highlight), footer, Viewer and terminal for readable text in light and dark appearance. Revert All Themes... sits at the bottom right of the Themes pane, level with the +/- buttons, and is disabled while every built-in theme matches its defaults. Change a colour of Dark and add a custom theme: the button becomes enabled, and clicking it asks for confirmation naming Dark. Cancel changes nothing; Revert All restores Dark and keeps the custom theme. The gear menu's Revert all themes item does the same. Searching Settings for \"revert all\" opens the Themes pane and outlines the button."
+  },
+  "Dialog action correctness": {
+    "tests": [
+      "Source/Operations/tests/ForkDialogActions_UT.mm"
+    ],
+    "manual": "Close Volume Information using OK and the window close control where available; reopen it and confirm updates resume. In Connect to Server use Control+A/I/X/E, close the sheet, reopen it, and verify those shortcuts still act on the current sheet."
   }
 }

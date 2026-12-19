@@ -5,7 +5,7 @@
 #include <Utility/StringExtras.h>
 #include "DetailedVolumeInformationSheetController.h"
 
-@interface DetailedVolumeInformationSheetController ()
+@interface DetailedVolumeInformationSheetController () <NSWindowDelegate>
 
 @property(nonatomic) IBOutlet NSButton *OkButton;
 @property(nonatomic) IBOutlet NSTextField *NameTextField;
@@ -362,10 +362,30 @@ static NSString *Bool2ToString(const bool b[2])
         [[self AllocationClumpTextField] setStringValue:NSLocalizedString(@"N/A", "")];
 }
 
-- (IBAction)OnOK:(id) [[maybe_unused]] sender
+- (void)stopUpdateTimer
 {
     [m_UpdateTimer invalidate];
+    m_UpdateTimer = nil;
+}
+
+- (IBAction)OnOK:(id) [[maybe_unused]] sender
+{
+    [self stopUpdateTimer];
     [self endSheet:NSModalResponseOK];
+}
+
+- (BOOL)windowShouldClose:(NSWindow *)_sender
+{
+    if( _sender.sheetParent != nil ) {
+        [self OnOK:nil];
+        return NO;
+    }
+    return YES;
+}
+
+- (void)windowWillClose:(NSNotification *) [[maybe_unused]] _notification
+{
+    [self stopUpdateTimer];
 }
 
 @end
