@@ -1529,3 +1529,5 @@ TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
         CHECK(external == 1);
     });
 }
+
+#include "ShellTaskExitTail_IT.h"

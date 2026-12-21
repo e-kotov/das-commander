@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The built-in terminal now displays buffered output before reporting that the shell exited. Adapted from Nimble Commander-Fork.
 - Fixed dialog handling for Batch Rename, compression, path autocomplete, Connect to Server, and
   Volume Information. Adapted from Nimble Commander-Fork.
 - System Integration keeps the previous app and can retry if macOS does not confirm a change.
