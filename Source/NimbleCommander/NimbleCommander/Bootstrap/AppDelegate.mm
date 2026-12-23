@@ -597,7 +597,7 @@ static NCAppDelegate *g_Me = nil;
 {
     if( m_RevealEvents.count == 0 )
         return;
-    const auto events = [m_RevealEvents copy];
+    NSArray<NSArray<NSString *> *> *const events = [m_RevealEvents copy];
     [m_RevealEvents removeAllObjects];
     if( @available(macOS 14.0, *) ) {
         [NSApp activate];
