@@ -27,6 +27,7 @@ public:
 
     // application:openFile: and application:openFiles:
     void OpenFiles(NSArray<NSString *> *_paths);
+    void RevealFiles(NSArray<NSString *> *_paths);
 
 private:
     void GoToFolder(const std::string &_path);

@@ -1,6 +1,11 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <NimbleCommander/Core/ExternalReveal.h>
+#include <NimbleCommander/Core/ExternalRevealEvent.h>
+#include <NimbleCommander/Core/ServicesHandler.h>
+#include <NimbleCommander/States/FilePanels/PanelController.h>
+#include <Utility/FSEventsFileUpdateImpl.h>
+#include <Utility/NativeFSManagerImpl.h>
 
 #define PREFIX "nc::core::PlanExternalReveal "
 
@@ -54,4 +59,67 @@ TEST_CASE(PREFIX "uses the window opened at launch instead of opening a second o
           ExternalRevealPlan{.use_frontmost_window = true, .open_new_tab = true});
     CHECK(PlanExternalReveal(ExternalRevealTarget::CurrentTab, ExternalRevealWindow::OpenedAtLaunch) ==
           ExternalRevealPlan{.use_frontmost_window = true, .open_new_tab = false});
+}
+
+namespace {
+
+NSAppleEventDescriptor *MakeRevealEvent(NSAppleEventDescriptor *_direct)
+{
+    NSAppleEventDescriptor *const event = [NSAppleEventDescriptor appleEventWithEventClass:kAEMiscStandards
+                                                                                   eventID:kAEMakeObjectsVisible
+                                                                          targetDescriptor:nil
+                                                                                  returnID:kAutoGenerateReturnID
+                                                                             transactionID:kAnyTransactionID];
+    if( _direct != nil )
+        [event setParamDescriptor:_direct forKeyword:keyDirectObject];
+    return event;
+}
+
+NSAppleEventDescriptor *MakeFileURLDescriptor(NSString *_url_string)
+{
+    NSData *const data = [_url_string dataUsingEncoding:NSUTF8StringEncoding];
+    return [NSAppleEventDescriptor descriptorWithDescriptorType:typeFileURL bytes:data.bytes length:data.length];
+}
+
+} // namespace
+
+TEST_CASE("External reveal Apple Events decode file URLs and ignore invalid direct objects")
+{
+    using nc::core::RevealPathsFromAppleEvent;
+    CHECK(RevealPathsFromAppleEvent(MakeRevealEvent(nil)).count == 0);
+
+    const auto one = RevealPathsFromAppleEvent(MakeRevealEvent(MakeFileURLDescriptor(@"file:///tmp/first%20file")));
+    REQUIRE(one.count == 1);
+    CHECK([one[0] isEqualToString:@"/tmp/first file"]);
+
+    NSAppleEventDescriptor *const list = [NSAppleEventDescriptor listDescriptor];
+    [list insertDescriptor:MakeFileURLDescriptor(@"file:///tmp/201/folder/") atIndex:1];
+    [list insertDescriptor:MakeFileURLDescriptor(@"https://example.com/not-a-file") atIndex:2];
+    [list insertDescriptor:MakeFileURLDescriptor(@"file://example.com/tmp/remote") atIndex:3];
+    [list insertDescriptor:MakeFileURLDescriptor(@"file:///tmp/201/other") atIndex:4];
+    const auto many = RevealPathsFromAppleEvent(MakeRevealEvent(list));
+    REQUIRE(many.count == 2);
+    CHECK([many[0] hasPrefix:@"/tmp/201/folder"]);
+    CHECK([many[1] isEqualToString:@"/tmp/201/other"]);
+}
+
+TEST_CASE("External reveal routes a folder to its parent and never selects a name from another directory")
+{
+    nc::utility::FSEventsFileUpdateImpl fsevents;
+    nc::utility::NativeFSManagerImpl fs_manager;
+    const auto host = std::make_shared<nc::vfs::NativeHost>(fs_manager, fsevents);
+    std::vector<std::shared_ptr<nc::panel::DirectoryChangeRequest>> requests;
+    nc::core::ServicesHandler handler{[&](const auto &_request) { requests.push_back(_request); }, host};
+
+    handler.RevealFiles(@[@"/tmp/first/folder/", @"/tmp/other/folder", @"/tmp/first/sibling"]);
+    handler.RevealFiles(@[@"/tmp/second/file"]);
+    handler.RevealFiles(@[@"/"]);
+    REQUIRE(requests.size() == 3);
+    CHECK(requests[0]->RequestedDirectory == "/tmp/first");
+    CHECK(requests[0]->RequestFocusedEntry == "folder");
+    CHECK(requests[0]->RequestSelectedEntries == std::vector<std::string>{"folder", "sibling"});
+    CHECK(requests[1]->RequestedDirectory == "/tmp/second");
+    CHECK(requests[1]->RequestFocusedEntry == "file");
+    CHECK(requests[2]->RequestedDirectory == "/");
+    CHECK(requests[2]->RequestFocusedEntry.empty());
 }

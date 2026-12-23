@@ -2,6 +2,7 @@
 #include "ServicesHandler.h"
 #include <NimbleCommander/States/FilePanels/PanelController.h>
 #include <Utility/StringExtras.h>
+#include "ExternalRevealEvent.h"
 
 namespace nc::core {
 
@@ -102,6 +103,16 @@ void ServicesHandler::OpenFiles(NSArray<NSString *> *_paths)
         GoToFolder(paths[0]);
     else
         RevealItems(paths);
+}
+
+// Reveal a directory in its parent, unlike an ordinary Open event. A panel can only select entries from one parent.
+void ServicesHandler::RevealFiles(NSArray<NSString *> *_paths)
+{
+    const auto [paths, saw_root] = RevealPathsInParent(_paths);
+    if( !paths.empty() )
+        RevealItems(paths);
+    else if( saw_root )
+        GoToFolder("/");
 }
 
 void ServicesHandler::RevealItems(const std::vector<std::string> &_paths)
