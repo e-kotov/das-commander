@@ -47,6 +47,7 @@
 #include <NimbleCommander/Core/Dock.h>
 #include <NimbleCommander/Core/ServicesHandler.h>
 #include <NimbleCommander/Core/ExternalReveal.h>
+#include <NimbleCommander/Core/ExternalRevealEvent.h>
 #include <NimbleCommander/Core/LanguagePack.h>
 #include <NimbleCommander/Core/ConfigBackedNetworkConnectionsManager.h>
 #include <NimbleCommander/Core/ConnectionsMenuDelegate.h>
@@ -222,6 +223,7 @@ static NCAppDelegate *g_Me = nil;
     upward_flag m_FinishedLaunching;
     std::shared_ptr<nc::panel::FavoriteLocationsStorageImpl> m_Favorites;
     NSMutableArray *m_FilesToOpen;
+    NSMutableArray<NSArray<NSString *> *> *m_RevealEvents;
     NCViewerWindowDelegateBridge *m_ViewerWindowDelegateBridge;
     std::unique_ptr<nc::utility::NativeFSManager> m_NativeFSManager;
     std::shared_ptr<nc::vfs::NativeHost> m_NativeHost;
@@ -247,6 +249,7 @@ static NCAppDelegate *g_Me = nil;
         SetupLogs();
         g_Me = self;
         m_FilesToOpen = [[NSMutableArray alloc] init];
+        m_RevealEvents = [NSMutableArray array];
         m_ViewerWindowDelegateBridge = [[NCViewerWindowDelegateBridge alloc] init];
         m_FSEventsFileUpdate = std::make_unique<nc::utility::FSEventsFileUpdateImpl>();
         m_NativeFSManager = std::make_unique<nc::utility::NativeFSManagerImpl>();
@@ -277,6 +280,10 @@ static NCAppDelegate *g_Me = nil;
 
 - (void)applicationWillFinishLaunching:(NSNotification *) [[maybe_unused]] _notification
 {
+    [[NSAppleEventManager sharedAppleEventManager] setEventHandler:self
+                                                       andSelector:@selector(handleRevealAppleEvent:withReplyEvent:)
+                                                     forEventClass:kAEMiscStandards
+                                                        andEventID:kAEMakeObjectsVisible];
     RegisterAvailableVFS();
 
     // Init themes manager
@@ -435,6 +442,7 @@ static NCAppDelegate *g_Me = nil;
                                              selector:@selector(windowWillClose:)
                                                  name:NSWindowWillCloseNotification
                                                object:nil];
+    [self drainRevealEvents];
 }
 
 - (void)setupConfigs
@@ -583,6 +591,33 @@ static NCAppDelegate *g_Me = nil;
     [self onMainMenuNewWindow:sender];
 
     return true;
+}
+
+- (void)drainRevealEvents
+{
+    if( m_RevealEvents.count == 0 )
+        return;
+    NSArray<NSArray<NSString *> *> *const events = [m_RevealEvents copy];
+    [m_RevealEvents removeAllObjects];
+    if( @available(macOS 14.0, *) ) {
+        [NSApp activate];
+    }
+    else {
+        [NSApp activateIgnoringOtherApps:YES];
+    }
+    for( NSArray<NSString *> *paths in events )
+        self.servicesHandler.RevealFiles(paths);
+}
+
+- (void)handleRevealAppleEvent:(NSAppleEventDescriptor *)_event
+                withReplyEvent:(NSAppleEventDescriptor *) [[maybe_unused]] _reply
+{
+    NSArray<NSString *> *const paths = nc::core::RevealPathsFromAppleEvent(_event);
+    if( paths.count == 0 )
+        return;
+    [m_RevealEvents addObject:paths];
+    if( m_FinishedLaunching )
+        dispatch_to_main_queue([] { [g_Me drainRevealEvents]; });
 }
 
 - (void)drainFilesToOpen

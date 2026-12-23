@@ -218,5 +218,11 @@
       "Source/Operations/tests/ForkDialogActions_UT.mm"
     ],
     "manual": "Close Volume Information using OK and the window close control where available; reopen it and confirm updates resume. In Connect to Server use Control+A/I/X/E, close the sheet, reopen it, and verify those shortcuts still act on the current sheet."
+  },
+  "External NSFileViewer reveal": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"
+    ],
+    "manual": "Install the signed build, turn on the macOS file viewer setting, then choose Show in Finder from a sandboxed app with Das Commander closed, running, and minimized. Verify the configured reveal target and focused item; a directory is selected in its parent. Turn the setting off and verify the previous viewer is restored."
   }
 }
