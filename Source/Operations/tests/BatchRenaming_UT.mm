@@ -725,6 +725,33 @@ TEST_CASE(PREFIX "BatchRenamingJob - shift chains, swap cycles, and exclusive no
     }
 }
 
+TEST_CASE(PREFIX "BatchRenamingScheme first regex match expands capture groups")
+{
+    const TempTestDir tmp_dir;
+    const BatchRenamingScheme::FileInfo fi(GetRegListingItem("Img_12_34.jpg", tmp_dir.directory));
+    BatchRenamingScheme scheme;
+    REQUIRE(scheme.BuildActionsScript(@"[A]"));
+
+    scheme.SetReplacingOptions(@"([0-9]+)", @"[$1]", false, true, false, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_[12]_34.jpg"]);
+    scheme.SetReplacingOptions(@"([0-9]+)", @"[$1]", false, false, false, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_[12]_[34].jpg"]);
+    scheme.SetReplacingOptions(@"([0-9]+)(Z)?", @"$1$2X", false, true, false, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_12X_34.jpg"]);
+    scheme.SetReplacingOptions(@"IMG_([0-9]+)", @"img-$1", false, true, false, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"img-12_34.jpg"]);
+    scheme.SetReplacingOptions(@"IMG_([0-9]+)", @"img-$1", true, true, false, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_12_34.jpg"]);
+    scheme.SetReplacingOptions(@"(jpg)$", @"[$1]", false, true, false, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_12_34.jpg"]);
+    scheme.SetReplacingOptions(@"(jpg)$", @"[$1]", false, true, true, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_12_34.[jpg]"]);
+    scheme.SetReplacingOptions(@"[unclosed", @"X", false, true, true, true);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_12_34.jpg"]);
+    scheme.SetReplacingOptions(@"12", @"$1", false, true, false, false);
+    CHECK([scheme.Rename(fi, 0) isEqualToString:@"Img_$1_34.jpg"]);
+}
+
 } // namespace BatchRenamingTests
 
 #undef PREFIX
