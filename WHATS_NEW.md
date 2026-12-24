@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed word-boundary checks, Unicode offsets, and repeated file content searches across read-window boundaries. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/9859d3fdfaf7b3a6b6904f8a05b4853ad3babd95) and its [follow-up audit fixes](https://github.com/cfanmaoli/nimble-commander/commit/2998dd1feeccfee3c2dd901121370a8ddd079f99).
 - The built-in terminal now displays buffered output before reporting that the shell exited. Adapted from Nimble Commander-Fork.
 - Fixed Show in Finder from sandboxed apps when Das Commander is selected as the macOS file viewer. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/1436e87b159593aa31ed55daf4411dcb0cfc0f3b).
 
