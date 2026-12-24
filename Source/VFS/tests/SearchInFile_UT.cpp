@@ -21,11 +21,11 @@ class SequentialMemReadOnlyFile final : public GenericMemReadOnlyFile
 public:
     using GenericMemReadOnlyFile::GenericMemReadOnlyFile;
     ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
-    std::expected<size_t, nc::Error> ReadAt(off_t, void *, size_t) override
+    std::expected<size_t, nc::Error> ReadAt(off_t /*_pos*/, void * /*_buf*/, size_t /*_size*/) override
     {
         return std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP});
     }
-    std::expected<uint64_t, nc::Error> Seek(off_t, int) override
+    std::expected<uint64_t, nc::Error> Seek(off_t /*_off*/, int /*_basis*/) override
     {
         return std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP});
     }
