@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Floating Quick Look and Gallery release the displayed preview when its volume is ejected, even while a different file is loading. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
+
 - The built-in terminal now displays buffered output before reporting that the shell exited. Adapted from Nimble Commander-Fork.
 - Fixed Show in Finder from sandboxed apps when Das Commander is selected as the macOS file viewer. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/1436e87b159593aa31ed55daf4411dcb0cfc0f3b).
 

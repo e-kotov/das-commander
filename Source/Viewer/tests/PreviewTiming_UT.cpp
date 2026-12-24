@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <Viewer/PreviewTiming.h>
+#include <Viewer/QuickLookMountRelease.h>
 
 namespace ViewerPreviewTimingTests {
 using namespace nc::viewer;
@@ -31,6 +32,20 @@ TEST_CASE("A stale open hands over to the newest file without an extra wait")
     CHECK(FollowRetryDelay(false, 30ms) == 70ms);
     CHECK(FollowRetryDelay(false, 100ms) == 0ns);
     CHECK(FollowRetryDelay(false, 1s) == 0ns);
+}
+
+TEST_CASE("Unmount releases displayed Quick Look content without cancelling a different request")
+{
+    using Release = QuickLookMountRelease;
+    CHECK(QuickLookReleaseForMount("/Volumes/Sample/a.pdf", "/tmp/b.pdf", "/Volumes/Sample") ==
+          Release::DisplayedOnly);
+    CHECK(QuickLookReleaseForMount("/Volumes/Sample/a.pdf", "", "/Volumes/Sample/") == Release::DisplayedOnly);
+    CHECK(QuickLookReleaseForMount("/tmp/b.pdf", "/Volumes/Sample/a.pdf", "/Volumes/Sample") ==
+          Release::PendingAndDisplayed);
+    CHECK(QuickLookReleaseForMount("/Volumes/Sample/a.pdf", "/Volumes/Sample/c.pdf", "/Volumes/Sample") ==
+          Release::PendingAndDisplayed);
+    CHECK(QuickLookReleaseForMount("/Volumes/Sample Other/a.pdf", "/tmp/b.pdf", "/Volumes/Sample") == Release::Keep);
+    CHECK(QuickLookReleaseForMount("", "", "/Volumes/Sample") == Release::Keep);
 }
 
 } // namespace ViewerPreviewTimingTests
