@@ -10,6 +10,10 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <functional>
+#include <string_view>
+#include <system_error>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -145,11 +149,10 @@ TEST_CASE(PREFIX "CoordinateReading stops waiting once cancelled")
     placeholder.provided = dispatch_semaphore_create(0);
 
     const auto started = std::chrono::steady_clock::now();
-    const bool done = PasteboardSupport::CoordinateReading(@[URLFor(dir.directory / "file.txt")],
-                                                           [placeholder, started] {
-                                                               return placeholder.entered ||
-                                                                      std::chrono::steady_clock::now() - started > 5s;
-                                                           });
+    const bool done =
+        PasteboardSupport::CoordinateReading(@[URLFor(dir.directory / "file.txt")], [placeholder, started] {
+            return placeholder.entered || std::chrono::steady_clock::now() - started > 5s;
+        });
     const auto elapsed = std::chrono::steady_clock::now() - started;
 
     dispatch_semaphore_signal(placeholder.gate);
@@ -202,6 +205,102 @@ TEST_CASE(PREFIX "preflight hydrates files before copying stale listings")
 
     CHECK(copy.State() == nc::ops::OperationState::Completed);
     CHECK([[NSData dataWithContentsOfURL:URLFor(destination.directory / "file.txt")] isEqualToData:contents]);
+}
+
+TEST_CASE(PREFIX "an external preparation retry rechecks the original source before copying")
+{
+    const TempTestDir source;
+    const TempTestDir destination;
+    const auto path = source.directory / "file";
+    const auto away = source.directory / "temporarily-unavailable";
+    NSData *const contents = [@"clipboard payload" dataUsingEncoding:NSUTF8StringEncoding];
+    REQUIRE([contents writeToURL:URLFor(path) atomically:false]);
+
+    nc::utility::NativeFSManagerImpl fs_man;
+    nc::utility::FSEventsFileUpdateImpl fsevents;
+    const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
+    const auto listing = host->FetchSingleItemListing(path.native(), 0);
+    REQUIRE(listing);
+    NSURL *const url = URLFor(path);
+    std::filesystem::rename(path, away);
+
+    nc::ops::CopyingOptions opts;
+    opts.docopy = true;
+    const auto copy = std::make_shared<nc::ops::Copying>(
+        std::vector<VFSListingItem>{(*listing)->Item(0)}, destination.directory.native() + "/", host, opts);
+    int checks = 0;
+    int decisions = 0;
+    bool untouched = false;
+    nc::ops::Copying::SetRetryablePreflight(
+        copy,
+        [url, &checks](const VFSCancelChecker &_cancel_checker) {
+            ++checks;
+            return PasteboardSupport::CoordinateReading(@[url], _cancel_checker);
+        },
+        [&] {
+            ++decisions;
+            untouched = !std::filesystem::exists(destination.directory / "file");
+            std::error_code ec;
+            std::filesystem::rename(away, path, ec);
+            return !ec;
+        });
+    copy->Start();
+    copy->Wait();
+
+    CHECK(checks == 2);
+    CHECK(decisions == 1);
+    CHECK(untouched);
+    CHECK(copy->State() == nc::ops::OperationState::Completed);
+    CHECK([[NSData dataWithContentsOfURL:URLFor(destination.directory / "file")] isEqualToData:contents]);
+}
+
+TEST_CASE(PREFIX "stopping or cancelling external preparation never moves a file or creates the destination")
+{
+    const auto decision = GENERATE("stop"sv, "cancel"sv, "non-interactive"sv);
+    const TempTestDir source;
+    const TempTestDir destination;
+    const auto path = source.directory / "file";
+    const auto target = destination.directory / "not-created";
+    NSData *const contents = [@"clipboard payload" dataUsingEncoding:NSUTF8StringEncoding];
+    REQUIRE([contents writeToURL:URLFor(path) atomically:false]);
+
+    nc::utility::NativeFSManagerImpl fs_man;
+    nc::utility::FSEventsFileUpdateImpl fsevents;
+    const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
+    const auto listing = host->FetchSingleItemListing(path.native(), 0);
+    REQUIRE(listing);
+
+    nc::ops::CopyingOptions opts;
+    opts.docopy = false;
+    const auto copy = std::make_shared<nc::ops::Copying>(
+        std::vector<VFSListingItem>{(*listing)->Item(0)}, target.native() + "/", host, opts);
+    int checks = 0;
+    int decisions = 0;
+    std::function<bool()> retry;
+    if( decision != "non-interactive"sv )
+        retry = [&] {
+            ++decisions;
+            if( decision == "cancel"sv ) {
+                copy->Stop();
+                return true; // cancellation must take precedence over a Retry decision
+            }
+            return false;
+        };
+    nc::ops::Copying::SetRetryablePreflight(
+        copy,
+        [&](const VFSCancelChecker &) {
+            ++checks;
+            return false;
+        },
+        std::move(retry));
+    copy->Start();
+    copy->Wait();
+
+    CHECK(checks == 1);
+    CHECK(decisions == (decision == "non-interactive"sv ? 0 : 1));
+    CHECK(copy->State() == nc::ops::OperationState::Stopped);
+    CHECK_FALSE(std::filesystem::exists(target));
+    CHECK([[NSData dataWithContentsOfURL:URLFor(path)] isEqualToData:contents]);
 }
 
 TEST_CASE(PREFIX "internal URL writes are recognised until another writer changes the board")

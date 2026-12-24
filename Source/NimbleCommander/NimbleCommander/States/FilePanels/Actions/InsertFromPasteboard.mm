@@ -82,7 +82,7 @@ static void PasteOrMove(PanelController *_target, bool _paste, vfs::NativeHost &
     const auto op =
         std::make_shared<nc::ops::Copying>(std::move(source.items), destination_path, destination_host, opts);
     if( !source.internal )
-        op->SetPreflight([urls = source.urls](const VFSCancelChecker &_cancel_checker) {
+        nc::ops::Copying::SetRetryablePreflight(op, [urls = source.urls](const VFSCancelChecker &_cancel_checker) {
             return PasteboardSupport::CoordinateReading(urls, _cancel_checker);
         });
     op->ObserveUnticketed(nc::ops::Operation::NotifyAboutFinish, [=, guard = std::move(source.guard)] {

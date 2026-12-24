@@ -367,7 +367,7 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
         const auto opts = MakeDefaultFileCopyOptions();
         const auto op = std::make_shared<nc::ops::Copying>(
             std::move(*source_items), _destination.Path(), _destination.Host(), opts);
-        op->SetPreflight(coordinate_reading);
+        ops::Copying::SetRetryablePreflight(op, coordinate_reading);
         op->ObserveUnticketed(ops::Operation::NotifyAboutFinish, [urls_access_guard] {});
         AddPanelRefreshIfNecessary(m_Target, *op);
         [m_Target.mainWindowController enqueueOperation:op];
@@ -377,7 +377,7 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
         const auto opts = MakeDefaultFileMoveOptions();
         const auto op = std::make_shared<nc::ops::Copying>(
             std::move(*source_items), _destination.Path(), _destination.Host(), opts);
-        op->SetPreflight(coordinate_reading);
+        ops::Copying::SetRetryablePreflight(op, coordinate_reading);
         op->ObserveUnticketed(ops::Operation::NotifyAboutFinish, [urls_access_guard] {});
         AddPanelRefreshIfNecessary(m_Target, *op);
         [m_Target.mainWindowController enqueueOperation:op];

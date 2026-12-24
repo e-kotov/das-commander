@@ -5,7 +5,7 @@
       "Source/NimbleCommander/NimbleCommander/Tests/DragSender_UT.mm",
       "Source/Operations/tests/Copying_IT.cpp"
     ],
-    "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents, cancel during preparation, and check ordinary empty files, internal copy/move and drag links still behave as before."
+    "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents. Cause preparation to fail, check Retry repeats the preparation and Abort stops without writing or moving any files; cancel during preparation and check ordinary empty files, internal copy/move and drag links still behave as before."
   },
   "Clickable breadcrumbs": {
     "tests": [
@@ -127,7 +127,8 @@
   },
   "Internal Viewer placement and Highlighter identity": {
     "tests": [
-      "Source/Viewer/tests/hlClient_UT.cpp"
+      "Source/Viewer/tests/hlClient_UT.cpp",
+      "Source/Viewer/tests/HighlighterReply_UT.cpp"
     ],
     "manual": "After opening a previous build or a different Nimble Commander fork, use Command > Viewer on a source file and check that syntax highlighting works without a macOS app-data prompt. In Settings > Viewer select Opposite panel, open the Viewer from the left and right panels, move quickly between files and folders, and check that the latest supported file is shown. Close the Viewer with the close button and with the Viewer shortcut. Switch back to Same window or Separate window and check those modes too."
   },
@@ -226,6 +227,11 @@
       "Source/Operations/tests/ForkDialogActions_UT.mm"
     ],
     "manual": "Close Volume Information using OK and the window close control where available; reopen it and confirm updates resume. In Connect to Server use Control+A/I/X/E, close the sheet, reopen it, and verify those shortcuts still act on the current sheet."
+  },
+  "Batch Rename first-match regular expressions": {
+    "tests": [
+      "Source/Operations/tests/BatchRenaming_UT.mm"
+    ]
   },
   "External NSFileViewer reveal": {
     "tests": [

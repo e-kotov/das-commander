@@ -66,18 +66,36 @@ static bool WaitForCoordinatedReading(NSArray<NSURL *> *_urls, const VFSCancelCh
     return state->succeeded && (_cancel_checker == nullptr || !_cancel_checker());
 }
 
+// Foundation can return a partial resource dictionary. Never interpret missing metadata as a negative answer.
+static bool HasRequiredMetadata(NSDictionary<NSURLResourceKey, id> *_values)
+{
+    const auto has_number = [_values](NSURLResourceKey _key) { return [_values[_key] isKindOfClass:NSNumber.class]; };
+    if( !has_number(NSURLIsSymbolicLinkKey) )
+        return false;
+    if( [_values[NSURLIsSymbolicLinkKey] boolValue] )
+        return true;
+    if( !has_number(NSURLIsRegularFileKey) || !has_number(NSURLIsDirectoryKey) )
+        return false;
+    if( [_values[NSURLIsRegularFileKey] boolValue] )
+        return has_number(NSURLFileSizeKey);
+    if( [_values[NSURLIsDirectoryKey] boolValue] )
+        return has_number(NSURLVolumeIsLocalKey);
+    return true;
+}
+
 static bool FindEmptyFiles(NSURL *_directory, NSMutableArray<NSURL *> *_found, const VFSCancelChecker &_cancel_checker)
 {
     static NSArray<NSURLResourceKey> *const keys =
         @[NSURLIsRegularFileKey, NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey, NSURLVolumeIsLocalKey];
     __block bool enumeration_failed = false;
-    NSDirectoryEnumerator<NSURL *> *const enumerator = [NSFileManager.defaultManager enumeratorAtURL:_directory
-                                                                          includingPropertiesForKeys:keys
-                                                                                             options:0
-                                                                                        errorHandler:^BOOL(NSURL *, NSError *) {
-                                                                                          enumeration_failed = true;
-                                                                                          return NO;
-                                                                                        }];
+    NSDirectoryEnumerator<NSURL *> *const enumerator =
+        [NSFileManager.defaultManager enumeratorAtURL:_directory
+                           includingPropertiesForKeys:keys
+                                              options:0
+                                         errorHandler:^BOOL(NSURL *, NSError *) {
+                                           enumeration_failed = true;
+                                           return NO;
+                                         }];
     if( enumerator == nil )
         return false;
     for( NSURL *const url in enumerator ) {
@@ -85,7 +103,7 @@ static bool FindEmptyFiles(NSURL *_directory, NSMutableArray<NSURL *> *_found, c
             if( _cancel_checker != nullptr && _cancel_checker() )
                 return false;
             NSDictionary<NSURLResourceKey, id> *const values = [url resourceValuesForKeys:keys error:nil];
-            if( values == nil )
+            if( !HasRequiredMetadata(values) )
                 return false;
             if( [values[NSURLIsSymbolicLinkKey] boolValue] ||
                 ([values[NSURLIsDirectoryKey] boolValue] && ![values[NSURLVolumeIsLocalKey] boolValue]) ) {
@@ -111,9 +129,11 @@ bool PasteboardSupport::CoordinateReading(NSArray<NSURL *> *_urls, const VFSCanc
         if( _cancel_checker != nullptr && _cancel_checker() )
             return false;
         if( !url.isFileURL )
-            continue;
+            return false;
+        // Retry must inspect the current sources, not a cached NSURL snapshot from the previous attempt.
+        [url removeAllCachedResourceValues];
         NSDictionary<NSURLResourceKey, id> *const values = [url resourceValuesForKeys:keys error:nil];
-        if( values == nil ) {
+        if( !HasRequiredMetadata(values) ) {
             Log::Warn("Could not inspect a selected file for coordinated reading");
             return false;
         }
