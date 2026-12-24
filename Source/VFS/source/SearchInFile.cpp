@@ -247,8 +247,7 @@ SearchInFile::Response SearchInFile::SearchText(uint64_t *_offset, uint64_t *_by
                                       (m_Position >= cur_win_pos + kWholePhraseLeftContextBytes);
         const bool can_reuse_window =
             m_File.Window() != nullptr && cur_win_pos <= file_size - window_size && cur_win_pos >= min_window_pos &&
-            m_Position >= cur_win_pos &&
-            m_Position < cur_win_pos + window_size && has_left_context &&
+            m_Position >= cur_win_pos && m_Position < cur_win_pos + window_size && has_left_context &&
             (cur_win_pos + window_size >= file_size || (cur_win_pos + window_size - m_Position) > effective_overlap);
 
         size_t left_window_gap = 0;
