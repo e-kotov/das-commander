@@ -797,10 +797,10 @@ NSString *BatchRenamingScheme::DoSearchReplace(const ReplaceOptions &_opts, NSSt
     }
     else if( _opts.use_regexp ) {
         const NSRegularExpressionOptions rx_opts = _opts.case_sensitive ? 0 : NSRegularExpressionCaseInsensitive;
-        NSRegularExpression *const regex =
-            [NSRegularExpression regularExpressionWithPattern:_opts.search_for options:rx_opts error:nullptr];
-        if( regex == nil )
-            return _source;
+        NSRegularExpression *const regex = [NSRegularExpression regularExpressionWithPattern:_opts.search_for
+                                                                                     options:rx_opts
+                                                                                       error:nullptr];
+        // If the pattern is invalid, messaging the nil regex yields no match.
         NSTextCheckingResult *const match = [regex firstMatchInString:_source options:0 range:range];
         if( match != nil ) {
             NSString *const replacement = [regex replacementStringForResult:match
