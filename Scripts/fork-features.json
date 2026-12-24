@@ -220,6 +220,11 @@
     ],
     "manual": "Close Volume Information using OK and the window close control where available; reopen it and confirm updates resume. In Connect to Server use Control+A/I/X/E, close the sheet, reopen it, and verify those shortcuts still act on the current sheet."
   },
+  "Batch Rename first-match regular expressions": {
+    "tests": [
+      "Source/Operations/tests/BatchRenaming_UT.mm"
+    ]
+  },
   "External NSFileViewer reveal": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"
