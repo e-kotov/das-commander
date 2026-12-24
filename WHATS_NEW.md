@@ -4,6 +4,8 @@
 
 - Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
 
+- Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.
+
 - Archive editing: keep the archive view and reader cache consistent after a completed edit, including
   late cancellation. Adapted from Nimble Commander-Fork.
 

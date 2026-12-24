@@ -7,6 +7,11 @@
     ],
     "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents. Cause preparation to fail, check Retry repeats the preparation and Abort stops without writing or moving any files; cancel during preparation and check ordinary empty files, internal copy/move and drag links still behave as before."
   },
+  "Configuration persistence and callback lifetime": {
+    "tests": [
+      "Source/Config/tests/ConfigConcurrency_UT.cpp"
+    ]
+  },
   "File content search and whole-phrase boundaries": {
     "tests": [
       "Source/VFS/tests/SearchInFile_UT.cpp"
