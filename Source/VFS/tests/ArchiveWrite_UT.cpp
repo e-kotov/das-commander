@@ -454,10 +454,8 @@ TEST_CASE(PREFIX "Cancellation during commit leaves original archive intact with
 TEST_CASE(PREFIX "An old open reader cannot rejoin the cache after a commit")
 {
     const TestDir dir;
-    const std::string arc_path = CreateSeedArchive(dir.directory,
-                                                   "generation.zip",
-                                                   TestArcFormat::Zip,
-                                                   {{"a.txt", "old a"}, {"b.txt", "b"}, {"c.txt", "c"}, {"d.txt", "d"}});
+    const std::vector<SeedEntry> entries = {{"a.txt", "old a"}, {"b.txt", "b"}, {"c.txt", "c"}, {"d.txt", "d"}};
+    const std::string arc_path = CreateSeedArchive(dir.directory, "generation.zip", TestArcFormat::Zip, entries);
     auto host = std::make_shared<ArchiveHost>(arc_path, TestEnv().vfs_native);
     const auto old = host->CreateFile("/a.txt").value();
     REQUIRE(old->Open(VFSFlags::OF_Read));
