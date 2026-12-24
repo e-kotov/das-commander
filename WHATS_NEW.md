@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Archive editing: keep the archive view and reader cache consistent after a completed edit, including
+  late cancellation. Adapted from Nimble Commander-Fork.
+
 - Improved syntax highlighter reliability by rejecting incomplete replies and cancelling invalid connections during cleanup. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
 
 - Fixed Batch Rename regular expression capture groups when replacing only the first match. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/2998dd1feeccfee3c2dd901121370a8ddd079f99).
