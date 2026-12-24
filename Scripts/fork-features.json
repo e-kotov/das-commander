@@ -89,7 +89,8 @@
   },
   "Archive editing": {
     "tests": [
-      "Source/VFS/tests/ArchiveUpdater_UT.cpp"
+      "Source/VFS/tests/ArchiveUpdater_UT.cpp",
+      "Source/VFS/tests/ArchiveWrite_UT.cpp"
     ],
     "manual": "With archive editing enabled, open an entry from a test ZIP in an external editor, save it, and verify that the edited entry appears in the rebuilt ZIP."
   },
