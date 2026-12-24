@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <Viewer/PreviewTiming.h>
+#include <Viewer/QuickLookMountRelease.h>
 
 namespace ViewerPreviewTimingTests {
 using namespace nc::viewer;
@@ -31,6 +32,29 @@ TEST_CASE("A stale open hands over to the newest file without an extra wait")
     CHECK(FollowRetryDelay(false, 30ms) == 70ms);
     CHECK(FollowRetryDelay(false, 100ms) == 0ns);
     CHECK(FollowRetryDelay(false, 1s) == 0ns);
+}
+
+TEST_CASE("Unmount releases displayed Quick Look content without cancelling a different request")
+{
+    using Release = QuickLookMountRelease;
+    constexpr std::string_view mount = "/Volumes/Sample";
+    constexpr std::string_view on_volume = "/Volumes/Sample/a.pdf";
+    constexpr std::string_view other = "/tmp/b.pdf";
+    CHECK(QuickLookReleaseForMount(on_volume, other, mount) == Release::DisplayedOnly);
+    CHECK(QuickLookReleaseForMount(on_volume, "", "/Volumes/Sample/") == Release::DisplayedOnly);
+    CHECK(QuickLookReleaseForMount(other, on_volume, mount) == Release::PendingAndDisplayed);
+    CHECK(QuickLookReleaseForMount(on_volume, "/Volumes/Sample/c.pdf", mount) == Release::PendingAndDisplayed);
+    CHECK(QuickLookReleaseForMount("/Volumes/Sample Other/a.pdf", other, mount) == Release::Keep);
+    CHECK(QuickLookReleaseForMount("", "", mount) == Release::Keep);
+}
+
+TEST_CASE("Gallery reattachment replays unchanged selection and ignores detached or empty panels")
+{
+    CHECK(QuickLookGalleryReplayCursor(true, true, 3) == 3);
+    CHECK_FALSE(QuickLookGalleryReplayCursor(false, true, 3).has_value());
+    CHECK(QuickLookGalleryReplayCursor(true, true, 3) == 3);
+    CHECK_FALSE(QuickLookGalleryReplayCursor(true, false, 3).has_value());
+    CHECK_FALSE(QuickLookGalleryReplayCursor(true, true, -1).has_value());
 }
 
 } // namespace ViewerPreviewTimingTests

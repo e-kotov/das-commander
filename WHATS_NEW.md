@@ -4,6 +4,12 @@
 
 - Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.
 
+- Archive editing: keep the archive view and reader cache consistent after a completed edit, including
+  late cancellation. Adapted from Nimble Commander-Fork.
+
+- Fixed word-boundary checks, Unicode offsets, and repeated file content searches across read-window boundaries. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/9859d3fdfaf7b3a6b6904f8a05b4853ad3babd95) and its [follow-up audit fixes](https://github.com/cfanmaoli/nimble-commander/commit/2998dd1feeccfee3c2dd901121370a8ddd079f99).
+- Floating Quick Look and Gallery release the displayed preview when its volume is ejected, even while a different file is loading. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
+
 - Improved syntax highlighter reliability by rejecting incomplete replies and cancelling invalid connections during cleanup. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
 
 - Fixed Batch Rename regular expression capture groups when replacing only the first match. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/2998dd1feeccfee3c2dd901121370a8ddd079f99).

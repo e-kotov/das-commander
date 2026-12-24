@@ -6,6 +6,8 @@
 #include <Utility/NativeFSManager.h>
 #include <Utility/StringExtras.h>
 #include <Utility/PathManip.h>
+#include <Utility/ObjCpp.h>
+#include <Viewer/QuickLookMountRelease.h>
 #include <Base/dispatch_cpp.h>
 #include <Base/mach_time.h>
 #include <Quartz/Quartz.h>
@@ -23,18 +25,6 @@ static dispatch_queue_t GalleryVFSSerialQueue() noexcept
     static dispatch_queue_t q =
         dispatch_queue_create("com.magnumbytes.NimbleCommander.GalleryVFS", DISPATCH_QUEUE_SERIAL);
     return q;
-}
-
-static bool IsGalleryPathUnderMount(std::string_view _path, std::string_view _mount) noexcept
-{
-    if( _path.empty() || _mount.empty() )
-        return false;
-    while( _mount.size() > 1 && _mount.back() == '/' )
-        _mount.remove_suffix(1);
-    if( _mount == "/" )
-        return _path.starts_with('/');
-    return _path == _mount ||
-           (_path.size() > _mount.size() && _path.starts_with(_mount) && _path[_mount.size()] == '/');
 }
 
 static NSImage *FallbackIconForItem(const VFSListingItem &_item)
@@ -156,6 +146,19 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
     m_PinnedVFSPath = std::move(next_path);
 }
 
+- (void)clearPreview
+{
+    m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel);
+    m_CurrentPath.clear();
+    m_CurrentHost.reset();
+    m_QLView.previewItem = nil;
+    m_QLView.hidden = true;
+    m_FallbackImageView.image = nil;
+    m_FallbackImageView.hidden = true;
+    [self updatePinnedVFSURL:nil];
+    m_CurrentPreviewIsHazardous = false;
+}
+
 - (void)volumeWillUnmount:(NSNotification *)_notification
 {
     dispatch_assert_main_queue();
@@ -163,13 +166,14 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
     if( mount_ns == nil )
         return;
     const auto host = m_CurrentHost.lock();
-    if( !host || !host->IsNativeFS() )
-        return;
-    const std::string mount_path = mount_ns.fileSystemRepresentationSafe;
-    if( IsGalleryPathUnderMount(m_CurrentPath.native(), mount_path) ) {
-        m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel);
-        m_CurrentPath.clear();
-        m_CurrentHost.reset();
+    NSURL *const url = nc::objc_cast<NSURL>(m_QLView.previewItem);
+    const char *const shown = url.isFileURL ? url.fileSystemRepresentation : nullptr;
+    const auto release = nc::viewer::QuickLookReleaseForMount(shown ? shown : "",
+                                                              host && host->IsNativeFS() ? m_CurrentPath.native() : "",
+                                                              mount_ns.fileSystemRepresentationSafe);
+    if( release == nc::viewer::QuickLookMountRelease::PendingAndDisplayed )
+        [self clearPreview];
+    else if( release == nc::viewer::QuickLookMountRelease::DisplayedOnly ) {
         m_QLView.previewItem = nil;
         [self updatePinnedVFSURL:nil];
         m_CurrentPreviewIsHazardous = false;
@@ -480,20 +484,15 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
 - (void)viewDidMoveToSuperview
 {
     [super viewDidMoveToSuperview];
-    m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel); // Better safe than sorry
-    if( self.superview == nil ) {
-        m_CurrentPath.clear();
-        m_CurrentHost.reset();
-        m_QLView.previewItem = nil;
-        [self updatePinnedVFSURL:nil];
-        m_CurrentPreviewIsHazardous = false;
-    }
+    if( self.superview == nil )
+        [self clearPreview];
 }
 
 - (void)viewDidMoveToWindow
 {
     [super viewDidMoveToWindow];
-    m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel); // Better safe than sorry
+    if( self.window == nil )
+        [self clearPreview];
 }
 
 - (void)setBackgroundColor:(NSColor *)_background_color

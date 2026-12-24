@@ -176,7 +176,7 @@ struct ArchiveHost::Impl {
     uint32_t m_TotalFiles = 0;
     uint32_t m_TotalDirs = 0;
     uint32_t m_TotalRegs = 0;
-    uint32_t m_LastItemUID = 0;
+    std::atomic<uint32_t> m_LastItemUID{0};
     uint32_t m_TotalArchiveHeaders = 0;
     uint64_t m_ArchivedFilesTotalSize = 0;
 
@@ -189,6 +189,7 @@ struct ArchiveHost::Impl {
 
     std::vector<std::unique_ptr<arc::State>> m_States;
     std::mutex m_StatesLock;
+    std::atomic<uint64_t> m_ArchiveGeneration{1};
 
     struct stat m_SrcFileStat{};
     arc::ArchiveFormatInfo m_FormatInfo;
@@ -430,6 +431,7 @@ std::expected<void, Error> ArchiveHost::ReloadUnlocked(const VFSCancelChecker &_
 
     {
         const std::lock_guard<std::mutex> states_lock(I->m_StatesLock);
+        I->m_ArchiveGeneration.fetch_add(1, std::memory_order_acq_rel);
         I->m_States.clear();
     }
 
@@ -445,14 +447,17 @@ std::expected<void, Error> ArchiveHost::ReloadUnlocked(const VFSCancelChecker &_
     I->m_TotalFiles = 0;
     I->m_TotalDirs = 0;
     I->m_TotalRegs = 0;
-    I->m_LastItemUID = 0;
+    I->m_LastItemUID.store(0, std::memory_order_release);
     I->m_TotalArchiveHeaders = 0;
     I->m_ArchivedFilesTotalSize = 0;
     I->m_NeedsPathResolving = false;
 
     const auto rc = DoInit(_cancel_checker);
-    if( !rc )
+    if( !rc ) {
+        I->m_FormatInfo.editable = false;
+        I->m_SrcFileStat = {};
         return rc;
+    }
 
     // An emptied archive (e.g. empty TAR) may report ARCHIVE_FORMAT_EMPTY on re-open; retain its
     // original container format so the user can add entries back into it.
@@ -643,7 +648,7 @@ std::expected<void, Error> ArchiveHost::ReadArchiveListing()
     }
 
     I->m_TotalArchiveHeaders = aruid;
-    I->m_LastItemUID = aruid > 0 ? aruid - 1 : 0;
+    I->m_LastItemUID.store(aruid > 0 ? aruid - 1 : 0, std::memory_order_release);
 
     UpdateDirectorySize(I->m_PathToDir["/"], "/");
 
@@ -1219,9 +1224,13 @@ void ArchiveHost::CommitState(std::unique_ptr<arc::State> _state)
     if( !_state )
         return;
 
+    // Only cache readers from the current archive generation; an open file may outlive a commit.
+    const std::lock_guard<std::mutex> lock(I->m_StatesLock);
+    if( _state->Generation() != I->m_ArchiveGeneration.load(std::memory_order_acquire) )
+        return;
+
     // will throw away archives positioned at last item - they are useless
-    if( _state->UID() < I->m_LastItemUID ) {
-        const std::lock_guard<std::mutex> lock(I->m_StatesLock);
+    if( _state->UID() < I->m_LastItemUID.load(std::memory_order_acquire) ) {
         I->m_States.emplace_back(std::move(_state));
 
         if( I->m_States.size() > 32 ) { // purge the latest one
@@ -1300,26 +1309,40 @@ private:
 
 std::expected<std::unique_ptr<arc::State>, Error> ArchiveHost::ArchiveStateForItem(const char *_filename)
 {
-    const uint32_t requested_item = ItemUID(_filename);
-    if( requested_item == 0 )
-        return std::unexpected(Error{Error::POSIX, ENOENT});
-
-    return ArchiveStateForUID(requested_item);
+    uint32_t requested_item = 0;
+    uint64_t generation = 0;
+    {
+        const std::shared_lock lock(I->m_IndexLock);
+        requested_item = ItemUIDUnlocked(_filename);
+        generation = I->m_ArchiveGeneration.load(std::memory_order_acquire);
+    }
+    return ArchiveStateForUID(requested_item, generation);
 }
 
 std::expected<std::unique_ptr<arc::State>, Error> ArchiveHost::ArchiveStateForUID(const uint32_t _requested_item)
 {
+    return ArchiveStateForUID(_requested_item, 0);
+}
+
+std::expected<std::unique_ptr<arc::State>, Error> ArchiveHost::ArchiveStateForUID(const uint32_t _requested_item,
+                                                                                  const uint64_t _generation)
+{
     if( _requested_item == 0 )
         return std::unexpected(Error{Error::POSIX, ENOENT});
 
-    auto state = ClosestState(_requested_item);
+    std::unique_ptr<arc::State> state;
+    VFSFilePtr ar_file;
+    uint64_t archive_gen = 0;
+    {
+        const std::shared_lock lock(I->m_IndexLock);
+        archive_gen = I->m_ArchiveGeneration.load(std::memory_order_acquire);
+        if( _generation != 0 && _generation != archive_gen )
+            return std::unexpected(Error{Error::POSIX, ESTALE});
+        state = ClosestState(_requested_item);
+        ar_file = I->m_ArFile;
+    }
 
     if( !state ) {
-        VFSFilePtr ar_file;
-        {
-            const std::shared_lock lock(I->m_IndexLock);
-            ar_file = I->m_ArFile;
-        }
         if( !ar_file )
             return std::unexpected(Error{Error::POSIX, EIO});
 
@@ -1328,6 +1351,8 @@ std::expected<std::unique_ptr<arc::State>, Error> ArchiveHost::ArchiveStateForUI
         // bad-bad design decision, need to refactor this later
         if( const auto wrapping = std::dynamic_pointer_cast<VFSSeqToRandomROWrapperFile>(ar_file) )
             file = wrapping->Share();
+        else if( ar_file->IsOpened() && ar_file->GetReadParadigm() == VFSFile::ReadParadigm::Random )
+            file = std::make_shared<SharedRandomReadFile>(ar_file);
         else
             file = ar_file->Clone();
 
@@ -1346,6 +1371,7 @@ std::expected<std::unique_ptr<arc::State>, Error> ArchiveHost::ArchiveStateForUI
         }
 
         auto new_state = std::make_unique<arc::State>(file, SpawnLibarchive());
+        new_state->SetGeneration(archive_gen);
 
         const int res = new_state->Open();
         if( res < 0 ) {
@@ -1383,8 +1409,10 @@ std::expected<ArchiveHost::OpenReadTarget, Error> ArchiveHost::OpenItemForReadin
                                                                                   const unsigned long _open_flags)
 {
     uint32_t target_uid = 0;
+    uint64_t generation = 0;
     {
         const std::shared_lock lock(I->m_IndexLock);
+        generation = I->m_ArchiveGeneration.load(std::memory_order_acquire);
 
         if( I->m_Overlay ) {
             auto norm = arc::NormalizeArchivePath(_path);
@@ -1428,7 +1456,7 @@ std::expected<ArchiveHost::OpenReadTarget, Error> ArchiveHost::OpenItemForReadin
         }
     }
 
-    auto state_exp = ArchiveStateForUID(target_uid);
+    auto state_exp = ArchiveStateForUID(target_uid, generation);
     if( !state_exp )
         return std::unexpected(state_exp.error());
     return OpenReadTarget{std::move(*state_exp)};
@@ -2335,11 +2363,11 @@ std::expected<void, Error> ArchiveHost::CommitOverlayLocked(const VFSCancelCheck
     if( const auto commit_parent_rc = parent_batch.Commit(_cancel_checker); !commit_parent_rc )
         return commit_parent_rc;
 
-    // Atomically reload the in-memory index from the newly committed archive.
+    // The parent commit succeeded. Reload even if cancellation arrives after the replacement.
     {
         const std::unique_lock index_lock(I->m_IndexLock);
         I->m_Overlay.reset();
-        if( const auto rc = ReloadUnlocked(_cancel_checker); !rc )
+        if( const auto rc = ReloadUnlocked({}); !rc )
             return rc;
     }
 
