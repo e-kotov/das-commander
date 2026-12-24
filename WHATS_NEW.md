@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Archive editing: keep the archive view and reader cache consistent after a completed edit, including
+  late cancellation. Adapted from Nimble Commander-Fork.
+
 - Floating Quick Look and Gallery release the displayed preview when its volume is ejected, even while a different file is loading. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
 
 - Improved syntax highlighter reliability by rejecting incomplete replies and cancelling invalid connections during cleanup. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).

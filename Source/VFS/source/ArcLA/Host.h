@@ -193,6 +193,8 @@ private:
 
     std::expected<void, Error> DoInit(const VFSCancelChecker &_cancel_checker);
     std::expected<void, Error> ReloadUnlocked(const VFSCancelChecker &_cancel_checker);
+    std::expected<std::unique_ptr<arc::State>, Error> ArchiveStateForUID(uint32_t _requested_item,
+                                                                         uint64_t _generation);
     const class VFSArchiveHostConfiguration &Config() const;
 
     std::expected<void, Error> ReadArchiveListing();

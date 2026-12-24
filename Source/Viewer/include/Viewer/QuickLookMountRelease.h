@@ -1,12 +1,13 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
 namespace nc::viewer {
 
-enum class QuickLookMountRelease {
+enum class QuickLookMountRelease : std::uint8_t {
     Keep,
     DisplayedOnly,
     PendingAndDisplayed
