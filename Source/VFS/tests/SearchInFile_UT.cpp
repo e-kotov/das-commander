@@ -568,6 +568,57 @@ TEST_CASE(PREFIX "Whole-phrase search handles overlapping rejections and window 
         CHECK(search.IsEOF());
     }
 
+    SECTION("Enable whole phrase after ordinary search advanced a sequential window")
+    {
+        std::string haystack(64, ' ');
+        haystack += "a cat ";
+        haystack.append(64, ' ');
+        const auto mem_file = std::make_shared<SequentialMemReadOnlyFile>("", nullptr, haystack);
+        REQUIRE(mem_file->Open(VFSFlags::OF_Read));
+        FileWindow fw{mem_file, 64};
+
+        SearchInFile search{fw};
+        search.ToggleTextSearch(CFSTR("a"), Encoding::ENCODING_UTF8);
+        const auto first = search.Search();
+        REQUIRE(first.response == SearchInFile::Response::Found);
+        CHECK(first.location->offset == 64);
+
+        // The previous physical window ended with the space at 63. Its retained boundary
+        // lets a new whole-phrase search at the exact stream window start find this match.
+        search.MoveCurrentPosition(64);
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        const auto boundary_hit = search.Search();
+        REQUIRE(boundary_hit.response == SearchInFile::Response::Found);
+        CHECK(boundary_hit.location->offset == 64);
+
+        search.ToggleTextSearch(CFSTR("cat"), Encoding::ENCODING_UTF8);
+        const auto res = search.Search();
+        REQUIRE(res.response == SearchInFile::Response::Found);
+        CHECK(res.location->offset == 66);
+        CHECK(res.location->bytes_len == 3);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
+    }
+
+    SECTION("Unknown initial left boundary does not hide a later whole phrase in a stream")
+    {
+        const std::string haystack = std::string(64, ' ') + "cat cat " + std::string(64, ' ');
+        const auto mem_file = std::make_shared<SequentialMemReadOnlyFile>("", nullptr, haystack);
+        REQUIRE(mem_file->Open(VFSFlags::OF_Read));
+        FileWindow fw{mem_file, 64, 64};
+
+        SearchInFile search{fw};
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        search.ToggleTextSearch(CFSTR("cat"), Encoding::ENCODING_UTF8);
+
+        const auto res = search.Search();
+        REQUIRE(res.response == SearchInFile::Response::Found);
+        CHECK(res.location->offset == 68);
+        CHECK(res.location->bytes_len == 3);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
+    }
+
     SECTION("Sequential option change can consume retained lookahead")
     {
         std::string haystack(128, ' ');

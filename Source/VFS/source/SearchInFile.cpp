@@ -30,6 +30,29 @@ std::optional<std::string> ExtractPureAsciiNeedle(CFStringRef _str)
     return out;
 }
 
+size_t AvailableSequentialStart(size_t _requested, size_t _current, size_t _cache_pos, size_t _cache_size)
+{
+    if( _requested >= _current )
+        return _requested;
+    const bool contiguous_cache = _cache_size != 0 && _cache_pos <= _current && _current - _cache_pos <= _cache_size;
+    return std::max(_requested, contiguous_cache ? _cache_pos : _current);
+}
+
+// A sequential reader may already have discarded the leftmost bytes before whole-phrase mode
+// is enabled. Reject only a candidate whose own preceding character cannot be classified.
+bool HasUnknownLeftBoundary(const uint8_t *_bytes, size_t _match_start, utility::Encoding _encoding)
+{
+    if( _match_start == 0 )
+        return true;
+    if( _encoding == utility::Encoding::ENCODING_UTF8 && _match_start < 4 )
+        return std::all_of(_bytes, _bytes + _match_start, [](uint8_t _ch) { return (_ch & 0xC0) == 0x80; });
+    if( utility::BytesForCodeUnit(_encoding) == 2 && _match_start == 2 ) {
+        const uint8_t high_byte = _encoding == utility::Encoding::ENCODING_UTF16LE ? _bytes[1] : _bytes[0];
+        return high_byte >= 0xDC && high_byte <= 0xDF;
+    }
+    return false;
+}
+
 // A window may end partway through the character immediately after a whole phrase.
 bool HasIncompleteBoundaryCharacter(const uint8_t *_bytes, size_t _size, utility::Encoding _encoding)
 {
@@ -277,10 +300,17 @@ SearchInFile::Response SearchInFile::SearchText(uint64_t *_offset, uint64_t *_by
 
         if( m_SearchOptionsBits.find_whole_phrase ) {
             const size_t aligned_position = m_Position + (is_utf16 && ((m_Position & 1) == 1) ? 1 : 0);
-            const size_t anchor =
+            size_t anchor =
                 aligned_position > kWholePhraseContextBytes ? aligned_position - kWholePhraseContextBytes : size_t{0};
             const size_t cache_pos = m_WholePhraseBytesPos;
             const size_t cache_size = m_WholePhraseBytes.size();
+            if( m_File.File()->GetReadParadigm() == VFSFile::ReadParadigm::Sequential && anchor < m_File.WindowPos() ) {
+                // A previous ordinary search may have advanced the stream before whole-phrase mode was enabled.
+                // Keep whatever preceding bytes remain available, without requiring the maximal lookbehind.
+                anchor = AvailableSequentialStart(anchor, m_File.WindowPos(), cache_pos, cache_size);
+                if( anchor > m_Position )
+                    return Response::IOErr; // the requested start itself was discarded
+            }
             const bool can_reuse =
                 !reload_whole_phrase && cache_size != 0 && cache_pos <= anchor && cache_pos <= file_size &&
                 cache_size <= file_size - cache_pos && m_Position - cache_pos < cache_size &&
@@ -318,6 +348,17 @@ SearchInFile::Response SearchInFile::SearchText(uint64_t *_offset, uint64_t *_by
                                     window_size - (m_Position - cur_win_pos) > effective_overlap);
             if( !can_reuse ) {
                 const size_t window_pos = std::min<size_t>(m_Position, file_size - window_size);
+                if( m_File.File()->GetReadParadigm() == VFSFile::ReadParadigm::Sequential &&
+                    window_pos > cur_win_pos ) {
+                    // Preserve the preceding few raw bytes before discarding them. This is only
+                    // boundary context for a later option change; ASCII scans still use FileWindow directly.
+                    const size_t requested =
+                        window_pos > kWholePhraseContextBytes ? window_pos - kWholePhraseContextBytes : size_t{0};
+                    const size_t context = AvailableSequentialStart(
+                        requested, cur_win_pos, m_WholePhraseBytesPos, m_WholePhraseBytes.size());
+                    if( !LoadWholePhraseWindow(context, window_pos - context, file_size) )
+                        return Response::IOErr;
+                }
                 // Alignment is handled while decoding; do not seek backwards merely for UTF-16 alignment.
                 if( !m_File.MoveWindow(window_pos) )
                     return Response::IOErr;
@@ -424,6 +465,11 @@ SearchInFile::Response SearchInFile::SearchText(uint64_t *_offset, uint64_t *_by
             const size_t match_end_byte =
                 match_end < m_DecodedBufferSize ? m_DecodedBufferIndx[match_end] : decoded_byte_limit;
             const size_t match_start_byte = m_DecodedBufferIndx[result.location];
+            if( m_SearchOptionsBits.find_whole_phrase && active_win_pos + decode_start != 0 &&
+                HasUnknownLeftBoundary(window + decode_start, match_start_byte, m_TextSearchEncoding) ) {
+                search_loc = result.location + 1;
+                continue;
+            }
             if( m_SearchOptionsBits.find_whole_phrase && match_end_byte - match_start_byte > physical_window_size ) {
                 // The logical window's extra bytes are boundary context, not additional needle capacity.
                 search_loc = result.location + 1;
