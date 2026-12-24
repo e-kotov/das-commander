@@ -119,7 +119,8 @@
   },
   "Internal Viewer placement and Highlighter identity": {
     "tests": [
-      "Source/Viewer/tests/hlClient_UT.cpp"
+      "Source/Viewer/tests/hlClient_UT.cpp",
+      "Source/Viewer/tests/HighlighterReply_UT.cpp"
     ],
     "manual": "After opening a previous build or a different Nimble Commander fork, use Command > Viewer on a source file and check that syntax highlighting works without a macOS app-data prompt. In Settings > Viewer select Opposite panel, open the Viewer from the left and right panels, move quickly between files and folders, and check that the latest supported file is shown. Close the Viewer with the close button and with the Viewer shortcut. Switch back to Same window or Separate window and check those modes too."
   },
