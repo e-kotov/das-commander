@@ -58,10 +58,7 @@ struct TestStorage final : nc::config::OverwritesStorage {
         data = std::string{_json};
     }
 
-    void SetExternalChangeCallback(std::function<void()> _callback) override
-    {
-        on_change = std::move(_callback);
-    }
+    void SetExternalChangeCallback(std::function<void()> _callback) override { on_change = std::move(_callback); }
 };
 
 struct BlockingStorage final : nc::config::OverwritesStorage {
@@ -301,8 +298,7 @@ TEST_CASE("File config storage observes distinct modification times within one s
             out << _json;
             REQUIRE(out.good());
         }
-        const timespec times[] = {{.tv_sec = 1700000000, .tv_nsec = _nsec},
-                                 {.tv_sec = 1700000000, .tv_nsec = _nsec}};
+        const timespec times[] = {{.tv_sec = 1700000000, .tv_nsec = _nsec}, {.tv_sec = 1700000000, .tv_nsec = _nsec}};
         REQUIRE(::utimensat(AT_FDCWD, file.c_str(), times, 0) == 0);
     };
 
