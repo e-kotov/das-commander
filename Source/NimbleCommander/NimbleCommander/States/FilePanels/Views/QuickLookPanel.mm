@@ -110,9 +110,9 @@ static dispatch_queue_t QuickLookPanelVFSSerialQueue() noexcept
         return;
     const auto host = m_CurrentHost.lock();
     const char *const shown = m_URL.isFileURL ? m_URL.fileSystemRepresentation : nullptr;
-    const auto release = nc::viewer::QuickLookReleaseForMount(shown ? shown : "",
-                                                              host && host->IsNativeFS() ? m_CurrentPath : "",
-                                                              mount_ns.fileSystemRepresentationSafe);
+    const std::string mount_path = mount_ns.fileSystemRepresentationSafe;
+    const auto pending = host && host->IsNativeFS() ? std::string_view{m_CurrentPath} : std::string_view{};
+    const auto release = nc::viewer::QuickLookReleaseForMount(shown ? shown : "", pending, mount_path);
     if( release == nc::viewer::QuickLookMountRelease::PendingAndDisplayed ) {
         [self clearPreview];
     }
