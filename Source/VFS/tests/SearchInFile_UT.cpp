@@ -16,6 +16,21 @@ using nc::vfs::FileWindow;
 using nc::vfs::GenericMemReadOnlyFile;
 using nc::vfs::SearchInFile;
 
+class SequentialMemReadOnlyFile final : public GenericMemReadOnlyFile
+{
+public:
+    using GenericMemReadOnlyFile::GenericMemReadOnlyFile;
+    ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
+    std::expected<size_t, nc::Error> ReadAt(off_t, void *, size_t) override
+    {
+        return std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP});
+    }
+    std::expected<uint64_t, nc::Error> Seek(off_t, int) override
+    {
+        return std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP});
+    }
+};
+
 static FileWindow MakeFileWindow(std::string_view _data);
 
 TEST_CASE(PREFIX "Throws if FileWindow is not open")
@@ -279,7 +294,8 @@ TEST_CASE(PREFIX "Whole-phrase search handles overlapping rejections and window 
         CHECK(res1.location->bytes_len == 5);
 
         const auto res2 = search.Search();
-        CHECK(res2.response != SearchInFile::Response::Found);
+        CHECK(res2.response == SearchInFile::Response::EndOfFile);
+        CHECK(search.IsEOF());
     }
 
     SECTION("Previous match does not hide left word boundary on window reuse")
@@ -295,7 +311,8 @@ TEST_CASE(PREFIX "Whole-phrase search handles overlapping rejections and window 
         CHECK(res1.location->bytes_len == 3);
 
         const auto res2 = search.Search();
-        CHECK(res2.response != SearchInFile::Response::Found);
+        CHECK(res2.response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
     }
 
     SECTION("Repeated hits across a 64 KiB buffer are all found at exact offsets")
@@ -318,7 +335,8 @@ TEST_CASE(PREFIX "Whole-phrase search handles overlapping rejections and window 
             CHECK(res.location->offset == i * kStride);
             CHECK(res.location->bytes_len == 6);
         }
-        CHECK(search.Search().response != SearchInFile::Response::Found);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
     }
 
     SECTION("Left word boundary before 64-byte window prevents false positive")
@@ -340,7 +358,8 @@ TEST_CASE(PREFIX "Whole-phrase search handles overlapping rejections and window 
         REQUIRE(res1.response == SearchInFile::Response::Found);
         CHECK(res1.location->offset == 81);
         CHECK(res1.location->bytes_len == 3);
-        CHECK(search.Search().response != SearchInFile::Response::Found);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
     }
 
     SECTION("4-byte UTF-8 boundary character straddling 64-byte window")
@@ -469,6 +488,114 @@ TEST_CASE(PREFIX "Whole-phrase search handles overlapping rejections and window 
         REQUIRE(res.response == SearchInFile::Response::Found);
         CHECK(res.location->offset == 81);
         CHECK(res.location->bytes_len == 3);
+    }
+
+    SECTION("Cancellation during a rejected match preserves the next valid hit")
+    {
+        auto fw = MakeFileWindow("hellohello hello");
+        SearchInFile search{fw};
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        search.ToggleTextSearch(CFSTR("hello"), Encoding::ENCODING_UTF8);
+
+        int checks = 0;
+        CHECK(search.Search([&] { return ++checks == 3; }).response == SearchInFile::Response::Canceled);
+        const auto res = search.Search();
+        REQUIRE(res.response == SearchInFile::Response::Found);
+        CHECK(res.location->offset == 11);
+        CHECK(res.location->bytes_len == 5);
+    }
+
+    SECTION("Whole phrase filling the physical window has a following boundary")
+    {
+        const std::string needle(64, 'a');
+        const std::string haystack = needle + std::string(65, ' ');
+        const auto mem_file = std::make_shared<GenericMemReadOnlyFile>("", nullptr, haystack);
+        REQUIRE(mem_file->Open(VFSFlags::OF_Read));
+        FileWindow fw{mem_file, 64};
+
+        SearchInFile search{fw};
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        const auto needle_cf = CFString(needle);
+        search.ToggleTextSearch(*needle_cf, Encoding::ENCODING_UTF8);
+
+        const auto res = search.Search();
+        REQUIRE(res.response == SearchInFile::Response::Found);
+        CHECK(res.location->offset == 0);
+        CHECK(res.location->bytes_len == 64);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
+    }
+
+    SECTION("Near-full match with one preceding byte retains both boundaries")
+    {
+        const std::string needle(63, 'a');
+        const std::string haystack = " " + needle + std::string(65, ' ');
+        const auto mem_file = std::make_shared<GenericMemReadOnlyFile>("", nullptr, haystack);
+        REQUIRE(mem_file->Open(VFSFlags::OF_Read));
+        FileWindow fw{mem_file, 64};
+
+        SearchInFile search{fw};
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        const auto needle_cf = CFString(needle);
+        search.ToggleTextSearch(*needle_cf, Encoding::ENCODING_UTF8);
+
+        const auto res = search.Search();
+        REQUIRE(res.response == SearchInFile::Response::Found);
+        CHECK(res.location->offset == 1);
+        CHECK(res.location->bytes_len == 63);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
+    }
+
+    SECTION("Rejected tail match does not rewind a sequential file")
+    {
+        const std::string needle(60, 'a');
+        const std::string haystack = "    " + needle + "b " + std::string(10, ' ') + needle + " ";
+        const auto mem_file = std::make_shared<SequentialMemReadOnlyFile>("", nullptr, haystack);
+        REQUIRE(mem_file->Open(VFSFlags::OF_Read));
+        FileWindow fw{mem_file, 64};
+
+        SearchInFile search{fw};
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        const auto needle_cf = CFString(needle);
+        search.ToggleTextSearch(*needle_cf, Encoding::ENCODING_UTF8);
+
+        const auto res = search.Search();
+        REQUIRE(res.response == SearchInFile::Response::Found);
+        CHECK(res.location->offset == 76);
+        CHECK(res.location->bytes_len == 60);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
+    }
+
+    SECTION("Sequential option change can consume retained lookahead")
+    {
+        std::string haystack(128, ' ');
+        haystack.replace(0, 1, "a");
+        haystack.replace(2, 1, "a");
+        haystack.replace(4, 1, "a");
+        const auto mem_file = std::make_shared<SequentialMemReadOnlyFile>("", nullptr, haystack);
+        REQUIRE(mem_file->Open(VFSFlags::OF_Read));
+        FileWindow fw{mem_file, 64};
+
+        SearchInFile search{fw};
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        search.ToggleTextSearch(CFSTR("a"), Encoding::ENCODING_UTF8);
+        const auto first = search.Search();
+        REQUIRE(first.response == SearchInFile::Response::Found);
+        CHECK(first.location->offset == 0);
+
+        search.SetSearchOptions(SearchInFile::Options::None);
+        const auto second = search.Search();
+        REQUIRE(second.response == SearchInFile::Response::Found);
+        CHECK(second.location->offset == 2);
+
+        search.SetSearchOptions(SearchInFile::Options::FindWholePhrase);
+        const auto third = search.Search();
+        REQUIRE(third.response == SearchInFile::Response::Found);
+        CHECK(third.location->offset == 4);
+        CHECK(search.Search().response == SearchInFile::Response::NotFound);
+        CHECK(search.IsEOF());
     }
 }
 
