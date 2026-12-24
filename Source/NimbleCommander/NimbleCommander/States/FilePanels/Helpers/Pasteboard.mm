@@ -2,8 +2,13 @@
 #include "Pasteboard.h"
 #include <VFS/VFS.h>
 #include <Utility/StringExtras.h>
+#include <optional>
 
 namespace nc::panel {
+
+static std::optional<NSInteger> g_WrittenGeneralChangeCount;
+static NSString *g_WrittenOtherPasteboardName = nil;
+static NSInteger g_WrittenOtherChangeCount = 0;
 
 bool PasteboardSupport::WriteURLSPBoard(const std::vector<VFSListingItem> &_items, NSPasteboard *_pasteboard)
 {
@@ -26,7 +31,27 @@ bool PasteboardSupport::WriteURLSPBoard(const std::vector<VFSListingItem> &_item
         return false;
 
     [_pasteboard clearContents];
-    return [_pasteboard writeObjects:urls];
+    if( ![_pasteboard writeObjects:urls] )
+        return false;
+
+    if( [_pasteboard.name isEqualToString:NSPasteboardNameGeneral] ) {
+        g_WrittenGeneralChangeCount = _pasteboard.changeCount;
+    }
+    else {
+        g_WrittenOtherPasteboardName = _pasteboard.name;
+        g_WrittenOtherChangeCount = _pasteboard.changeCount;
+    }
+    return true;
+}
+
+bool PasteboardSupport::HoldsWrittenURLs(NSPasteboard *_pasteboard)
+{
+    if( !_pasteboard )
+        return false;
+    if( [_pasteboard.name isEqualToString:NSPasteboardNameGeneral] )
+        return g_WrittenGeneralChangeCount.has_value() && _pasteboard.changeCount == *g_WrittenGeneralChangeCount;
+    return g_WrittenOtherPasteboardName != nil && [_pasteboard.name isEqualToString:g_WrittenOtherPasteboardName] &&
+           _pasteboard.changeCount == g_WrittenOtherChangeCount;
 }
 
 } // namespace nc::panel

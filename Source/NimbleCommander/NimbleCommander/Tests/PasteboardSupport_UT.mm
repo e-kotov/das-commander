@@ -1,0 +1,225 @@
+// Copyright (C) 2026 Michael Kazakov. Subject to GNU General Public License version 3.
+#include "Tests.h"
+#include <NimbleCommander/States/FilePanels/Helpers/Pasteboard.h>
+#include <Cocoa/Cocoa.h>
+#include <Operations/Copying.h>
+#include <Utility/FSEventsFileUpdateImpl.h>
+#include <Utility/NativeFSManagerImpl.h>
+#include <VFS/Native.h>
+#include <memory>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#define PREFIX "nc::panel::PasteboardSupport "
+
+using nc::panel::PasteboardSupport;
+using namespace std::literals;
+
+// Behaves like the apps which put empty placeholders onto the pasteboard and provide the actual contents only when
+// asked for a coordinated read, e.g. the clipboard of RDP clients.
+@interface NCPasteboardSupportUTPlaceholder : NSObject <NSFilePresenter>
+- (instancetype)initWithURL:(NSURL *)_url contents:(NSData *)_contents;
+@property(nonatomic) dispatch_semaphore_t gate;     // if set, the contents is provided only after it's signalled
+@property(nonatomic) dispatch_semaphore_t provided; // if set, it's signalled once the contents is provided
+@property(nonatomic, readonly) bool entered;        // true once relinquishPresentedItemToReader: has been entered
+@end
+
+@implementation NCPasteboardSupportUTPlaceholder {
+    NSURL *m_URL;
+    NSData *m_Contents;
+    NSOperationQueue *m_Queue;
+    std::atomic<bool> m_Entered{false};
+}
+@synthesize gate;
+@synthesize provided;
+
+- (bool)entered
+{
+    return m_Entered.load(std::memory_order_acquire);
+}
+
+- (instancetype)initWithURL:(NSURL *)_url contents:(NSData *)_contents
+{
+    self = [super init];
+    if( self ) {
+        m_URL = _url;
+        m_Contents = _contents;
+        m_Queue = [[NSOperationQueue alloc] init];
+        m_Queue.maxConcurrentOperationCount = 1;
+    }
+    return self;
+}
+
+- (NSURL *)presentedItemURL
+{
+    return m_URL;
+}
+
+- (NSOperationQueue *)presentedItemOperationQueue
+{
+    return m_Queue;
+}
+
+- (void)relinquishPresentedItemToReader:(void (^)(void (^_Nullable)()))_reader
+{
+    m_Entered.store(true, std::memory_order_release);
+    if( self.gate != nil )
+        dispatch_semaphore_wait(self.gate, DISPATCH_TIME_FOREVER);
+    [m_Contents writeToURL:m_URL atomically:false];
+    _reader(nil);
+    if( self.provided != nil )
+        dispatch_semaphore_signal(self.provided);
+}
+@end
+
+namespace {
+
+NSURL *URLFor(const std::filesystem::path &_path)
+{
+    return [NSURL fileURLWithFileSystemRepresentation:_path.c_str()
+                                          isDirectory:std::filesystem::is_directory(_path)
+                                        relativeToURL:nil];
+}
+
+NCPasteboardSupportUTPlaceholder *MakePlaceholder(const std::filesystem::path &_path, NSData *_contents)
+{
+    [NSData.data writeToURL:URLFor(_path) atomically:false];
+    NCPasteboardSupportUTPlaceholder *const placeholder =
+        [[NCPasteboardSupportUTPlaceholder alloc] initWithURL:URLFor(_path) contents:_contents];
+    [NSFileCoordinator addFilePresenter:placeholder];
+    return placeholder;
+}
+
+} // namespace
+
+TEST_CASE(PREFIX "CoordinateReading lets the presenters fill the placeholders before reading them")
+{
+    const TempTestDir dir;
+    NSData *const contents = [@"Hello, World!" dataUsingEncoding:NSUTF8StringEncoding];
+    NSArray *const placeholders = @[
+        MakePlaceholder(dir.directory / "first.txt", contents),
+        MakePlaceholder(dir.directory / "second.txt", contents)
+    ];
+
+    const bool done = PasteboardSupport::CoordinateReading(
+        @[URLFor(dir.directory / "first.txt"), URLFor(dir.directory / "second.txt")], [] { return false; });
+    for( NCPasteboardSupportUTPlaceholder *const placeholder in placeholders )
+        [NSFileCoordinator removeFilePresenter:placeholder];
+
+    CHECK(done);
+    CHECK(std::filesystem::file_size(dir.directory / "first.txt") == contents.length);
+    CHECK(std::filesystem::file_size(dir.directory / "second.txt") == contents.length);
+}
+
+TEST_CASE(PREFIX "CoordinateReading finds the placeholders inside the directories")
+{
+    const TempTestDir dir;
+    const auto folder = dir.directory / "folder";
+    std::filesystem::create_directories(folder / "subfolder");
+    NSData *const contents = [@"Hello, World!" dataUsingEncoding:NSUTF8StringEncoding];
+    std::vector<std::filesystem::path> paths;
+    NSMutableArray *const placeholders = [NSMutableArray array];
+    for( int i = 0; i < 20; ++i ) {
+        paths.emplace_back((i % 2 == 0 ? folder : folder / "subfolder") / std::to_string(i));
+        [placeholders addObject:MakePlaceholder(paths.back(), contents)];
+    }
+
+    const bool done = PasteboardSupport::CoordinateReading(@[URLFor(folder)], [] { return false; });
+    for( NCPasteboardSupportUTPlaceholder *const placeholder in placeholders )
+        [NSFileCoordinator removeFilePresenter:placeholder];
+
+    CHECK(done);
+    for( const auto &path : paths )
+        CHECK(std::filesystem::file_size(path) == contents.length);
+}
+
+TEST_CASE(PREFIX "CoordinateReading stops waiting once cancelled")
+{
+    const TempTestDir dir;
+    NCPasteboardSupportUTPlaceholder *const placeholder =
+        MakePlaceholder(dir.directory / "file.txt", [@"Hello, World!" dataUsingEncoding:NSUTF8StringEncoding]);
+    placeholder.gate = dispatch_semaphore_create(0);
+    placeholder.provided = dispatch_semaphore_create(0);
+
+    const auto started = std::chrono::steady_clock::now();
+    const bool done = PasteboardSupport::CoordinateReading(@[URLFor(dir.directory / "file.txt")],
+                                                           [placeholder, started] {
+                                                               return placeholder.entered ||
+                                                                      std::chrono::steady_clock::now() - started > 5s;
+                                                           });
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+
+    dispatch_semaphore_signal(placeholder.gate);
+    const auto provided = dispatch_semaphore_wait(
+        placeholder.provided, dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(10 * NSEC_PER_SEC)));
+    [NSFileCoordinator removeFilePresenter:placeholder];
+
+    CHECK_FALSE(done);
+    CHECK(elapsed < 5s);
+    CHECK(provided == 0);
+}
+
+TEST_CASE(PREFIX "ordinary empty files remain empty and pre-cancelled work stops")
+{
+    const TempTestDir dir;
+    NSURL *const url = URLFor(dir.directory / "empty");
+    REQUIRE([NSData.data writeToURL:url atomically:false]);
+    CHECK(PasteboardSupport::CoordinateReading(@[url], [] { return false; }));
+    CHECK(std::filesystem::file_size(dir.directory / "empty") == 0);
+    CHECK_FALSE(PasteboardSupport::CoordinateReading(@[url], [] { return true; }));
+    CHECK_FALSE(PasteboardSupport::CoordinateReading(@[URLFor(dir.directory / "missing")], [] { return false; }));
+}
+
+TEST_CASE(PREFIX "preflight hydrates files before copying stale listings")
+{
+    const TempTestDir source;
+    const TempTestDir destination;
+    const auto path = source.directory / "file.txt";
+    NSData *const contents = [@"clipboard payload" dataUsingEncoding:NSUTF8StringEncoding];
+    NCPasteboardSupportUTPlaceholder *const placeholder = MakePlaceholder(path, contents);
+
+    nc::utility::NativeFSManagerImpl fs_man;
+    nc::utility::FSEventsFileUpdateImpl fsevents;
+    const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
+    const auto listing = host->FetchSingleItemListing(path.native(), 0);
+    if( !listing ) {
+        [NSFileCoordinator removeFilePresenter:placeholder];
+        FAIL("Could not read the initial placeholder listing");
+    }
+    REQUIRE(listing);
+    nc::ops::CopyingOptions opts;
+    opts.docopy = true;
+    nc::ops::Copying copy({(*listing)->Item(0)}, destination.directory.native() + "/", host, opts);
+    copy.SetPreflight([url = URLFor(path)](const VFSCancelChecker &_cancel_checker) {
+        return PasteboardSupport::CoordinateReading(@[url], _cancel_checker);
+    });
+    copy.Start();
+    copy.Wait();
+    [NSFileCoordinator removeFilePresenter:placeholder];
+
+    CHECK(copy.State() == nc::ops::OperationState::Completed);
+    CHECK([[NSData dataWithContentsOfURL:URLFor(destination.directory / "file.txt")] isEqualToData:contents]);
+}
+
+TEST_CASE(PREFIX "internal URL writes are recognised until another writer changes the board")
+{
+    const TempTestDir dir;
+    NSURL *const url = URLFor(dir.directory / "file");
+    REQUIRE([NSData.data writeToURL:url atomically:false]);
+    nc::utility::NativeFSManagerImpl fs_man;
+    nc::utility::FSEventsFileUpdateImpl fsevents;
+    const auto host = std::make_shared<nc::vfs::NativeHost>(fs_man, fsevents);
+    const auto listing = host->FetchSingleItemListing((dir.directory / "file").native(), 0);
+    REQUIRE(listing);
+    NSPasteboard *const board = [NSPasteboard pasteboardWithUniqueName];
+    const bool written = PasteboardSupport::WriteURLSPBoard({(*listing)->Item(0)}, board);
+    CHECK(written);
+    CHECK(PasteboardSupport::HoldsWrittenURLs(board));
+    [board clearContents];
+    CHECK([board writeObjects:@[url]]);
+    CHECK_FALSE(PasteboardSupport::HoldsWrittenURLs(board));
+    [board releaseGlobally];
+}

@@ -11,6 +11,7 @@
 #include <Utility/StringExtras.h>
 #include <Utility/URLSecurityScopedResourceGuard.h>
 #include "PanelAux.h"
+#include "Helpers/Pasteboard.h"
 #include <Operations/Linkage.h>
 #include <Operations/Copying.h>
 #include <NimbleCommander/Core/Alert.h>
@@ -358,10 +359,15 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
         return false;
     }
 
+    const auto coordinate_reading = [urls = [_source copy]](const VFSCancelChecker &_cancel_checker) {
+        return PasteboardSupport::CoordinateReading(urls, _cancel_checker);
+    };
+
     if( operation == NSDragOperationCopy ) {
         const auto opts = MakeDefaultFileCopyOptions();
         const auto op = std::make_shared<nc::ops::Copying>(
             std::move(*source_items), _destination.Path(), _destination.Host(), opts);
+        op->SetPreflight(coordinate_reading);
         op->ObserveUnticketed(ops::Operation::NotifyAboutFinish, [urls_access_guard] {});
         AddPanelRefreshIfNecessary(m_Target, *op);
         [m_Target.mainWindowController enqueueOperation:op];
@@ -371,6 +377,7 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
         const auto opts = MakeDefaultFileMoveOptions();
         const auto op = std::make_shared<nc::ops::Copying>(
             std::move(*source_items), _destination.Path(), _destination.Host(), opts);
+        op->SetPreflight(coordinate_reading);
         op->ObserveUnticketed(ops::Operation::NotifyAboutFinish, [urls_access_guard] {});
         AddPanelRefreshIfNecessary(m_Target, *op);
         [m_Target.mainWindowController enqueueOperation:op];

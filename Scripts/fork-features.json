@@ -1,4 +1,12 @@
 {
+  "Coordinated external paste and drop": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PasteboardSupport_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/DragSender_UT.mm",
+      "Source/Operations/tests/Copying_IT.cpp"
+    ],
+    "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents, cancel during preparation, and check ordinary empty files, internal copy/move and drag links still behave as before."
+  },
   "Clickable breadcrumbs": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/PanelViewHeaderBreadcrumbs_UT.mm",
