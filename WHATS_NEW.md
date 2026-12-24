@@ -4,6 +4,10 @@
 
 - Floating Quick Look and Gallery release the displayed preview when its volume is ejected, even while a different file is loading. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
 
+- Improved syntax highlighter reliability by rejecting incomplete replies and cancelling invalid connections during cleanup. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/0abe5de689ad1ca2a42d6376fd2e8fbd6afa3d16).
+
+- Fixed Batch Rename regular expression capture groups when replacing only the first match. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/2998dd1feeccfee3c2dd901121370a8ddd079f99).
+
 - The built-in terminal now displays buffered output before reporting that the shell exited. Adapted from Nimble Commander-Fork.
 - Fixed Show in Finder from sandboxed apps when Das Commander is selected as the macOS file viewer. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/1436e87b159593aa31ed55daf4411dcb0cfc0f3b).
 
