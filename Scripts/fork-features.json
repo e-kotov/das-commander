@@ -1,4 +1,9 @@
 {
+  "File content search and whole-phrase boundaries": {
+    "tests": [
+      "Source/VFS/tests/SearchInFile_UT.cpp"
+    ]
+  },
   "Clickable breadcrumbs": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/PanelViewHeaderBreadcrumbs_UT.mm",

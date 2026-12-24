@@ -6,6 +6,7 @@
 #include <memory>
 #include <functional>
 #include <optional>
+#include <vector>
 #include <VFS/FileWindow.h>
 #include <Utility/Encodings.h>
 
@@ -57,6 +58,7 @@ public:
 
 private:
     Response SearchText(uint64_t *_offset, uint64_t *_bytes_len, CancelChecker _checker);
+    bool LoadWholePhraseWindow(size_t _position, size_t _size, size_t _file_size);
     static bool IsWholePhrase(CFStringRef _string, CFRange _range);
 
     enum class WorkMode : uint8_t {
@@ -88,6 +90,10 @@ private:
 
     std::unique_ptr<uint16_t[]> m_DecodedBuffer;
     std::unique_ptr<uint32_t[]> m_DecodedBufferIndx;
+
+    // Bounded logical window with up to eight extra bytes for whole-phrase boundary context.
+    std::vector<uint8_t> m_WholePhraseBytes;
+    size_t m_WholePhraseBytesPos = 0;
 
     size_t m_DecodedBufferSize = 0;
     CFStringRef m_DecodedBufferString = nullptr;
