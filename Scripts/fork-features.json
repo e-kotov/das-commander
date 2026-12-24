@@ -1,4 +1,9 @@
 {
+  "Configuration persistence and callback lifetime": {
+    "tests": [
+      "Source/Config/tests/ConfigConcurrency_UT.cpp"
+    ]
+  },
   "File content search and whole-phrase boundaries": {
     "tests": [
       "Source/VFS/tests/SearchInFile_UT.cpp"

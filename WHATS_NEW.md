@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.
+
 - Archive editing: keep the archive view and reader cache consistent after a completed edit, including
   late cancellation. Adapted from Nimble Commander-Fork.
 
