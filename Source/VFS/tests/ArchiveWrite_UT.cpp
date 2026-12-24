@@ -439,6 +439,8 @@ TEST_CASE(PREFIX "Cancellation during commit leaves original archive intact with
     auto reloaded = std::make_shared<ArchiveHost>(arc_path, TestEnv().vfs_native);
     CHECK(ReadFileAll(*reloaded, "/a.txt") == "orig");
     CHECK_FALSE(reloaded->Exists("/cancelled_dir"));
+    CHECK_FALSE(host->Exists("/cancelled_dir"));
+    CHECK(ReadFileAll(*host, "/a.txt") == "orig");
 
     // Verify no stray .nc-tmp-* files remain in parent directory
     int file_count = 0;
@@ -447,6 +449,24 @@ TEST_CASE(PREFIX "Cancellation during commit leaves original archive intact with
         ++file_count;
     }
     CHECK(file_count == 1);
+}
+
+TEST_CASE(PREFIX "An old open reader cannot rejoin the cache after a commit")
+{
+    const TestDir dir;
+    const std::string arc_path = CreateSeedArchive(dir.directory,
+                                                   "generation.zip",
+                                                   TestArcFormat::Zip,
+                                                   {{"a.txt", "old a"}, {"b.txt", "b"}, {"c.txt", "c"}, {"d.txt", "d"}});
+    auto host = std::make_shared<ArchiveHost>(arc_path, TestEnv().vfs_native);
+    const auto old = host->CreateFile("/a.txt").value();
+    REQUIRE(old->Open(VFSFlags::OF_Read));
+    REQUIRE(host->Unlink("/a.txt"));
+    REQUIRE(old->Close());
+    CHECK_FALSE(host->Exists("/a.txt"));
+    CHECK(ReadFileAll(*host, "/b.txt") == "b");
+    CHECK(ReadFileAll(*host, "/c.txt") == "c");
+    CHECK(ReadFileAll(*host, "/d.txt") == "d");
 }
 
 TEST_CASE(PREFIX "Deleting last entry in ZIP keeps archive valid and editable")
@@ -607,6 +627,8 @@ public:
     std::expected<VFSStat, Error>
     Stat(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel) override
     {
+        if( _cancel && _cancel() )
+            return std::unexpected(Error{Error::POSIX, ECANCELED});
         return m_Backing->Stat(_path, _flags, _cancel);
     }
     std::expected<VFSStatFS, Error> StatFS(std::string_view _path, const VFSCancelChecker &_cancel) override
@@ -755,6 +777,30 @@ TEST_CASE(PREFIX "Nested editable archives (outer.zip containing inner.zip) casc
     auto inner_reloaded = std::make_shared<ArchiveHost>("/inner.zip", outer_reloaded);
     CHECK(ReadFileAll(*inner_reloaded, "/inside.txt") == "v2-updated");
     CHECK(ReadFileAll(*inner_reloaded, "/deep/new.txt") == "nested payload");
+}
+
+TEST_CASE(PREFIX "Cancellation after replacement does not skip the committed archive reload")
+{
+    const TestDir dir;
+    const std::string arc_path =
+        CreateSeedArchive(dir.directory, "late_cancel.zip", TestArcFormat::Zip, {{"a.txt", "old"}});
+    auto remote_parent = std::make_shared<SimulatedRemoteHost>(TestEnv().vfs_native);
+    auto host = std::make_shared<ArchiveHost>(arc_path, remote_parent);
+    REQUIRE(host->IsWritable());
+    struct stat original{};
+    REQUIRE(::stat(arc_path.c_str(), &original) == 0);
+    const auto cancelled_after_replace = [&] {
+        struct stat current{};
+        return ::stat(arc_path.c_str(), &current) == 0 && current.st_ino != original.st_ino;
+    };
+    REQUIRE(host->CreateDirectory("/committed", 0755, cancelled_after_replace));
+    CHECK(cancelled_after_replace());
+    CHECK(host->Exists("/committed"));
+    CHECK(ReadFileAll(*host, "/a.txt") == "old");
+    CHECK(host->IsWritable());
+    auto reloaded = std::make_shared<ArchiveHost>(arc_path, TestEnv().vfs_native);
+    CHECK(reloaded->Exists("/committed"));
+    CHECK(ReadFileAll(*reloaded, "/a.txt") == "old");
 }
 
 TEST_CASE(PREFIX "ArchiveHost edits cleanly over Upload-paradigm non-overwrite-rename remote parent")

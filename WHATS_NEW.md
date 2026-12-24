@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Archive editing: keep the archive view and reader cache consistent after a completed edit, including
+  late cancellation. Adapted from Nimble Commander-Fork.
+
 - The built-in terminal now displays buffered output before reporting that the shell exited. Adapted from Nimble Commander-Fork.
 - Fixed Show in Finder from sandboxed apps when Das Commander is selected as the macOS file viewer. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/1436e87b159593aa31ed55daf4411dcb0cfc0f3b).
 
