@@ -48,4 +48,13 @@ TEST_CASE("Unmount releases displayed Quick Look content without cancelling a di
     CHECK(QuickLookReleaseForMount("", "", mount) == Release::Keep);
 }
 
+TEST_CASE("Gallery reattachment replays unchanged selection and ignores detached or empty panels")
+{
+    CHECK(QuickLookGalleryReplayCursor(true, true, 3) == 3);
+    CHECK_FALSE(QuickLookGalleryReplayCursor(false, true, 3).has_value());
+    CHECK(QuickLookGalleryReplayCursor(true, true, 3) == 3);
+    CHECK_FALSE(QuickLookGalleryReplayCursor(true, false, 3).has_value());
+    CHECK_FALSE(QuickLookGalleryReplayCursor(true, true, -1).has_value());
+}
+
 } // namespace ViewerPreviewTimingTests

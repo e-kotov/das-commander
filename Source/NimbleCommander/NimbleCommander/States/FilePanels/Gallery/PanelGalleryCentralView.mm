@@ -152,6 +152,9 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
     m_CurrentPath.clear();
     m_CurrentHost.reset();
     m_QLView.previewItem = nil;
+    m_QLView.hidden = true;
+    m_FallbackImageView.image = nil;
+    m_FallbackImageView.hidden = true;
     [self updatePinnedVFSURL:nil];
     m_CurrentPreviewIsHazardous = false;
 }
@@ -483,8 +486,6 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
     [super viewDidMoveToSuperview];
     if( self.superview == nil )
         [self clearPreview];
-    else
-        m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel);
 }
 
 - (void)viewDidMoveToWindow
@@ -492,8 +493,6 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
     [super viewDidMoveToWindow];
     if( self.window == nil )
         [self clearPreview];
-    else
-        m_CurrentTicket->fetch_add(1, std::memory_order_acq_rel);
 }
 
 - (void)setBackgroundColor:(NSColor *)_background_color

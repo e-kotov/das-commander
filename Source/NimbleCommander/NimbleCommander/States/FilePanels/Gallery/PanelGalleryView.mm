@@ -18,6 +18,7 @@
 #include <Utility/FontExtras.h>
 #include <Utility/PathManip.h>
 #include <Utility/UTI.h>
+#include <Viewer/QuickLookMountRelease.h>
 #include <ankerl/unordered_dense.h>
 #include <Quartz/Quartz.h>
 
@@ -422,6 +423,10 @@ static constexpr auto g_SmoothScrolling = "filePanel.presentation.smoothScrollin
     Log::Trace("[PanelGalleryView viewDidMoveToWindow]");
     [super viewDidMoveToWindow];
     [self rebuildItemLayout]; // we call this here due to a possible DPI change
+    if( const auto cursor =
+            nc::viewer::QuickLookGalleryReplayCursor(self.window != nil, m_Data != nullptr, self.cursorPosition) )
+        if( const auto item = m_Data->EntryAtSortPosition(*cursor) )
+            [m_CentralView showVFSItem:item];
 }
 
 - (PanelView *)panelView

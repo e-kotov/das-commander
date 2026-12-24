@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 namespace nc::viewer {
@@ -34,6 +35,14 @@ constexpr QuickLookMountRelease QuickLookReleaseForMount(std::string_view _displ
     if( QuickLookPathUnderMount(_displayed, _mount) )
         return QuickLookMountRelease::DisplayedOnly;
     return QuickLookMountRelease::Keep;
+}
+
+// Gallery tabs retain a cursor when detached. Replay it on attach even if it did not move.
+constexpr std::optional<int> QuickLookGalleryReplayCursor(bool _attached, bool _has_model, int _cursor) noexcept
+{
+    if( _attached && _has_model && _cursor >= 0 )
+        return _cursor;
+    return std::nullopt;
 }
 
 } // namespace nc::viewer
