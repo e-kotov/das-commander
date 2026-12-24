@@ -26,8 +26,8 @@ constexpr bool QuickLookPathUnderMount(std::string_view _path, std::string_view 
 // A debounced request may point elsewhere while Quick Look still holds the displayed file.
 // Preserve an unrelated pending request, but cancel any request aimed at the departing volume.
 constexpr QuickLookMountRelease QuickLookReleaseForMount(std::string_view _displayed,
-                                                          std::string_view _pending_native,
-                                                          std::string_view _mount) noexcept
+                                                         std::string_view _pending_native,
+                                                         std::string_view _mount) noexcept
 {
     if( QuickLookPathUnderMount(_pending_native, _mount) )
         return QuickLookMountRelease::PendingAndDisplayed;

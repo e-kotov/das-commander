@@ -37,15 +37,15 @@ TEST_CASE("A stale open hands over to the newest file without an extra wait")
 TEST_CASE("Unmount releases displayed Quick Look content without cancelling a different request")
 {
     using Release = QuickLookMountRelease;
-    CHECK(QuickLookReleaseForMount("/Volumes/Sample/a.pdf", "/tmp/b.pdf", "/Volumes/Sample") ==
-          Release::DisplayedOnly);
-    CHECK(QuickLookReleaseForMount("/Volumes/Sample/a.pdf", "", "/Volumes/Sample/") == Release::DisplayedOnly);
-    CHECK(QuickLookReleaseForMount("/tmp/b.pdf", "/Volumes/Sample/a.pdf", "/Volumes/Sample") ==
-          Release::PendingAndDisplayed);
-    CHECK(QuickLookReleaseForMount("/Volumes/Sample/a.pdf", "/Volumes/Sample/c.pdf", "/Volumes/Sample") ==
-          Release::PendingAndDisplayed);
-    CHECK(QuickLookReleaseForMount("/Volumes/Sample Other/a.pdf", "/tmp/b.pdf", "/Volumes/Sample") == Release::Keep);
-    CHECK(QuickLookReleaseForMount("", "", "/Volumes/Sample") == Release::Keep);
+    constexpr std::string_view mount = "/Volumes/Sample";
+    constexpr std::string_view on_volume = "/Volumes/Sample/a.pdf";
+    constexpr std::string_view other = "/tmp/b.pdf";
+    CHECK(QuickLookReleaseForMount(on_volume, other, mount) == Release::DisplayedOnly);
+    CHECK(QuickLookReleaseForMount(on_volume, "", "/Volumes/Sample/") == Release::DisplayedOnly);
+    CHECK(QuickLookReleaseForMount(other, on_volume, mount) == Release::PendingAndDisplayed);
+    CHECK(QuickLookReleaseForMount(on_volume, "/Volumes/Sample/c.pdf", mount) == Release::PendingAndDisplayed);
+    CHECK(QuickLookReleaseForMount("/Volumes/Sample Other/a.pdf", other, mount) == Release::Keep);
+    CHECK(QuickLookReleaseForMount("", "", mount) == Release::Keep);
 }
 
 } // namespace ViewerPreviewTimingTests
