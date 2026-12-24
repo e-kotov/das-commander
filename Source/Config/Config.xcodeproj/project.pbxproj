@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		CF16112F2EDA0952000CD328 /* _Config.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CF16112E2EDA0952000CD328 /* _Config.cpp */; };
 		CF20CC2D215BB19C006716F6 /* ConfigImpl_UT.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CF20CC2A215BB19C006716F6 /* ConfigImpl_UT.cpp */; };
+		B5F8AA700001000000000002 /* ConfigConcurrency_UT.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B5F8AA700001000000000001 /* ConfigConcurrency_UT.cpp */; };
 		CF20CC2E215BB19C006716F6 /* Tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CF20CC2B215BB19C006716F6 /* Tests.cpp */; };
 		CF2E7A322161B2CB0002E46C /* ObjCBridge_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF2E7A302161B2370002E46C /* ObjCBridge_UT.mm */; };
 		CF4601B325612EC90095FC73 /* ObjCBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF2E7A2E2161AD090002E46C /* ObjCBridge.mm */; };
@@ -40,6 +41,7 @@
 		CF20CC20215BB0CE006716F6 /* ConfigUT */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = ConfigUT; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF20CC27215BB10A006716F6 /* tests.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = tests.xcconfig; path = config/tests.xcconfig; sourceTree = "<group>"; };
 		CF20CC2A215BB19C006716F6 /* ConfigImpl_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = ConfigImpl_UT.cpp; path = tests/ConfigImpl_UT.cpp; sourceTree = "<group>"; };
+		B5F8AA700001000000000001 /* ConfigConcurrency_UT.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = ConfigConcurrency_UT.cpp; path = tests/ConfigConcurrency_UT.cpp; sourceTree = "<group>"; };
 		CF20CC2B215BB19C006716F6 /* Tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = Tests.cpp; path = tests/Tests.cpp; sourceTree = "<group>"; };
 		CF20CC2C215BB19C006716F6 /* Tests.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Tests.h; path = tests/Tests.h; sourceTree = "<group>"; };
 		CF20CC2F215BBEB0006716F6 /* libHabanero.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libHabanero.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -145,6 +147,7 @@
 			isa = PBXGroup;
 			children = (
 				CF20CC2A215BB19C006716F6 /* ConfigImpl_UT.cpp */,
+				B5F8AA700001000000000001 /* ConfigConcurrency_UT.cpp */,
 				CF2E7A302161B2370002E46C /* ObjCBridge_UT.mm */,
 				CF20CC2B215BB19C006716F6 /* Tests.cpp */,
 				CF20CC2C215BB19C006716F6 /* Tests.h */,
@@ -251,6 +254,7 @@
 			files = (
 				CF2E7A322161B2CB0002E46C /* ObjCBridge_UT.mm in Sources */,
 				CF20CC2D215BB19C006716F6 /* ConfigImpl_UT.cpp in Sources */,
+				B5F8AA700001000000000002 /* ConfigConcurrency_UT.cpp in Sources */,
 				CF20CC2E215BB19C006716F6 /* Tests.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

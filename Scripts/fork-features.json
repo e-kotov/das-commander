@@ -1,4 +1,9 @@
 {
+  "Configuration persistence and callback lifetime": {
+    "tests": [
+      "Source/Config/tests/ConfigConcurrency_UT.cpp"
+    ]
+  },
   "Clickable breadcrumbs": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/PanelViewHeaderBreadcrumbs_UT.mm",
