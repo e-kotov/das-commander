@@ -129,7 +129,7 @@
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Gallery/PanelGalleryCentralView.mm": 238,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Gallery/PanelGalleryCollectionView.mm": 18,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Gallery/PanelGalleryCollectionViewItemCarrier.mm": 40,
-  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Gallery/PanelGalleryView.mm": 21,
+  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Gallery/PanelGalleryView.mm": 26,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Helpers/Pasteboard.mm": 15,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/List/PanelListView.h": 12,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/List/PanelListView.mm": 111,
