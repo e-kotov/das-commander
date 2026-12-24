@@ -61,6 +61,12 @@
     ],
     "manual": "Show the terminal in the opposite panel, switch focus with Ctrl-Tab, change folders, then hide and reopen the same session. Try an unsupported shell path and confirm the startup error."
   },
+  "Terminal exit retains buffered PTY output": {
+    "tests": [
+      "Source/Term/tests/ShellTask_IT.cpp"
+    ],
+    "manual": "In the built-in terminal, run printf followed by exit in Bash and zsh; confirm the final text is visible when the shell exits."
+  },
   "Ghostty terminal backend (opt-in)": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/GhosttyShellViewHost_UT.mm",

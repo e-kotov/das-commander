@@ -1,6 +1,7 @@
 // Copyright (C) 2013-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "ShellTask.h"
 #include "Log.h"
+#include "ShellTaskExitTail.h"
 #include <Base/CloseFrom.h>
 #include <Base/CommonPaths.h>
 #include <Base/algo.h>
@@ -235,6 +236,10 @@ struct ShellTask::Impl {
     std::vector<std::string> custom_shell_args;
 
     spinlock master_write_lock;
+
+    // io_queue only: retry briefly if a concurrent input write owns the PTY.
+    unsigned exit_drain_retries = 0;
+    bool exit_drain_retry_pending = false;
 
     // reading and writing the callbacks has to be protected with the lock
     mutable spinlock callback_lock;
@@ -916,6 +921,7 @@ void ShellTask::Impl::DoCleanUp()
     requested_cwd = "";
     cwd = "";
     prompts_seen = 0;
+    exit_drain_retries = 0;
 
     SetState(TaskState::Inactive);
 }
@@ -931,6 +937,26 @@ void ShellTask::Impl::OnShellDied()
     if( state == TaskState::Dead || state == TaskState::Inactive )
         return; // guard against competing calls from two GCD callbacks (master and cwd fds)
 
+    if( exit_drain_retry_pending )
+        return;
+    // The cwd pipe can close before the queued PTY read. Flush its tail before publishing Dead.
+    auto tail = detail::TryReadShellExitTail(master_fd, master_write_lock);
+    if( !tail && exit_drain_retries++ < 10 ) {
+        // Never block the read queue on a paste writer. Let queued reads run and retry for a short window.
+        exit_drain_retry_pending = true;
+        dispatch_group_enter(io_group);
+        dispatch_after_f(
+            dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_MSEC), io_queue, this, +[](void *_ctx) {
+                const auto self = static_cast<Impl *>(_ctx);
+                self->exit_drain_retry_pending = false;
+                self->OnShellDied();
+                dispatch_group_leave(self->io_group);
+            });
+        return;
+    }
+
+    if( tail && !tail->empty() && !temporary_suppressed )
+        DoCalloutOnChildOutput(tail->data(), tail->size());
     SetState(TaskState::Dead);
 
     dispatch_source_cancel(master_source);
