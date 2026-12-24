@@ -60,6 +60,7 @@ ConfigImpl::ConfigImpl(std::string_view _default_document,
 
 ConfigImpl::~ConfigImpl()
 {
+    // Owners must outlive their own callbacks; callbacks may remove their own observation token.
     {
         const std::lock_guard lock{m_LifetimeGate->mutex};
         m_LifetimeGate->alive = false;
@@ -430,30 +431,22 @@ base::intrusive_ptr<const ConfigImpl::Observers> ConfigImpl::FindObservers(std::
 
 void ConfigImpl::MarkDirty()
 {
-    m_Dirty.store(true);
-    bool expected = false;
-    if( m_WriteScheduled.compare_exchange_strong(expected, true) ) {
+    m_WriteSchedule.MarkDirtyAndSubmit(m_WriteMutex, [this] {
         m_OverwritesDumpExecutor->Execute([this, gate = m_LifetimeGate] {
             if( !gate->TryEnter() )
                 return;
             const auto leave = at_scope_end([gate] { gate->Leave(); });
             WriteOverwrites();
         });
-    }
+    });
 }
 
 void ConfigImpl::WriteOverwrites()
 {
     const auto write_lock = std::lock_guard{m_WriteMutex};
-    m_WriteScheduled.store(true);
-    for( ;; ) {
-        if( !m_Dirty.exchange(false) ) {
-            m_WriteScheduled.store(false);
-            if( !m_Dirty.load() )
-                return;
-            continue;
-        }
-
+    m_WriteSchedule.Claim();
+    auto retry_on_exception = at_scope_end([this] { m_WriteSchedule.RetryLater(); });
+    while( m_WriteSchedule.TakeDirtyOrRelease() ) {
         rapidjson::Document overwrites_document;
         {
             const auto lock = std::lock_guard{m_DocumentLock};
@@ -463,6 +456,7 @@ void ConfigImpl::WriteOverwrites()
         const auto overwrites_json = Serialize(overwrites_document);
         m_OverwritesStorage->Write(overwrites_json);
     }
+    retry_on_exception.disengage();
 }
 
 void ConfigImpl::ResetToDefaults()
@@ -476,7 +470,7 @@ void ConfigImpl::ResetToDefaults()
     if( diffs.empty() )
         return;
 
-    m_Dirty.store(true);
+    m_WriteSchedule.MarkDirty();
     WriteOverwrites();
 
     FireObservers(begin(diffs), end(diffs));

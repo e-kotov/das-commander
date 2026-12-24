@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Config.h"
+#include "ConfigWriteSchedule.h"
 #include "RapidJSON.h"
 #include <Base/intrusive_ptr.h>
 #include <Base/UnorderedUtil.h>
@@ -132,8 +133,7 @@ private:
 
     std::mutex m_WriteMutex;
     std::atomic_ullong m_ObservationToken{1};
-    std::atomic_bool m_Dirty{false};
-    std::atomic_bool m_WriteScheduled{false};
+    detail::ConfigWriteSchedule m_WriteSchedule;
     std::atomic_flag m_ReadScheduled{false};
     std::shared_ptr<LifetimeGate> m_LifetimeGate = std::make_shared<LifetimeGate>();
 

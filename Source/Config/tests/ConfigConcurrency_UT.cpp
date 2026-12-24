@@ -2,6 +2,7 @@
 // Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include "ConfigImpl.h"
+#include "ConfigWriteSchedule.h"
 #include "FileOverwritesStorage.h"
 #include "NonPersistentOverwritesStorage.h"
 #include <Base/algo.h>
@@ -14,6 +15,7 @@
 #include <fstream>
 #include <future>
 #include <mutex>
+#include <stdexcept>
 #include <sys/stat.h>
 #include <utility>
 #include <vector>
@@ -34,6 +36,17 @@ struct ManualExecutor final : nc::config::Executor {
         auto jobs = std::exchange(pending, {});
         for( auto &job : jobs )
             job();
+    }
+};
+
+struct RejectOnceExecutor final : nc::config::Executor {
+    bool reject = true;
+
+    void Execute(std::function<void()> _block) override
+    {
+        if( std::exchange(reject, false) )
+            throw std::runtime_error{"Executor rejected write"};
+        _block();
     }
 };
 
@@ -94,6 +107,37 @@ struct BlockingStorage final : nc::config::OverwritesStorage {
 };
 } // namespace
 
+TEST_CASE("Config writer owns scheduling across the empty-check and release window")
+{
+    nc::config::detail::ConfigWriteSchedule schedule;
+    CHECK(schedule.MarkDirtyAndClaim());
+    schedule.Claim();
+    CHECK(schedule.TakeDirty());
+    CHECK_FALSE(schedule.TakeDirty());
+
+    // A setter arrives between the empty check and release. It must not schedule a recursive
+    // writer, and the original writer must not release ownership while the dirty bit is set.
+    CHECK_FALSE(schedule.MarkDirtyAndClaim());
+    CHECK_FALSE(schedule.TryRelease());
+    CHECK(schedule.TakeDirtyOrRelease());
+    CHECK_FALSE(schedule.MarkDirtyAndClaim()); // mutation from within the next storage write
+    CHECK(schedule.TakeDirtyOrRelease());
+    CHECK_FALSE(schedule.TakeDirtyOrRelease());
+    CHECK(schedule.MarkDirtyAndClaim());
+
+    // An exception consumes dirty work but must leave both the old and racing writes retryable.
+    schedule.Claim();
+    CHECK(schedule.TakeDirty());
+    CHECK_FALSE(schedule.MarkDirtyAndClaim());
+    schedule.RetryLater();
+    schedule.Claim(); // explicit retry without any further mutation
+    CHECK(schedule.TakeDirtyOrRelease());
+    CHECK_FALSE(schedule.TakeDirtyOrRelease());
+    CHECK(schedule.MarkDirtyAndClaim());
+    CHECK(schedule.TakeDirtyOrRelease());
+    CHECK_FALSE(schedule.TakeDirtyOrRelease());
+}
+
 TEST_CASE("Config clean Commit leaves future automatic writes enabled")
 {
     const auto storage = std::make_shared<NonPersistentOverwritesStorage>("");
@@ -128,6 +172,49 @@ TEST_CASE("Config persists mutation during a forced reset write")
         storage->during_write = [&] { config.Set("x", 2); };
         config.ResetToDefaults();
         CHECK(storage->writes == 2);
+    }
+    const ConfigImpl reopened{R"({"x": 0})", storage};
+    CHECK(reopened.GetInt("x") == 2);
+}
+
+TEST_CASE("Config retries dirty work after a storage exception")
+{
+    const auto storage = std::make_shared<TestStorage>();
+    {
+        ConfigImpl config{R"({"x": 0})", storage};
+        storage->during_write = [&] {
+            config.Set("x", 2);
+            throw std::runtime_error{"Storage write failed"};
+        };
+        CHECK_THROWS_AS(config.Set("x", 1), std::runtime_error);
+        CHECK(storage->writes == 1);
+        CHECK_FALSE(storage->data.has_value());
+
+        SECTION("Explicit Commit retries the latest mutation")
+        {
+            config.Commit();
+        }
+        SECTION("A new mutation schedules another automatic write")
+        {
+            config.Set("x", 3);
+            config.Set("x", 2);
+        }
+        CHECK(storage->writes >= 2);
+    }
+    const ConfigImpl reopened{R"({"x": 0})", storage};
+    CHECK(reopened.GetInt("x") == 2);
+}
+
+TEST_CASE("Config can schedule another write after executor submission fails")
+{
+    const auto storage = std::make_shared<TestStorage>();
+    const auto executor = std::make_shared<RejectOnceExecutor>();
+    {
+        ConfigImpl config{R"({"x": 0})", storage, executor};
+        CHECK_THROWS_AS(config.Set("x", 1), std::runtime_error);
+        CHECK(storage->writes == 0);
+        config.Set("x", 2);
+        CHECK(storage->writes == 1);
     }
     const ConfigImpl reopened{R"({"x": 0})", storage};
     CHECK(reopened.GetInt("x") == 2);
