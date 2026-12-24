@@ -388,7 +388,7 @@
   "Source/Viewer/resources/mul.lproj/InternalViewerController.xcstrings": 24,
   "Source/Viewer/resources/mul.lproj/NCViewerSheet.xcstrings": 16,
   "Source/Viewer/source/HexModeView.mm": 28,
-  "Source/Viewer/source/Highlighting/Client.cpp": 371,
+  "Source/Viewer/source/Highlighting/Client.cpp": 388,
   "Source/Viewer/source/Highlighting/Document.cpp": 107,
   "Source/Viewer/source/Highlighting/Service.cpp": 118,
   "Source/Viewer/source/History.cpp": 10,
@@ -409,7 +409,7 @@
   "Source/Viewer/source/_Viewer.mm": 3,
   "Source/Viewer/tests/Info.plist": 4,
   "Source/Viewer/tests/TextModeFrame_UT.cpp": 56,
-  "Source/Viewer/tests/_ViewerUT.cpp": 5,
+  "Source/Viewer/tests/_ViewerUT.cpp": 6,
   "Source/Viewer/tests/hlClient_UT.cpp": 17,
   "Source/Viewer/tests/hlDocument_UT.cpp": 69,
   "Source/XCConfig/common.xcconfig": 10
