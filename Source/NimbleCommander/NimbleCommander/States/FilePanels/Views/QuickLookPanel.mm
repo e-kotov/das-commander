@@ -8,6 +8,7 @@
 #include <Base/dispatch_cpp.h>
 #include <Utility/NativeFSManager.h>
 #include <Utility/StringExtras.h>
+#include <Viewer/QuickLookMountRelease.h>
 #include <chrono>
 #include <sys/stat.h>
 
@@ -20,18 +21,6 @@ static dispatch_queue_t QuickLookPanelVFSSerialQueue() noexcept
     static dispatch_queue_t q =
         dispatch_queue_create("com.magnumbytes.NimbleCommander.QuickLookPanelVFS", DISPATCH_QUEUE_SERIAL);
     return q;
-}
-
-static bool IsPathUnderMount(std::string_view _path, std::string_view _mount) noexcept
-{
-    if( _path.empty() || _mount.empty() )
-        return false;
-    while( _mount.size() > 1 && _mount.back() == '/' )
-        _mount.remove_suffix(1);
-    if( _mount == "/" )
-        return _path.starts_with('/');
-    return _path == _mount ||
-           (_path.size() > _mount.size() && _path.starts_with(_mount) && _path[_mount.size()] == '/');
 }
 
 @implementation NCPanelQLPanelAdaptor {
@@ -103,8 +92,8 @@ static bool IsPathUnderMount(std::string_view _path, std::string_view _mount) no
     m_CurrentHost.reset();
     m_CurrentUnixFlags = 0;
     m_CurrentHasFlags = false;
-    [self updatePinnedVFSURL:nil];
     [self setPreviewURL:nil];
+    [self updatePinnedVFSURL:nil];
 }
 
 - (instancetype)init
@@ -120,11 +109,16 @@ static bool IsPathUnderMount(std::string_view _path, std::string_view _mount) no
     if( mount_ns == nil )
         return;
     const auto host = m_CurrentHost.lock();
-    if( !host || !host->IsNativeFS() )
-        return;
+    const char *const shown = m_URL.isFileURL ? m_URL.fileSystemRepresentation : nullptr;
     const std::string mount_path = mount_ns.fileSystemRepresentationSafe;
-    if( IsPathUnderMount(m_CurrentPath, mount_path) ) {
+    const auto pending = host && host->IsNativeFS() ? std::string_view{m_CurrentPath} : std::string_view{};
+    const auto release = nc::viewer::QuickLookReleaseForMount(shown ? shown : "", pending, mount_path);
+    if( release == nc::viewer::QuickLookMountRelease::PendingAndDisplayed ) {
         [self clearPreview];
+    }
+    else if( release == nc::viewer::QuickLookMountRelease::DisplayedOnly ) {
+        [self setPreviewURL:nil];
+        [self updatePinnedVFSURL:nil];
     }
 }
 
