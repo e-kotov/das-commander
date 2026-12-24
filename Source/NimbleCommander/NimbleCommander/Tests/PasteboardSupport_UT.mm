@@ -35,7 +35,7 @@ using namespace std::literals;
     NSURL *m_URL;
     NSData *m_Contents;
     NSOperationQueue *m_Queue;
-    std::atomic<bool> m_Entered{false};
+    std::atomic<bool> m_Entered;
 }
 @synthesize gate;
 @synthesize provided;
@@ -49,6 +49,7 @@ using namespace std::literals;
 {
     self = [super init];
     if( self ) {
+        m_Entered.store(false, std::memory_order_relaxed);
         m_URL = _url;
         m_Contents = _contents;
         m_Queue = [[NSOperationQueue alloc] init];
