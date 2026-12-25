@@ -6,6 +6,8 @@
 #include <NimbleCommander/States/FilePanels/PanelController.h>
 #include <Utility/FSEventsFileUpdateImpl.h>
 #include <Utility/NativeFSManagerImpl.h>
+#include <Utility/StringExtras.h>
+#include <filesystem>
 
 #define PREFIX "nc::core::PlanExternalReveal "
 
@@ -96,11 +98,13 @@ TEST_CASE("External reveal Apple Events decode file URLs and ignore invalid dire
     [list insertDescriptor:MakeFileURLDescriptor(@"file:///tmp/201/folder/") atIndex:1];
     [list insertDescriptor:MakeFileURLDescriptor(@"https://example.com/not-a-file") atIndex:2];
     [list insertDescriptor:MakeFileURLDescriptor(@"file://example.com/tmp/remote") atIndex:3];
-    [list insertDescriptor:MakeFileURLDescriptor(@"file:///tmp/201/other") atIndex:4];
+    [list insertDescriptor:MakeFileURLDescriptor(@"file://LOCALHOST/tmp/201/local%20file") atIndex:4];
+    [list insertDescriptor:MakeFileURLDescriptor(@"file:///tmp/201/other") atIndex:5];
     const auto many = RevealPathsFromAppleEvent(MakeRevealEvent(list));
-    REQUIRE(many.count == 2);
+    REQUIRE(many.count == 3);
     CHECK([many[0] hasPrefix:@"/tmp/201/folder"]);
-    CHECK([many[1] isEqualToString:@"/tmp/201/other"]);
+    CHECK([many[1] isEqualToString:@"/tmp/201/local file"]);
+    CHECK([many[2] isEqualToString:@"/tmp/201/other"]);
 }
 
 TEST_CASE("External reveal routes a folder to its parent and never selects a name from another directory")
@@ -122,4 +126,44 @@ TEST_CASE("External reveal routes a folder to its parent and never selects a nam
     CHECK(requests[1]->RequestFocusedEntry == "file");
     CHECK(requests[2]->RequestedDirectory == "/");
     CHECK(requests[2]->RequestFocusedEntry.empty());
+}
+
+TEST_CASE("OpenFiles enters regular directories, reveals packages, and groups files by first parent")
+{
+    const TempTestDir dir;
+    const auto regular_dir = dir.directory / "regular";
+    const auto package_dir = dir.directory / "Sample.app";
+    const auto other_dir = dir.directory / "other";
+    std::filesystem::create_directories(regular_dir);
+    std::filesystem::create_directories(package_dir);
+    std::filesystem::create_directories(other_dir);
+
+    NSString *const package_ns = [NSString stringWithUTF8StdString:package_dir.native()];
+    REQUIRE([NSWorkspace.sharedWorkspace isFilePackageAtPath:package_ns]);
+
+    nc::utility::FSEventsFileUpdateImpl fsevents;
+    nc::utility::NativeFSManagerImpl fs_manager;
+    const auto host = std::make_shared<nc::vfs::NativeHost>(fs_manager, fsevents);
+    std::vector<std::shared_ptr<nc::panel::DirectoryChangeRequest>> requests;
+    nc::core::ServicesHandler handler{[&](const auto &_request) { requests.push_back(_request); }, host};
+
+    handler.OpenFiles(@[[NSString stringWithUTF8StdString:package_dir.native() + "/"]]);
+    handler.OpenFiles(@[[NSString stringWithUTF8StdString:regular_dir.native() + "/"]]);
+    handler.OpenFiles(@[
+        [NSString stringWithUTF8StdString:(regular_dir / "first.txt").native()],
+        [NSString stringWithUTF8StdString:(other_dir / "elsewhere.txt").native()],
+        [NSString stringWithUTF8StdString:(regular_dir / "second.txt").native()],
+    ]);
+
+    REQUIRE(requests.size() == 3);
+    CHECK(requests[0]->RequestedDirectory == package_dir.parent_path().native());
+    CHECK(requests[0]->RequestFocusedEntry == "Sample.app");
+    CHECK(requests[0]->RequestSelectedEntries.empty());
+
+    CHECK(requests[1]->RequestedDirectory == regular_dir.native());
+    CHECK(requests[1]->RequestFocusedEntry.empty());
+
+    CHECK(requests[2]->RequestedDirectory == regular_dir.native());
+    CHECK(requests[2]->RequestFocusedEntry == "first.txt");
+    CHECK(requests[2]->RequestSelectedEntries == std::vector<std::string>{"first.txt", "second.txt"});
 }
