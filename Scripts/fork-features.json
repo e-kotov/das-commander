@@ -17,6 +17,11 @@
       "Source/VFS/tests/SearchInFile_UT.cpp"
     ]
   },
+  "NetWebDAV buffer, cache, and pool hardening": {
+    "tests": [
+      "Source/VFS/tests/NetWebDAV_UT.cpp"
+    ]
+  },
   "Clickable breadcrumbs": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/PanelViewHeaderBreadcrumbs_UT.mm",
