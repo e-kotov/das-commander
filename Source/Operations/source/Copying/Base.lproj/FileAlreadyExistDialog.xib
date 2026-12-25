@@ -222,7 +222,7 @@ DQ
                             <outlet property="nextKeyView" destination="0Kp-zw-kW9" id="VRd-SW-hV9"/>
                         </connections>
                     </button>
-                    <button toolTip="⌘⎋" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="30">
+                    <button toolTip="⎋" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="30">
                         <rect key="frame" x="25" y="13" width="94" height="32"/>
                         <buttonCell key="cell" type="push" title="Abort" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="31">
                             <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>

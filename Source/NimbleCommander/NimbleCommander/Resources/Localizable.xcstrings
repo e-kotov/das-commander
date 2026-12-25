@@ -854,7 +854,7 @@
       }
     },
     "⏎" : {},
-    "␛" : {},
+    "⎋" : {},
     "Scanning took too long, so only the first %ld entries are shown. Some directories (usually ones synced by a cloud provider) answer very slowly. The time limit can be raised with the filePanel.general.flatViewMaxSeconds setting." : {
       "comment" : "Body of the alert shown when the flat scan hit its time budget; %ld is the number of entries that fit",
       "extractionState" : "manual",
