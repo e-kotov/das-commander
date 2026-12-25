@@ -48,6 +48,25 @@ static NSPasteboardItem *MakePrivateDragPasteboardItem()
     return pb_item;
 }
 
+static id<NSPasteboardWriting>
+MakeExternalPasteboardWriter(const VFSListingItem &_item, const VFSHostPtr &_native_host, bool _include_private_uti)
+{
+    if( _item.Host()->IsNativeFS() ) {
+        const std::string path = _item.Path();
+        NSURL *const url = [NSURL fileURLWithFileSystemRepresentation:path.c_str()
+                                                          isDirectory:_item.IsDir()
+                                                        relativeToURL:nil];
+        if( url != nil ) {
+            return _include_private_uti ? static_cast<id<NSPasteboardWriting>>([[PanelDraggingFileURLWriter alloc]
+                                              initWithURL:url
+                                        includePrivateUTI:true])
+                                        : static_cast<id<NSPasteboardWriting>>(url);
+        }
+        return MakePrivateDragPasteboardItem();
+    }
+    return [[PanelDraggingFilePromiseProvider alloc] initWithItem:_item nativeHost:_native_host];
+}
+
 DragSender::DragSender(PanelController *_panel, IconCallback _icon_callback, nc::vfs::NativeHost &_native_vfs)
     : m_Panel(_panel), m_IconCallback(std::move(_icon_callback)), m_NativeHost(_native_vfs)
 {
@@ -78,15 +97,13 @@ void DragSender::Start(NSView *_from_view, NSEvent *_via_event, int _dragged_pan
 
     if( total_count <= Impl::kMaxIndividualVisualDragItems ) {
         drag_items = [[NSMutableArray alloc] initWithCapacity:total_count];
-        for( const auto &item : items ) {
-            // Native items get direct file URLs from writeURLsPBoard(); only non-native VFS items
-            // need NSFilePromiseProvider for asynchronous materialization on external drops.
+        for( size_t idx = 0; idx < total_count; ++idx ) {
+            const auto &item = items[idx];
+            // Provide 1-to-1 NSDraggingItem pasteboard writers so AppKit pairs each drag item
+            // with its pasteboard entry for external apps using enumerateDraggingItemsWithOptions:.
             const id<NSPasteboardWriting> pasteboard_writer =
-                item.Host()->IsNativeFS()
-                    ? static_cast<id<NSPasteboardWriting>>(MakePrivateDragPasteboardItem())
-                    : static_cast<id<NSPasteboardWriting>>([[PanelDraggingFilePromiseProvider alloc]
-                          initWithItem:item
-                            nativeHost:m_NativeHost.SharedPtr()]);
+                allow_external ? MakeExternalPasteboardWriter(item, m_NativeHost.SharedPtr(), idx == 0)
+                               : static_cast<id<NSPasteboardWriting>>(MakePrivateDragPasteboardItem());
 
             NSDraggingItem *const drag_item = [[NSDraggingItem alloc] initWithPasteboardWriter:pasteboard_writer];
             drag_item.draggingFrame = NSMakeRect(std::floor(position.x), std::floor(position.y), 32, 32);
@@ -103,24 +120,20 @@ void DragSender::Start(NSView *_from_view, NSEvent *_via_event, int _dragged_pan
     }
     else {
         // Large selection: build a single compact summary drag card to avoid rendering thousands of
-        // NSImage bitmaps on the main thread. For <= kMaxExternalDragItems non-native VFS items,
-        // still attach file promise writers without visual components so external drops keep working.
+        // NSImage bitmaps on the main thread. For <= kMaxExternalDragItems, still attach 1-to-1
+        // file URL or file promise writers without visual components on trailing items so external
+        // drops keep working without a pasteboard/drag-item count mismatch.
         NSImage *const lead_icon = m_IconCallback(items.front());
         NSString *const summary_label = [NSString
             stringWithFormat:NSLocalizedString(@"%zu items", "Drag badge label when dragging many items at once"),
                              total_count];
 
-        const bool attach_vfs_promises = allow_external && !dragging_source.areAllHostsNative;
-        if( attach_vfs_promises ) {
+        if( allow_external ) {
             drag_items = [[NSMutableArray alloc] initWithCapacity:total_count];
             for( size_t idx = 0; idx < total_count; ++idx ) {
                 const auto &item = items[idx];
                 const id<NSPasteboardWriting> writer =
-                    item.Host()->IsNativeFS()
-                        ? static_cast<id<NSPasteboardWriting>>(MakePrivateDragPasteboardItem())
-                        : static_cast<id<NSPasteboardWriting>>([[PanelDraggingFilePromiseProvider alloc]
-                              initWithItem:item
-                                nativeHost:m_NativeHost.SharedPtr()]);
+                    MakeExternalPasteboardWriter(item, m_NativeHost.SharedPtr(), idx == 0);
                 NSDraggingItem *const drag_item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
                 drag_item.draggingFrame = NSMakeRect(std::floor(position.x), std::floor(position.y), 32, 32);
                 if( idx == 0 ) {
@@ -151,8 +164,7 @@ void DragSender::Start(NSView *_from_view, NSEvent *_via_event, int _dragged_pan
 
     const auto session = [_from_view beginDraggingSessionWithItems:drag_items event:_via_event source:dragging_source];
     if( session ) {
-        if( allow_external )
-            [dragging_source writeURLsPBoard:session.draggingPasteboard];
+        session.draggingFormation = NSDraggingFormationNone;
         [NSApp preventWindowOrdering];
     }
 }
