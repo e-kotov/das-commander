@@ -6,6 +6,7 @@
 
 #include <Panel/PanelDataSortMode.h>
 #include "NCPanelPathBarTypes.h"
+#include "Helpers/PathBarEditing.h"
 #include "PanelViewHeaderTheme.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -19,10 +20,19 @@ NS_ASSUME_NONNULL_BEGIN
 // Plain title or breadcrumbs depending on path bar wiring (wirePathBarWithContextSource:).
 - (void)setPath:(NSString *)path;
 
+// Enters inline editing mode for the header path bar when displaying a directory.
+- (void)beginPathEditing;
+
 // One-time after PanelView exists; then setPath: can show breadcrumbs.
 - (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>()>)context_source
                    navigationHandler:(std::function<void(const std::string &)>)navigation_handler
                    contextMenuAction:(nc::panel::NCPanelPathBarContextMenuAction)context_menu_action;
+
+- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>()>)context_source
+                   navigationHandler:(std::function<void(const std::string &)>)navigation_handler
+                   contextMenuAction:(nc::panel::NCPanelPathBarContextMenuAction)context_menu_action
+                 editContextProvider:
+                     (std::function<std::optional<nc::panel::PathBarEditContext>()>)edit_context_provider;
 
 // Marks the displayed listing as incomplete (for example, when a streaming load failed after the
 // first screenful was installed).

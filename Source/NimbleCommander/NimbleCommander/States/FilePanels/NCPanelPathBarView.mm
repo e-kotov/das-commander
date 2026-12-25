@@ -1,6 +1,7 @@
 // Copyright (C) 2016-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #import "NCPanelPathBarView.h"
 #import "NCPanelBreadcrumbsView.h"
+#import "Helpers/PathBarEditing.h"
 
 static const CGFloat kNCPanelPathBarFullPathHorizontalInset = 6.;
 static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
@@ -70,6 +71,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
 
 @implementation NCPanelPathBarView {
     NCPanelBreadcrumbsView *m_Breadcrumbs;
+    NCPanelPathBarEditView *m_EditView;
     NCPathScrollView *m_PathScrollView;
     NSTextView *m_PathTextView;
     NSDictionary<NSAttributedStringKey, id> *m_DefaultSelectedTextAttributes;
@@ -78,6 +80,7 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
 }
 
 @synthesize breadcrumbsView = m_Breadcrumbs;
+@synthesize editView = m_EditView;
 @synthesize pathTextView = m_PathTextView;
 @synthesize fullPathSelectionActive = _fullPathSelectionActive;
 @synthesize onCancelFullPathSelection = _onCancelFullPathSelection;
@@ -93,6 +96,10 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
         m_Breadcrumbs = [[NCPanelBreadcrumbsView alloc] initWithFrame:NSZeroRect];
         m_Breadcrumbs.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:m_Breadcrumbs];
+
+        m_EditView = [[NCPanelPathBarEditView alloc] initWithFrame:NSZeroRect];
+        m_EditView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:m_EditView];
 
         m_PathScrollView = [[NCPathScrollView alloc] initWithFrame:NSZeroRect];
         m_PathScrollView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -148,6 +155,10 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
             [m_Breadcrumbs.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
             [m_Breadcrumbs.topAnchor constraintEqualToAnchor:self.topAnchor],
             [m_Breadcrumbs.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+            [m_EditView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [m_EditView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+            [m_EditView.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [m_EditView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
             [m_PathScrollView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
             [m_PathScrollView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
             [m_PathScrollView.topAnchor constraintEqualToAnchor:self.topAnchor],
@@ -264,6 +275,29 @@ static const CGFloat kNCPathScrollFallbackLinePixels = 16.;
             }
         }
     }
+}
+
+- (bool)pathEditingActive
+{
+    return m_EditView.editing;
+}
+
+- (void)enterPathEditingWithString:(NSString *)path
+                              font:(NSFont *)font
+                          onCommit:(void (^)(NSString *input))onCommit
+                          onCancel:(void (^)(bool restoreFocus))onCancel
+{
+    m_EditView.onCommit = onCommit;
+    m_EditView.onCancel = onCancel;
+    m_Breadcrumbs.hidden = YES;
+    m_PathScrollView.hidden = YES;
+    [m_EditView beginEditingWithString:path font:font];
+}
+
+- (void)exitPathEditing
+{
+    [m_EditView endEditingAndNotifyCancel:false restoreFocus:false];
+    m_Breadcrumbs.hidden = NO;
 }
 
 - (void)exitFullPathSelection
