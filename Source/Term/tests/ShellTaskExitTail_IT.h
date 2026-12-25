@@ -1,12 +1,15 @@
 // Copyright (C) 2026 Das Commander contributors. Subject to GNU General Public License version 3.
 #pragma once
 
+#include "../source/ShellTaskExitTail.h"
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
 #include <mutex>
+#include <optional>
 #include <sys/select.h>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 
 TEST_CASE(PREFIX "drains remaining PTY output before reporting shell death")
@@ -152,4 +155,123 @@ TEST_CASE(PREFIX "drains remaining PTY output before reporting shell death")
     shell.SetOnChildOutput({});
     shell.SetOnStateChange({});
     shell.SetOnPwdPrompt({});
+}
+
+TEST_CASE(PREFIX "teardown during pending exit-drain retry does not fire Dead or output callbacks")
+{
+    const TempTestDir dir;
+    const auto hold_fifo = dir.directory / "hold.fifo";
+    REQUIRE(mkfifo(hold_fifo.c_str(), 0600) == 0);
+
+    const int hold_fd = open(hold_fifo.c_str(), O_RDWR);
+    REQUIRE(hold_fd >= 0);
+    const auto close_hold = at_scope_end([hold_fd] { close(hold_fd); });
+
+    std::mutex output_mutex;
+    std::string output;
+    bool ready_signalled = false;
+    std::promise<void> ready_promise;
+    auto ready_future = ready_promise.get_future();
+    std::atomic_bool retry_signalled{false};
+    std::promise<void> retry_scheduled;
+    auto retry_scheduled_future = retry_scheduled.get_future();
+    std::atomic_int prompts{0};
+    std::atomic_bool writer_finished{false};
+    std::atomic_bool teardown_started{false};
+    std::atomic_bool saw_dead{false};
+    std::atomic_bool saw_output_during_teardown{false};
+
+    nc::term::detail::ScopedExitDrainRetryHooks retry_hooks{
+        200ms, [&] {
+            if( !retry_signalled.exchange(true, std::memory_order_acq_rel) )
+                retry_scheduled.set_value();
+        }};
+
+    std::optional<ShellTask> shell;
+    shell.emplace();
+    std::thread writer_thread;
+
+    const auto cleanup = at_scope_end([&] {
+        constexpr std::string_view go = "go\n";
+        (void)write(hold_fd, go.data(), go.size());
+        if( shell )
+            shell->Terminate();
+        if( writer_thread.joinable() )
+            writer_thread.join();
+    });
+
+    IsolateShell(*shell, dir);
+    shell->SetShellPath("/bin/bash");
+    shell->AddCustomShellArgument("bash");
+    shell->AddCustomShellArgument("--norc");
+
+    bool destroy_shell = false;
+    SECTION("Terminate()")
+    {
+        destroy_shell = false;
+    }
+    SECTION("destructor")
+    {
+        destroy_shell = true;
+    }
+
+    shell->SetOnPwdPrompt([&](std::string_view, bool) { ++prompts; });
+    shell->SetOnChildOutput([&](const std::span<const std::byte> _data) {
+        if( teardown_started.load(std::memory_order_acquire) ) {
+            saw_output_during_teardown.store(true, std::memory_order_release);
+            return;
+        }
+        const std::lock_guard lock{output_mutex};
+        output.append(reinterpret_cast<const char *>(_data.data()), _data.size());
+        if( !ready_signalled && output.contains("NC_READY_MARKER") ) {
+            ready_signalled = true;
+            ready_promise.set_value();
+        }
+    });
+    shell->SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::Dead )
+            saw_dead.store(true, std::memory_order_release);
+    });
+
+    REQUIRE(shell->Launch(dir.directory));
+    REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
+
+    // Close the CWD prompt pipe (fd 20) while keeping the PTY slave open so OnShellDied() runs
+    // while a concurrent WriteChildInput() holds master_write_lock and forces exit-drain retries.
+    const auto cmd = fmt::format("stty -echo; printf '%s%s\\n' 'NC_READY_' 'MARKER'; exec >/dev/null 2>&1; "
+                                 "read -r _; exec 20>&-; read -r _ < '{}'; exit\n",
+                                 hold_fifo.native());
+    shell->WriteChildInput(cmd);
+    REQUIRE(ready_future.wait_for(5s) == std::future_status::ready);
+
+    // Include newlines so BSD/macOS canonical-mode PTY fills its input queue and blocks write()
+    // rather than discarding bytes past MAX_CANON under IMAXBEL.
+    writer_thread = std::thread([&] {
+        shell->WriteChildInput(std::string(size_t{256} * 1024, '\n'));
+        writer_finished.store(true, std::memory_order_release);
+    });
+
+    REQUIRE(retry_scheduled_future.wait_for(5s) == std::future_status::ready);
+    REQUIRE_FALSE(writer_finished.load(std::memory_order_acquire));
+
+    constexpr std::string_view go = "go\n";
+    REQUIRE(write(hold_fd, go.data(), go.size()) == static_cast<ssize_t>(go.size()));
+    writer_thread.join();
+
+    teardown_started.store(true, std::memory_order_release);
+    if( destroy_shell )
+        shell.reset();
+    else {
+        shell->Terminate();
+        CHECK(shell->State() == TaskState::Inactive);
+    }
+
+    CHECK_FALSE(saw_dead.load(std::memory_order_acquire));
+    CHECK_FALSE(saw_output_during_teardown.load(std::memory_order_acquire));
+
+    if( shell ) {
+        shell->SetOnChildOutput({});
+        shell->SetOnStateChange({});
+        shell->SetOnPwdPrompt({});
+    }
 }
