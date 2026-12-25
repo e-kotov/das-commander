@@ -652,4 +652,52 @@ TEST_CASE(PREFIX "GhosttyVTAdapter reports the clicked cell with fractional cell
     }
 }
 
+TEST_CASE(PREFIX "GhosttyVTAdapter Option+Left/Right sends ESC b / ESC f for word movement")
+{
+    @autoreleasepool {
+        GhosttyVTAdapter adapter(80, 24, 8.0, 16.0, 1.0);
+        REQUIRE(adapter.IsValid());
+
+        std::string user_input;
+        adapter.SetCallbacks({
+            .on_user_input =
+                [&](std::span<const std::byte> _b) {
+                    user_input.append(reinterpret_cast<const char *>(_b.data()), _b.size());
+                },
+        });
+
+        auto send_arrow = [&](unsigned short _key_code, NSEventModifierFlags _flags, GhosttyOptionAsAlt _opt) {
+            user_input.clear();
+            CHECK(adapter.EncodeKeyEvent(
+                {
+                    .action = GHOSTTY_KEY_ACTION_PRESS,
+                    .mac_key_code = _key_code,
+                    .modifier_flags = _flags,
+                },
+                _opt));
+            return user_input;
+        };
+
+        CHECK(send_arrow(kVK_LeftArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[D");
+        CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[C");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bb");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bf");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\x1bb");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\x1bf");
+        CHECK(send_arrow(kVK_LeftArrow,
+                         NSEventModifierFlagOption | NSEventModifierFlagShift,
+                         GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[1;4D");
+        CHECK(send_arrow(kVK_RightArrow,
+                         NSEventModifierFlagOption | NSEventModifierFlagShift,
+                         GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[1;4C");
+
+        // Application cursor keys mode.
+        adapter.FeedOutput("\x1b[?1h");
+        CHECK(send_arrow(kVK_LeftArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bOD");
+        CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bOC");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bb");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bf");
+    }
+}
+
 #endif // defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY

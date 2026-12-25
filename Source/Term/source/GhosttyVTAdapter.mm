@@ -886,6 +886,20 @@ bool GhosttyVTAdapter::EncodeKeyEvent(const KeyInput &_input, GhosttyOptionAsAlt
         else if( rc == GHOSTTY_SUCCESS && written > 0 ) {
             encoded.assign(reinterpret_cast<const char *>(stack_buf), written);
         }
+
+        // Default zsh binds ESC b / ESC f (not ESC[1;3D / ESC[1;3C) to word movement. Match macOS Terminal.app
+        // when Option is the sole modifier on Left/Right arrow press or repeat outside kitty keyboard protocol.
+        constexpr NSEventModifierFlags kWordMoveMask = NSEventModifierFlagOption | NSEventModifierFlagControl |
+                                                       NSEventModifierFlagCommand | NSEventModifierFlagShift;
+        const bool option_only = (_input.modifier_flags & kWordMoveMask) == NSEventModifierFlagOption;
+        if( option_only && (_input.action == GHOSTTY_KEY_ACTION_PRESS || _input.action == GHOSTTY_KEY_ACTION_REPEAT) ) {
+            if( _input.mac_key_code == kVK_LeftArrow &&
+                (encoded == "\x1b[1;3D" || encoded == "\x1b[D" || encoded == "\x1bOD") )
+                encoded = "\x1bb";
+            else if( _input.mac_key_code == kVK_RightArrow &&
+                     (encoded == "\x1b[1;3C" || encoded == "\x1b[C" || encoded == "\x1bOC") )
+                encoded = "\x1bf";
+        }
     }
 
     if( encoded.empty() )
