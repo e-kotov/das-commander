@@ -282,7 +282,8 @@ struct AnonymousXPCPeer {
             }
             state->peers.clear();
         }
-        dispatch_sync(queue, ^{
+        dispatch_sync(queue,
+                      ^{
                       });
         xpc_release(listener);
 #if !OS_OBJECT_USE_OBJC
@@ -295,7 +296,8 @@ struct AnonymousXPCPeer {
         xpc_endpoint_t endpoint = xpc_endpoint_create(listener);
         xpc_connection_t conn = xpc_connection_create_from_endpoint(endpoint);
         xpc_release(endpoint);
-        xpc_connection_set_event_handler(conn, ^(xpc_object_t) {
+        xpc_connection_set_event_handler(conn,
+                                         ^(xpc_object_t){
                                          });
         xpc_connection_resume(conn);
         return conn;

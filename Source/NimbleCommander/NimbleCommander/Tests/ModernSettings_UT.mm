@@ -445,11 +445,9 @@ TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and kee
     nc::core::ActionsShortcutsManager shortcuts{
         nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, cfg};
 
-    PreferencesWindowHotkeysTab *const tab =
-        [[PreferencesWindowHotkeysTab alloc] initWithToolsStorage:[&]() -> nc::panel::ExternalToolsStorage & {
-                                               return tools;
-                                           }
-                                          actionsShortcutsManager:shortcuts];
+    PreferencesWindowHotkeysTab *const tab = [[PreferencesWindowHotkeysTab alloc]
+           initWithToolsStorage:[&]() -> nc::panel::ExternalToolsStorage & { return tools; }
+        actionsShortcutsManager:shortcuts];
     REQUIRE(tab.view != nil);
     REQUIRE([tab.view isKindOfClass:NSView.class]);
 
@@ -467,18 +465,23 @@ TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and kee
     };
 
     // Default Cmd+F -> find (1), Cmd+[ -> back (2), Cmd+] -> forward (3)
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f", nc::base::keycodes::kVK_ANSI_F,
+    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                  nc::base::keycodes::kVK_ANSI_F,
                                                                   NSEventModifierFlagCommand)] intValue] == 1);
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"[", nc::base::keycodes::kVK_ANSI_LeftBracket,
+    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"[",
+                                                                  nc::base::keycodes::kVK_ANSI_LeftBracket,
                                                                   NSEventModifierFlagCommand)] intValue] == 2);
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"]", nc::base::keycodes::kVK_ANSI_RightBracket,
+    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"]",
+                                                                  nc::base::keycodes::kVK_ANSI_RightBracket,
                                                                   NSEventModifierFlagCommand)] intValue] == 3);
 
     // Live override updates resolution immediately
     REQUIRE(shortcuts.SetShortcutOverride("menu.file.find", nc::utility::ActionShortcut{"⌥⌘f"}));
-    CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"f", nc::base::keycodes::kVK_ANSI_F,
+    CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                 nc::base::keycodes::kVK_ANSI_F,
                                                                  NSEventModifierFlagCommand)] == nil);
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f", nc::base::keycodes::kVK_ANSI_F,
+    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                  nc::base::keycodes::kVK_ANSI_F,
                                                                   NSEventModifierFlagCommand |
                                                                       NSEventModifierFlagOption)] intValue] == 1);
 

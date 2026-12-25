@@ -57,10 +57,10 @@ MakeExternalPasteboardWriter(const VFSListingItem &_item, const VFSHostPtr &_nat
                                                           isDirectory:_item.IsDir()
                                                         relativeToURL:nil];
         if( url != nil ) {
-            return _include_private_uti ? static_cast<id<NSPasteboardWriting>>([[PanelDraggingFileURLWriter alloc]
-                                              initWithURL:url
-                                        includePrivateUTI:true])
-                                        : static_cast<id<NSPasteboardWriting>>(url);
+            return _include_private_uti
+                       ? static_cast<id<NSPasteboardWriting>>([[PanelDraggingFileURLWriter alloc] initWithURL:url
+                                                                                            includePrivateUTI:true])
+                       : static_cast<id<NSPasteboardWriting>>(url);
         }
         return MakePrivateDragPasteboardItem();
     }
