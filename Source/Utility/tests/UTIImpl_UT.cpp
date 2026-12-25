@@ -64,4 +64,12 @@ TEST_CASE(PREFIX "ConformsTo works")
     CHECK(db.ConformsTo("public.folder", "public.directory") == true);
 }
 
+TEST_CASE(PREFIX "handles non-UTF-8 inputs safely")
+{
+    const UTIDBImpl db;
+    CHECK(db.UTIForExtension("\xff\xfe").empty());
+    CHECK_FALSE(db.IsDeclaredUTI("\xff\xfe"));
+    CHECK_FALSE(db.ConformsTo("\xff\xfe", "public.data"));
+}
+
 #undef PREFIX
