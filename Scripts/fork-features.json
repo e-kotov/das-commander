@@ -1,4 +1,12 @@
 {
+  "Coordinated external paste and drop": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PasteboardSupport_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/DragSender_UT.mm",
+      "Source/Operations/tests/Copying_IT.cpp"
+    ],
+    "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents. Cause preparation to fail, check Retry repeats the preparation and Abort stops without writing or moving any files; cancel during preparation and check ordinary empty files, internal copy/move and drag links still behave as before."
+  },
   "Configuration persistence and callback lifetime": {
     "tests": [
       "Source/Config/tests/ConfigConcurrency_UT.cpp"

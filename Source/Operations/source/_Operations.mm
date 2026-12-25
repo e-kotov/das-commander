@@ -20,6 +20,7 @@
 #include "Compression/CompressDialog.mm"
 #include "Compression/Compression.mm"
 #include "Copying/Copying.mm"
+#include "Copying/RetryablePreflight.mm"
 #include "Copying/CopyingDialog.mm"
 #include "Copying/CopyingTitleBuilder.mm"
 #include "Copying/DisclosureViewController.m"

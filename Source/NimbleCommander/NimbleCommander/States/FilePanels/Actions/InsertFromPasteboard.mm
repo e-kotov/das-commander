@@ -5,6 +5,7 @@
 #include "../PanelAux.h"
 #include "../MainWindowFilePanelState.h"
 #include "InsertFromPasteboard.h"
+#include "../Helpers/Pasteboard.h"
 #include <Operations/Copying.h>
 #include "../../MainWindowController.h"
 #include <Utility/URLSecurityScopedResourceGuard.h>
@@ -26,17 +27,24 @@ static bool PasteboardHasFileURLs()
 }
 
 struct PasteboardSource {
+    NSArray<NSURL *> *urls = nil;
+    bool internal = false;
     std::vector<VFSListingItem> items;
     std::shared_ptr<nc::utility::URLSecurityScopedResourceGuard> guard;
 };
 
 static PasteboardSource FetchVFSListingsItemsFromPasteboard(vfs::NativeHost &_native_host)
 {
-    NSArray<NSURL *> *const urls = FetchFileURLsFromPasteboard(NSPasteboard.generalPasteboard);
+    NSPasteboard *const pasteboard = NSPasteboard.generalPasteboard;
+    const NSInteger change_count = pasteboard.changeCount;
+    const bool internal = PasteboardSupport::HoldsWrittenURLs(pasteboard);
+    NSArray<NSURL *> *const urls = FetchFileURLsFromPasteboard(pasteboard);
     if( urls.count == 0 )
         return {};
 
     PasteboardSource source;
+    source.internal = internal && pasteboard.changeCount == change_count;
+    NSMutableArray<NSURL *> *const accepted_urls = [[NSMutableArray alloc] init];
     source.guard = std::make_shared<nc::utility::URLSecurityScopedResourceGuard>(urls);
     for( NSURL *const url : urls ) {
         if( !url.isFileURL )
@@ -46,9 +54,12 @@ static PasteboardSource FetchVFSListingsItemsFromPasteboard(vfs::NativeHost &_na
             continue;
         // currently fetching listings synchronously, which is BAAAD
         // (but we're on native vfs, at least for now)
-        if( const std::expected<VFSListingPtr, Error> listing = _native_host.FetchSingleItemListing(path, 0) )
+        if( const std::expected<VFSListingPtr, Error> listing = _native_host.FetchSingleItemListing(path, 0) ) {
             source.items.emplace_back((*listing)->Item(0));
+            [accepted_urls addObject:url];
+        }
     }
+    source.urls = [accepted_urls copy];
     return source;
 }
 
@@ -58,6 +69,8 @@ static void PasteOrMove(PanelController *_target, bool _paste, vfs::NativeHost &
     if( !_target.isUniform || !_target.vfs->IsWritable() )
         return;
 
+    const auto destination_path = _target.currentDirectoryPath;
+    const auto destination_host = _target.vfs;
     auto source = FetchVFSListingsItemsFromPasteboard(_native_host);
 
     if( source.items.empty() )
@@ -67,7 +80,11 @@ static void PasteOrMove(PanelController *_target, bool _paste, vfs::NativeHost &
     opts.docopy = _paste;
     __weak PanelController *wpc = _target;
     const auto op =
-        std::make_shared<nc::ops::Copying>(std::move(source.items), _target.currentDirectoryPath, _target.vfs, opts);
+        std::make_shared<nc::ops::Copying>(std::move(source.items), destination_path, destination_host, opts);
+    if( !source.internal )
+        nc::ops::Copying::SetRetryablePreflight(op, [urls = source.urls](const VFSCancelChecker &_cancel_checker) {
+            return PasteboardSupport::CoordinateReading(urls, _cancel_checker);
+        });
     op->ObserveUnticketed(nc::ops::Operation::NotifyAboutFinish, [=, guard = std::move(source.guard)] {
         dispatch_to_main_queue([=] {
             if( PanelController *const pc = wpc )

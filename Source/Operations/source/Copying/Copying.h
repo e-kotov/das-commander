@@ -23,6 +23,11 @@ public:
     void SetCallbackHooks(const CopyingJobCallbacks *_callbacks);
     // Install before enqueueing. The check runs on the copy worker before it touches the destination.
     void SetPreflight(std::function<bool(const VFSCancelChecker &)> _check);
+    // Opt in for external paste/drop. Retry reruns the whole check before any destination work.
+    // An optional decision callback allows a non-interactive caller to exercise the retry policy.
+    static void SetRetryablePreflight(const std::shared_ptr<Copying> &_operation,
+                                      std::function<bool(const VFSCancelChecker &)> _check,
+                                      std::function<bool()> _request_retry = {});
     std::optional<std::string> FirstWrittenDestinationPath() const;
 
 private:

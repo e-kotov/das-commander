@@ -23,6 +23,7 @@
 		CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */; };
 		CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000013 /* PanelDataPersistency_UT.mm */; };
 		CFA120000000000000000024 /* FavoritesImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA120000000000000000014 /* FavoritesImpl_UT.mm */; };
+		C0DE20261221000100000002 /* PasteboardSupport_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = C0DE20261221000100000001 /* PasteboardSupport_UT.mm */; };
 		C0DE20261117000100000001 /* LanguagePackFormat_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = C0DE20261117000100000002 /* LanguagePackFormat_UT.mm */; };
 		A1B2C3D40000000000000051 /* UtilityResources.bundle in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000050 /* UtilityResources.bundle */; };
 		A1B2C3D40000000000000052 /* UtilityResources.bundle in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000050 /* UtilityResources.bundle */; };
@@ -52,6 +53,7 @@
 		CF0A47552BDD8EEB00833160 /* NetworkConnectionIconProvider.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF90C0091EBAE3190056E3B8 /* NetworkConnectionIconProvider.mm */; };
 		CF0A47562BDD8F0F00833160 /* LocationFormatter.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFA1715C20174C9A00F507D5 /* LocationFormatter.mm */; };
 		CF0A47582BDD8FB100833160 /* Pasteboard.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF818B701EA07A5B00BC28E6 /* Pasteboard.mm */; };
+		E6C140000000000000000002 /* CoordinatedPasteboardReading.mm in Sources */ = {isa = PBXBuildFile; fileRef = E6C140000000000000000001 /* CoordinatedPasteboardReading.mm */; };
 		CF0A47E72BDD9E6D00833160 /* AppDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2381DFBDEBA0039A104 /* AppDelegate.mm */; };
 		AB12CD34EF56000000000021 /* ParallelFileSearch.mm in Sources */ = {isa = PBXBuildFile; fileRef = AB12CD34EF56000000000022 /* ParallelFileSearch.mm */; };
 		AB12CD34EF56000000000025 /* FlatListingBuilder.mm in Sources */ = {isa = PBXBuildFile; fileRef = AB12CD34EF56000000000026 /* FlatListingBuilder.mm */; };
@@ -976,6 +978,7 @@
 		CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ConfigBackedNetworkConnectionsManager_UT.mm; path = NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000013 /* PanelDataPersistency_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PanelDataPersistency_UT.mm; path = NimbleCommander/Tests/PanelDataPersistency_UT.mm; sourceTree = SOURCE_ROOT; };
 		CFA120000000000000000014 /* FavoritesImpl_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FavoritesImpl_UT.mm; path = NimbleCommander/Tests/FavoritesImpl_UT.mm; sourceTree = SOURCE_ROOT; };
+		C0DE20261221000100000001 /* PasteboardSupport_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PasteboardSupport_UT.mm; path = NimbleCommander/Tests/PasteboardSupport_UT.mm; sourceTree = SOURCE_ROOT; };
 		C0DE20261117000100000003 /* LanguagePackFormat.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = LanguagePackFormat.h; path = NimbleCommander/Core/LanguagePackFormat.h; sourceTree = SOURCE_ROOT; };
 		C0DE20261117000100000002 /* LanguagePackFormat_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = LanguagePackFormat_UT.mm; path = NimbleCommander/Tests/LanguagePackFormat_UT.mm; sourceTree = SOURCE_ROOT; };
 		A1B2C3D40000000000000001 /* LanguagePack.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = LanguagePack.h; path = NimbleCommander/Core/LanguagePack.h; sourceTree = SOURCE_ROOT; };
@@ -1263,6 +1266,7 @@
 		CF7D7D5A21576E0100DA1794 /* PanelViewDummyPresentation.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelViewDummyPresentation.h; path = NimbleCommander/States/FilePanels/PanelViewDummyPresentation.h; sourceTree = "<group>"; };
 		CF818B6F1EA07A5B00BC28E6 /* Pasteboard.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Pasteboard.h; path = NimbleCommander/States/FilePanels/Helpers/Pasteboard.h; sourceTree = SOURCE_ROOT; };
 		CF818B701EA07A5B00BC28E6 /* Pasteboard.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = Pasteboard.mm; path = NimbleCommander/States/FilePanels/Helpers/Pasteboard.mm; sourceTree = SOURCE_ROOT; };
+		E6C140000000000000000001 /* CoordinatedPasteboardReading.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CoordinatedPasteboardReading.mm; path = NimbleCommander/States/FilePanels/Helpers/CoordinatedPasteboardReading.mm; sourceTree = SOURCE_ROOT; };
 		CF818B721EA0830400BC28E6 /* CopyToPasteboard.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CopyToPasteboard.h; path = NimbleCommander/States/FilePanels/Actions/CopyToPasteboard.h; sourceTree = SOURCE_ROOT; };
 		CF818B731EA0830400BC28E6 /* CopyToPasteboard.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CopyToPasteboard.mm; path = NimbleCommander/States/FilePanels/Actions/CopyToPasteboard.mm; sourceTree = SOURCE_ROOT; };
 		CF824F9A27AE9E4300C4F29C /* FocusPanel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FocusPanel.h; path = NimbleCommander/States/FilePanels/Actions/FocusPanel.h; sourceTree = "<group>"; };
@@ -2006,6 +2010,7 @@
 				CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */,
 				CFA120000000000000000013 /* PanelDataPersistency_UT.mm */,
 				CFA120000000000000000014 /* FavoritesImpl_UT.mm */,
+				C0DE20261221000100000001 /* PasteboardSupport_UT.mm */,
 			);
 			name = Tests;
 			sourceTree = "<group>";
@@ -2255,6 +2260,7 @@
 				CF90C0091EBAE3190056E3B8 /* NetworkConnectionIconProvider.mm */,
 				CF818B6F1EA07A5B00BC28E6 /* Pasteboard.h */,
 				CF818B701EA07A5B00BC28E6 /* Pasteboard.mm */,
+				E6C140000000000000000001 /* CoordinatedPasteboardReading.mm */,
 				CFB9F10D201AEE6200FC65D8 /* RecentlyClosedMenuDelegate.h */,
 				CFB9F10E201AEE6200FC65D8 /* RecentlyClosedMenuDelegate.mm */,
 				CFDAC2A71DFD093E0039A104 /* ToolsMenuDelegate.h */,
@@ -3435,6 +3441,7 @@
 				CF0A48302BDDA13600833160 /* CopyFile.mm in Sources */,
 				CF0A48062BDD9F6800833160 /* PreferencesWindowHotkeysTab.mm in Sources */,
 				CF0A47582BDD8FB100833160 /* Pasteboard.mm in Sources */,
+				E6C140000000000000000002 /* CoordinatedPasteboardReading.mm in Sources */,
 				CF0A488B2BDDA59C00833160 /* RecentlyClosedMenuDelegate.mm in Sources */,
 				CF1257552CA96CAD003906C6 /* PanelListViewTableHeaderCell.swift in Sources */,
 				CF0A48642BDDA3DC00833160 /* PanelListViewExtensionView.mm in Sources */,
@@ -3659,6 +3666,7 @@
 				CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */,
 				CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */,
 				CFA120000000000000000024 /* FavoritesImpl_UT.mm in Sources */,
+				C0DE20261221000100000002 /* PasteboardSupport_UT.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
