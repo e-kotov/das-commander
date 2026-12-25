@@ -60,6 +60,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     std::unique_ptr<Interpreter> m_Interpreter;
     std::string m_InitalWD;
     std::function<void()> m_OnShellCWDChanged;
+    std::function<void()> m_OnShellFirstPrompt;
     std::function<void()> m_OnLongTaskStarted;
     std::function<void()> m_OnLongTaskFinished;
     std::function<void()> m_OnShellDied;
@@ -77,6 +78,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 }
 
 @synthesize onShellCWDChanged = m_OnShellCWDChanged;
+@synthesize onShellFirstPrompt = m_OnShellFirstPrompt;
 @synthesize onLongTaskStarted = m_OnLongTaskStarted;
 @synthesize onLongTaskFinished = m_OnLongTaskFinished;
 @synthesize onShellDied = m_OnShellDied;
@@ -337,7 +339,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 - (void)onBashPrompt:(std::string_view) [[maybe_unused]] _cwd cwdChanged:(bool)_changed
 {
     dispatch_assert_background_queue();
-    m_PromptSeq.fetch_add(1, std::memory_order_acq_rel);
+    const bool is_first_prompt = (m_PromptSeq.fetch_add(1, std::memory_order_acq_rel) == 0);
     m_HasUserInputSincePrompt.store(false, std::memory_order_release);
     m_TypedAtPrompt.Prompt();
     const bool was_chdir = m_ExpectingChDirPrompt.exchange(false, std::memory_order_acq_rel);
@@ -350,7 +352,15 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         }
     });
 
-    if( was_chdir ) {
+    if( is_first_prompt ) {
+        dispatch_to_main_queue([weak_self] {
+            if( FilePanelOverlappedTerminal *const me = weak_self ) {
+                if( me->m_OnShellFirstPrompt )
+                    me->m_OnShellFirstPrompt();
+            }
+        });
+    }
+    else if( was_chdir ) {
         dispatch_to_main_queue([weak_self] {
             if( FilePanelOverlappedTerminal *const me = weak_self ) {
                 if( !me->m_PendingChDir.empty() && me.isShellVirgin ) {
@@ -481,6 +491,14 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     return m_TermScrollView;
 }
 
+- (bool)isTerminalFocused
+{
+    NSResponder *const responder = self.window.firstResponder;
+    if( responder == nil )
+        return false;
+    return responder == (m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView.view);
+}
+
 - (bool)runShell:(const std::string &)_initial_wd
 {
     if( !_initial_wd.empty() )
@@ -488,6 +506,8 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     const auto s = m_Task->State();
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
+        m_PromptSeq.store(0, std::memory_order_release);
+        m_HasUserInputSincePrompt.store(false, std::memory_order_release);
         if( m_GhosttyHost != nil && self.superview != nil )
             [self layoutSubtreeIfNeeded];
         ConfigureTerminalShell(*m_Task);
@@ -556,6 +576,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     dispatch_assert_main_queue();
     m_OnShellCWDChanged = {};
+    m_OnShellFirstPrompt = {};
     m_OnLongTaskStarted = {};
     m_OnLongTaskFinished = {};
     m_OnShellDied = {};
@@ -652,6 +673,10 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 - (bool)isShellVirgin
 {
     if( self.state != ShellTask::TaskState::Shell )
+        return false;
+
+    // The shell hasn't finished starting up yet; don't feed `cd` before its first prompt.
+    if( m_PromptSeq.load(std::memory_order_acquire) == 0 )
         return false;
 
     if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
