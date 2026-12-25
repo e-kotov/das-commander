@@ -65,7 +65,23 @@
       "comment" : "Copy many items as plain-text pathnames",
       "extractionState" : "manual"
     },
+    "Copy %lu Names" : {
+      "comment" : "Copy many items as plain-text filenames",
+      "extractionState" : "manual"
+    },
+    "Copy %lu Paths" : {
+      "comment" : "Copy many items as plain-text pathnames",
+      "extractionState" : "manual"
+    },
     "Copy “%@” as Pathname" : {
+      "comment" : "Copy one item as a plain-text pathname",
+      "extractionState" : "manual"
+    },
+    "Copy Name" : {
+      "comment" : "Copy one item as a plain-text filename",
+      "extractionState" : "manual"
+    },
+    "Copy Path" : {
       "comment" : "Copy one item as a plain-text pathname",
       "extractionState" : "manual"
     },

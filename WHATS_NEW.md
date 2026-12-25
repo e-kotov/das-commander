@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Copy Name and always-visible Copy Path.** Added **Copy Name** (`Copy N Names` for multiple items) to the file panel context menu and made **Copy Path** (`Copy N Paths`) always visible without holding Option. Adapted from [simplecommander](https://github.com/bombadiltom/simplecommander/commit/e02967de8ad9bbc8f9c695162e72d82f7a082f71).
+
 - Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Unreadable or vanished nested entries inside copied or dropped folders are skipped instead of blocking the operation. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
 
 - Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.

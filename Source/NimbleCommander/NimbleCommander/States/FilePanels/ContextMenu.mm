@@ -2,6 +2,7 @@
 #include "ContextMenu.h"
 #include "PanelView.h"
 #include "Actions/Compress.h"
+#include "Actions/ContextCopyNamePath.h"
 #include "Actions/CopyFilePaths.h"
 #include "Actions/CopyToPasteboard.h"
 #include "Actions/Delete.h"
@@ -72,6 +73,7 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
     PanelController *m_Panel;
     NCPanelOpenWithMenuDelegate *m_OpenWithDelegate;
     std::unique_ptr<actions::PanelAction> m_CopyAction;
+    std::unique_ptr<actions::PanelAction> m_CopyNameAction;
     std::unique_ptr<actions::PanelAction> m_CopyPathnameAction;
     std::unique_ptr<actions::PanelAction> m_MoveToTrashAction;
     std::unique_ptr<actions::PanelAction> m_PutBackAction;
@@ -103,6 +105,7 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
         auto &global_config = NCAppDelegate.me.globalConfig;
 
         m_CopyAction = std::make_unique<actions::context::CopyToPasteboard>(*m_Items);
+        m_CopyNameAction = std::make_unique<actions::context::CopyName>(*m_Items);
         m_CopyPathnameAction = std::make_unique<actions::context::CopyPathname>(*m_Items);
         m_MoveToTrashAction = std::make_unique<actions::context::MoveToTrash>(*m_Items);
         m_PutBackAction = std::make_unique<actions::PutBack>();
@@ -380,13 +383,7 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
         item.action = @selector(OnCopyPaths:);
         [self addItem:item];
 
-        item = [NSMenuItem new];
-        item.target = self;
-        item.action = @selector(OnCopyPathname:);
-        item.alternate = true;
-        item.keyEquivalent = @"";
-        item.keyEquivalentModifierMask = NSEventModifierFlagOption;
-        [self addItem:item];
+        actions::context::AddCopyNameAndPathMenuItems(self, self);
     }
 
     [self addItem:NSMenuItem.separatorItem];
@@ -400,6 +397,8 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
         return m_AllAreNative && m_Items->size() <= g_MaxShareItems;
     if( item.action == @selector(OnCopyPaths:) )
         return m_CopyAction->ValidateMenuItem(m_Panel, item);
+    if( item.action == @selector(OnCopyName:) )
+        return m_CopyNameAction->ValidateMenuItem(m_Panel, item);
     if( item.action == @selector(OnCopyPathname:) )
         return m_CopyPathnameAction->ValidateMenuItem(m_Panel, item);
     if( item.action == @selector(OnMoveToTrash:) )
@@ -454,6 +453,11 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
 - (void)OnCopyPaths:(id)sender
 {
     m_CopyAction->Perform(m_Panel, sender);
+}
+
+- (void)OnCopyName:(id)sender
+{
+    m_CopyNameAction->Perform(m_Panel, sender);
 }
 
 - (void)OnCopyPathname:(id)sender

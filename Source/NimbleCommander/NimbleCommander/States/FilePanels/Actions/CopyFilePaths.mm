@@ -3,6 +3,7 @@
 #include "../PanelController.h"
 #include "../PanelView.h"
 #include "CopyFilePaths.h"
+#include "ContextCopyNamePath.h"
 #include <VFS/VFS.h>
 #include <functional>
 #include <Utility/StringExtras.h>
@@ -103,18 +104,7 @@ context::CopyPathname::CopyPathname(const std::vector<VFSListingItem> &_items) :
 
 bool context::CopyPathname::ValidateMenuItem([[maybe_unused]] PanelController *_source, NSMenuItem *_item) const
 {
-    if( m_Items.size() > 1 ) {
-        _item.title = [NSString stringWithFormat:NSLocalizedStringFromTable(@"Copy %lu Items as Pathnames",
-                                                                            @"FilePanelsContextMenu",
-                                                                            "Copy many items as plain-text pathnames"),
-                                                 m_Items.size()];
-    }
-    else {
-        _item.title = [NSString stringWithFormat:NSLocalizedStringFromTable(@"Copy “%@” as Pathname",
-                                                                            @"FilePanelsContextMenu",
-                                                                            "Copy one item as a plain-text pathname"),
-                                                 m_Items.front().DisplayNameNS()];
-    }
+    _item.title = CopyPathMenuTitle(m_Items.size());
     return Predicate(_source);
 }
 

@@ -244,6 +244,12 @@
       "Source/Operations/tests/BatchRenaming_UT.mm"
     ]
   },
+  "Context menu Copy Name and always-visible Copy Path": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ContextCopyNamePath_UT.mm"
+    ],
+    "manual": "Right-click one file and multiple files in a panel. Confirm both Copy Name and Copy Path (or Copy N Names / Copy N Paths) are visible without holding Option, and verify each copies the expected plain-text names or paths."
+  },
   "External NSFileViewer reveal": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"
