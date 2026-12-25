@@ -1530,4 +1530,24 @@ TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
     });
 }
 
+TEST_CASE(PREFIX "Terminate escalates to SIGKILL when shell ignores SIGTERM")
+{
+    ShellTask shell;
+    REQUIRE(shell.Launch("/tmp"));
+    REQUIRE(WaitFor([&] { return shell.IsAtIdlePrompt(); }, 5s));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    const auto cleanup = at_scope_end([pid] {
+        if( kill(pid, 0) == 0 )
+            kill(pid, SIGKILL);
+    });
+
+    shell.WriteChildInput("trap '' TERM\n");
+    REQUIRE(WaitFor([&] { return shell.IsAtIdlePrompt(); }, 5s));
+
+    shell.Terminate();
+    CHECK(WaitFor([pid] { return kill(pid, 0) != 0 && errno == ESRCH; }, 5s));
+}
+
 #include "ShellTaskExitTail_IT.h"

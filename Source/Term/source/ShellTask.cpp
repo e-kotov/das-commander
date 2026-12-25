@@ -24,12 +24,14 @@
 #include <iostream>
 #include <libproc.h>
 #include <memory_resource>
+#include <mutex>
 #include <optional>
 #include <queue>
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
 #include <vector>
@@ -156,12 +158,12 @@ static void KillAndReap(int _pid, std::chrono::nanoseconds _gentle_deadline, std
         std::this_thread::sleep_for(poll_wait);
     }
 
-    if( waitpid_rc > 0 ) {
-        // 2nd attemp - bruteforce
+    if( waitpid_rc == 0 || (waitpid_rc > 0 && WIFSTOPPED(status)) ) {
+        // 2nd attempt - bruteforce
         kill(_pid, SIGKILL);
         const auto brutal_deadline = base::machtime() + _brutal_deadline;
         while( true ) {
-            waitpid_rc = waitpid(_pid, &status, WNOHANG | WUNTRACED);
+            waitpid_rc = waitpid(_pid, &status, WNOHANG);
             if( waitpid_rc != 0 )
                 break;
 
@@ -207,12 +209,14 @@ struct ShellTask::Impl {
     // destructor does.
     dispatch_queue_t io_queue = nullptr;
     dispatch_group_t io_group = nullptr;
+    dispatch_group_t sources_cancel_group = nullptr;
 
     // accessible from any thread:
     std::mutex lock;
     dispatch_source_t master_source = nullptr;
+    dispatch_source_t master_write_source = nullptr;
     dispatch_source_t cwd_source = nullptr;
-    TaskState state = TaskState::Inactive;
+    std::atomic<TaskState> state{TaskState::Inactive};
     int master_fd = -1;
     std::atomic_int shell_pid{-1};
     int cwd_pipe[2] = {-1, -1};
@@ -235,7 +239,10 @@ struct ShellTask::Impl {
     std::vector<std::pair<std::string, std::string>> custom_env_vars;
     std::vector<std::string> custom_shell_args;
 
-    spinlock master_write_lock;
+    static constexpr size_t kMaxPendingWriteBytes = 256uz * 1024;
+    std::mutex master_write_lock; // lock order: lock -> master_write_lock
+    std::string pending_write_buf;
+    bool master_write_source_resumed = false; // guarded by master_write_lock
 
     // io_queue only: retry briefly if a concurrent input write owns the PTY.
     unsigned exit_drain_retries = 0;
@@ -249,10 +256,13 @@ struct ShellTask::Impl {
     std::shared_ptr<OnChildOutput> on_child_output;
 
     void OnMasterSourceData();
-    void OnMasterSourceCancellation() const;
+    void OnMasterSourceCancellation();
+    void OnMasterWriteSourceReady();
+    void OnMasterWriteSourceCancellation();
     void OnCwdSourceData();
     void OnCwdSourceCancellation();
     void OnShellDied();
+    bool WriteOrQueueStartupBytes(std::string_view _data);
     void ProcessPwdPrompt(const void *_d, int _sz);
     void DoCalloutOnChildOutput(const void *_d, size_t _sz);
     void DoOnPwdPromptCallout(std::string_view _cwd, bool _changed) const;
@@ -289,10 +299,12 @@ ShellTask::Impl::Impl()
     // The I/O queue has to be serial
     io_queue = dispatch_queue_create("nc::term::ShellTask I/O", DISPATCH_QUEUE_SERIAL);
     io_group = dispatch_group_create();
+    sources_cancel_group = dispatch_group_create();
 }
 
 ShellTask::Impl::~Impl()
 {
+    dispatch_release(sources_cancel_group);
     dispatch_release(io_group);
     dispatch_release(io_queue);
 }
@@ -331,6 +343,9 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     }
     Log::Debug("posix_openpt(O_RDWR) returned {} (master_fd)", openpt_rc);
     I->master_fd = openpt_rc;
+    if( const int fl = fcntl(I->master_fd, F_GETFL); fl >= 0 )
+        fcntl(I->master_fd, F_SETFL, fl | O_NONBLOCK);
+    fcntl(I->master_fd, F_SETFD, FD_CLOEXEC);
 
     // grant access to the slave pseudo-terminal device
     const int graptpt_rc = grantpt(I->master_fd);
@@ -356,7 +371,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
 
     // opening a slave fd for the pseudo-terminal
     const int slave_fd = open(ptsname, O_RDWR);
-    if( openpt_rc < 0 ) {
+    if( slave_fd < 0 ) {
         Log::Warn("open() returned a negative value");
         throw std::runtime_error("open() returned a negative value");
     }
@@ -453,8 +468,10 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
             return false;
         }
 
-        // set up libdispatch sources here
+        // set up libdispatch sources here; track cancel handlers so FDs are never closed before
+        // GCD finishes deregistering kqueue filters.
         I->master_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, I->master_fd, 0, I->io_queue);
+        dispatch_group_enter(I->sources_cancel_group);
         dispatch_source_set_event_handler_f(
             I->master_source, +[](void *_ctx) { static_cast<Impl *>(_ctx)->OnMasterSourceData(); });
         dispatch_source_set_cancel_handler_f(
@@ -462,7 +479,17 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         dispatch_set_context(I->master_source, I.get());
         dispatch_activate(I->master_source);
 
+        I->master_write_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_WRITE, I->master_fd, 0, I->io_queue);
+        dispatch_group_enter(I->sources_cancel_group);
+        dispatch_source_set_event_handler_f(
+            I->master_write_source, +[](void *_ctx) { static_cast<Impl *>(_ctx)->OnMasterWriteSourceReady(); });
+        dispatch_source_set_cancel_handler_f(
+            I->master_write_source, +[](void *_ctx) { static_cast<Impl *>(_ctx)->OnMasterWriteSourceCancellation(); });
+        dispatch_set_context(I->master_write_source, I.get());
+        I->master_write_source_resumed = false; // starts suspended until pending_write_buf is non-empty
+
         I->cwd_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, I->cwd_pipe[0], 0, I->io_queue);
+        dispatch_group_enter(I->sources_cancel_group);
         dispatch_source_set_event_handler_f(
             I->cwd_source, +[](void *_ctx) { static_cast<Impl *>(_ctx)->OnCwdSourceData(); });
         dispatch_source_set_cancel_handler_f(
@@ -472,11 +499,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
 
         if( I->shell_type == ShellType::ZSH ) {
             // say ZSH to not put into history any commands starting with space character
-            const auto cmd = std::string_view(g_ZSHHistControlCmd);
-            I->master_write_lock.lock();
-            const ssize_t write_res = write(I->master_fd, cmd.data(), cmd.length());
-            I->master_write_lock.unlock();
-            if( write_res != static_cast<ssize_t>(cmd.length()) ) {
+            if( !I->WriteOrQueueStartupBytes(g_ZSHHistControlCmd) ) {
                 Log::Warn("failed to write histctrl cmd, errno: {} ({})", errno, strerror(errno));
                 I->CleanUp(); // Well, RIP
                 return false;
@@ -486,10 +509,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         // write prompt setup to the shell
         const std::string prompt_setup = ComposePromptCommand();
         Log::Debug("prompt_setup: {}", prompt_setup);
-        I->master_write_lock.lock();
-        const ssize_t write_res = write(I->master_fd, prompt_setup.data(), prompt_setup.size());
-        I->master_write_lock.unlock();
-        if( write_res != static_cast<ssize_t>(prompt_setup.size()) ) {
+        if( !I->WriteOrQueueStartupBytes(prompt_setup) ) {
             Log::Warn("failed to write command prompt, errno: {} ({})", errno, strerror(errno));
             I->CleanUp(); // Well, RIP
             return false;
@@ -629,11 +649,60 @@ void ShellTask::Impl::OnCwdSourceData()
     }
 }
 
-void ShellTask::Impl::OnMasterSourceCancellation() const
+void ShellTask::Impl::OnMasterWriteSourceReady()
+{
+    dispatch_assert_background_queue();
+    const auto write_lock = std::lock_guard{master_write_lock};
+    if( master_fd < 0 ) {
+        pending_write_buf.clear();
+        if( master_write_source != nullptr && master_write_source_resumed ) {
+            dispatch_suspend(master_write_source);
+            master_write_source_resumed = false;
+        }
+        return;
+    }
+
+    size_t written = 0;
+    while( written < pending_write_buf.size() ) {
+        const ssize_t rc = write(master_fd, pending_write_buf.data() + written, pending_write_buf.size() - written);
+        if( rc > 0 ) {
+            written += static_cast<size_t>(rc);
+        }
+        else if( rc < 0 && errno == EINTR ) {
+            continue;
+        }
+        else {
+            if( rc < 0 && errno != EAGAIN && errno != EWOULDBLOCK )
+                pending_write_buf.clear();
+            break;
+        }
+    }
+    if( written > 0 && !pending_write_buf.empty() ) {
+        if( written >= pending_write_buf.size() )
+            pending_write_buf.clear();
+        else
+            pending_write_buf.erase(0, written);
+    }
+    if( pending_write_buf.empty() && master_write_source != nullptr && master_write_source_resumed ) {
+        dispatch_suspend(master_write_source);
+        master_write_source_resumed = false;
+    }
+}
+
+void ShellTask::Impl::OnMasterSourceCancellation()
 {
     dispatch_assert_background_queue(); // must be called on io_queue
     Log::Trace("ShellTask::Impl::OnMasterSourceCancellation() called");
     assert(master_fd >= 0); // shall be closed later in DoCleanUp() but must be alive by now
+    dispatch_group_leave(sources_cancel_group);
+}
+
+void ShellTask::Impl::OnMasterWriteSourceCancellation()
+{
+    dispatch_assert_background_queue(); // must be called on io_queue
+    Log::Trace("ShellTask::Impl::OnMasterWriteSourceCancellation() called");
+    assert(master_fd >= 0); // shall be closed later in DoCleanUp() but must be alive by now
+    dispatch_group_leave(sources_cancel_group);
 }
 
 void ShellTask::Impl::OnCwdSourceCancellation()
@@ -641,6 +710,43 @@ void ShellTask::Impl::OnCwdSourceCancellation()
     dispatch_assert_background_queue(); // must be called on io_queue
     Log::Trace("ShellTask::Impl::OnCwdSourceCancellation() called");
     assert(cwd_pipe[0] >= 0); // shall be closed later in DoCleanUp() but must be alive by now
+    dispatch_group_leave(sources_cancel_group);
+}
+
+bool ShellTask::Impl::WriteOrQueueStartupBytes(std::string_view _data)
+{
+    const auto write_lock = std::lock_guard{master_write_lock};
+    if( master_fd < 0 )
+        return false;
+    size_t written = 0;
+    if( pending_write_buf.empty() ) {
+        while( written < _data.size() ) {
+            const ssize_t rc = write(master_fd, _data.data() + written, _data.size() - written);
+            if( rc > 0 ) {
+                written += static_cast<size_t>(rc);
+            }
+            else if( rc < 0 && errno == EINTR ) {
+                continue;
+            }
+            else if( rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) ) {
+                break;
+            }
+            else {
+                return false;
+            }
+        }
+    }
+    if( written < _data.size() ) {
+        const size_t remaining = _data.size() - written;
+        if( remaining > kMaxPendingWriteBytes - std::min(pending_write_buf.size(), kMaxPendingWriteBytes) )
+            return false;
+        pending_write_buf.append(_data.data() + written, remaining);
+        if( master_write_source != nullptr && !master_write_source_resumed ) {
+            dispatch_resume(master_write_source);
+            master_write_source_resumed = true;
+        }
+    }
+    return true;
 }
 
 void ShellTask::Impl::DoCalloutOnChildOutput(const void *_d, size_t _sz)
@@ -655,7 +761,7 @@ void ShellTask::Impl::DoCalloutOnChildOutput(const void *_d, size_t _sz)
     }
 }
 
-static bool PathsEquivalent(std::string_view _a, std::string_view _b) noexcept
+static bool PathsEquivalent(std::string_view _a, std::string_view _b)
 {
     const auto strip_trailing = [](std::string_view p) {
         while( p.size() > 1 && p.back() == '/' )
@@ -687,6 +793,9 @@ void ShellTask::Impl::ProcessPwdPrompt(const void *_d, int _sz)
     new_cwd = EnsureTrailingSlash(new_cwd);
     Log::Info("pwd prompt from shell_pid={}: {}", shell_pid.load(), new_cwd);
 
+    std::string req_cwd_snapshot;
+    std::string cwd_snapshot;
+    bool need_equiv_check = false;
     {
         const auto lock_g = std::lock_guard{lock};
 
@@ -705,13 +814,32 @@ void ShellTask::Impl::ProcessPwdPrompt(const void *_d, int _sz)
         }
 
         if( temporary_suppressed ) {
-            if( requested_cwd.empty() || PathsEquivalent(requested_cwd, cwd) ) {
+            if( requested_cwd.empty() ) {
                 temporary_suppressed = false;
                 suppressed_mismatches = 0;
-                if( !requested_cwd.empty() ) {
-                    requested_cwd.clear();
-                    do_nr_hack = true;
-                }
+                notify_pwd = true;
+            }
+            else {
+                req_cwd_snapshot = requested_cwd;
+                cwd_snapshot = cwd;
+                need_equiv_check = true;
+            }
+        }
+        else {
+            notify_pwd = requested_cwd.empty();
+        }
+    }
+
+    if( need_equiv_check ) {
+        // Perform filesystem resolution outside lock to avoid stalling callers on slow volumes.
+        const bool equiv = PathsEquivalent(req_cwd_snapshot, cwd_snapshot);
+        const auto lock_g = std::lock_guard{lock};
+        if( temporary_suppressed && requested_cwd == req_cwd_snapshot ) {
+            if( equiv ) {
+                temporary_suppressed = false;
+                suppressed_mismatches = 0;
+                requested_cwd.clear();
+                do_nr_hack = true;
             }
             else if( ++suppressed_mismatches >= 2 ) {
                 // First mismatch is expected from the leading Ctrl+C before `cd`; a second mismatch
@@ -721,7 +849,6 @@ void ShellTask::Impl::ProcessPwdPrompt(const void *_d, int _sz)
                 requested_cwd.clear();
             }
         }
-
         notify_pwd = requested_cwd.empty();
     }
 
@@ -756,11 +883,8 @@ std::optional<size_t> ShellTask::Impl::TryWriteWithoutBlocking(std::string_view 
     if( !master_write_lock.try_lock() )
         return std::nullopt;
     const auto write_lock = std::lock_guard{master_write_lock, std::adopt_lock};
-    const int flags = fcntl(master_fd, F_GETFL);
-    if( flags < 0 )
-        return 0;
-    if( (flags & O_NONBLOCK) == 0 && fcntl(master_fd, F_SETFL, flags | O_NONBLOCK) != 0 )
-        return 0;
+    if( !pending_write_buf.empty() || master_fd < 0 )
+        return std::nullopt;
     size_t written = 0;
     while( written < _data.size() ) {
         const ssize_t rc = write(master_fd, _data.data() + written, _data.size() - written);
@@ -771,8 +895,6 @@ std::optional<size_t> ShellTask::Impl::TryWriteWithoutBlocking(std::string_view 
         else
             break; // e.g. EAGAIN: the terminal's input queue is full
     }
-    if( (flags & O_NONBLOCK) == 0 )
-        fcntl(master_fd, F_SETFL, flags);
     return written;
 }
 
@@ -795,14 +917,49 @@ void ShellTask::WriteChildInput(std::string_view _data)
 
     {
         const auto lock = std::lock_guard{I->master_write_lock};
-        const ssize_t rc = write(I->master_fd, _data.data(), _data.size());
-        if( rc < 0 || rc != static_cast<ssize_t>(_data.size()) )
-            std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) returned " << rc << '\n';
+        if( I->master_fd < 0 )
+            return;
+
+        size_t written = 0;
+        bool hard_error = false;
+        if( I->pending_write_buf.empty() ) {
+            while( written < _data.size() ) {
+                const ssize_t rc = write(I->master_fd, _data.data() + written, _data.size() - written);
+                if( rc > 0 ) {
+                    written += static_cast<size_t>(rc);
+                }
+                else if( rc < 0 && errno == EINTR ) {
+                    continue;
+                }
+                else {
+                    if( rc < 0 && errno != EAGAIN && errno != EWOULDBLOCK ) {
+                        hard_error = true;
+                        std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) returned " << rc << '\n';
+                    }
+                    break;
+                }
+            }
+        }
+        if( !hard_error && written < _data.size() ) {
+            const size_t remaining = _data.size() - written;
+            const size_t space = I->pending_write_buf.size() < Impl::kMaxPendingWriteBytes
+                                     ? (Impl::kMaxPendingWriteBytes - I->pending_write_buf.size())
+                                     : 0;
+            const size_t to_queue = std::min(remaining, space);
+            if( to_queue > 0 ) {
+                I->pending_write_buf.append(_data.data() + written, to_queue);
+                if( I->master_write_source != nullptr && !I->master_write_source_resumed ) {
+                    dispatch_resume(I->master_write_source);
+                    I->master_write_source_resumed = true;
+                }
+            }
+        }
     }
 
-    if( (_data.back() == '\n' || _data.back() == '\r') && I->state == TaskState::Shell ) {
+    if( _data.back() == '\n' || _data.back() == '\r' ) {
         const auto lock = std::lock_guard{I->lock};
-        I->SetState(TaskState::ProgramInternal);
+        if( I->state == TaskState::Shell )
+            I->SetState(TaskState::ProgramInternal);
     }
 }
 
@@ -855,11 +1012,22 @@ void ShellTask::Impl::CleanUp()
             me->cleaning_up = true;
             if( me->master_source != nullptr )
                 dispatch_source_cancel(me->master_source);
+            if( me->master_write_source != nullptr ) {
+                const auto write_lock = std::lock_guard{me->master_write_lock};
+                me->pending_write_buf.clear();
+                dispatch_source_cancel(me->master_write_source);
+                if( !me->master_write_source_resumed ) {
+                    dispatch_resume(me->master_write_source);
+                    me->master_write_source_resumed = true;
+                }
+            }
             if( me->cwd_source != nullptr )
                 dispatch_source_cancel(me->cwd_source);
         });
-    // wait until it completes and possibly GCD submits cancellation blocks
+    // Wait until cancellation completes, then wait for all source cancel handlers before closing FDs so
+    // kqueue deregistration never races FD reuse.
     dispatch_group_wait(io_group, DISPATCH_TIME_FOREVER);
+    dispatch_group_wait(sources_cancel_group, DISPATCH_TIME_FOREVER);
 
     // next dispatch a request for the cleanup and wait until it completes
     dispatch_group_async_f(io_group, io_queue, this, +[](void *_ctx) { static_cast<Impl *>(_ctx)->DoCleanUp(); });
@@ -886,6 +1054,15 @@ void ShellTask::Impl::DoCleanUp()
         master_source = nullptr;
     }
 
+    if( master_write_source != nullptr ) {
+        const auto write_lock = std::lock_guard{master_write_lock};
+        pending_write_buf.clear();
+        assert(dispatch_source_testcancel(master_write_source));
+        dispatch_release(master_write_source);
+        master_write_source = nullptr;
+        master_write_source_resumed = false;
+    }
+
     if( cwd_source != nullptr ) {
         // the source must be already cancelled before sheduling this cleanup call
         assert(dispatch_source_testcancel(cwd_source));
@@ -894,6 +1071,7 @@ void ShellTask::Impl::DoCleanUp()
     }
 
     if( master_fd >= 0 ) {
+        const auto write_lock = std::lock_guard{master_write_lock};
         close(master_fd);
         master_fd = -1;
     }
@@ -967,8 +1145,23 @@ void ShellTask::Impl::OnShellDied()
     SetState(TaskState::Dead);
 
     dispatch_source_cancel(master_source);
+    if( master_write_source != nullptr ) {
+        const auto write_lock = std::lock_guard{master_write_lock};
+        pending_write_buf.clear();
+        dispatch_source_cancel(master_write_source);
+        if( !master_write_source_resumed ) {
+            dispatch_resume(master_write_source);
+            master_write_source_resumed = true;
+        }
+    }
     dispatch_source_cancel(cwd_source);
-    dispatch_group_async_f(io_group, io_queue, this, +[](void *_ctx) { static_cast<Impl *>(_ctx)->DoCleanUp(); });
+    dispatch_group_enter(io_group);
+    dispatch_group_notify_f(
+        sources_cancel_group, io_queue, this, +[](void *_ctx) {
+            auto *const me = static_cast<Impl *>(_ctx);
+            me->DoCleanUp();
+            dispatch_group_leave(me->io_group);
+        });
 }
 
 void ShellTask::Impl::SetState(TaskState _new_state)
@@ -995,11 +1188,13 @@ void ShellTask::ChDir(const std::filesystem::path &_new_cwd)
     if( !IsSafeForShellFeed(requested_cwd) )
         return;
 
+    std::string current_cwd;
     {
         const auto lock = std::lock_guard{I->lock};
-        if( PathsEquivalent(I->cwd, requested_cwd) )
-            return; // do nothing if current working directory is the same as requested
+        current_cwd = I->cwd;
     }
+    if( PathsEquivalent(current_cwd, requested_cwd) )
+        return; // do nothing if current working directory is the same as requested
 
     // file I/O here
     if( !IsDirectoryAvailableForBrowsing(requested_cwd) )
