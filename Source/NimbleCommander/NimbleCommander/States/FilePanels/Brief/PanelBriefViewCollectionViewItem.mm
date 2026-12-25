@@ -93,9 +93,9 @@ using namespace nc::panel;
 - (NSColor *)selectedBackgroundColor
 {
     if( m_PanelActive )
-        return nc::CurrentTheme().FilePanelsBriefFocusedActiveItemBackgroundColor();
+        return nc::CurrentTheme()->FilePanelsBriefFocusedActiveItemBackgroundColor();
     else
-        return nc::CurrentTheme().FilePanelsBriefFocusedInactiveItemBackgroundColor();
+        return nc::CurrentTheme()->FilePanelsBriefFocusedInactiveItemBackgroundColor();
 }
 
 - (NCPanelBriefView *)briefView
@@ -130,7 +130,8 @@ using namespace nc::panel;
         return;
 
     if( self.briefView ) {
-        const auto &rules = nc::CurrentTheme().FilePanelsItemsColoringRules();
+        const auto theme = nc::CurrentTheme();
+        const auto &rules = theme->FilePanelsItemsColoringRules();
         const bool focus = self.selected && m_PanelActive;
         for( const auto &i : rules )
             if( i.filter.Filter(m_Item, m_VD) ) {
@@ -147,7 +148,7 @@ using namespace nc::panel;
     }
     else {
         if( m_VD.is_selected() ) {
-            self.carrier.backgroundColor = nc::CurrentTheme().FilePanelsBriefSelectedItemBackgroundColor();
+            self.carrier.backgroundColor = nc::CurrentTheme()->FilePanelsBriefSelectedItemBackgroundColor();
         }
         else {
             self.carrier.backgroundColor = nil;

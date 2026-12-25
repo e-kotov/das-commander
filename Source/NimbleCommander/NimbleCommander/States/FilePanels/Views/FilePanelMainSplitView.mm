@@ -181,7 +181,7 @@ static constexpr double g_DividerThickness = 1.;
 
 - (void)drawDividerInRect:(NSRect)rect
 {
-    if( auto c = nc::CurrentTheme().FilePanelsGeneralSplitterColor() ) {
+    if( auto c = nc::CurrentTheme()->FilePanelsGeneralSplitterColor() ) {
         [c set];
         if( c.alphaComponent == 1. )
             NSRectFill(rect);

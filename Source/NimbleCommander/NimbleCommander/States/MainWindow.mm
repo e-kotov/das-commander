@@ -68,7 +68,7 @@ static bool NCKeyWindowFirstResponderIsTextEditing(NSWindow *_Nonnull window)
         self.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         self.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
         // Each window state sets the colour when it is shown and when its theme colours change.
-        self.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor();
+        self.backgroundColor = nc::CurrentTheme()->FilePanelsGeneralOverlayColor();
 
         // window placement logic below:
         // (it may be later overwritten by Cocoa's restoration mechanism)

@@ -405,9 +405,9 @@ void ScrollTableRowToTop(NSScrollView *_scroll_view, NSTableView *_table_view, N
 
 - (void)calculateItemLayout
 {
-    m_Geometry = PanelListViewGeometry(CurrentTheme().FilePanelsListFont(),
+    m_Geometry = PanelListViewGeometry(CurrentTheme()->FilePanelsListFont(),
                                        m_AssignedLayout.icon_scale,
-                                       CurrentTheme().FilePanelsListRowVerticalPadding());
+                                       CurrentTheme()->FilePanelsListRowVerticalPadding());
 
     [self setupIconsPxSize];
 
@@ -842,7 +842,7 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
 
 - (NSFont *)font
 {
-    return CurrentTheme().FilePanelsListFont();
+    return CurrentTheme()->FilePanelsListFont();
 }
 
 - (void)onIconUpdated:(IconRepository::SlotKey)_icon_no image:(NSImage *)_image
@@ -1213,8 +1213,8 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
     [self calculateItemLayout];
     [m_TableView reloadData];
     self.cursorPosition = cp;
-    m_TableView.gridColor = CurrentTheme().FilePanelsListGridColor();
-    m_ScrollView.backgroundColor = CurrentTheme().FilePanelsListRegularEvenRowBackgroundColor();
+    m_TableView.gridColor = CurrentTheme()->FilePanelsListGridColor();
+    m_ScrollView.backgroundColor = CurrentTheme()->FilePanelsListRegularEvenRowBackgroundColor();
 
     for( NSTableColumn *col : {m_NameColumn,
                                m_ExtensionColumn,
@@ -1225,10 +1225,10 @@ static View *RetrieveOrSpawnView(NSTableView *_tv, NSString *_identifier)
                                m_DateAccessedColumn,
                                m_TagsColumn} ) {
         if( PanelListViewTableHeaderCell *cell = objc_cast<PanelListViewTableHeaderCell>(col.headerCell) ) {
-            [cell updateThemeWithTextFont:CurrentTheme().FilePanelsListHeaderFont()
-                                textColor:CurrentTheme().FilePanelsListHeaderTextColor()
-                           separatorColor:CurrentTheme().FilePanelsListHeaderSeparatorColor()
-                          backgroundColor:CurrentTheme().FilePanelsListHeaderBackgroundColor()];
+            [cell updateThemeWithTextFont:CurrentTheme()->FilePanelsListHeaderFont()
+                                textColor:CurrentTheme()->FilePanelsListHeaderTextColor()
+                           separatorColor:CurrentTheme()->FilePanelsListHeaderSeparatorColor()
+                          backgroundColor:CurrentTheme()->FilePanelsListHeaderBackgroundColor()];
         }
     }
     [m_TableView.headerView setNeedsDisplay:true];

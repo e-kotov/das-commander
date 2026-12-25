@@ -16,6 +16,7 @@ namespace nc {
 
 static const auto g_NameKey = "themeName";
 
+[[clang::no_destroy]] static nc::spinlock g_CurrentThemeLock;
 [[clang::no_destroy]] static std::shared_ptr<const Theme> g_CurrentTheme;
 
 template <size_t size, typename T, size_t... indexes>
@@ -307,25 +308,40 @@ void ThemesManager::UpdateCurrentTheme()
     }
     const auto new_theme = std::make_shared<Theme>(*theme_data, *BackupThemeData(backup_name));
 
-    // release current theme some time after - dispatch release with 10s delay
-    auto old_theme = g_CurrentTheme;
-    dispatch_to_main_queue_after(5s, [old_theme]() mutable { old_theme = nullptr; });
-
-    // set new theme object
-    g_CurrentTheme = new_theme;
+    // Swap the snapshot atomically under spinlocks so concurrent readers safely retain the Theme
+    // via shared_ptr instead of relying on a delayed-release hack.
+    std::shared_ptr<const Theme> old_instance;
+    std::shared_ptr<const Theme> old_global;
+    {
+        const std::lock_guard lock{m_CurrentThemeLock};
+        old_instance = std::exchange(m_CurrentTheme, new_theme);
+    }
+    {
+        const std::lock_guard lock{g_CurrentThemeLock};
+        old_global = std::exchange(g_CurrentTheme, new_theme);
+    }
 }
 
-const Theme &CurrentTheme() noexcept
+std::shared_ptr<const Theme> CurrentTheme() noexcept
 {
-    assert(g_CurrentTheme != nullptr);
-    return *g_CurrentTheme;
+    std::shared_ptr<const Theme> theme;
+    {
+        const std::lock_guard lock{g_CurrentThemeLock};
+        theme = g_CurrentTheme;
+    }
+    assert(theme != nullptr);
+    return theme;
 }
 
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-const Theme &ThemesManager::SelectedTheme() const
+std::shared_ptr<const Theme> ThemesManager::SelectedTheme() const noexcept
 {
-    assert(g_CurrentTheme != nullptr);
-    return *g_CurrentTheme;
+    std::shared_ptr<const Theme> theme;
+    {
+        const std::lock_guard lock{m_CurrentThemeLock};
+        theme = m_CurrentTheme;
+    }
+    assert(theme != nullptr);
+    return theme;
 }
 
 std::vector<std::string> ThemesManager::ThemeNames() const

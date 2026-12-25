@@ -299,7 +299,7 @@ RunResult RunResultOf(ShellTask::CommandResult _result) noexcept
 - (void)drawRect:(NSRect)dirtyRect
 {
     // can't use updateLayer, as canDrawSubviewsIntoLayer=true, so use drawRect
-    [CurrentTheme().TerminalOverlayColor() set];
+    [CurrentTheme()->TerminalOverlayColor() set];
     NSRectFill(dirtyRect);
 }
 
