@@ -1,5 +1,7 @@
 // Copyright (C) 2017-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "GoToFolder.h"
+#include "../Helpers/AppBundleBehavior.h"
+#include <NimbleCommander/Bootstrap/Config.h>
 #include <Base/CommonPaths.h>
 #include <VFS/Native.h>
 #include <VFS/NativeSpecialDirectories.h>
@@ -229,8 +231,10 @@ bool GoIntoFolder::Predicate(PanelController *_target) const
     if( !item )
         return false;
 
-    if( item.IsDir() )
-        return true;
+    if( item.IsDir() ) {
+        return !ShouldLaunchAppBundleOnEnter(
+            item, ShouldLaunchAppBundlesOnEnterFromConfig(GlobalConfig()), m_ForceArchivesChecking);
+    }
 
     if( m_ForceArchivesChecking )
         return true;

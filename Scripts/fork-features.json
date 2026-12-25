@@ -250,6 +250,12 @@
     ],
     "manual": "Right-click one file and multiple files in a panel. Confirm both Copy Name and Copy Path (or Copy N Names / Copy N Paths) are visible without holding Option, and verify each copies the expected plain-text names or paths."
   },
+  "Opt-in .app bundle launch and Show Package Contents": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/AppBundleBehavior_UT.mm"
+    ],
+    "manual": "With Settings > General > Applications > Open .app bundles on Enter off (default), press Enter on a native .app bundle and confirm it opens as a folder. Turn the switch on, press Enter or double-click a native .app bundle and confirm it launches. Right-click a single native .app bundle and confirm Show Package Contents enters it; confirm the item does not appear for multiple selections, regular folders, or remote .app entries."
+  },
   "External NSFileViewer reveal": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"

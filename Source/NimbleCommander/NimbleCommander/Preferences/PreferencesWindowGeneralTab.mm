@@ -2,6 +2,8 @@
 #include "PreferencesWindowGeneralTab.h"
 #include "SettingsModernPanes.h"
 #include "SettingsSystemIntegration.h"
+#include "../Bootstrap/Config.h"
+#include "../States/FilePanels/Helpers/AppBundleBehavior.h"
 #include "../Core/SandboxManager.h"
 #include "../Core/UpstreamSettingsImport.h"
 #include "../Bootstrap/AppDelegate.h"
@@ -21,6 +23,7 @@ using namespace std::literals;
 
 @implementation PreferencesWindowGeneralTab {
     NCSettingsSystemIntegration *m_SystemIntegration;
+    NCAppBundleLaunchSwitch *m_AppBundleLaunchSwitch;
 }
 @synthesize FSAccessResetButton;
 @synthesize FSAccessLabel;
@@ -40,14 +43,18 @@ using namespace std::literals;
         self.FSAccessResetButton.enabled = false;
         m_SystemIntegration = [[NCSettingsSystemIntegration alloc] init];
     }
-    self.view = NCModernizeGeneralPaneView(
-        self.view, m_SystemIntegration.folderHandlerSwitch, m_SystemIntegration.fileViewerSwitch);
+    m_AppBundleLaunchSwitch = [[NCAppBundleLaunchSwitch alloc] initWithConfig:GlobalConfig()];
+    self.view = NCModernizeGeneralPaneView(self.view,
+                                           m_SystemIntegration.folderHandlerSwitch,
+                                           m_SystemIntegration.fileViewerSwitch,
+                                           m_AppBundleLaunchSwitch.launchSwitch);
 }
 
 - (void)viewWillAppear
 {
     [super viewWillAppear];
     [m_SystemIntegration refresh];
+    [m_AppBundleLaunchSwitch refresh];
 }
 
 - (NSString *)identifier

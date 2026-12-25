@@ -13,6 +13,7 @@
 #include "PanelController.h"
 #include "PanelAux.h"
 #include "FinderReveal.h"
+#include "Helpers/AppBundleBehavior.h"
 #include <Panel/TagsStorage.h>
 #include <Panel/UI/TagsPresentation.h>
 #include <Utility/ObjCpp.h>
@@ -141,6 +142,8 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
         open_item.target = self;
         open_item.action = @selector(OnRegularOpen:);
         [self addItem:open_item];
+
+        AddShowPackageContentsMenuItemIfEligible(self, items, self, @selector(OnShowPackageContents:));
 
         if( items.size() == 1 && actions::ExecuteInTerminal::CanExecute(items.front()) ) {
             NSMenuItem *const exec_item = [NSMenuItem new];
@@ -415,6 +418,8 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
         return m_CompressToOppositeAction->ValidateMenuItem(m_Panel, item);
     if( item.action == @selector(OnRegularOpen:) )
         return m_OpenFileAction->ValidateMenuItem(m_Panel, item);
+    if( item.action == @selector(OnShowPackageContents:) )
+        return m_Items->size() == 1 && IsAppBundle(m_Items->front());
 
     return true;
 }
@@ -422,6 +427,12 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
 - (void)OnRegularOpen:(id)sender
 {
     m_OpenFileAction->Perform(m_Panel, sender);
+}
+
+- (void)OnShowPackageContents:(id) [[maybe_unused]] sender
+{
+    if( m_Items->size() == 1 )
+        ShowPackageContentsInPanel(m_Panel, m_Items->front());
 }
 
 - (void)OnExecuteInTerminal:(id) [[maybe_unused]] sender

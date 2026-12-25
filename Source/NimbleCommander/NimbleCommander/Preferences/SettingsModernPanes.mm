@@ -53,7 +53,32 @@ NSView *NCModernizeGeneralPaneView(NSView *_legacy_view,
                                    NSSwitch *_Nullable _folder_handler_switch,
                                    NSSwitch *_Nullable _file_viewer_switch)
 {
+    return NCModernizeGeneralPaneView(_legacy_view, _folder_handler_switch, _file_viewer_switch, nil);
+}
+
+NSView *NCModernizeGeneralPaneView(NSView *_legacy_view,
+                                   NSSwitch *_Nullable _folder_handler_switch,
+                                   NSSwitch *_Nullable _file_viewer_switch,
+                                   NSSwitch *_Nullable _launch_app_bundles_switch)
+{
     NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:g_DefaultFormWidth];
+
+    // Applications
+    if( _launch_app_bundles_switch != nil ) {
+        NCSettingsCard *const applications = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];
+        AddControlRow(applications,
+                      _launch_app_bundles_switch,
+                      NSLocalizedStringFromTable(@"Open .app bundles on Enter", @"Preferences", ""),
+                      NSLocalizedStringFromTable(
+                          @"Launch native .app bundles when pressing Enter or double-clicking. When off, Enter opens "
+                          @"the bundle as a folder.",
+                          @"Preferences",
+                          ""));
+        [form
+            addSectionWithTitle:NSLocalizedStringFromTable(@"Applications", @"Preferences", "General settings section")
+                           card:applications
+                         footer:nil];
+    }
 
     // Archives
     NCSettingsCard *const archives = [[NCSettingsCard alloc] initWithFrame:NSZeroRect];

@@ -215,6 +215,12 @@
              * showing a preview. Packages like applications are still previewed.
              */
             "spaceCalculatesFolderSize": true,
+
+            /**
+             * True if pressing Enter or double-clicking a native .app bundle launches it instead of
+             * entering it as a folder.
+             */
+            "launchAppBundlesOnEnter": false,
             
             /**
              * When opening a file from a VFS, NC will have to copy it into a temporary location first.

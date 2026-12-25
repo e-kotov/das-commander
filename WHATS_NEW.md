@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Opt-in launch `.app` on Enter and Show Package Contents.** Added **Settings → General → Applications → Open .app bundles on Enter** (off by default to preserve entering bundles as folders) and a **Show Package Contents** context menu item for single native `.app` bundles. Adapted from [nimble-commander-ex](https://github.com/dajkim76/nimble-commander-ex/commit/f6245db91cda5d2aef443bb7e851495b97f14d4b).
+
 - **Copy Name and always-visible Copy Path.** Added **Copy Name** (`Copy N Names` for multiple items) to the file panel context menu and made **Copy Path** (`Copy N Paths`) always visible without holding Option. Adapted from [simplecommander](https://github.com/bombadiltom/simplecommander/commit/e02967de8ad9bbc8f9c695162e72d82f7a082f71).
 
 - Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Unreadable or vanished nested entries inside copied or dropped folders are skipped instead of blocking the operation. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
