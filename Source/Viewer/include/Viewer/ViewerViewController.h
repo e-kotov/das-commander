@@ -50,4 +50,7 @@ class ActionsShortcutsManager;
 // Das Commander: switches Text, Hex and Preview in turn like Cmd-1/2/3, remembering the mode by file type
 - (void)selectNextViewerMode;
 
+// Hides the viewer search bar and cancels any in-flight search; returns true if it was visible.
+- (bool)dismissSearchViewIfVisible;
+
 @end

@@ -10,6 +10,13 @@
 
 - Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Unreadable or vanished nested entries inside copied or dropped folders are skipped instead of blocking the operation. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
 
+- Fixed duplicate temporary file storage instances in app startup and broke an alert sheet retain cycle. Adapted from Nimble Commander-Fork (`cfanmaoli`, `0abe5de68`).
+- Fixed the default Move to Trash shortcut typo, normalized legacy persisted Backspace bindings to Delete, tightened Control-only shortcut matching in sheets, fixed reverse shortcut lookup after reverting to defaults, updated toolbar GoTo tooltips live when shortcuts change, and aligned Escape key glyphs. Adapted from Nimble Commander-Fork (`cfanmaoli`, `79e78a933`, `bcf55b474`).
+- Hardened the syntax highlighter XPC service with complete bundle metadata, whole-bundle code signing, removal of `get-task-allow`, and a 5-second synchronous request timeout. Adapted from Nimble Commander-Fork (`cfanmaoli`, `79bc7035d`, `f2f1ebdee`, `aa6bec1f7`, `c44238a66`).
+- Fixed external drag-and-drop to publish 1-to-1 file URL pasteboard items so receiving apps see every dragged file (keeping the 2,000 external drag and 10 preview caps). Adapted from Nimble Commander-Fork (`cfanmaoli`, `e8a426e4f`).
+- Fixed a missing early return in file mask normalization for long ASCII names and guarded UTI, whitelist, and extension icon lookups against non-UTF-8 inputs with bounded caches. Adapted from Nimble Commander-Fork (`cfanmaoli`, `79bc7035d`, `857bd43cc`, `2998dd1fe`).
+- Let focused views handle key equivalents before secondary menu shortcuts, kept dynamically hidden actions such as Close Window in Hotkeys settings, made Settings navigation follow live shortcut overrides, added IME composition guards in Settings/Find/Viewer search fields, made Esc clear non-empty Find fields before closing, disabled Find/Go To in Viewer Quick Look mode, and made Esc dismiss the Viewer search bar before closing the Viewer. Adapted from Nimble Commander-Fork (`cfanmaoli`, `79e78a933`, `a602ef3d0`, `df3a7f28a`).
+
 - Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.
 
 - Archive editing: keep the archive view and reader cache consistent after a completed edit, including

@@ -135,6 +135,8 @@
 - (void)cancelOperation:(id) [[maybe_unused]] _sender
 {
     dispatch_assert_main_queue();
+    if( [m_Controller dismissSearchViewIfVisible] )
+        return;
     [m_Controller saveFileState];
     [m_Controller clear];
     [static_cast<NCMainWindowController *>(self.window.delegate) ResignAsWindowState:self];

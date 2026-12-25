@@ -650,13 +650,26 @@ struct BackgroundFileOpener {
     cell.searchMenuTemplate = self.searchFieldMenu;
 }
 
-- (BOOL)control:(NSControl *)control
-               textView:(NSTextView *) [[maybe_unused]] _text_view
-    doCommandBySelector:(SEL)commandSelector
+- (bool)dismissSearchViewIfVisible
 {
-    if( control == m_SearchField && commandSelector == @selector(cancelOperation:) ) {
+    if( m_View == nil || m_View.searchView == nil || m_View.searchView.hidden )
+        return false;
+    ++m_SearchGeneration;
+    if( m_SearchCancelled )
+        m_SearchCancelled->store(true, std::memory_order_release);
+    m_SearchInFileQueue.Stop();
+    m_View.searchView.hidden = true;
+    if( m_View.window != nil && m_View.keyboardResponder != nil )
         [m_View.window makeFirstResponder:m_View.keyboardResponder];
-        m_View.searchView.hidden = true;
+    return true;
+}
+
+- (BOOL)control:(NSControl *)control textView:(NSTextView *)_text_view doCommandBySelector:(SEL)commandSelector
+{
+    if( _text_view.hasMarkedText )
+        return false;
+    if( control == m_SearchField && commandSelector == @selector(cancelOperation:) ) {
+        [self dismissSearchViewIfVisible];
         return true;
     }
     return false;
@@ -707,8 +720,19 @@ struct BackgroundFileOpener {
     return menu;
 }
 
+- (BOOL)validateMenuItem:(NSMenuItem *)_item
+{
+    if( _item.action == @selector(onMainMenuPerformFindAction:) ||
+        _item.action == @selector(onMainMenuPerformFindNextAction:) ) {
+        return m_View != nil && m_View.mode != nc::viewer::ViewMode::Preview;
+    }
+    return true;
+}
+
 - (IBAction)onMainMenuPerformFindAction:(id) [[maybe_unused]] _sender
 {
+    if( m_View == nil || m_View.mode == nc::viewer::ViewMode::Preview )
+        return;
     if( m_View.mode == nc::viewer::ViewMode::Table ) {
         [m_View focusTableFilter]; // the table's own filter replaces the byte search
         return;
@@ -719,6 +743,8 @@ struct BackgroundFileOpener {
 
 - (IBAction)onMainMenuPerformFindNextAction:(id) [[maybe_unused]] _sender
 {
+    if( m_View == nil || m_View.mode == nc::viewer::ViewMode::Preview )
+        return;
     if( m_View.mode == nc::viewer::ViewMode::Table ) {
         [m_View focusTableFilter];
         return;
@@ -1128,6 +1154,8 @@ struct BackgroundFileOpener {
 {
     if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
+    if( _mode == nc::viewer::ViewMode::Preview )
+        [self dismissSearchViewIfVisible];
     m_ModeBeforeMatch.reset(); // a choice of the user's own
     m_View.mode = _mode;
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
@@ -1205,6 +1233,10 @@ struct BackgroundFileOpener {
     // opposite-panel Viewer is open and keyboard focus remains in the file panel.
     if( [self viewerHasKeyboardFocus] ) {
         if( event_action_tag == tags.show_goto ) {
+            if( m_View.mode == ViewMode::Preview ) {
+                NSBeep();
+                return true;
+            }
             [m_View.footer performFilePositionClick:self];
             return true;
         }
