@@ -13,7 +13,61 @@ namespace nc::viewer::hl {
 namespace {
 
 static_assert(sizeof(Style) == 1);
-constexpr size_t kMaxDecodedStylesBytes = 64ULL * 1024 * 1024;
+constexpr int64_t kSyncHighlightTimeoutNs = 5LL * NSEC_PER_SEC;
+constexpr uint8_t kMaxValidStyleValue = static_cast<uint8_t>(Style::String);
+
+struct SyncReplyState {
+    dispatch_semaphore_t sem = nullptr;
+    std::mutex lock;
+    xpc_object_t reply = nullptr;
+    bool timed_out = false;
+
+    SyncReplyState() : sem(dispatch_semaphore_create(0)) {}
+    ~SyncReplyState()
+    {
+        if( reply != nullptr )
+            xpc_release(reply);
+#if !OS_OBJECT_USE_OBJC
+        if( sem != nullptr )
+            dispatch_release(sem);
+#endif
+    }
+    SyncReplyState(const SyncReplyState &) = delete;
+    SyncReplyState &operator=(const SyncReplyState &) = delete;
+};
+
+} // namespace
+
+// Sends an XPC request synchronously with a bounded timeout so an unresponsive XPC service cannot
+// hang the caller indefinitely. Returns {reply, timed_out}; caller owns non-null reply.
+std::pair<xpc_object_t, bool>
+detail::SendMessageWithReplyTimeout(xpc_connection_t _connection, xpc_object_t _message, int64_t _timeout_ns)
+{
+    auto state = std::make_shared<SyncReplyState>();
+    const dispatch_queue_t reply_queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    xpc_connection_send_message_with_reply(_connection, _message, reply_queue, ^(xpc_object_t _reply) {
+      {
+          const std::lock_guard lock{state->lock};
+          if( !state->timed_out && _reply != nullptr ) {
+              xpc_retain(_reply);
+              state->reply = _reply;
+          }
+      }
+      dispatch_semaphore_signal(state->sem);
+    });
+
+    const long wait_res = dispatch_semaphore_wait(state->sem, dispatch_time(DISPATCH_TIME_NOW, _timeout_ns));
+    const std::lock_guard lock{state->lock};
+    if( wait_res != 0 ) {
+        state->timed_out = true;
+        return {nullptr, true};
+    }
+    const xpc_object_t result = state->reply;
+    state->reply = nullptr;
+    return {result, false};
+}
+
+namespace {
 
 const char *HighlighterServiceName()
 {
@@ -103,18 +157,19 @@ private:
     uint64_t m_NextConnectionId = 1;
 };
 
-constexpr uint8_t kMaxValidStyleValue = static_cast<uint8_t>(Style::String);
+} // namespace
 
-bool IsRetryableXPCError(xpc_object_t _reply) noexcept
+bool detail::IsRetryableXPCError(xpc_object_t _reply) noexcept
 {
     if( _reply == nullptr || xpc_get_type(_reply) != XPC_TYPE_ERROR )
         return false;
     return _reply == XPC_ERROR_CONNECTION_INTERRUPTED || _reply == XPC_ERROR_CONNECTION_INVALID;
 }
 
-std::expected<std::vector<Style>, std::string> DecodeStylesRLE(const uint8_t *_data, size_t _size, size_t _expected_len)
+std::expected<std::vector<Style>, std::string>
+detail::DecodeStylesRLE(const uint8_t *_data, size_t _size, size_t _expected_len)
 {
-    if( _expected_len > kMaxDecodedStylesBytes )
+    if( _expected_len > detail::kMaxDecodedStylesBytes )
         return std::unexpected<std::string>("RLE styles payload exceeds safety limit");
     if( _data == nullptr && _size != 0 )
         return std::unexpected<std::string>("Null RLE styles payload");
@@ -146,8 +201,6 @@ std::expected<std::vector<Style>, std::string> DecodeStylesRLE(const uint8_t *_d
         return std::unexpected<std::string>("RLE styles length mismatch");
     return out;
 }
-
-} // namespace
 
 std::expected<std::vector<Style>, std::string> detail::DecodeHighlightReply(xpc_object_t _reply)
 {
@@ -188,7 +241,8 @@ std::expected<std::vector<Style>, std::string> detail::DecodeHighlightReply(xpc_
         if( rle_data == nullptr && rle_size != 0 )
             return std::unexpected<std::string>("Invalid 'response_rle' field");
         Log::Info("Got RLE styles from the XPC service: {}b compressed -> {}b", rle_size, expected_len);
-        return DecodeStylesRLE(static_cast<const uint8_t *>(rle_data), rle_size, static_cast<size_t>(expected_len));
+        return detail::DecodeStylesRLE(
+            static_cast<const uint8_t *>(rle_data), rle_size, static_cast<size_t>(expected_len));
     }
 
     const auto response = xpc_dictionary_get_value(_reply, "response");
@@ -203,7 +257,7 @@ std::expected<std::vector<Style>, std::string> detail::DecodeHighlightReply(xpc_
     Log::Info("Got styles from the XPC service, {}b long", styles_size);
     if( styles_size == 0 )
         return std::vector<Style>{};
-    if( styles_size > kMaxDecodedStylesBytes )
+    if( styles_size > detail::kMaxDecodedStylesBytes )
         return std::unexpected<std::string>("Styles payload exceeds safety limit");
 
     const auto *raw_bytes = static_cast<const uint8_t *>(styles);
@@ -259,7 +313,7 @@ void SendHighlightAsyncAttempt(std::shared_ptr<AsyncHighlightRequest> _req, int 
     xpc_object_t message = BuildHighlightMessage(_req->text, _req->settings);
     xpc_connection_send_message_with_reply(connection, message, _req->queue, ^(xpc_object_t _reply) {
       Log::Trace("Got a response from the XPC service");
-      if( _attempt == 0 && IsRetryableXPCError(_reply) ) {
+      if( _attempt == 0 && detail::IsRetryableXPCError(_reply) ) {
           if( _reply == XPC_ERROR_CONNECTION_INVALID )
               PersistentXPCChannel::Instance().InvalidateIfMatching(conn_id);
           xpc_release(connection);
@@ -290,14 +344,19 @@ std::expected<std::vector<Style>, std::string> Client::Highlight(std::string_vie
         xpc_object_t message = BuildHighlightMessage(_text, _settings);
         const auto release_message = at_scope_end([&] { xpc_release(message); });
 
-        xpc_object_t reply = xpc_connection_send_message_with_reply_sync(connection, message);
+        auto [reply, timed_out] = detail::SendMessageWithReplyTimeout(connection, message, kSyncHighlightTimeoutNs);
         const auto release_reply = at_scope_end([&] {
             if( reply != nullptr )
                 xpc_release(reply);
         });
+        if( timed_out ) {
+            Log::Error("Highlighter XPC request timed out");
+            PersistentXPCChannel::Instance().InvalidateIfMatching(conn_id);
+            return std::unexpected<std::string>("XPC highlighting timed out");
+        }
         Log::Trace("Got a response from the XPC service");
 
-        if( attempt == 0 && IsRetryableXPCError(reply) ) {
+        if( attempt == 0 && detail::IsRetryableXPCError(reply) ) {
             if( reply == XPC_ERROR_CONNECTION_INVALID )
                 PersistentXPCChannel::Instance().InvalidateIfMatching(conn_id);
             continue;

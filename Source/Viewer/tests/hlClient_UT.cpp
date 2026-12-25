@@ -1,11 +1,16 @@
 // Copyright (C) 2024-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Tests.h"
-#include "Highlighting/Client.h"
+#include "../source/Highlighting/ClientInternal.h"
 #include <Base/CFString.h>
 #include <Base/mach_time.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <ankerl/unordered_dense.h>
+#include <array>
+#include <chrono>
 #include <fmt/format.h>
+#include <memory>
+#include <mutex>
+#include <vector>
 
 #define PREFIX "hl::Client "
 
@@ -194,6 +199,241 @@ TEST_CASE(PREFIX "Reacting to non-existing mapping target")
     auto hl = Client::Highlight(text, settings);
     REQUIRE(!hl.has_value());
     CHECK(hl.error().contains("Unable to parse the lexing settings"));
+}
+
+enum class PeerMode : uint8_t {
+    EchoReply,
+    Silent,
+    Drop,
+};
+
+struct AnonymousXPCPeer {
+    struct State {
+        PeerMode mode = PeerMode::EchoReply;
+        std::mutex lock;
+        bool closed = false;
+        std::vector<xpc_connection_t> peers;
+        std::vector<xpc_object_t> retained_msgs;
+    };
+
+    dispatch_queue_t queue = dispatch_queue_create("pro.ekotov.dascommander.hlclient.ut.peer", DISPATCH_QUEUE_SERIAL);
+    xpc_connection_t listener = nullptr;
+    std::shared_ptr<State> state = std::make_shared<State>();
+
+    explicit AnonymousXPCPeer(PeerMode _mode)
+    {
+        state->mode = _mode;
+        listener = xpc_connection_create(nullptr, queue);
+        const auto st = state;
+        const dispatch_queue_t target_queue = queue;
+        xpc_connection_set_event_handler(listener, ^(xpc_object_t _event) {
+          if( xpc_get_type(_event) != XPC_TYPE_CONNECTION )
+              return;
+          auto peer = static_cast<xpc_connection_t>(_event);
+          {
+              const std::lock_guard guard{st->lock};
+              if( st->closed ) {
+                  xpc_connection_cancel(peer);
+                  return;
+              }
+              xpc_retain(peer);
+              st->peers.push_back(peer);
+          }
+          xpc_connection_set_target_queue(peer, target_queue);
+          xpc_connection_set_event_handler(peer, ^(xpc_object_t _msg) {
+            if( xpc_get_type(_msg) != XPC_TYPE_DICTIONARY )
+                return;
+            if( st->mode == PeerMode::Silent ) {
+                const std::lock_guard guard{st->lock};
+                if( !st->closed ) {
+                    xpc_retain(_msg);
+                    st->retained_msgs.push_back(_msg);
+                }
+                return;
+            }
+            if( st->mode == PeerMode::Drop ) {
+                xpc_connection_cancel(peer);
+                return;
+            }
+            xpc_object_t reply = xpc_dictionary_create_reply(_msg);
+            if( reply != nullptr ) {
+                xpc_dictionary_set_int64(reply, "echo", xpc_dictionary_get_int64(_msg, "value"));
+                xpc_connection_send_message(peer, reply);
+                xpc_release(reply);
+            }
+          });
+          xpc_connection_resume(peer);
+        });
+        xpc_connection_resume(listener);
+    }
+
+    ~AnonymousXPCPeer()
+    {
+        xpc_connection_cancel(listener);
+        {
+            const std::lock_guard guard{state->lock};
+            state->closed = true;
+            for( auto msg : state->retained_msgs )
+                xpc_release(msg);
+            state->retained_msgs.clear();
+            for( auto peer : state->peers ) {
+                xpc_connection_cancel(peer);
+                xpc_release(peer);
+            }
+            state->peers.clear();
+        }
+        dispatch_sync(queue, ^{
+                      });
+        xpc_release(listener);
+#if !OS_OBJECT_USE_OBJC
+        dispatch_release(queue);
+#endif
+    }
+
+    xpc_connection_t Connect() const
+    {
+        xpc_endpoint_t endpoint = xpc_endpoint_create(listener);
+        xpc_connection_t conn = xpc_connection_create_from_endpoint(endpoint);
+        xpc_release(endpoint);
+        xpc_connection_set_event_handler(conn, ^(xpc_object_t) {
+                                         });
+        xpc_connection_resume(conn);
+        return conn;
+    }
+};
+
+static xpc_object_t AsXPCObject(xpc_object_t _obj) noexcept
+{
+    return _obj;
+}
+
+TEST_CASE(PREFIX "DecodeStylesRLE edge cases")
+{
+    using detail::DecodeStylesRLE;
+    using detail::kMaxDecodedStylesBytes;
+
+    // Empty RLE and expected length
+    {
+        const auto res = DecodeStylesRLE(nullptr, 0, 0);
+        REQUIRE(res.has_value());
+        CHECK(res->empty());
+    }
+
+    // Valid multi-run including multi-byte varint (128 = 0x80, 0x01)
+    {
+        const std::array<uint8_t, 5> rle = {
+            static_cast<uint8_t>(Style::Keyword),
+            0x80,
+            0x01,
+            static_cast<uint8_t>(Style::Comment),
+            3,
+        };
+        const auto res = DecodeStylesRLE(rle.data(), rle.size(), 131);
+        REQUIRE(res.has_value());
+        REQUIRE(res->size() == 131);
+        CHECK((*res)[0] == Style::Keyword);
+        CHECK((*res)[127] == Style::Keyword);
+        CHECK((*res)[128] == Style::Comment);
+        CHECK((*res)[130] == Style::Comment);
+    }
+
+    // Invalid style value
+    {
+        const std::array<uint8_t, 2> rle = {static_cast<uint8_t>(Style::String) + 1, 1};
+        CHECK_FALSE(DecodeStylesRLE(rle.data(), rle.size(), 1).has_value());
+    }
+
+    // Unterminated varint / zero run / length mismatch / overflow past limit / null non-empty
+    {
+        const std::array<uint8_t, 2> unterminated = {static_cast<uint8_t>(Style::Default), 0x80};
+        CHECK_FALSE(DecodeStylesRLE(unterminated.data(), unterminated.size(), 1).has_value());
+
+        const std::array<uint8_t, 2> zero_run = {static_cast<uint8_t>(Style::Default), 0};
+        CHECK_FALSE(DecodeStylesRLE(zero_run.data(), zero_run.size(), 1).has_value());
+
+        const std::array<uint8_t, 2> too_short = {static_cast<uint8_t>(Style::Number), 2};
+        CHECK_FALSE(DecodeStylesRLE(too_short.data(), too_short.size(), 3).has_value());
+
+        const std::array<uint8_t, 2> too_long = {static_cast<uint8_t>(Style::Number), 4};
+        CHECK_FALSE(DecodeStylesRLE(too_long.data(), too_long.size(), 3).has_value());
+
+        CHECK_FALSE(DecodeStylesRLE(nullptr, 0, kMaxDecodedStylesBytes + 1).has_value());
+        CHECK_FALSE(DecodeStylesRLE(nullptr, 4, 4).has_value());
+    }
+}
+
+TEST_CASE(PREFIX "IsRetryableXPCError classification")
+{
+    using detail::IsRetryableXPCError;
+
+    CHECK_FALSE(IsRetryableXPCError(nullptr));
+    xpc_object_t dict = xpc_dictionary_create(nullptr, nullptr, 0);
+    CHECK_FALSE(IsRetryableXPCError(dict));
+    xpc_release(dict);
+
+    CHECK(IsRetryableXPCError(AsXPCObject(XPC_ERROR_CONNECTION_INTERRUPTED)));
+    CHECK(IsRetryableXPCError(AsXPCObject(XPC_ERROR_CONNECTION_INVALID)));
+    CHECK_FALSE(IsRetryableXPCError(AsXPCObject(XPC_ERROR_TERMINATION_IMMINENT)));
+}
+
+TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
+{
+    using detail::SendMessageWithReplyTimeout;
+
+    // Normal reply
+    {
+        AnonymousXPCPeer peer(PeerMode::EchoReply);
+        xpc_connection_t conn = peer.Connect();
+        xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+        xpc_dictionary_set_int64(msg, "value", 123);
+
+        auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 2LL * NSEC_PER_SEC);
+        xpc_release(msg);
+        xpc_connection_cancel(conn);
+        xpc_release(conn);
+
+        CHECK_FALSE(timed_out);
+        REQUIRE(reply != nullptr);
+        CHECK(xpc_get_type(reply) == XPC_TYPE_DICTIONARY);
+        CHECK(xpc_dictionary_get_int64(reply, "echo") == 123);
+        xpc_release(reply);
+    }
+
+    // Silent peer triggers timeout (~100ms)
+    {
+        AnonymousXPCPeer peer(PeerMode::Silent);
+        xpc_connection_t conn = peer.Connect();
+        xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+
+        const auto started = std::chrono::steady_clock::now();
+        auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 100LL * NSEC_PER_MSEC);
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        xpc_release(msg);
+        xpc_connection_cancel(conn);
+        xpc_release(conn);
+
+        CHECK(timed_out);
+        CHECK(reply == nullptr);
+        CHECK(elapsed >= std::chrono::milliseconds(80));
+        CHECK(elapsed < std::chrono::seconds(2));
+    }
+
+    // Dropped peer returns XPC error promptly
+    {
+        AnonymousXPCPeer peer(PeerMode::Drop);
+        xpc_connection_t conn = peer.Connect();
+        xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+
+        auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 2LL * NSEC_PER_SEC);
+        xpc_release(msg);
+        xpc_connection_cancel(conn);
+        xpc_release(conn);
+
+        CHECK_FALSE(timed_out);
+        REQUIRE(reply != nullptr);
+        CHECK(xpc_get_type(reply) == XPC_TYPE_ERROR);
+        xpc_release(reply);
+    }
 }
 
 } // namespace HLClientTests
