@@ -3,17 +3,22 @@
 #include <Base/CloseFrom.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <clocale>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fcntl.h>
+#include <spawn.h>
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <termios.h>
 #include <unistd.h>
+
+extern char **environ;
 
 namespace nc::term {
 
@@ -258,22 +263,53 @@ int Task::RunDetachedProcess(const std::string &_process_path, const std::vector
     if( access(_process_path.c_str(), F_OK | X_OK) < 0 )
         return -1;
 
-    const int rc = fork();
-    if( rc == 0 ) {
-        char **argvs = static_cast<char **>(std::malloc(sizeof(char *) * (_args.size() + 2)));
-        argvs[0] = strdup(GetImgNameFromPath(_process_path.c_str()));
-        for( size_t i = 0; i < _args.size(); ++i )
-            argvs[i + 1] = strdup(_args[i].c_str());
-        argvs[_args.size() + 1] = nullptr;
+    // Use posix_spawn with POSIX_SPAWN_CLOEXEC_DEFAULT instead of fork()+malloc()+CloseFrom()+execvp()
+    // so launching from a multithreaded Cocoa process never deadlocks on libmalloc locks post-fork.
+    std::vector<char *> argv;
+    argv.reserve(_args.size() + 2);
+    argv.push_back(const_cast<char *>(GetImgNameFromPath(_process_path.c_str())));
+    for( const auto &arg : _args )
+        argv.push_back(const_cast<char *>(arg.c_str()));
+    argv.push_back(nullptr);
 
-        nc::base::CloseFrom(3);
-
-        execvp(_process_path.c_str(), argvs);
-
-        exit(1); // we never get here in normal condition
+    posix_spawnattr_t attr;
+    if( const int init_rc = posix_spawnattr_init(&attr); init_rc != 0 ) {
+        errno = init_rc;
+        return -1;
+    }
+    int err = posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+    posix_spawn_file_actions_t file_actions;
+    bool have_fa = false;
+    if( err == 0 ) {
+        const int fa_rc = posix_spawn_file_actions_init(&file_actions);
+        if( fa_rc != 0 ) {
+            err = fa_rc;
+        }
+        else {
+            have_fa = true;
+            // Explicitly inherit open stdin/stdout/stderr so POSIX_SPAWN_CLOEXEC_DEFAULT only closes higher FDs.
+            for( const int fd : std::array<int, 3>{STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO} ) {
+                if( fcntl(fd, F_GETFD) != -1 ) {
+                    if( const int inh_rc = posix_spawn_file_actions_addinherit_np(&file_actions, fd); inh_rc != 0 ) {
+                        err = inh_rc;
+                        break;
+                    }
+                }
+            }
+        }
     }
 
-    return rc;
+    pid_t pid = -1;
+    if( err == 0 )
+        err = posix_spawn(&pid, _process_path.c_str(), &file_actions, &attr, argv.data(), environ);
+    if( have_fa )
+        posix_spawn_file_actions_destroy(&file_actions);
+    posix_spawnattr_destroy(&attr);
+    if( err != 0 ) {
+        errno = err;
+        return -1;
+    }
+    return static_cast<int>(pid);
 }
 
 } // namespace nc::term
