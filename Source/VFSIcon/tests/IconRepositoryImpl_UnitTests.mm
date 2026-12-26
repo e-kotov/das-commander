@@ -610,8 +610,16 @@ TEST_CASE("IconRepositoryImpl Unregister wakes waiter and destructor does not bl
         std::vector<BuildCallback> callbacks;
     };
 
+    struct InlineExecutor final : base::Executor {
+        void Execute(std::function<void()> _block) override
+        {
+            if( _block )
+                _block();
+        }
+    };
+
     const auto builder = std::make_shared<BlockingIconBuilder>();
-    const auto executor = std::make_shared<FakeExecutor>();
+    const auto executor = std::make_shared<InlineExecutor>();
     auto repo =
         std::make_unique<IconRepositoryImpl>(builder, std::make_unique<base::GCDLimitedConcurrentQueue>(1), executor);
 
