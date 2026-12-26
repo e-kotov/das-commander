@@ -2083,69 +2083,69 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
             std::make_shared<std::chrono::steady_clock::time_point>(std::chrono::steady_clock::now());
         const auto start_async_merger =
             [self, stream_id, _epoch, _cancel_epoch, pipe, &merge_group, apply_merge_batch] {
-            merge_group.Run([self, stream_id, _epoch, _cancel_epoch, pipe, apply_merge_batch] {
-                size_t flush_index = 0;
-                auto last_flush = std::chrono::steady_clock::now();
-                while( true ) {
-                    auto batch = std::make_shared<std::vector<VFSListingPtr>>();
-                    {
-                        std::unique_lock<std::mutex> lock(pipe->mutex);
-                        while( true ) {
-                            if( pipe->cancelled || m_StreamingLoadId.load() != stream_id ||
-                                m_NavigationEpoch.load() != _epoch ||
-                                m_DirectoryLoadCancelEpoch.load() != _cancel_epoch ||
-                                m_DirectoryLoadingQ.IsStopped() ) {
+                merge_group.Run([self, stream_id, _epoch, _cancel_epoch, pipe, apply_merge_batch] {
+                    size_t flush_index = 0;
+                    auto last_flush = std::chrono::steady_clock::now();
+                    while( true ) {
+                        auto batch = std::make_shared<std::vector<VFSListingPtr>>();
+                        {
+                            std::unique_lock<std::mutex> lock(pipe->mutex);
+                            while( true ) {
+                                if( pipe->cancelled || m_StreamingLoadId.load() != stream_id ||
+                                    m_NavigationEpoch.load() != _epoch ||
+                                    m_DirectoryLoadCancelEpoch.load() != _cancel_epoch ||
+                                    m_DirectoryLoadingQ.IsStopped() ) {
+                                    pipe->cancelled = true;
+                                    pipe->cv.notify_all();
+                                    return;
+                                }
+                                const auto [entry_budget, time_budget] = StreamingFlushBudget(flush_index);
+                                const auto now = std::chrono::steady_clock::now();
+                                const bool ready = !pipe->pending_chunks.empty() &&
+                                                   (pipe->producer_done || pipe->pending_count >= entry_budget ||
+                                                    (now - last_flush) >= time_budget);
+                                if( ready ) {
+                                    batch->swap(pipe->pending_chunks);
+                                    pipe->pending_count = 0;
+                                    last_flush = now;
+                                    ++flush_index;
+                                    break;
+                                }
+                                if( pipe->producer_done && pipe->pending_chunks.empty() )
+                                    return;
+                                const auto wake_at = last_flush + time_budget;
+                                const auto poll_at = now + std::chrono::milliseconds(50);
+                                pipe->cv.wait_until(lock, std::min(wake_at, poll_at));
+                            }
+                        }
+                        pipe->cv.notify_all();
+                        try {
+                            if( !apply_merge_batch(batch) ) {
+                                Log::Error("[PanelController] streaming merge failed to patch listing");
+                                const std::lock_guard<std::mutex> lock(pipe->mutex);
+                                pipe->merger_failed = true;
                                 pipe->cancelled = true;
                                 pipe->cv.notify_all();
                                 return;
                             }
-                            const auto [entry_budget, time_budget] = StreamingFlushBudget(flush_index);
-                            const auto now = std::chrono::steady_clock::now();
-                            const bool ready = !pipe->pending_chunks.empty() &&
-                                               (pipe->producer_done || pipe->pending_count >= entry_budget ||
-                                                (now - last_flush) >= time_budget);
-                            if( ready ) {
-                                batch->swap(pipe->pending_chunks);
-                                pipe->pending_count = 0;
-                                last_flush = now;
-                                ++flush_index;
-                                break;
-                            }
-                            if( pipe->producer_done && pipe->pending_chunks.empty() )
-                                return;
-                            const auto wake_at = last_flush + time_budget;
-                            const auto poll_at = now + std::chrono::milliseconds(50);
-                            pipe->cv.wait_until(lock, std::min(wake_at, poll_at));
-                        }
-                    }
-                    pipe->cv.notify_all();
-                    try {
-                        if( !apply_merge_batch(batch) ) {
-                            Log::Error("[PanelController] streaming merge failed to patch listing");
+                        } catch( const std::exception &e ) {
+                            Log::Error("[PanelController] streaming merge failed: {}", e.what());
+                            const std::lock_guard<std::mutex> lock(pipe->mutex);
+                            pipe->merger_failed = true;
+                            pipe->cancelled = true;
+                            pipe->cv.notify_all();
+                            return;
+                        } catch( ... ) {
+                            Log::Error("[PanelController] streaming merge failed with unknown exception");
                             const std::lock_guard<std::mutex> lock(pipe->mutex);
                             pipe->merger_failed = true;
                             pipe->cancelled = true;
                             pipe->cv.notify_all();
                             return;
                         }
-                    } catch( const std::exception &e ) {
-                        Log::Error("[PanelController] streaming merge failed: {}", e.what());
-                        const std::lock_guard<std::mutex> lock(pipe->mutex);
-                        pipe->merger_failed = true;
-                        pipe->cancelled = true;
-                        pipe->cv.notify_all();
-                        return;
-                    } catch( ... ) {
-                        Log::Error("[PanelController] streaming merge failed with unknown exception");
-                        const std::lock_guard<std::mutex> lock(pipe->mutex);
-                        pipe->merger_failed = true;
-                        pipe->cancelled = true;
-                        pipe->cv.notify_all();
-                        return;
                     }
-                }
-            });
-        };
+                });
+            };
         const auto on_chunk = [self,
                                stream_id,
                                _epoch,
@@ -2183,39 +2183,39 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                         if( m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch ||
                             m_DirectoryLoadCancelEpoch.load() != _cancel_epoch )
                             return;
-                    const auto perf_begin = std::chrono::steady_clock::now();
-                    [self setListingIncomplete:false];
-                    [m_View savePathState];
-                    m_FlatView = false;
-                    m_FlatViewHost.reset();
-                    m_FlatViewRoot.clear();
-                    ++m_FlatViewGeneration;
-                    m_Data.InstallLoad(std::move(*prepared));
-                    *first_chunk_installed = true;
-                    const auto perf_loaded = std::chrono::steady_clock::now();
-                    for( const auto &i : _request->RequestSelectedEntries )
-                        m_Data.CustomFlagsSelectSorted(m_Data.SortedIndexForName(i), true);
-                    m_DataGeneration++;
-                    [m_View dataUpdated];
-                    const auto perf_updated = std::chrono::steady_clock::now();
-                    [m_View panelChangedWithFocusedFilename:_request->RequestFocusedEntry
-                                          loadPreviousState:_request->LoadPreviousViewState];
-                    [self onPathChanged];
-                    if( std::getenv("NC_PERF_LOG") != nullptr ) {
-                        using namespace std::chrono;
-                        const auto perf_end = steady_clock::now();
-                        const auto ms = [](auto _from, auto _to) {
-                            return static_cast<double>(duration_cast<microseconds>(_to - _from).count()) / 1000.0;
-                        };
-                        PerfLog("[perf] ui n={} modelLoad={:.1f}ms dataUpdated={:.1f}ms tail={:.1f}ms "
-                                "total={:.1f}ms",
-                                m_Data.ListingPtr()->Count(),
-                                ms(perf_begin, perf_loaded),
-                                ms(perf_loaded, perf_updated),
-                                ms(perf_updated, perf_end),
-                                ms(perf_begin, perf_end));
-                    }
-                });
+                        const auto perf_begin = std::chrono::steady_clock::now();
+                        [self setListingIncomplete:false];
+                        [m_View savePathState];
+                        m_FlatView = false;
+                        m_FlatViewHost.reset();
+                        m_FlatViewRoot.clear();
+                        ++m_FlatViewGeneration;
+                        m_Data.InstallLoad(std::move(*prepared));
+                        *first_chunk_installed = true;
+                        const auto perf_loaded = std::chrono::steady_clock::now();
+                        for( const auto &i : _request->RequestSelectedEntries )
+                            m_Data.CustomFlagsSelectSorted(m_Data.SortedIndexForName(i), true);
+                        m_DataGeneration++;
+                        [m_View dataUpdated];
+                        const auto perf_updated = std::chrono::steady_clock::now();
+                        [m_View panelChangedWithFocusedFilename:_request->RequestFocusedEntry
+                                              loadPreviousState:_request->LoadPreviousViewState];
+                        [self onPathChanged];
+                        if( std::getenv("NC_PERF_LOG") != nullptr ) {
+                            using namespace std::chrono;
+                            const auto perf_end = steady_clock::now();
+                            const auto ms = [](auto _from, auto _to) {
+                                return static_cast<double>(duration_cast<microseconds>(_to - _from).count()) / 1000.0;
+                            };
+                            PerfLog("[perf] ui n={} modelLoad={:.1f}ms dataUpdated={:.1f}ms tail={:.1f}ms "
+                                    "total={:.1f}ms",
+                                    m_Data.ListingPtr()->Count(),
+                                    ms(perf_begin, perf_loaded),
+                                    ms(perf_loaded, perf_updated),
+                                    ms(perf_updated, perf_end),
+                                    ms(perf_begin, perf_end));
+                        }
+                    });
             }
             else if( use_async_pipeline ) {
                 // Bounded backpressure keeps queued chunks from growing unbounded if sorting lags
