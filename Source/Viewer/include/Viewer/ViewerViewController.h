@@ -17,7 +17,7 @@ struct ActionShortcut;
 class ActionsShortcutsManager;
 } // namespace nc::utility
 
-@interface NCViewerViewController : NSResponder <NSSearchFieldDelegate, NSPopoverDelegate>
+@interface NCViewerViewController : NSResponder <NSSearchFieldDelegate, NSPopoverDelegate, NSMenuItemValidation>
 
 // UI wiring
 @property(nonatomic) NCViewerView *view;
