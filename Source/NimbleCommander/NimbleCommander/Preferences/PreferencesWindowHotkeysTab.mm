@@ -630,7 +630,8 @@ static NSTextField *SpawnScopeLabel(HotkeyScope _scope)
     const std::optional<std::string_view> action = m_ActionsShortcutsManager->ActionFromTag(tag);
     if( !action )
         return;
-    if( !nc::panel::command_palette::CanAssignShortcut(*action, updated_shortcut) ) {
+    if( !nc::panel::command_palette::CanAssignShortcut(*action, updated_shortcut) ||
+        nc::preferences::IsReservedInSettingsWindow(*action, updated_shortcut) ) {
         NSBeep();
         [self rebuildAll]; // shows the previous shortcut again
         return;
@@ -812,6 +813,10 @@ static bool ValidateNodeForFilter(const std::any &_node, NSString *_filter)
         "menu.go.forward",
     };
     for( size_t i = 0; i < actions.size(); ++i ) {
+        if( nc::preferences::IsReservedInSettingsWindow(actions[i], shortcut) ||
+            nc::preferences::IsReservedInSettingsWindow(actions[i], unshifted_shortcut) ) {
+            continue;
+        }
         const auto shortcuts = m_ActionsShortcutsManager->ShortcutsFromAction(actions[i]);
         if( shortcuts && std::ranges::any_of(*shortcuts, [&](const ActionShortcut &_sc) {
                 return _sc == shortcut || _sc == unshifted_shortcut;

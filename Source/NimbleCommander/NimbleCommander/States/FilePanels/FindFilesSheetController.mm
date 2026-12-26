@@ -2,6 +2,7 @@
 #include "FindFilesSheetController.h"
 #include <Base/DispatchGroup.h>
 #include <Base/dispatch_cpp.h>
+#include <Base/KeyCodes.h>
 #include <Config/RapidJSON.h>
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/Core/VFSInstanceManager.h>
@@ -228,6 +229,34 @@ private:
 
 @end
 
+@interface NCFindFilesSheetWindow : NCSheetWithHotkeys
+@end
+
+@implementation NCFindFilesSheetWindow
+
+- (void)cancelOperation:(id)_sender
+{
+    if( auto *const ctrl = nc::objc_cast<FindFilesSheetController>(self.windowController) ) {
+        [ctrl cancelOperation:_sender];
+        return;
+    }
+    [super cancelOperation:_sender];
+}
+
+- (void)keyDown:(NSEvent *)_event
+{
+    constexpr NSEventModifierFlags kRelevantModifiers =
+        NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagControl;
+    if( _event.type == NSEventTypeKeyDown && _event.keyCode == nc::base::keycodes::kVK_Escape &&
+        (_event.modifierFlags & kRelevantModifiers) == 0 ) {
+        [self cancelOperation:nil];
+        return;
+    }
+    [super keyDown:_event];
+}
+
+@end
+
 @implementation FindFilesSheetController {
     std::shared_ptr<VFSHost> m_Host;
     std::string m_Path;
@@ -374,16 +403,17 @@ private:
     return true;
 }
 
+- (void)cancelOperation:(id)_sender
+{
+    if( [self searchIsRunning] ) {
+        [self stopSearch];
+        return;
+    }
+    [self OnClose:_sender];
+}
+
 - (IBAction)OnClose:(id) [[maybe_unused]] _sender
 {
-    if( NSEvent *ev = NSApp.currentEvent )
-        if( ev.type == NSEventTypeKeyDown && [self searchIsRunning] ) {
-            // Close was triggered by Esc hotkey. just stop current search and don't close the
-            // dialog
-            [self stopSearch];
-            return;
-        }
-
     m_SearchGeneration.fetch_add(1, std::memory_order_acq_rel);
     [m_BatchDrainTimer invalidate];
     m_BatchDrainTimer = nil;
@@ -1282,13 +1312,16 @@ private:
                                 inView:self.textSearchField];
         return true;
     }
-    if( _sel == @selector(cancelOperation:) &&
-        (_control == self.maskSearchField || _control == self.textSearchField) ) {
-        if( _control.stringValue.length > 0 ) {
-            _control.stringValue = @"";
-            return true;
+    if( _sel == @selector(cancelOperation:) ) {
+        if( _control == self.maskSearchField || _control == self.textSearchField ) {
+            if( _text_view.string.length > 0 || _control.stringValue.length > 0 ) {
+                _control.stringValue = @"";
+                if( _text_view.string.length > 0 )
+                    _text_view.string = @"";
+                return true;
+            }
         }
-        [self OnClose:self];
+        [self cancelOperation:self];
         return true;
     }
     return false;

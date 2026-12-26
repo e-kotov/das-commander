@@ -57,26 +57,15 @@ std::vector<std::string> EntryTitles(NSArray<NCSettingsSearchEntry *> *_entries)
     return titles;
 }
 
-NSTableView *FindTableView(NSView *_root)
-{
-    if( _root == nil )
-        return nil;
-    if( [_root isKindOfClass:NSScrollView.class] ) {
-        if( auto *const doc = static_cast<NSScrollView *>(_root).documentView; [doc isKindOfClass:NSTableView.class] ) {
-            return static_cast<NSTableView *>(doc);
-        }
-    }
-    for( NSView *sub in _root.subviews ) {
-        if( NSTableView *const found = FindTableView(sub) )
-            return found;
-    }
-    return nil;
-}
-
 } // namespace
+
+@interface PreferencesWindowHotkeysTab (ModernSettingsUT)
+- (void)rebuildAll;
+@end
 
 TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and target/action")
 {
+    [NSApplication sharedApplication];
     NCModernSettingsUTTarget *const model = [NCModernSettingsUTTarget new];
     model.flag = YES;
 
@@ -108,7 +97,7 @@ TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and targe
     CHECK(action_sw.action == @selector(onToggle:));
     CHECK(action_sw.state == NSControlStateValueOn);
     action_sw.state = NSControlStateValueOff;
-    [action_sw sendAction:action_sw.action to:action_sw.target];
+    REQUIRE([action_sw sendAction:action_sw.action to:action_sw.target]);
     CHECK(model.actionCount == 1);
     CHECK(model.lastState == NSControlStateValueOff);
 
@@ -465,8 +454,7 @@ TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and kee
         PreferencesWindowHotkeysTab *const tab = [[PreferencesWindowHotkeysTab alloc]
                initWithToolsStorage:[&]() -> nc::panel::ExternalToolsStorage & { return tools; }
             actionsShortcutsManager:shortcuts];
-        REQUIRE(tab.view != nil);
-        REQUIRE([tab.view isKindOfClass:NSView.class]);
+        CHECK_FALSE(tab.viewLoaded);
 
         const auto make_key = [](NSString *_chars, unsigned short _code, NSEventModifierFlags _mods) {
             return [NSEvent keyEventWithType:NSEventTypeKeyDown
@@ -502,21 +490,33 @@ TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and kee
                                                                       NSEventModifierFlagCommand |
                                                                           NSEventModifierFlagOption)] intValue] == 1);
 
-        // Verify hidden menu.file.close_window is kept in the table model
-        NSTableView *const table = FindTableView(tab.view);
-        REQUIRE(table != nil);
-        CHECK([tab numberOfRowsInTableView:table] >= 1);
-        NSTableColumn *const action_col = [table tableColumnWithIdentifier:@"action"];
-        REQUIRE(action_col != nil);
+        // Cmd+W is reserved to close Settings even if persisted on a navigation action
+        REQUIRE(shortcuts.SetShortcutOverride("menu.file.find", nc::utility::ActionShortcut{"⌘w"}));
+        CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"w",
+                                                                     nc::base::keycodes::kVK_ANSI_W,
+                                                                     NSEventModifierFlagCommand)] == nil);
+
+        // Verify hidden menu.file.close_window is kept in the NIB-free table model while absent menu items are dropped
+        [tab rebuildAll];
+        CHECK_FALSE(tab.viewLoaded);
+        const NSInteger row_count = [tab numberOfRowsInTableView:nil];
+        CHECK(row_count >= 1);
+        NSTableColumn *const action_col = [[NSTableColumn alloc] initWithIdentifier:@"action"];
         bool found_close_window = false;
-        for( NSInteger row = 0; row < [tab numberOfRowsInTableView:table]; ++row ) {
-            NSView *const cell = [tab tableView:table viewForTableColumn:action_col row:row];
+        bool found_absent_close = false;
+        for( NSInteger row = 0; row < row_count; ++row ) {
+            NSView *const cell = [tab tableView:nil viewForTableColumn:action_col row:row];
             if( [cell isKindOfClass:NSTextField.class] ) {
                 NSTextField *const tf = static_cast<NSTextField *>(cell);
-                if( [tf.stringValue containsString:@"Close Window"] )
+                if( [tf.toolTip isEqualToString:@"menu.file.close_window"] &&
+                    [tf.stringValue containsString:@"Close Window"] ) {
                     found_close_window = true;
+                }
+                if( [tf.toolTip isEqualToString:@"menu.file.close"] )
+                    found_absent_close = true;
             }
         }
         CHECK(found_close_window);
+        CHECK_FALSE(found_absent_close);
     }
 }

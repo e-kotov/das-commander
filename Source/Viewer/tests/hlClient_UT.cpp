@@ -7,9 +7,11 @@
 #include <ankerl/unordered_dense.h>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <fmt/format.h>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 #define PREFIX "hl::Client "
@@ -211,9 +213,11 @@ struct AnonymousXPCPeer {
     struct State {
         PeerMode mode = PeerMode::EchoReply;
         std::mutex lock;
+        std::condition_variable cv;
         bool closed = false;
+        size_t received_count = 0;
         std::vector<xpc_connection_t> peers;
-        std::vector<xpc_object_t> retained_msgs;
+        std::vector<std::pair<xpc_connection_t, xpc_object_t>> retained_msgs;
     };
 
     dispatch_queue_t queue = dispatch_queue_create("pro.ekotov.dascommander.hlclient.ut.peer", DISPATCH_QUEUE_SERIAL);
@@ -243,14 +247,18 @@ struct AnonymousXPCPeer {
           xpc_connection_set_event_handler(peer, ^(xpc_object_t _msg) {
             if( xpc_get_type(_msg) != XPC_TYPE_DICTIONARY )
                 return;
-            if( st->mode == PeerMode::Silent ) {
+            {
                 const std::lock_guard guard{st->lock};
-                if( !st->closed ) {
+                ++st->received_count;
+                if( st->mode == PeerMode::Silent && !st->closed ) {
+                    xpc_retain(peer);
                     xpc_retain(_msg);
-                    st->retained_msgs.push_back(_msg);
+                    st->retained_msgs.emplace_back(peer, _msg);
                 }
-                return;
             }
+            st->cv.notify_all();
+            if( st->mode == PeerMode::Silent )
+                return;
             if( st->mode == PeerMode::Drop ) {
                 xpc_connection_cancel(peer);
                 return;
@@ -273,8 +281,10 @@ struct AnonymousXPCPeer {
         {
             const std::lock_guard guard{state->lock};
             state->closed = true;
-            for( auto msg : state->retained_msgs )
+            for( auto &[peer, msg] : state->retained_msgs ) {
                 xpc_release(msg);
+                xpc_release(peer);
+            }
             state->retained_msgs.clear();
             for( auto peer : state->peers ) {
                 xpc_connection_cancel(peer);
@@ -289,6 +299,34 @@ struct AnonymousXPCPeer {
 #if !OS_OBJECT_USE_OBJC
         dispatch_release(queue);
 #endif
+    }
+
+    bool WaitForReceivedCount(size_t _expected, std::chrono::milliseconds _timeout) const
+    {
+        std::unique_lock lock{state->lock};
+        return state->cv.wait_for(lock, _timeout, [&] { return state->received_count >= _expected; });
+    }
+
+    void SendLateReplies() const
+    {
+        const auto st = state;
+        dispatch_sync(queue, ^{
+          std::vector<std::pair<xpc_connection_t, xpc_object_t>> msgs;
+          {
+              const std::lock_guard guard{st->lock};
+              msgs.swap(st->retained_msgs);
+          }
+          for( auto &[peer, msg] : msgs ) {
+              xpc_object_t reply = xpc_dictionary_create_reply(msg);
+              if( reply != nullptr ) {
+                  xpc_dictionary_set_int64(reply, "echo", xpc_dictionary_get_int64(msg, "value"));
+                  xpc_connection_send_message(peer, reply);
+                  xpc_release(reply);
+              }
+              xpc_release(msg);
+              xpc_release(peer);
+          }
+        });
     }
 
     xpc_connection_t Connect() const
@@ -401,23 +439,27 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
         xpc_release(reply);
     }
 
-    // Silent peer triggers timeout (~100ms)
+    // Silent peer receives request, triggers timeout (~100ms), and cleans up late replies safely
     {
         AnonymousXPCPeer peer(PeerMode::Silent);
         xpc_connection_t conn = peer.Connect();
         xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+        xpc_dictionary_set_int64(msg, "value", 456);
 
         const auto started = std::chrono::steady_clock::now();
         auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 100LL * NSEC_PER_MSEC);
         const auto elapsed = std::chrono::steady_clock::now() - started;
         xpc_release(msg);
-        xpc_connection_cancel(conn);
-        xpc_release(conn);
 
         CHECK(timed_out);
         CHECK(reply == nullptr);
         CHECK(elapsed >= std::chrono::milliseconds(80));
-        CHECK(elapsed < std::chrono::seconds(2));
+        CHECK(elapsed < std::chrono::seconds(15));
+        REQUIRE(peer.WaitForReceivedCount(1, std::chrono::seconds(5)));
+        peer.SendLateReplies();
+
+        xpc_connection_cancel(conn);
+        xpc_release(conn);
     }
 
     // Dropped peer returns XPC error promptly

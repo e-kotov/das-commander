@@ -132,19 +132,25 @@
     }
 }
 
-- (void)cancelOperation:(id) [[maybe_unused]] _sender
+- (void)closeViewer
 {
     dispatch_assert_main_queue();
-    if( [m_Controller dismissSearchViewIfVisible] )
-        return;
     [m_Controller saveFileState];
     [m_Controller clear];
     [static_cast<NCMainWindowController *>(self.window.delegate) ResignAsWindowState:self];
 }
 
-- (IBAction)OnFileInternalBigViewCommand:(id)sender
+- (void)cancelOperation:(id) [[maybe_unused]] _sender
 {
-    [self cancelOperation:sender];
+    dispatch_assert_main_queue();
+    if( [m_Controller dismissSearchViewIfVisible] )
+        return;
+    [self closeViewer];
+}
+
+- (IBAction)OnFileInternalBigViewCommand:(id) [[maybe_unused]] _sender
+{
+    [self closeViewer];
 }
 
 - (BOOL)validateMenuItem:(NSMenuItem *)item

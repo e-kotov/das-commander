@@ -1,5 +1,6 @@
 // Copyright (C) 2019-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Base/algo.h>
 #include <NimbleCommander/Core/LaunchServices.h>
 #include <NimbleCommander/States/FilePanels/Actions/CopyFilePaths.h>
 #include <NimbleCommander/States/FilePanels/DragReceiver.h>
@@ -699,6 +700,99 @@ TEST_CASE("PanelDraggingFileURLWriter publishes 1-to-1 file URLs and private dra
     CHECK([read_urls[1].path isEqualToString:u2.path]);
 
     [pb releaseGlobally];
+}
+
+TEST_CASE("DragSender::Impl::BuildDraggingItems pairs writers 1-to-1 across cap")
+{
+    [NSApplication sharedApplication];
+    @autoreleasepool {
+        constexpr size_t kFileCount = DragSender::Impl::kMaxIndividualVisualDragItems + 2;
+        std::vector<std::pair<std::string, bool>> entries;
+        entries.reserve(kFileCount);
+        for( size_t i = 0; i < kFileCount; ++i )
+            entries.emplace_back("file_" + std::to_string(i) + ".txt", false);
+
+        const auto listing = ProduceListing("/tmp/nc-drag-ut/", NativeEnv().host, entries);
+        std::vector<VFSListingItem> all_items;
+        all_items.reserve(kFileCount);
+        for( unsigned i = 0; i < listing->Count(); ++i )
+            all_items.push_back(listing->Item(i));
+        REQUIRE(all_items.size() == kFileCount);
+
+        const DragSender::IconCallback no_icon = [](const VFSListingItem &) -> NSImage * { return nil; };
+
+        auto write_and_release = [](NSArray<NSDraggingItem *> *_drag_items, auto &&_check) {
+            NSPasteboard *const pb = [NSPasteboard pasteboardWithUniqueName];
+            REQUIRE(pb != nil);
+            const auto release_pb = at_scope_end([&] { [pb releaseGlobally]; });
+            [pb clearContents];
+            NSMutableArray<id<NSPasteboardWriting>> *const writers =
+                [NSMutableArray arrayWithCapacity:_drag_items.count];
+            for( NSDraggingItem *const d in _drag_items )
+                [writers addObject:d.item];
+            REQUIRE([pb writeObjects:writers]);
+            _check(pb);
+        };
+
+        // Subcase A: small drag (2 items, allow_external = true)
+        const std::vector<VFSListingItem> two_items{all_items[0], all_items[1]};
+        NSArray<NSDraggingItem *> *const small_drag =
+            DragSender::Impl::BuildDraggingItems(two_items, NSZeroPoint, true, no_icon, NativeEnv().host);
+        REQUIRE(small_drag.count == 2);
+        CHECK(small_drag[0].imageComponentsProvider().count > 0);
+        CHECK(small_drag[1].imageComponentsProvider().count > 0);
+        write_and_release(small_drag, [&](NSPasteboard *_pb) {
+            NSArray<NSPasteboardItem *> *const pb_items = _pb.pasteboardItems;
+            REQUIRE(pb_items.count == 2);
+            CHECK([pb_items[0].types containsObject:FilesDraggingSource.privateDragUTI]);
+            CHECK_FALSE([pb_items[1].types containsObject:FilesDraggingSource.privateDragUTI]);
+            NSArray<NSURL *> *const urls = [_pb readObjectsForClasses:@[NSURL.class]
+                                                              options:@{
+                                                                  NSPasteboardURLReadingFileURLsOnlyKey: @YES
+                                                              }];
+            REQUIRE(urls.count == 2);
+            CHECK([urls[0].path isEqualToString:@"/tmp/nc-drag-ut/file_0.txt"]);
+            CHECK([urls[1].path isEqualToString:@"/tmp/nc-drag-ut/file_1.txt"]);
+        });
+
+        // Subcase B: across preview cap (12 items, allow_external = true)
+        NSArray<NSDraggingItem *> *const capped_drag =
+            DragSender::Impl::BuildDraggingItems(all_items, NSZeroPoint, true, no_icon, NativeEnv().host);
+        REQUIRE(capped_drag.count == kFileCount);
+        CHECK(capped_drag[0].imageComponentsProvider().count > 0);
+        for( size_t i = 1; i < kFileCount; ++i )
+            CHECK(capped_drag[i].imageComponentsProvider().count == 0);
+        write_and_release(capped_drag, [&](NSPasteboard *_pb) {
+            NSArray<NSPasteboardItem *> *const pb_items = _pb.pasteboardItems;
+            REQUIRE(pb_items.count == kFileCount);
+            CHECK([pb_items[0].types containsObject:FilesDraggingSource.privateDragUTI]);
+            NSArray<NSURL *> *const urls = [_pb readObjectsForClasses:@[NSURL.class]
+                                                              options:@{
+                                                                  NSPasteboardURLReadingFileURLsOnlyKey: @YES
+                                                              }];
+            REQUIRE(urls.count == kFileCount);
+            for( size_t i = 0; i < kFileCount; ++i ) {
+                NSString *const expected = [NSString stringWithFormat:@"/tmp/nc-drag-ut/file_%zu.txt", i];
+                CHECK([urls[i].path isEqualToString:expected]);
+            }
+        });
+
+        // Subcase C: above external cap (12 items, allow_external = false)
+        NSArray<NSDraggingItem *> *const internal_drag =
+            DragSender::Impl::BuildDraggingItems(all_items, NSZeroPoint, false, no_icon, NativeEnv().host);
+        REQUIRE(internal_drag.count == 1);
+        CHECK(internal_drag[0].imageComponentsProvider().count > 0);
+        write_and_release(internal_drag, [](NSPasteboard *_pb) {
+            NSArray<NSPasteboardItem *> *const pb_items = _pb.pasteboardItems;
+            REQUIRE(pb_items.count == 1);
+            CHECK([pb_items[0].types containsObject:FilesDraggingSource.privateDragUTI]);
+            NSArray<NSURL *> *const urls = [_pb readObjectsForClasses:@[NSURL.class]
+                                                              options:@{
+                                                                  NSPasteboardURLReadingFileURLsOnlyKey: @YES
+                                                              }];
+            CHECK(urls.count == 0);
+        });
+    }
 }
 
 //@end

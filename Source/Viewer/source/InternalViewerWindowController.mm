@@ -10,8 +10,12 @@
 @interface InternalViewerWindow : NSWindow
 @end
 @implementation InternalViewerWindow
-- (void)cancelOperation:(id) [[maybe_unused]] _sender
+- (void)cancelOperation:(id)_sender
 {
+    if( auto *const ctrl = nc::objc_cast<InternalViewerWindowController>(self.windowController) ) {
+        [ctrl cancelOperation:_sender];
+        return;
+    }
     [self close];
 }
 @end
@@ -103,6 +107,13 @@
 - (void)markInitialSelection:(CFRange)_selection searchTerm:(std::string)_request
 {
     [m_Controller markSelection:_selection forSearchTerm:_request];
+}
+
+- (void)cancelOperation:(id) [[maybe_unused]] _sender
+{
+    if( [m_Controller dismissSearchViewIfVisible] )
+        return;
+    [self close];
 }
 
 - (IBAction)OnFileInternalBigViewCommand:(id) [[maybe_unused]] _sender
