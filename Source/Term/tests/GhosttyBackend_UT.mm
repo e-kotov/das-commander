@@ -685,14 +685,12 @@ TEST_CASE(PREFIX "GhosttyVTAdapter Option+Left/Right sends ESC b / ESC f for wor
         CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[C");
         CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033b");
         CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033f");
-        CHECK(send_arrow(kVK_LeftArrow,
-                         NSEventModifierFlagOption,
-                         GHOSTTY_OPTION_AS_ALT_FALSE,
-                         GHOSTTY_KEY_ACTION_REPEAT) == "\033b");
-        CHECK(send_arrow(kVK_RightArrow,
-                         NSEventModifierFlagOption,
-                         GHOSTTY_OPTION_AS_ALT_FALSE,
-                         GHOSTTY_KEY_ACTION_REPEAT) == "\033f");
+        CHECK(send_arrow(
+                  kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_REPEAT) ==
+              "\033b");
+        CHECK(send_arrow(
+                  kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_REPEAT) ==
+              "\033f");
         CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\033b");
         CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\033f");
         CHECK(send_arrow(kVK_LeftArrow,

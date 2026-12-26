@@ -171,8 +171,8 @@ std::vector<std::pair<std::string, std::string>> Task::ChildEnv() const
 }
 
 std::vector<std::string> Task::BuildChildEnvEntries(std::span<const std::pair<std::string, std::string>> _base_env,
-                                                   std::span<const std::pair<std::string, std::string>> _custom_env,
-                                                   bool _add_bash_hist_control)
+                                                    std::span<const std::pair<std::string, std::string>> _custom_env,
+                                                    bool _add_bash_hist_control)
 {
     std::vector<std::string> entries;
     auto set_entry = [&entries](std::string_view _key, std::string_view _value) {

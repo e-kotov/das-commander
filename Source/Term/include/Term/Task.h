@@ -40,10 +40,8 @@ public:
 
     // Writes _data non-blockingly to _fd when _pending is empty and queues any remainder in _pending, all-or-nothing.
     // If adding _data would exceed _max_pending_bytes, returns accepted=false with 0 bytes written or queued.
-    [[nodiscard]] static WriteQueueResult WriteOrQueueAll(int _fd,
-                                                          std::string &_pending,
-                                                          std::string_view _data,
-                                                          size_t _max_pending_bytes);
+    [[nodiscard]] static WriteQueueResult
+    WriteOrQueueAll(int _fd, std::string &_pending, std::string_view _data, size_t _max_pending_bytes);
 
     // TODO: pwd
     // _process_path is a full path to the executable

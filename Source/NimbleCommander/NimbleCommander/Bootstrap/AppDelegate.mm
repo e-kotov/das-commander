@@ -287,8 +287,7 @@ static NCAppDelegate *g_Me = nil;
     RegisterAvailableVFS();
 
     // Init themes manager
-    m_ThemesManager =
-        std::make_unique<nc::ThemesManager>(GlobalConfig(), g_ConfigSelectedTheme, g_ConfigThemes, true);
+    m_ThemesManager = std::make_unique<nc::ThemesManager>(GlobalConfig(), g_ConfigSelectedTheme, g_ConfigThemes, true);
     // also hook up the appearance change notification with the global application appearance
     auto update_tm_appearance = [self] {
         m_ThemesManager->NotifyAboutSystemAppearanceChange(m_SystemThemeDetector->SystemAppearance());

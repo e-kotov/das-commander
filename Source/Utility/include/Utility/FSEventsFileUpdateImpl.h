@@ -106,8 +106,7 @@ private:
     void KickstartBackgroundScanner();
     void AcceptScannedStats(const std::vector<WatchSnapshot> &_targets,
                             const std::vector<std::optional<struct stat>> &_stats);
-    static void BackgroundScanner(std::vector<WatchSnapshot> _targets,
-                                  std::weak_ptr<AsyncContext> _context) noexcept;
+    static void BackgroundScanner(std::vector<WatchSnapshot> _targets, std::weak_ptr<AsyncContext> _context) noexcept;
     static bool DidChange(const std::optional<struct stat> &_was, const std::optional<struct stat> &_now) noexcept;
 
     FSEventStreamRef CreateEventStream(const std::filesystem::path &_path) const;
