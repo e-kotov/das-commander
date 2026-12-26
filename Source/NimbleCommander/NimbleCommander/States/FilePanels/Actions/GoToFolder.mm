@@ -210,7 +210,8 @@ void GoToEnclosingFolder::Perform(PanelController *_target, id _sender) const
     }
 }
 
-GoIntoFolder::GoIntoFolder(bool _force_checking_for_archive) : m_ForceArchivesChecking(_force_checking_for_archive)
+GoIntoFolder::GoIntoFolder(bool _force_checking_for_archive, const nc::config::Config *_config)
+    : m_ForceArchivesChecking(_force_checking_for_archive), m_Config(_config)
 {
 }
 
@@ -232,8 +233,9 @@ bool GoIntoFolder::Predicate(PanelController *_target) const
         return false;
 
     if( item.IsDir() ) {
+        const auto &config = m_Config ? *m_Config : GlobalConfig();
         return !ShouldLaunchAppBundleOnEnter(
-            item, ShouldLaunchAppBundlesOnEnterFromConfig(GlobalConfig()), m_ForceArchivesChecking);
+            item, ShouldLaunchAppBundlesOnEnterFromConfig(config), m_ForceArchivesChecking);
     }
 
     if( m_ForceArchivesChecking )

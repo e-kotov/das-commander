@@ -6,6 +6,10 @@
 
 @class PanelController;
 
+namespace nc::config {
+class Config;
+}
+
 namespace nc::panel::actions {
 
 // external dependencies:
@@ -65,13 +69,14 @@ struct GoToEnclosingFolder final : PanelAction {
 };
 
 struct GoIntoFolder final : PanelAction {
-    GoIntoFolder(bool _force_checking_for_archive = false);
+    GoIntoFolder(bool _force_checking_for_archive = false, const nc::config::Config *_config = nullptr);
     [[nodiscard]] bool Predicate(PanelController *_target) const override;
     [[nodiscard]] bool ValidateMenuItem(PanelController *_target, NSMenuItem *_item) const override;
     void Perform(PanelController *_target, id _sender) const override;
 
 private:
     const bool m_ForceArchivesChecking;
+    const nc::config::Config *m_Config;
 };
 
 }; // namespace nc::panel::actions

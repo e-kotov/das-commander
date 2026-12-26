@@ -5,7 +5,10 @@
 #include <Config/NonPersistentOverwritesStorage.h>
 #include <NimbleCommander/Preferences/SettingsModernPanes.h>
 #include <NimbleCommander/Preferences/SettingsSearch.h>
+#include <NimbleCommander/States/FilePanels/Actions/Enter.h>
+#include <NimbleCommander/States/FilePanels/Actions/GoToFolder.h>
 #include <NimbleCommander/States/FilePanels/Helpers/AppBundleBehavior.h>
+#include <NimbleCommander/States/FilePanels/PanelController.h>
 #include <Utility/FSEventsFileUpdateImpl.h>
 #include <Utility/NativeFSManagerImpl.h>
 #include <VFS/Native.h>
@@ -181,4 +184,89 @@ TEST_CASE("AppBundleBehavior settings switch syncs config and is discoverable in
         }
     }
     CHECK(found);
+}
+
+@interface NCEnterTestPanelViewStub : NSObject
+@property(nonatomic) nc::VFSListingItem item;
+@end
+
+@implementation NCEnterTestPanelViewStub
+@end
+
+@interface NCEnterTestPanelControllerStub : NSObject
+@property(nonatomic) NCEnterTestPanelViewStub *view;
+@property(nonatomic) std::vector<nc::VFSListingItem> selectedEntriesOrFocusedEntryWithDotDot;
+@property(nonatomic) std::string lastRequestedDirectory;
+- (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context;
+@end
+
+@implementation NCEnterTestPanelControllerStub
+- (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context
+{
+    if( _context )
+        _lastRequestedDirectory = _context->RequestedDirectory;
+    return {};
+}
+@end
+
+TEST_CASE("AppBundleBehavior Enter launches exact focused .app instead of marked selection")
+{
+    const TempTestDir tmp;
+    std::filesystem::create_directory(tmp.directory / "A.app");
+    std::filesystem::create_directory(tmp.directory / "B.app");
+    std::ofstream(tmp.directory / "notes.txt") << "hello";
+
+    const auto listing = NativeHost().FetchDirectoryListing(tmp.directory.native(), 0, {});
+    REQUIRE(listing);
+
+    const auto app_a = FindItem(**listing, "A.app");
+    const auto app_b = FindItem(**listing, "B.app");
+    const auto file_item = FindItem(**listing, "notes.txt");
+
+    struct RecordingOpenFilesAction final : nc::panel::actions::PanelAction {
+        mutable int calls = 0;
+        void Perform(PanelController *, id) const override { ++calls; }
+    };
+
+    NCEnterTestPanelViewStub *const view = [[NCEnterTestPanelViewStub alloc] init];
+    NCEnterTestPanelControllerStub *const controller = [[NCEnterTestPanelControllerStub alloc] init];
+    controller.view = view;
+    controller.selectedEntriesOrFocusedEntryWithDotDot = std::vector<nc::VFSListingItem>{app_b};
+    PanelController *const panel = reinterpret_cast<PanelController *>(controller);
+
+    auto config = MakeTestConfig();
+    config.Set(kConfigLaunchAppBundlesOnEnter, true);
+
+    RecordingOpenFilesAction open_files_action;
+    std::vector<std::string> launched_paths;
+    const nc::panel::actions::Enter enter{
+        open_files_action,
+        [&](const VFSListingItem &_item, PanelController *_target) {
+            CHECK(_target == panel);
+            launched_paths.emplace_back(_item.Path());
+        },
+        config,
+    };
+
+    // Setting ON + focused unmarked A.app (while B.app is marked): launch ONLY A.app.
+    view.item = app_a;
+    enter.Perform(panel, nil);
+    REQUIRE(launched_paths.size() == 1);
+    CHECK(launched_paths.front() == app_a.Path());
+    CHECK(open_files_action.calls == 0);
+    CHECK(controller.lastRequestedDirectory.empty());
+
+    // Setting ON + focused regular file: delegate to open_files_action.
+    launched_paths.clear();
+    view.item = file_item;
+    enter.Perform(panel, nil);
+    CHECK(launched_paths.empty());
+    CHECK(open_files_action.calls == 1);
+    CHECK(controller.lastRequestedDirectory.empty());
+
+    // Setting OFF + focused A.app: GoIntoFolder::Predicate returns true.
+    config.Set(kConfigLaunchAppBundlesOnEnter, false);
+    view.item = app_a;
+    const nc::panel::actions::GoIntoFolder go_into{false, &config};
+    CHECK(go_into.Predicate(panel));
 }
