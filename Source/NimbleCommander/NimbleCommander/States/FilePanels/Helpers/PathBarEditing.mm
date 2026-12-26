@@ -196,7 +196,7 @@ static bool IsExistingNativeDirectory(const std::string &_path) noexcept
 PathBarEditResult
 ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std::string_view _cwd, bool _is_native_fs)
 {
-    if( _raw_input.find('\0') != std::string_view::npos )
+    if( _raw_input.contains('\0') )
         return {.valid = false, .resolved_path = {}, .error_message = "Path contains invalid control characters."};
 
     // Strip only leading/trailing CR/LF; preserve spaces/tabs until we know whether they are
@@ -207,7 +207,7 @@ ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std
     while( !stripped.empty() && (stripped.back() == '\r' || stripped.back() == '\n') )
         stripped.remove_suffix(1);
 
-    if( std::all_of(stripped.begin(), stripped.end(), IsASCIIWhitespace) )
+    if( std::ranges::all_of(stripped, IsASCIIWhitespace) )
         return {.valid = false, .resolved_path = {}, .error_message = {}};
 
     if( HasInvalidControlCharacters(stripped) )
@@ -246,7 +246,7 @@ std::optional<std::string> ResolveNavigablePathBarTarget(std::string_view _resol
     if( !_is_native_fs )
         return std::string{_resolved_path};
 
-    const std::string path_str{_resolved_path};
+    std::string path_str{_resolved_path};
     struct stat st = {};
     if( ::stat(path_str.c_str(), &st) == 0 ) {
         if( !S_ISDIR(st.st_mode) )

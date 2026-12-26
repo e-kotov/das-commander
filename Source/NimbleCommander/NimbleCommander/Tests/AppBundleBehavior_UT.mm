@@ -247,7 +247,7 @@ TEST_CASE("AppBundleBehavior Enter launches exact focused .app instead of marked
 
     struct RecordingOpenFilesAction final : nc::panel::actions::PanelAction {
         mutable int calls = 0;
-        void Perform(PanelController *, id) const override { ++calls; }
+        void Perform(PanelController * /*_target*/, id /*_sender*/) const override { ++calls; }
     };
 
     auto config = MakeTestConfig();

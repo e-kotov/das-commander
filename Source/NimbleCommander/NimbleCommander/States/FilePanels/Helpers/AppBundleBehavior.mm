@@ -11,7 +11,7 @@ bool IsAppBundle(const VFSListingItem &_item) noexcept
 {
     if( !_item || !_item.IsDir() || _item.IsDotDot() )
         return false;
-    const auto host = _item.Host();
+    const auto &host = _item.Host();
     if( !host || !host->IsNativeFS() )
         return false;
     return _item.HasExtension() && strcasecmp(_item.Extension(), "app") == 0;

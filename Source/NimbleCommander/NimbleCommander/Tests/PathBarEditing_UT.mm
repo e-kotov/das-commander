@@ -718,7 +718,7 @@ TEST_CASE(PREFIX "StartPathBarDirectoryChange cancels only its submitted epoch a
     int64_t error_code = 0;
     @autoreleasepool {
         NCPathBarTestPanelControllerStub *const stub = [[NCPathBarTestPanelControllerStub alloc] init];
-        const VFSHostPtr dummy_host = VFSHost::DummyHost();
+        const VFSHostPtr &dummy_host = VFSHost::DummyHost();
         [stub setVfs:dummy_host];
         PanelController *const panel = reinterpret_cast<PanelController *>(stub);
 

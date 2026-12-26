@@ -403,7 +403,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
             return;
         [m_View.editView clearErrorMessage];
         m_PendingEditInFlight = true;
-        const std::string resolved_path = *target_path;
+        const std::string &resolved_path = *target_path;
         __weak NCPanelPathBarController *const weak_self = self;
         auto cancel = self.navigateFromPathEditCallback(
             resolved_path, [weak_self, resolved_path, generation](const std::expected<void, nc::Error> &nav_result) {
