@@ -30,10 +30,12 @@ IconRepositoryImpl::IconRepositoryImpl(const std::shared_ptr<IconBuilder> &_icon
 
 IconRepositoryImpl::~IconRepositoryImpl()
 {
+    std::shared_ptr<Executor> dropped_executor;
     if( m_State ) {
         const std::lock_guard repo_guard{m_State->repo_lock};
         m_State->repo_alive = false;
         m_State->repo = nullptr;
+        dropped_executor = std::move(m_State->client_executor);
         const std::lock_guard lock{m_State->in_flight_lock};
         m_State->alive.store(false, std::memory_order_release);
         for( const auto &slot : m_Slots ) {
@@ -160,21 +162,28 @@ void IconRepositoryImpl::ScheduleIconProduction(SlotKey _key, const VFSListingIt
             if( started.load(std::memory_order_acquire) || !state->alive.load(std::memory_order_acquire) )
                 return;
             context->must_stop.store(true, std::memory_order_release);
+            std::shared_ptr<Executor> executor;
+            {
+                const std::lock_guard lock{state->repo_lock};
+                if( state->repo_alive )
+                    executor = state->client_executor;
+            }
+            if( !executor )
+                return;
             // Reset the evicted slot back to Initial on the client executor so scrolling back to it can reschedule.
-            state->client_executor->Execute(
-                [state = this->state, slot_index = this->slot_index, context = this->context] {
-                    const std::lock_guard lock{state->repo_lock};
-                    if( !state->repo_alive || state->repo == nullptr )
-                        return;
-                    IconRepositoryImpl *const repo = state->repo;
-                    if( !repo->IsValidSlot(FromIndex(slot_index)) )
-                        return;
-                    auto &s = repo->m_Slots[slot_index];
-                    if( s.production.get() == context.get() ) {
-                        s.production.reset();
-                        s.state = SlotState::Initial;
-                    }
-                });
+            executor->Execute([state = this->state, slot_index = this->slot_index, context = this->context] {
+                const std::lock_guard lock{state->repo_lock};
+                if( !state->repo_alive || state->repo == nullptr )
+                    return;
+                IconRepositoryImpl *const repo = state->repo;
+                if( !repo->IsValidSlot(FromIndex(slot_index)) )
+                    return;
+                auto &s = repo->m_Slots[slot_index];
+                if( s.production.get() == context.get() ) {
+                    s.production.reset();
+                    s.state = SlotState::Initial;
+                }
+            });
         }
     };
     auto guard = std::make_shared<EvictionResetGuard>();
@@ -221,18 +230,26 @@ void IconRepositoryImpl::StartRealIconProduction(const std::shared_ptr<SharedSta
             if( _state->alive.load(std::memory_order_acquire) && !_context->must_stop ) {
                 _context->result_filetype = result.filetype;
                 _context->result_thumbnail = result.thumbnail;
-                _state->client_executor->Execute([_state, _slot_index, _context] {
-                    CommitNotification notify;
-                    {
-                        const std::lock_guard lock{_state->repo_lock};
-                        if( !_state->repo_alive || _state->repo == nullptr || _context->must_stop )
-                            return;
-                        if( _state->repo->IsValidSlot(FromIndex(_slot_index)) )
-                            notify = _state->repo->CommitProductionResultLocked(_slot_index, *_context);
-                    }
-                    if( notify.updated && notify.callback && *notify.callback )
-                        (*notify.callback)(notify.key, notify.icon);
-                });
+                std::shared_ptr<Executor> executor;
+                {
+                    const std::lock_guard lock{_state->repo_lock};
+                    if( _state->repo_alive && !_context->must_stop )
+                        executor = _state->client_executor;
+                }
+                if( executor ) {
+                    executor->Execute([_state, _slot_index, _context] {
+                        CommitNotification notify;
+                        {
+                            const std::lock_guard lock{_state->repo_lock};
+                            if( !_state->repo_alive || _state->repo == nullptr || _context->must_stop )
+                                return;
+                            if( _state->repo->IsValidSlot(FromIndex(_slot_index)) )
+                                notify = _state->repo->CommitProductionResultLocked(_slot_index, *_context);
+                        }
+                        if( notify.updated && notify.callback && *notify.callback )
+                            (*notify.callback)(notify.key, notify.icon);
+                    });
+                }
             }
             _context->ReleaseWait();
         },

@@ -130,15 +130,15 @@ private:
         }
         std::atomic_bool alive{true};
         std::atomic_int icon_px_size{32};
-        // Protects repo_alive and repo pointer so overlapping client-executor callbacks cannot dereference a
-        // destroyed IconRepositoryImpl even on a non-serial executor. Lock order: repo_lock -> in_flight_lock.
+        // Protects repo_alive, repo pointer, and client_executor so overlapping callbacks cannot dereference
+        // a destroyed IconRepositoryImpl or pin client_executor past teardown. Lock order: repo_lock -> in_flight_lock.
         std::mutex repo_lock;
         bool repo_alive = true;
         IconRepositoryImpl *repo = nullptr;
         std::mutex in_flight_lock;
         std::vector<base::intrusive_ptr<WorkerContext>> in_flight_contexts;
         std::shared_ptr<IconBuilder> icon_builder;
-        std::shared_ptr<Executor> client_executor;
+        std::shared_ptr<Executor> client_executor; // guarded by repo_lock; cleared in ~IconRepositoryImpl
     };
 
     struct CommitNotification {
