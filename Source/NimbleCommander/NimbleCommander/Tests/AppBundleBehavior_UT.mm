@@ -187,20 +187,24 @@ TEST_CASE("AppBundleBehavior settings switch syncs config and is discoverable in
 }
 
 @interface NCEnterTestPanelViewStub : NSObject
-@property(nonatomic) nc::VFSListingItem item;
+@property(nonatomic) VFSListingItem item;
 @end
 
 @implementation NCEnterTestPanelViewStub
+@synthesize item = _item;
 @end
 
 @interface NCEnterTestPanelControllerStub : NSObject
 @property(nonatomic) NCEnterTestPanelViewStub *view;
-@property(nonatomic) std::vector<nc::VFSListingItem> selectedEntriesOrFocusedEntryWithDotDot;
+@property(nonatomic) std::vector<VFSListingItem> selectedEntriesOrFocusedEntryWithDotDot;
 @property(nonatomic) std::string lastRequestedDirectory;
 - (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context;
 @end
 
 @implementation NCEnterTestPanelControllerStub
+@synthesize view = _view;
+@synthesize selectedEntriesOrFocusedEntryWithDotDot = _selectedEntriesOrFocusedEntryWithDotDot;
+@synthesize lastRequestedDirectory = _lastRequestedDirectory;
 - (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context
 {
     if( _context )
@@ -231,7 +235,7 @@ TEST_CASE("AppBundleBehavior Enter launches exact focused .app instead of marked
     NCEnterTestPanelViewStub *const view = [[NCEnterTestPanelViewStub alloc] init];
     NCEnterTestPanelControllerStub *const controller = [[NCEnterTestPanelControllerStub alloc] init];
     controller.view = view;
-    controller.selectedEntriesOrFocusedEntryWithDotDot = std::vector<nc::VFSListingItem>{app_b};
+    controller.selectedEntriesOrFocusedEntryWithDotDot = std::vector<VFSListingItem>{app_b};
     PanelController *const panel = reinterpret_cast<PanelController *>(controller);
 
     auto config = MakeTestConfig();

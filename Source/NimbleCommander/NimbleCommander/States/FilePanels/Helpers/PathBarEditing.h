@@ -10,12 +10,16 @@
 #include <string>
 #include <string_view>
 
+@class PanelController;
+
 NS_ASSUME_NONNULL_BEGIN
 
 namespace nc::panel {
 
 using PathBarNavigationCompletion = std::function<void(const std::expected<void, nc::Error> &)>;
-using PathBarEditNavigationHandler = std::function<void(const std::string &, PathBarNavigationCompletion)>;
+using PathBarNavigationCancel = std::function<void()>;
+using PathBarEditNavigationHandler =
+    std::function<PathBarNavigationCancel(const std::string &, PathBarNavigationCompletion)>;
 
 struct PathBarEditContext {
     std::string home;
@@ -30,13 +34,15 @@ struct PathBarEditResult {
 };
 
 // Trims, validates, and expands inline path bar input (including ~, ~user on native FS,
-// matching quotes, and relative paths against _cwd) without lexically collapsing `..`.
-// Empty/whitespace-only input returns valid=false with an empty error_message (silent cancel).
+// matching quotes, and relative paths against _cwd). Native paths keep `.` and `..` un-collapsed
+// so the kernel resolves symlinks and rejects nonexistent intermediate components; non-native
+// VFS paths are lexically normalized. Empty/whitespace-only input returns valid=false with an
+// empty error_message (silent cancel).
 [[nodiscard]] PathBarEditResult
 ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std::string_view _cwd, bool _is_native_fs);
 
 // Validates a resolved path for navigation.
-// Non-native VFS paths return the un-collapsed path unchanged so the VFS reports its own errors.
+// Non-native VFS paths return the resolved path unchanged so the VFS reports its own errors.
 // Native paths call ::stat on the un-collapsed path: missing paths and non-directories return
 // std::nullopt; permission errors (EACCES/EPERM) remain allowed; existing directories that
 // contain `.` or `..` components are canonicalized with ::realpath so symlink/.. follows kernel
@@ -46,6 +52,12 @@ ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std
 
 // Returns true when ResolveNavigablePathBarTarget accepts _resolved_path.
 [[nodiscard]] bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_native_fs) noexcept;
+
+// Starts an asynchronous user-initiated directory change on _panel and returns a closure that
+// cancels only that specific navigation epoch if it is still current.
+PathBarNavigationCancel StartPathBarDirectoryChange(PanelController *_Nullable _panel,
+                                                    const std::string &_path,
+                                                    PathBarNavigationCompletion _completion);
 
 } // namespace nc::panel
 

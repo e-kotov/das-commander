@@ -233,6 +233,10 @@ using ContextMenuProvider =
 // token is fixed at submission time, not when the queued task happens to run.
 - (uint64_t)beginNavigationEpoch;
 
+// Cancels the directory load matching _epoch if it is still the current navigation epoch.
+// Returns true if cancelled on the main queue, false otherwise (including epoch 0 or mismatch).
+- (bool)cancelDirectoryChangeWithEpoch:(uint64_t)_epoch;
+
 /**
  * Flat view lists every file and directory underneath the current directory, recursively, in a
  * single listing. It is only available on top of a regular directory listing; leaving it reloads

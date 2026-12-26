@@ -1,11 +1,14 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 // Inspired by dajkim76/nimble-commander-ex commit 79c824f93f63d39cd081a5a8f07b7bafbf29d5f0.
 #include "PathBarEditing.h"
+#include "../PanelController.h"
 #include <Utility/StringExtras.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
+#include <memory>
 #include <sys/stat.h>
+#include <vector>
 
 namespace nc::panel {
 
@@ -55,6 +58,45 @@ static std::string CollapseDuplicateSlashesAndStripTrailing(std::string_view _pa
     return result;
 }
 
+// Lexically resolves POSIX `.` and `..` components for non-native VFS paths without trimming
+// whitespace from component names. Always returns an absolute path starting with '/'.
+static std::string NormalizeLexicalPOSIXPath(std::string_view _path)
+{
+    std::vector<std::string_view> components;
+    size_t start = 0;
+    while( start < _path.size() ) {
+        const size_t slash = _path.find('/', start);
+        const std::string_view part =
+            (slash == std::string_view::npos) ? _path.substr(start) : _path.substr(start, slash - start);
+        if( part == ".." ) {
+            if( !components.empty() )
+                components.pop_back();
+        }
+        else if( !part.empty() && part != "." ) {
+            components.push_back(part);
+        }
+        if( slash == std::string_view::npos )
+            break;
+        start = slash + 1;
+    }
+
+    if( components.empty() )
+        return "/";
+
+    std::string result;
+    result.reserve(_path.size());
+    for( const auto component : components ) {
+        result.push_back('/');
+        result.append(component);
+    }
+    return result;
+}
+
+static std::string FinalizePath(std::string_view _path, bool _is_native_fs)
+{
+    return _is_native_fs ? CollapseDuplicateSlashesAndStripTrailing(_path) : NormalizeLexicalPOSIXPath(_path);
+}
+
 static bool HasDotOrDotDotComponent(std::string_view _path) noexcept
 {
     size_t start = 0;
@@ -80,7 +122,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
     if( _input.front() == '/' ) {
         return {
             .valid = true,
-            .resolved_path = CollapseDuplicateSlashesAndStripTrailing(_input),
+            .resolved_path = FinalizePath(_input, _is_native_fs),
             .error_message = {},
         };
     }
@@ -90,7 +132,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
         if( _input.size() == 1 ) {
             return {
                 .valid = true,
-                .resolved_path = CollapseDuplicateSlashesAndStripTrailing(effective_home),
+                .resolved_path = FinalizePath(effective_home, _is_native_fs),
                 .error_message = {},
             };
         }
@@ -99,7 +141,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
         combined.append(_input.substr(2));
         return {
             .valid = true,
-            .resolved_path = CollapseDuplicateSlashesAndStripTrailing(combined),
+            .resolved_path = FinalizePath(combined, _is_native_fs),
             .error_message = {},
         };
     }
@@ -140,7 +182,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
     combined.append(_input);
     return {
         .valid = true,
-        .resolved_path = CollapseDuplicateSlashesAndStripTrailing(combined),
+        .resolved_path = FinalizePath(combined, _is_native_fs),
         .error_message = {},
     };
 }
@@ -186,7 +228,7 @@ ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std
     if( stripped.size() != trimmed_ws.size() ) {
         auto raw_result = ExpandUncollapsedPath(stripped, _home, _cwd, _is_native_fs);
         if( raw_result.valid ) {
-            const std::string normalized_cwd = CollapseDuplicateSlashesAndStripTrailing(_cwd);
+            const std::string normalized_cwd = FinalizePath(_cwd, _is_native_fs);
             if( raw_result.resolved_path == normalized_cwd ||
                 (_is_native_fs && IsExistingNativeDirectory(raw_result.resolved_path)) ) {
                 return raw_result;
@@ -228,6 +270,39 @@ std::optional<std::string> ResolveNavigablePathBarTarget(std::string_view _resol
 bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_native_fs) noexcept
 {
     return ResolveNavigablePathBarTarget(_resolved_path, _is_native_fs).has_value();
+}
+
+PathBarNavigationCancel StartPathBarDirectoryChange(PanelController *_Nullable _panel,
+                                                    const std::string &_path,
+                                                    PathBarNavigationCompletion _completion)
+{
+    if( !_panel ) {
+        if( _completion )
+            _completion(std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+        return {};
+    }
+
+    auto req = std::make_shared<DirectoryChangeRequest>();
+    auto req_epoch = std::make_shared<uint64_t>(0);
+    req->RequestedDirectory = _path;
+    req->VFS = _panel.vfs;
+    req->PerformAsynchronous = true;
+    req->InitiatedByUser = true;
+    req->LoadingResultEpoch = req_epoch;
+    req->LoadingResultCallback = _completion;
+
+    const auto rc = [_panel GoToDirWithContext:req];
+    if( !rc ) {
+        if( _completion )
+            _completion(rc);
+        return {};
+    }
+
+    __weak PanelController *const weak_panel = _panel;
+    return [weak_panel, req_epoch] {
+        if( PanelController *const strong_panel = weak_panel )
+            [strong_panel cancelDirectoryChangeWithEpoch:*req_epoch];
+    };
 }
 
 } // namespace nc::panel

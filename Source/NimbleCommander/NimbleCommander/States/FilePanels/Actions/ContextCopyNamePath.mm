@@ -2,9 +2,12 @@
 // Adapted from bombadiltom/simplecommander commit e02967de8ad9bbc8f9c695162e72d82f7a082f71.
 #include "ContextCopyNamePath.h"
 #include "CopyFilePaths.h"
+#include <CoreFoundation/CFString.h>
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <Utility/StringExtras.h>
+#include <cstdint>
 #include <stdexcept>
+#include <string_view>
 
 namespace nc::panel::actions::context {
 
@@ -37,11 +40,96 @@ NSString *CopyPathMenuTitle(size_t _count)
     return NSLocalizedStringFromTable(@"Copy Path", @"FilePanelsContextMenu", "Copy one item as a plain-text pathname");
 }
 
+static bool IsUTF8Continuation(uint8_t _byte) noexcept
+{
+    return (_byte & 0xC0u) == 0x80u;
+}
+
+static size_t ValidUTF8SequenceLength(const uint8_t *_bytes, size_t _remaining) noexcept
+{
+    if( _remaining == 0 )
+        return 0;
+    const uint8_t b0 = _bytes[0];
+    if( b0 <= 0x7Fu )
+        return 1;
+    if( b0 >= 0xC2u && b0 <= 0xDFu ) {
+        return (_remaining >= 2 && IsUTF8Continuation(_bytes[1])) ? 2 : 0;
+    }
+    if( b0 == 0xE0u ) {
+        return (_remaining >= 3 && _bytes[1] >= 0xA0u && _bytes[1] <= 0xBFu && IsUTF8Continuation(_bytes[2])) ? 3 : 0;
+    }
+    if( (b0 >= 0xE1u && b0 <= 0xECu) || (b0 >= 0xEEu && b0 <= 0xEFu) ) {
+        return (_remaining >= 3 && IsUTF8Continuation(_bytes[1]) && IsUTF8Continuation(_bytes[2])) ? 3 : 0;
+    }
+    if( b0 == 0xEDu ) {
+        return (_remaining >= 3 && _bytes[1] >= 0x80u && _bytes[1] <= 0x9Fu && IsUTF8Continuation(_bytes[2])) ? 3 : 0;
+    }
+    if( b0 == 0xF0u ) {
+        return (_remaining >= 4 && _bytes[1] >= 0x90u && _bytes[1] <= 0xBFu && IsUTF8Continuation(_bytes[2]) &&
+                IsUTF8Continuation(_bytes[3]))
+                   ? 4
+                   : 0;
+    }
+    if( b0 >= 0xF1u && b0 <= 0xF3u ) {
+        return (_remaining >= 4 && IsUTF8Continuation(_bytes[1]) && IsUTF8Continuation(_bytes[2]) &&
+                IsUTF8Continuation(_bytes[3]))
+                   ? 4
+                   : 0;
+    }
+    if( b0 == 0xF4u ) {
+        return (_remaining >= 4 && _bytes[1] >= 0x80u && _bytes[1] <= 0x8Fu && IsUTF8Continuation(_bytes[2]) &&
+                IsUTF8Continuation(_bytes[3]))
+                   ? 4
+                   : 0;
+    }
+    return 0;
+}
+
+static NSString *ClipboardStringPreservingValidUTF8(std::string_view _bytes)
+{
+    if( _bytes.empty() )
+        return @"";
+
+    const auto *const raw = reinterpret_cast<const UInt8 *>(_bytes.data());
+    if( CFStringRef const utf8 =
+            CFStringCreateWithBytes(nullptr, raw, static_cast<CFIndex>(_bytes.size()), kCFStringEncodingUTF8, false) ) {
+        return CFBridgingRelease(utf8);
+    }
+
+    NSMutableString *const result = [[NSMutableString alloc] initWithCapacity:_bytes.size()];
+    size_t i = 0;
+    while( i < _bytes.size() ) {
+        const size_t run_start = i;
+        while( i < _bytes.size() ) {
+            const size_t seq_len = ValidUTF8SequenceLength(raw + i, _bytes.size() - i);
+            if( seq_len == 0 )
+                break;
+            i += seq_len;
+        }
+        if( i > run_start ) {
+            CFStringRef const valid = CFStringCreateWithBytes(
+                nullptr, raw + run_start, static_cast<CFIndex>(i - run_start), kCFStringEncodingUTF8, false);
+            if( !valid )
+                return nil;
+            [result appendString:CFBridgingRelease(valid)];
+        }
+        if( i < _bytes.size() ) {
+            CFStringRef const fallback =
+                CFStringCreateWithBytes(nullptr, raw + i, 1, kCFStringEncodingMacRoman, false);
+            if( !fallback )
+                return nil;
+            [result appendString:CFBridgingRelease(fallback)];
+            ++i;
+        }
+    }
+    return result;
+}
+
 void WriteStringToPasteboard(const std::string &_s, NSPasteboard *_pasteboard)
 {
     if( !_pasteboard )
         return;
-    NSString *const str = [NSString stringWithUTF8StdStringFallback:_s];
+    NSString *const str = ClipboardStringPreservingValidUTF8(_s);
     if( !str )
         return;
     [_pasteboard clearContents];

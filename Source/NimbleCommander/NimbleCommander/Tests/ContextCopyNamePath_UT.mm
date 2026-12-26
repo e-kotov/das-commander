@@ -140,3 +140,29 @@ TEST_CASE("ContextCopyNamePath preserves non-UTF8 bytes via fallback without wip
 
     [pb releaseGlobally];
 }
+
+TEST_CASE("ContextCopyNamePath preserves valid UTF-8 portions alongside malformed bytes")
+{
+    const auto mixed_listing = MakeListing({"München.txt", "bad_\xff_name.txt"}, "/Users/München/");
+    const std::vector<VFSListingItem> mixed_items = {mixed_listing->Item(0), mixed_listing->Item(1)};
+    const std::vector<VFSListingItem> bad_in_unicode_dir = {mixed_listing->Item(1)};
+
+    NSPasteboard *const pb = [NSPasteboard pasteboardWithUniqueName];
+    REQUIRE(pb != nil);
+
+    [pb clearContents];
+    [pb setString:@"sentinel" forType:NSPasteboardTypeString];
+    CopyName{mixed_items}.PerformToPasteboard(pb, "\n");
+    NSString *const got_name = [pb stringForType:NSPasteboardTypeString];
+    REQUIRE(got_name != nil);
+    CHECK([got_name isEqualToString:@"München.txt\nbad_\u02C7_name.txt"]);
+
+    [pb clearContents];
+    [pb setString:@"sentinel" forType:NSPasteboardTypeString];
+    CopyPathname{bad_in_unicode_dir}.PerformToPasteboard(pb, "\n");
+    NSString *const got_path = [pb stringForType:NSPasteboardTypeString];
+    REQUIRE(got_path != nil);
+    CHECK([got_path isEqualToString:@"/Users/München/bad_\u02C7_name.txt"]);
+
+    [pb releaseGlobally];
+}

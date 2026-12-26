@@ -5,8 +5,10 @@
 #include <NimbleCommander/States/FilePanels/NCPanelBreadcrumbsView.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarController.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarView.h>
+#include <NimbleCommander/States/FilePanels/PanelController.h>
 #include <cerrno>
 #include <fstream>
+#include <vector>
 
 using namespace nc::panel;
 
@@ -67,6 +69,25 @@ TEST_CASE(PREFIX "Resolves non-native VFS paths without local home expansion")
     const auto rel = ResolvePathBarEditInput("child/", "/Users/alice", "/remote/dir", false);
     REQUIRE(rel.valid);
     CHECK(rel.resolved_path == "/remote/dir/child");
+
+    const auto dotdot = ResolvePathBarEditInput("..", "/Users/alice", "/dir", false);
+    REQUIRE(dotdot.valid);
+    CHECK(dotdot.resolved_path == "/");
+    const auto dotdot_target = ResolveNavigablePathBarTarget(dotdot.resolved_path, false);
+    REQUIRE(dotdot_target.has_value());
+    CHECK(*dotdot_target == "/");
+
+    const auto rel_dotdot = ResolvePathBarEditInput("../other/", "/Users/alice", "/dir/sub", false);
+    REQUIRE(rel_dotdot.valid);
+    CHECK(rel_dotdot.resolved_path == "/dir/other");
+
+    const auto clamp_root = ResolvePathBarEditInput("/../../", "/Users/alice", "/dir", false);
+    REQUIRE(clamp_root.valid);
+    CHECK(clamp_root.resolved_path == "/");
+
+    const auto literal_space = ResolvePathBarEditInput("/archive/foo ", "/Users/alice", "/archive/foo ", false);
+    REQUIRE(literal_space.valid);
+    CHECK(literal_space.resolved_path == "/archive/foo ");
 }
 
 TEST_CASE(PREFIX "Validates native directory targets while allowing remote targets")
@@ -247,14 +268,20 @@ TEST_CASE(PREFIX "Preserves symlink/.. kernel resolution, rejects missing/.., an
     CHECK(navigated_to.empty());
     CHECK(bar_view.editView.lastErrorMessage.length > 0);
 
-    // Embedded NUL at controller boundary is rejected without truncating.
-    static constexpr unichar kBadChars[] = {'/', 't', 'm', 'p', '/', 'a', 0, 'b'};
-    NSString *const bad_ns = [NSString stringWithCharacters:kBadChars length:8];
+    // Embedded NUL at controller boundary is rejected without truncating to tmp.directory.
+    NSString *const tmp_prefix = [NSString stringWithUTF8String:tmp.directory.c_str()];
+    REQUIRE(tmp_prefix != nil);
+    std::vector<unichar> bad_chars(tmp_prefix.length + 2);
+    [tmp_prefix getCharacters:bad_chars.data() range:NSMakeRange(0, tmp_prefix.length)];
+    bad_chars[tmp_prefix.length] = 0;
+    bad_chars[tmp_prefix.length + 1] = 'b';
+    NSString *const bad_ns = [NSString stringWithCharacters:bad_chars.data() length:bad_chars.size()];
     REQUIRE(bar_view.editView.onCommit != nil);
     bar_view.editView.onCommit(bad_ns);
     CHECK(controller.pathEditingActive);
     CHECK(navigated_to.empty());
     CHECK(bar_view.editView.lastErrorMessage.length > 0);
+    CHECK([bar_view.editView.lastErrorMessage localizedCaseInsensitiveContainsString:@"invalid control characters"]);
 
     // Accepting prefilled path ending in literal space navigates to "foo ", NOT "foo".
     bar_view.editView.textField.stringValue = [NSString stringWithUTF8String:foo_space.c_str()];
@@ -269,15 +296,20 @@ TEST_CASE(PREFIX "Preserves symlink/.. kernel resolution, rejects missing/.., an
 
 TEST_CASE(PREFIX "Preserves double-click full-path selection and delays empty-space editing")
 {
-    NSWindow *const window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0., 0., 500., 28.)
+    [NSApplication sharedApplication];
+    NSWindow *const window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0., 0., 500., 200.)
                                                          styleMask:NSWindowStyleMaskBorderless
                                                            backing:NSBackingStoreBuffered
                                                              defer:NO];
+    NSView *const container = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 200.)];
+    NSView *const sibling_view = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 172.)];
     NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
     NCPanelPathBarView *const bar_view = static_cast<NCPanelPathBarView *>(controller.view);
-    bar_view.frame = NSMakeRect(0., 0., 500., 28.);
+    bar_view.frame = NSMakeRect(0., 172., 500., 28.);
     bar_view.breadcrumbsView.emptySpaceClickDelayOverride = 0.03;
-    window.contentView = bar_view;
+    [container addSubview:sibling_view];
+    [container addSubview:bar_view];
+    window.contentView = container;
 
     std::string navigated_to;
     controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {
@@ -346,6 +378,53 @@ TEST_CASE(PREFIX "Preserves double-click full-path selection and delays empty-sp
     CHECK_FALSE(controller.pathEditingActive);
     CHECK([controller cancelFullPathSelectionIfActive]);
 
+    // Clicking a sibling view in the same window cancels the pending empty-space click via local event monitor.
+    bar_view.breadcrumbsView.emptySpaceClickDelayOverride = 0.05;
+    [bar_view.breadcrumbsView mouseDown:make_mouse_down(empty_pt, 1)];
+    const NSPoint sibling_pt = [sibling_view convertPoint:NSMakePoint(20., 20.) toView:nil];
+    NSEvent *const sibling_click = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown
+                                                      location:sibling_pt
+                                                 modifierFlags:0
+                                                     timestamp:0.
+                                                  windowNumber:window.windowNumber
+                                                       context:nil
+                                                   eventNumber:10
+                                                    clickCount:1
+                                                      pressure:1.0f];
+    [NSApp postEvent:sibling_click atStart:NO];
+    NSEvent *const dequeued_click = [NSApp nextEventMatchingMask:NSEventMaskLeftMouseDown
+                                                       untilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]
+                                                          inMode:NSDefaultRunLoopMode
+                                                         dequeue:YES];
+    REQUIRE(dequeued_click != nil);
+    [NSApp sendEvent:dequeued_click];
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
+    CHECK_FALSE(controller.pathEditingActive);
+    CHECK(window.firstResponder != bar_view.editView.textField);
+
+    // Pressing a key cancels the pending empty-space click via local event monitor.
+    [bar_view.breadcrumbsView mouseDown:make_mouse_down(empty_pt, 1)];
+    NSEvent *const key_down = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                               location:NSZeroPoint
+                                          modifierFlags:0
+                                              timestamp:0.
+                                           windowNumber:window.windowNumber
+                                                context:nil
+                                             characters:@"a"
+                            charactersIgnoringModifiers:@"a"
+                                              isARepeat:NO
+                                                keyCode:0];
+    [NSApp postEvent:key_down atStart:NO];
+    NSEvent *const dequeued_key = [NSApp nextEventMatchingMask:NSEventMaskKeyDown
+                                                     untilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]
+                                                        inMode:NSDefaultRunLoopMode
+                                                       dequeue:YES];
+    REQUIRE(dequeued_key != nil);
+    [NSApp sendEvent:dequeued_key];
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
+    CHECK_FALSE(controller.pathEditingActive);
+    CHECK(window.firstResponder != bar_view.editView.textField);
+
     // Single click on a parent crumb navigates immediately.
     [bar_view.breadcrumbsView mouseDown:make_mouse_down(parent_pt, 1)];
     CHECK_FALSE(navigated_to.empty());
@@ -376,9 +455,12 @@ TEST_CASE(PREFIX "Surfaces async navigation errors, ignores cancellations/stale 
 
     PathBarNavigationCompletion pending_completion;
     std::string last_requested;
-    controller.navigateFromPathEditCallback = [&](const std::string &path, PathBarNavigationCompletion completion) {
+    int cancel_count = 0;
+    controller.navigateFromPathEditCallback = [&](const std::string &path,
+                                                  PathBarNavigationCompletion completion) -> PathBarNavigationCancel {
         last_requested = path;
         pending_completion = std::move(completion);
+        return [&cancel_count] { ++cancel_count; };
     };
 
     [controller setDisplayPath:@"/remote/start"];
@@ -400,7 +482,7 @@ TEST_CASE(PREFIX "Surfaces async navigation errors, ignores cancellations/stale 
     CHECK(bar_view.editView.lastErrorMessage.length > 0);
     CHECK([bar_view.editView.lastErrorMessage containsString:@"/remote/forbidden"]);
 
-    // 2. Subsequent valid retry succeeds and exits edit mode.
+    // 2. Subsequent valid retry succeeds and exits edit mode without cancelling the completed request.
     bar_view.editView.textField.stringValue = @"/remote/ok";
     [bar_view.editView control:bar_view.editView.textField
                       textView:[[NSTextView alloc] init]
@@ -410,6 +492,7 @@ TEST_CASE(PREFIX "Surfaces async navigation errors, ignores cancellations/stale 
     pending_completion({});
     CHECK_FALSE(controller.pathEditingActive);
     CHECK(bar_view.editView.lastErrorMessage == nil);
+    CHECK(cancel_count == 0);
 
     // 3. Cancellation (ECANCELED) is ignored silently while keeping editor open.
     [controller beginPathEditing];
@@ -422,13 +505,226 @@ TEST_CASE(PREFIX "Surfaces async navigation errors, ignores cancellations/stale 
     CHECK(controller.pathEditingActive);
     CHECK(bar_view.editView.lastErrorMessage == nil);
 
-    // 4. Stale error arriving after cancel is ignored.
+    // 4. Stale error arriving after cancel is ignored and cancel callback runs once.
     PathBarNavigationCompletion stale_completion = std::move(pending_completion);
     CHECK([controller cancelPathEditingIfActive]);
     CHECK_FALSE(controller.pathEditingActive);
+    CHECK(cancel_count == 0); // ECANCELED already terminated request 3.
     stale_completion(std::unexpected(nc::Error{nc::Error::POSIX, EIO}));
     CHECK_FALSE(controller.pathEditingActive);
     CHECK(bar_view.editView.lastErrorMessage == nil);
 
     [controller invalidate];
+}
+
+TEST_CASE(PREFIX "Cancels pending remote navigation on Escape, Cancel button, focus loss, and supersede")
+{
+    NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
+    NCPanelPathBarView *const bar_view = static_cast<NCPanelPathBarView *>(controller.view);
+    std::string panel_path = "/remote/start";
+    controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {
+        return PanelPathContext{
+            .verbose_full_path = panel_path + "/",
+            .directory_path = panel_path + "/",
+            .posix_path = panel_path,
+        };
+    };
+    controller.pathEditContextProvider = [&]() -> std::optional<PathBarEditContext> {
+        return PathBarEditContext{
+            .home = "/Users/me",
+            .cwd = panel_path,
+            .is_native_fs = false,
+        };
+    };
+
+    struct PendingCall {
+        std::string path;
+        PathBarNavigationCompletion completion;
+        int cancels = 0;
+    };
+    std::vector<std::shared_ptr<PendingCall>> calls;
+    controller.navigateFromPathEditCallback = [&](const std::string &path,
+                                                  PathBarNavigationCompletion completion) -> PathBarNavigationCancel {
+        auto call = std::make_shared<PendingCall>();
+        call->path = path;
+        call->completion = std::move(completion);
+        calls.push_back(call);
+        return [call] { ++call->cancels; };
+    };
+
+    auto submit = [&](NSString *input) {
+        bar_view.editView.textField.stringValue = input;
+        [bar_view.editView control:bar_view.editView.textField
+                          textView:[[NSTextView alloc] init]
+               doCommandBySelector:@selector(insertNewline:)];
+    };
+
+    [controller setDisplayPath:@"/remote/start"];
+
+    // 1. Escape cancels in-flight request and ignores late success.
+    [controller beginPathEditing];
+    submit(@"/remote/escape");
+    REQUIRE(calls.size() == 1);
+    [bar_view.editView control:bar_view.editView.textField
+                      textView:[[NSTextView alloc] init]
+           doCommandBySelector:@selector(cancelOperation:)];
+    CHECK(calls[0]->cancels == 1);
+    CHECK_FALSE(controller.pathEditingActive);
+    calls[0]->completion({});
+    CHECK(panel_path == "/remote/start");
+
+    // 2. Cancel button performClick: cancels in-flight request and ignores late success.
+    [controller beginPathEditing];
+    submit(@"/remote/button");
+    REQUIRE(calls.size() == 2);
+    [bar_view.editView.cancelButton performClick:nil];
+    CHECK(calls[1]->cancels == 1);
+    CHECK_FALSE(controller.pathEditingActive);
+    calls[1]->completion({});
+    CHECK(panel_path == "/remote/start");
+
+    // 3. Focus loss cancels in-flight request and ignores late success.
+    [controller beginPathEditing];
+    submit(@"/remote/focus");
+    REQUIRE(calls.size() == 3);
+    NSNotification *const note = [NSNotification notificationWithName:NSControlTextDidEndEditingNotification
+                                                               object:bar_view.editView.textField];
+    [bar_view.editView controlTextDidEndEditing:note];
+    CHECK(calls[2]->cancels == 1);
+    CHECK_FALSE(controller.pathEditingActive);
+    calls[2]->completion({});
+    CHECK(panel_path == "/remote/start");
+
+    // 4. Superseded submission cancels the prior request while leaving the new one active.
+    [controller beginPathEditing];
+    submit(@"/remote/first");
+    REQUIRE(calls.size() == 4);
+    CHECK(calls[3]->cancels == 0);
+    submit(@"/remote/second");
+    REQUIRE(calls.size() == 5);
+    CHECK(calls[3]->cancels == 1);
+    CHECK(calls[4]->cancels == 0);
+    CHECK(controller.pathEditingActive);
+    calls[3]->completion({});
+    CHECK(controller.pathEditingActive);
+    CHECK(panel_path == "/remote/start");
+    CHECK([controller cancelPathEditingIfActive]);
+    CHECK(calls[4]->cancels == 1);
+
+    [controller invalidate];
+}
+
+@interface NCPathBarTestPanelControllerStub : NSObject
+@property(nonatomic) uint64_t currentEpoch;
+@property(nonatomic) uint64_t lastCancelledEpoch;
+@property(nonatomic) int cancelCalls;
+@property(nonatomic) bool rejectSync;
+@property(nonatomic) std::string lastRequestedDirectory;
+@property(nonatomic) std::shared_ptr<nc::panel::DirectoryChangeRequest> lastRequest;
+- (const VFSHostPtr &)vfs;
+- (void)setVfs:(VFSHostPtr)vfs;
+- (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context;
+- (bool)cancelDirectoryChangeWithEpoch:(uint64_t)_epoch;
+@end
+
+@implementation NCPathBarTestPanelControllerStub {
+    VFSHostPtr m_VFS;
+}
+@synthesize currentEpoch = _currentEpoch;
+@synthesize lastCancelledEpoch = _lastCancelledEpoch;
+@synthesize cancelCalls = _cancelCalls;
+@synthesize rejectSync = _rejectSync;
+@synthesize lastRequestedDirectory = _lastRequestedDirectory;
+@synthesize lastRequest = _lastRequest;
+
+- (const VFSHostPtr &)vfs
+{
+    return m_VFS;
+}
+
+- (void)setVfs:(VFSHostPtr)vfs
+{
+    m_VFS = std::move(vfs);
+}
+
+- (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context
+{
+    const uint64_t epoch = ++_currentEpoch;
+    if( _context && _context->LoadingResultEpoch )
+        *_context->LoadingResultEpoch = epoch;
+    if( _rejectSync )
+        return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+    _lastRequestedDirectory = _context ? _context->RequestedDirectory : std::string{};
+    _lastRequest = std::move(_context);
+    return {};
+}
+
+- (bool)cancelDirectoryChangeWithEpoch:(uint64_t)_epoch
+{
+    ++_cancelCalls;
+    _lastCancelledEpoch = _epoch;
+    if( _epoch == 0 || _currentEpoch != _epoch )
+        return false;
+    ++_currentEpoch;
+    _lastRequest.reset();
+    return true;
+}
+@end
+
+TEST_CASE(PREFIX "StartPathBarDirectoryChange cancels only its submitted epoch and handles sync rejection")
+{
+    NCPathBarTestPanelControllerStub *const stub = [[NCPathBarTestPanelControllerStub alloc] init];
+    const VFSHostPtr dummy_host = VFSHost::DummyHost();
+    [stub setVfs:dummy_host];
+    PanelController *const panel = reinterpret_cast<PanelController *>(stub);
+
+    // 1. Cancel cancels the exact submitted epoch and prevents a late listing install.
+    auto cancel_first = StartPathBarDirectoryChange(panel, "/remote/slow", nullptr);
+    REQUIRE(cancel_first != nullptr);
+    REQUIRE(stub.lastRequest != nullptr);
+    CHECK(stub.lastRequest->RequestedDirectory == "/remote/slow");
+    CHECK(stub.lastRequest->VFS == dummy_host);
+    CHECK(stub.lastRequest->PerformAsynchronous);
+    CHECK(stub.lastRequest->InitiatedByUser);
+    REQUIRE(stub.lastRequest->LoadingResultEpoch != nullptr);
+    const uint64_t first_epoch = *stub.lastRequest->LoadingResultEpoch;
+    CHECK(first_epoch == stub.currentEpoch);
+
+    cancel_first();
+    CHECK(stub.cancelCalls == 1);
+    CHECK(stub.lastCancelledEpoch == first_epoch);
+    CHECK(stub.currentEpoch != first_epoch);
+    CHECK(stub.lastRequest == nullptr);
+
+    // 2. Old cancel closure does not cancel a newer epoch.
+    auto cancel_one = StartPathBarDirectoryChange(panel, "/remote/one", nullptr);
+    REQUIRE(cancel_one != nullptr);
+    auto cancel_two = StartPathBarDirectoryChange(panel, "/remote/two", nullptr);
+    REQUIRE(cancel_two != nullptr);
+    REQUIRE(stub.lastRequest != nullptr);
+    const uint64_t second_epoch = *stub.lastRequest->LoadingResultEpoch;
+    CHECK(second_epoch == stub.currentEpoch);
+
+    cancel_one();
+    CHECK(stub.currentEpoch == second_epoch);
+    REQUIRE(stub.lastRequest != nullptr);
+    CHECK(stub.lastRequest->RequestedDirectory == "/remote/two");
+
+    cancel_two();
+    CHECK(stub.currentEpoch != second_epoch);
+    CHECK(stub.lastRequest == nullptr);
+
+    // 3. Synchronous rejection notifies completion and returns an empty cancel closure.
+    stub.rejectSync = true;
+    bool got_error = false;
+    int64_t error_code = 0;
+    auto cancel_bad =
+        StartPathBarDirectoryChange(panel, "/remote/bad", [&](const std::expected<void, nc::Error> &result) {
+            got_error = !result.has_value();
+            if( !result )
+                error_code = result.error().Code();
+        });
+    CHECK(got_error);
+    CHECK(error_code == EINVAL);
+    CHECK(cancel_bad == nullptr);
 }

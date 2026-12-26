@@ -2320,6 +2320,28 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     return m_NavigationEpoch.fetch_add(1) + 1;
 }
 
+- (bool)cancelDirectoryChangeWithEpoch:(uint64_t)_epoch
+{
+    if( _epoch == 0 )
+        return false;
+    if( !dispatch_is_main_queue() ) {
+        dispatch_to_main_queue([self, _epoch] { [self cancelDirectoryChangeWithEpoch:_epoch]; });
+        return false;
+    }
+    if( m_NavigationEpoch.load() != _epoch )
+        return false;
+
+    m_NavigationEpoch.fetch_add(1);
+    m_StreamingLoadId.fetch_add(1);
+    std::shared_ptr<DirectoryChangeRequest> pending = std::move(m_PendingDirectoryChangeRequest);
+    m_PendingDirectoryChangeRequest.reset();
+    m_PendingLoadingTask = nullptr;
+    m_DirectoryLoadingQ.Stop();
+    if( pending && pending->LoadingResultCallback )
+        pending->LoadingResultCallback(std::unexpected(Error{Error::POSIX, ECANCELED}));
+    return true;
+}
+
 - (bool)listingIncomplete
 {
     return m_Data.IsIncomplete();

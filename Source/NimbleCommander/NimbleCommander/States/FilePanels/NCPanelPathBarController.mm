@@ -4,6 +4,7 @@
 #include "NCPanelPathBarPresentation.h"
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
+#include <utility>
 
 using namespace nc::panel;
 
@@ -54,6 +55,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     unsigned m_HoverCornerRadius;
     double m_SeparatorVerticalNudgeCoefficient;
     uint64_t m_EditNavigationGeneration;
+    nc::panel::PathBarNavigationCancel m_PendingEditCancel;
+    bool m_PendingEditInFlight;
 }
 
 @synthesize defaultResponder;
@@ -75,6 +78,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         m_HoverCornerRadius = 0;
         m_SeparatorVerticalNudgeCoefficient = 0.;
         m_EditNavigationGeneration = 0;
+        m_PendingEditInFlight = false;
 
         __weak NCPanelPathBarController *weak_self = self;
         m_View.onCancelFullPathSelection = ^{
@@ -113,6 +117,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (void)dealloc
 {
     [self removeOutsideClickMonitorIfNeeded];
+    if( auto cancel = std::exchange(m_PendingEditCancel, nullptr) )
+        cancel();
 }
 
 - (void)applyTheme:(const HeaderTheme &)theme active:(bool)active
@@ -213,9 +219,18 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     return m_View.pathEditingActive;
 }
 
+- (void)cancelPendingEditNavigation
+{
+    m_PendingEditInFlight = false;
+    if( auto cancel = std::exchange(m_PendingEditCancel, nullptr) )
+        cancel();
+}
+
 - (void)leavePathEditingForNewPath
 {
     ++m_EditNavigationGeneration;
+    m_PendingEditInFlight = false;
+    m_PendingEditCancel = nullptr;
     if( !self.pathEditingActive )
         return;
     if( m_View.window != nil && self.defaultResponder != nil ) {
@@ -232,9 +247,10 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (void)beginPathEditing
 {
     [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
-    ++m_EditNavigationGeneration;
     if( m_Breadcrumbs.empty() || self.pathEditingActive )
         return;
+    ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
 
     if( self.fullPathSelectionActive )
         [self leaveFullPathSelectionForNewPath];
@@ -258,6 +274,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (bool)cancelPathEditingIfActive
 {
     ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
     if( !self.pathEditingActive )
         return false;
     [m_View exitPathEditing];
@@ -270,6 +287,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (void)handlePathEditingCancelledWithRestoreFocus:(bool)restoreFocus
 {
     ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
     [self refreshPathBarContent];
     if( restoreFocus && m_View.window != nil && self.defaultResponder != nil )
         [m_View.window makeFirstResponder:self.defaultResponder];
@@ -293,6 +311,9 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 {
     if( generation != m_EditNavigationGeneration || !self.pathEditingActive )
         return;
+
+    m_PendingEditInFlight = false;
+    m_PendingEditCancel = nullptr;
 
     if( result ) {
         [m_View exitPathEditing];
@@ -376,11 +397,15 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     }
 
     if( self.navigateFromPathEditCallback ) {
-        [m_View.editView clearErrorMessage];
         const uint64_t generation = ++m_EditNavigationGeneration;
+        [self cancelPendingEditNavigation];
+        if( generation != m_EditNavigationGeneration || !self.pathEditingActive )
+            return;
+        [m_View.editView clearErrorMessage];
+        m_PendingEditInFlight = true;
         const std::string resolved_path = *target_path;
         __weak NCPanelPathBarController *const weak_self = self;
-        self.navigateFromPathEditCallback(
+        auto cancel = self.navigateFromPathEditCallback(
             resolved_path, [weak_self, resolved_path, generation](const std::expected<void, nc::Error> &nav_result) {
                 auto apply = [weak_self, resolved_path, generation, nav_result] {
                     if( NCPanelPathBarController *const controller = weak_self )
@@ -393,6 +418,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
                       apply();
                     });
             });
+        if( generation == m_EditNavigationGeneration && m_PendingEditInFlight && self.pathEditingActive )
+            m_PendingEditCancel = std::move(cancel);
         return;
     }
 
@@ -407,6 +434,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (void)invalidate
 {
     ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
     [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
     [self removeOutsideClickMonitorIfNeeded];
     if( self.pathEditingActive )
