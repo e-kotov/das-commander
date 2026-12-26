@@ -26,10 +26,11 @@ public:
     AR Get();
     std::unique_ptr<Connection> GetRaw();
     void Return(std::unique_ptr<Connection> _connection);
+    [[nodiscard]] size_t IdleCount() const noexcept;
 
 private:
     static constexpr size_t kMaxPooledConnections = 8;
-    std::mutex m_Mutex;
+    mutable std::mutex m_Mutex;
     std::vector<std::unique_ptr<Connection>> m_Connections;
     const HostConfiguration &m_Config;
 };

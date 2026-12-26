@@ -44,6 +44,12 @@ void ConnectionsPool::Return(std::unique_ptr<Connection> _connection)
         m_Connections.emplace_back(std::move(_connection));
 }
 
+size_t ConnectionsPool::IdleCount() const noexcept
+{
+    const std::lock_guard lock{m_Mutex};
+    return m_Connections.size();
+}
+
 ConnectionsPool::AR::AR(std::unique_ptr<Connection> _c, ConnectionsPool &_p) : connection(std::move(_c)), pool(_p)
 {
 }
