@@ -1106,7 +1106,7 @@ TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fe
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
-        const auto cleanup = nc::base::at_scope_end([&] {
+        const auto cleanup = at_scope_end([&] {
             gate->Release();
             [panel CancelBackgroundOperations];
             (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
@@ -1154,7 +1154,7 @@ TEST_CASE(PREFIX "PanelController cancel prevents already-queued first chunk fro
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
-        const auto cleanup = nc::base::at_scope_end([&] {
+        const auto cleanup = at_scope_end([&] {
             gate->Release();
             [panel CancelBackgroundOperations];
             (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
@@ -1206,7 +1206,7 @@ TEST_CASE(PREFIX "PanelController cancel during access probe skips fetch and rep
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
-        const auto cleanup = nc::base::at_scope_end([&] {
+        const auto cleanup = at_scope_end([&] {
             gate->Release();
             [panel CancelBackgroundOperations];
             (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
@@ -1253,7 +1253,7 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
-        const auto cleanup = nc::base::at_scope_end([&] {
+        const auto cleanup = at_scope_end([&] {
             [panel CancelBackgroundOperations];
             (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
             DrainMainQueueForTest();
@@ -1308,7 +1308,7 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
 
         @autoreleasepool {
             PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
-            const auto cleanup = nc::base::at_scope_end([&] {
+            const auto cleanup = at_scope_end([&] {
                 gate_a->Release();
                 [panel CancelBackgroundOperations];
                 (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
@@ -1371,7 +1371,7 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
 
         @autoreleasepool {
             PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
-            const auto cleanup = nc::base::at_scope_end([&] {
+            const auto cleanup = at_scope_end([&] {
                 gate_a->Release();
                 gate_b->Release();
                 [panel CancelBackgroundOperations];
