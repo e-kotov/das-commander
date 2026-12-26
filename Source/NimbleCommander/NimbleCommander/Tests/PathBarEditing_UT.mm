@@ -8,6 +8,7 @@
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarController.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarView.h>
 #include <NimbleCommander/States/FilePanels/PanelController.h>
+#include <Panel/PanelData.h>
 #include <Panel/PanelDataFilter.h>
 #include <Panel/PanelDataSortMode.h>
 #include <VFS/ArcLA.h>
