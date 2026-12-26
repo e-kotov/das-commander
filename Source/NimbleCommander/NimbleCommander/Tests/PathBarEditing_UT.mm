@@ -1480,10 +1480,9 @@ TEST_CASE(PREFIX "PanelController access probe denial reports ECANCELED when can
                     return false;
                 return true;
             };
-        access.on_request_access =
-            [](PanelController * /*_panel*/, const std::string & /*_directory_path*/, VFSHost & /*_host*/) {
-                return false;
-            };
+        access.on_request_access = [](PanelController * /*_panel*/,
+                                      const std::string & /*_directory_path*/,
+                                      VFSHost & /*_host*/) { return false; };
 
         auto cancel = StartPathBarDirectoryChange(
             panel, "/remote/denied_cancelled", CompletionRecord::MakeCallback(cancelled_record));
