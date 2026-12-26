@@ -2,6 +2,7 @@
 #include "Pasteboard.h"
 #include <Panel/Log.h>
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -83,6 +84,22 @@ static bool HasRequiredMetadata(NSDictionary<NSURLResourceKey, id> *_values)
     return true;
 }
 
+static bool IsSkippableEnumerationError(NSError *_error)
+{
+    NSError *err = _error;
+    for( int depth = 0; err != nil && depth < 8; ++depth ) {
+        if( [err.domain isEqualToString:NSCocoaErrorDomain] &&
+            (err.code == NSFileReadNoPermissionError || err.code == NSFileReadNoSuchFileError) )
+            return true;
+        if( [err.domain isEqualToString:NSPOSIXErrorDomain] &&
+            (err.code == EACCES || err.code == EPERM || err.code == ENOENT) )
+            return true;
+        const id underlying = err.userInfo[NSUnderlyingErrorKey];
+        err = [underlying isKindOfClass:NSError.class] ? static_cast<NSError *>(underlying) : nil;
+    }
+    return false;
+}
+
 static bool FindEmptyFiles(NSURL *_directory, NSMutableArray<NSURL *> *_found, const VFSCancelChecker &_cancel_checker)
 {
     static NSArray<NSURLResourceKey> *const keys =
@@ -92,7 +109,18 @@ static bool FindEmptyFiles(NSURL *_directory, NSMutableArray<NSURL *> *_found, c
         [NSFileManager.defaultManager enumeratorAtURL:_directory
                            includingPropertiesForKeys:keys
                                               options:0
-                                         errorHandler:^BOOL(NSURL *, NSError *) {
+                                         errorHandler:^BOOL(NSURL *_url, NSError *_error) {
+                                           if( IsSkippableEnumerationError(_error) ) {
+                                               Log::Warn("Skipping unreadable or vanished entry during coordinated "
+                                                         "reading scan ({}): {}",
+                                                         _url.path.UTF8String ?: "",
+                                                         _error.description.UTF8String ?: "");
+                                               return YES;
+                                           }
+                                           Log::Warn("Could not enumerate entry during coordinated reading scan ({}): "
+                                                     "{}",
+                                                     _url.path.UTF8String ?: "",
+                                                     _error.description.UTF8String ?: "");
                                            enumeration_failed = true;
                                            return NO;
                                          }];
@@ -102,11 +130,25 @@ static bool FindEmptyFiles(NSURL *_directory, NSMutableArray<NSURL *> *_found, c
         @autoreleasepool {
             if( _cancel_checker != nullptr && _cancel_checker() )
                 return false;
-            NSDictionary<NSURLResourceKey, id> *const values = [url resourceValuesForKeys:keys error:nil];
-            if( !HasRequiredMetadata(values) )
+            NSError *err = nil;
+            NSDictionary<NSURLResourceKey, id> *const values = [url resourceValuesForKeys:keys error:&err];
+            if( !HasRequiredMetadata(values) ) {
+                if( err == nil )
+                    [url checkResourceIsReachableAndReturnError:&err];
+                if( IsSkippableEnumerationError(err) ) {
+                    Log::Warn("Skipping entry with unavailable metadata during coordinated reading scan ({}): {}",
+                              url.path.UTF8String ?: "",
+                              err.description.UTF8String ?: "");
+                    continue;
+                }
+                Log::Warn("Could not inspect nested entry for coordinated reading ({}): {}",
+                          url.path.UTF8String ?: "",
+                          err ? err.description.UTF8String : "incomplete metadata");
                 return false;
-            if( [values[NSURLIsSymbolicLinkKey] boolValue] ||
-                ([values[NSURLIsDirectoryKey] boolValue] && ![values[NSURLVolumeIsLocalKey] boolValue]) ) {
+            }
+            if( [values[NSURLIsSymbolicLinkKey] boolValue] )
+                continue;
+            if( [values[NSURLIsDirectoryKey] boolValue] && ![values[NSURLVolumeIsLocalKey] boolValue] ) {
                 [enumerator skipDescendants];
                 continue;
             }

@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Base/algo.h>
 #include <NimbleCommander/States/FilePanels/Helpers/Pasteboard.h>
 #include <Cocoa/Cocoa.h>
 #include <Operations/Copying.h>
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <functional>
 #include <string_view>
+#include <sys/stat.h>
 #include <system_error>
 #include <utility>
 #include <string>
@@ -139,6 +141,90 @@ TEST_CASE(PREFIX "CoordinateReading finds the placeholders inside the directorie
     CHECK(done);
     for( const auto &path : paths )
         CHECK(std::filesystem::file_size(path) == contents.length);
+}
+
+TEST_CASE(PREFIX "CoordinateReading skips unreadable nested subfolders and hydrates sibling placeholders")
+{
+    const TempTestDir dir;
+    const auto folder = dir.directory / "folder";
+    const auto readable = folder / "readable";
+    const auto unreadable = folder / "unreadable";
+    std::filesystem::create_directories(readable);
+    std::filesystem::create_directories(unreadable);
+
+    const auto hidden_file = unreadable / "secret.txt";
+    REQUIRE([[@"secret" dataUsingEncoding:NSUTF8StringEncoding] writeToURL:URLFor(hidden_file) atomically:false]);
+
+    NSData *const contents = [@"Hello, World!" dataUsingEncoding:NSUTF8StringEncoding];
+    const auto placeholder_path = readable / "placeholder.txt";
+    NCPasteboardSupportUTPlaceholder *const placeholder = MakePlaceholder(placeholder_path, contents);
+    const auto remove_presenter = at_scope_end([&] { [NSFileCoordinator removeFilePresenter:placeholder]; });
+
+    REQUIRE(chmod(unreadable.c_str(), 0) == 0);
+    const auto restore_perms = at_scope_end([&] { chmod(unreadable.c_str(), 0700); });
+
+    const bool done = PasteboardSupport::CoordinateReading(@[URLFor(folder)], [] { return false; });
+
+    CHECK(done);
+    CHECK(std::filesystem::file_size(placeholder_path) == contents.length);
+}
+
+TEST_CASE(PREFIX "CoordinateReading allows a top-level unreadable directory")
+{
+    const TempTestDir dir;
+    const auto locked = dir.directory / "locked";
+    std::filesystem::create_directories(locked);
+    REQUIRE([[@"secret" dataUsingEncoding:NSUTF8StringEncoding] writeToURL:URLFor(locked / "file.txt")
+                                                                atomically:false]);
+
+    REQUIRE(chmod(locked.c_str(), 0) == 0);
+    const auto restore_perms = at_scope_end([&] { chmod(locked.c_str(), 0700); });
+
+    CHECK(PasteboardSupport::CoordinateReading(@[URLFor(locked)], [] { return false; }));
+}
+
+TEST_CASE(PREFIX "CoordinateReading does not skip sibling subfolders after symlinks")
+{
+    const TempTestDir dir;
+    const auto folder = dir.directory / "folder";
+    const auto outside = dir.directory / "outside";
+    std::filesystem::create_directories(folder);
+    std::filesystem::create_directories(outside);
+
+    NSData *const contents = [@"Hello, World!" dataUsingEncoding:NSUTF8StringEncoding];
+    REQUIRE([contents writeToURL:URLFor(outside / "file.txt") atomically:false]);
+
+    NSMutableArray<NCPasteboardSupportUTPlaceholder *> *const presenters = [NSMutableArray array];
+    const auto remove_presenters = at_scope_end([presenters] {
+        for( NCPasteboardSupportUTPlaceholder *const presenter in presenters )
+            [NSFileCoordinator removeFilePresenter:presenter];
+    });
+
+    const auto outside_placeholder = outside / "target.txt";
+    [presenters addObject:MakePlaceholder(outside_placeholder, contents)];
+
+    std::filesystem::create_symlink(outside / "file.txt", folder / "link0");
+    std::filesystem::create_directory_symlink(outside, folder / "link1");
+    std::filesystem::create_symlink(outside / "file.txt", folder / "link2");
+    std::filesystem::create_directory_symlink(outside, folder / "link3");
+
+    std::vector<std::filesystem::path> placeholder_paths;
+    for( int i = 0; i < 6; ++i ) {
+        const auto sub = folder / ("d" + std::to_string(i));
+        std::filesystem::create_directories(sub);
+        const auto placeholder_path = sub / "p.txt";
+        [presenters addObject:MakePlaceholder(placeholder_path, contents)];
+        placeholder_paths.push_back(placeholder_path);
+    }
+
+    const bool done = PasteboardSupport::CoordinateReading(@[URLFor(folder)], [] { return false; });
+
+    CHECK(done);
+    for( const auto &path : placeholder_paths ) {
+        CAPTURE(path.string());
+        CHECK(std::filesystem::file_size(path) == contents.length);
+    }
+    CHECK(std::filesystem::file_size(outside_placeholder) == 0);
 }
 
 TEST_CASE(PREFIX "CoordinateReading stops waiting once cancelled")

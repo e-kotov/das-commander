@@ -443,6 +443,8 @@ static NCAppDelegate *g_Me = nil;
                                                  name:NSWindowWillCloseNotification
                                                object:nil];
     [self drainRevealEvents];
+    if( m_FilesToOpen.count > 0 )
+        dispatch_to_main_queue_after(250ms, [] { [g_Me drainFilesToOpen]; });
 }
 
 - (void)setupConfigs
@@ -622,23 +624,26 @@ static NCAppDelegate *g_Me = nil;
 
 - (void)drainFilesToOpen
 {
-    if( m_FilesToOpen.count == 0 )
+    if( !m_FinishedLaunching || m_FilesToOpen.count == 0 )
         return;
-    self.servicesHandler.OpenFiles(m_FilesToOpen);
+    NSArray<NSString *> *const to_open = [m_FilesToOpen copy];
     [m_FilesToOpen removeAllObjects];
+    self.servicesHandler.OpenFiles(to_open);
 }
 
 - (BOOL)application:(NSApplication *) [[maybe_unused]] _sender openFile:(NSString *)filename
 {
     [m_FilesToOpen addObjectsFromArray:@[filename]];
-    dispatch_to_main_queue_after(250ms, [] { [g_Me drainFilesToOpen]; });
+    if( m_FinishedLaunching )
+        dispatch_to_main_queue_after(250ms, [] { [g_Me drainFilesToOpen]; });
     return true;
 }
 
 - (void)application:(NSApplication *) [[maybe_unused]] _sender openFiles:(NSArray<NSString *> *)filenames
 {
     [m_FilesToOpen addObjectsFromArray:filenames];
-    dispatch_to_main_queue_after(250ms, [] { [g_Me drainFilesToOpen]; });
+    if( m_FinishedLaunching )
+        dispatch_to_main_queue_after(250ms, [] { [g_Me drainFilesToOpen]; });
     [NSApp replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
 }
 

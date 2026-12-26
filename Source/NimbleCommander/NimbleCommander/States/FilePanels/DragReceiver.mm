@@ -36,7 +36,8 @@ static NSArray<NSURL *> *ExtractURLs(NSPasteboard *_source);
 static int CountItemsWithPromiseTypes(id<NSDraggingInfo> _sender);
 static NSString *URLs_Promise_UTI();
 static NSString *URLs_UTI();
-static std::expected<std::vector<VFSListingItem>, Error> FetchListingItems(NSArray<NSURL *> *_input, VFSHost &_host);
+static std::expected<std::vector<VFSListingItem>, Error>
+FetchListingItems(NSArray<NSURL *> *_input, VFSHost &_host, NSMutableArray<NSURL *> *_accepted_urls);
 
 static void AddPanelRefreshIfNecessary(PanelController *_target, ops::Operation &_operation);
 static void AddPanelRefreshIfNecessary(PanelController *_target, PanelController *_source, ops::Operation &_operation);
@@ -342,7 +343,8 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
     const auto operation = BuildOperationForURLs(_source, _destination);
 
     // currently fetching listings synchronously in main thread, which is BAAAD
-    auto source_items = FetchListingItems(_source, m_NativeHost);
+    NSMutableArray<NSURL *> *const accepted_urls = [[NSMutableArray alloc] initWithCapacity:_source.count];
+    auto source_items = FetchListingItems(_source, m_NativeHost, accepted_urls);
 
     if( !source_items.has_value() ) {
         // failed to fetch the source items.
@@ -359,7 +361,10 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
         return false;
     }
 
-    const auto coordinate_reading = [urls = [_source copy]](const VFSCancelChecker &_cancel_checker) {
+    if( source_items->empty() )
+        return false;
+
+    const auto coordinate_reading = [urls = [accepted_urls copy]](const VFSCancelChecker &_cancel_checker) {
         return PasteboardSupport::CoordinateReading(urls, _cancel_checker);
     };
 
@@ -537,7 +542,8 @@ static NSString *URLs_UTI()
     return uti;
 }
 
-static std::expected<std::vector<VFSListingItem>, Error> FetchListingItems(NSArray<NSURL *> *_input, VFSHost &_host)
+static std::expected<std::vector<VFSListingItem>, Error>
+FetchListingItems(NSArray<NSURL *> *_input, VFSHost &_host, NSMutableArray<NSURL *> *_accepted_urls)
 {
     // TODO:
     // The current implementation uses a rather moronic approach of fetching multiple single-item
@@ -551,12 +557,17 @@ static std::expected<std::vector<VFSListingItem>, Error> FetchListingItems(NSArr
     // AND this function need to imply that there might not be any access to the directories and the
     // implementation must rely only on stat()-level functions.
     std::vector<VFSListingItem> source_items;
-    for( NSURL *url : _input ) {
-        const std::expected<VFSListingPtr, Error> listing =
-            _host.FetchSingleItemListing(url.fileSystemRepresentation, 0);
+    for( NSURL *const url : _input ) {
+        if( !url.isFileURL )
+            continue;
+        const char *const path = url.fileSystemRepresentation;
+        if( path == nullptr )
+            continue;
+        const std::expected<VFSListingPtr, Error> listing = _host.FetchSingleItemListing(path, 0);
         if( listing ) {
             assert(*listing && (*listing)->Count() == 1);
             source_items.emplace_back((*listing)->Item(0));
+            [_accepted_urls addObject:url];
         }
         else
             return std::unexpected(listing.error());

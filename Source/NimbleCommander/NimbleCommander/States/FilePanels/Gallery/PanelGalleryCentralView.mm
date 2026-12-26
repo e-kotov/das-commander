@@ -175,6 +175,7 @@ static NSImage *FallbackIconForItem(const VFSListingItem &_item)
         [self clearPreview];
     else if( release == nc::viewer::QuickLookMountRelease::DisplayedOnly ) {
         m_QLView.previewItem = nil;
+        m_QLView.hidden = true;
         [self updatePinnedVFSURL:nil];
         m_CurrentPreviewIsHazardous = false;
     }

@@ -240,6 +240,7 @@ struct ShellTask::Impl {
     // io_queue only: retry briefly if a concurrent input write owns the PTY.
     unsigned exit_drain_retries = 0;
     bool exit_drain_retry_pending = false;
+    bool cleaning_up = false;
 
     // reading and writing the callbacks has to be protected with the lock
     mutable spinlock callback_lock;
@@ -850,7 +851,8 @@ void ShellTask::Impl::CleanUp()
     // first we must ensure that the dispatch sources (if any) are cancelled BEFORE calling DoCleanUp()
     dispatch_group_async_f(
         io_group, io_queue, this, +[](void *_ctx) {
-            const Impl *me = static_cast<Impl *>(_ctx);
+            auto *const me = static_cast<Impl *>(_ctx);
+            me->cleaning_up = true;
             if( me->master_source != nullptr )
                 dispatch_source_cancel(me->master_source);
             if( me->cwd_source != nullptr )
@@ -922,6 +924,8 @@ void ShellTask::Impl::DoCleanUp()
     cwd = "";
     prompts_seen = 0;
     exit_drain_retries = 0;
+    exit_drain_retry_pending = false;
+    cleaning_up = false;
 
     SetState(TaskState::Inactive);
 }
@@ -929,6 +933,8 @@ void ShellTask::Impl::DoCleanUp()
 void ShellTask::Impl::OnShellDied()
 {
     dispatch_assert_background_queue();
+    if( cleaning_up )
+        return;
     Log::Info("shell has died, pid={}", shell_pid.load());
 
     // no need to call it if PID is already set to invalid - we're in closing state
@@ -946,12 +952,13 @@ void ShellTask::Impl::OnShellDied()
         exit_drain_retry_pending = true;
         dispatch_group_enter(io_group);
         dispatch_after_f(
-            dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_MSEC), io_queue, this, +[](void *_ctx) {
+            dispatch_time(DISPATCH_TIME_NOW, detail::ExitDrainRetryDelayNs()), io_queue, this, +[](void *_ctx) {
                 const auto self = static_cast<Impl *>(_ctx);
                 self->exit_drain_retry_pending = false;
                 self->OnShellDied();
                 dispatch_group_leave(self->io_group);
             });
+        detail::NotifyExitDrainRetryScheduled();
         return;
     }
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
+- Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Unreadable or vanished nested entries inside copied or dropped folders are skipped instead of blocking the operation. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
 
 - Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.
 
@@ -17,7 +17,7 @@
 - Fixed Batch Rename regular expression capture groups when replacing only the first match. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/2998dd1feeccfee3c2dd901121370a8ddd079f99).
 
 - The built-in terminal now displays buffered output before reporting that the shell exited. Adapted from Nimble Commander-Fork.
-- Fixed Show in Finder from sandboxed apps when Das Commander is selected as the macOS file viewer. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/1436e87b159593aa31ed55daf4411dcb0cfc0f3b).
+- Fixed Show in Finder from sandboxed apps when Das Commander is selected as the macOS file viewer. Opening a macOS package (such as an .app bundle) from another app now reveals it in its parent folder instead of entering it. Adapted from [Nimble Commander-Fork by cfanmaoli](https://github.com/cfanmaoli/nimble-commander/commit/1436e87b159593aa31ed55daf4411dcb0cfc0f3b).
 
 - Fixed dialog handling for Batch Rename, compression, path autocomplete, Connect to Server, and
   Volume Information. Adapted from Nimble Commander-Fork.

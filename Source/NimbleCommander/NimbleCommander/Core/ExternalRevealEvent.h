@@ -5,11 +5,6 @@
 
 #include <Cocoa/Cocoa.h>
 #include <CoreServices/CoreServices.h>
-#include <Utility/StringExtras.h>
-#include <filesystem>
-#include <string>
-#include <utility>
-#include <vector>
 
 namespace nc::core {
 
@@ -23,7 +18,7 @@ inline NSString *FilePathFromDescriptor(NSAppleEventDescriptor *_desc)
     if( url_string.length == 0 )
         return nil;
     NSURL *const url = [NSURL URLWithString:url_string];
-    if( !url.isFileURL || (url.host.length != 0 && ![url.host isEqualToString:@"localhost"]) )
+    if( !url.isFileURL || (url.host.length != 0 && [url.host caseInsensitiveCompare:@"localhost"] != NSOrderedSame) )
         return nil;
     return url.path.isAbsolutePath ? url.path : nil;
 }
@@ -41,31 +36,6 @@ inline NSArray<NSString *> *RevealPathsFromAppleEvent(NSAppleEventDescriptor *_e
         [paths addObject:path];
     }
     return paths;
-}
-
-inline std::pair<std::vector<std::string>, bool> RevealPathsInParent(NSArray<NSString *> *_paths)
-{
-    std::vector<std::string> paths;
-    std::filesystem::path parent;
-    bool saw_root = false;
-    for( NSString *path_string in _paths ) {
-        const auto *const raw = path_string.fileSystemRepresentationSafe;
-        if( raw == nullptr || raw[0] != '/' )
-            continue;
-        std::string path{raw};
-        while( path.size() > 1 && path.back() == '/' )
-            path.pop_back();
-        if( path == "/" ) {
-            saw_root = true;
-            continue;
-        }
-        const auto item_parent = std::filesystem::path(path).parent_path();
-        if( parent.empty() )
-            parent = item_parent;
-        if( item_parent == parent )
-            paths.push_back(std::move(path));
-    }
-    return {std::move(paths), saw_root};
 }
 
 } // namespace nc::core
