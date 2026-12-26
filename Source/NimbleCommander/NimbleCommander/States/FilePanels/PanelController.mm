@@ -661,6 +661,44 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     return self;
 }
 
+- (instancetype)initWithDirectoryAccessProvider:(nc::panel::DirectoryAccessProvider &)_directory_access_provider
+{
+    self = [super init];
+    if( self ) {
+        m_DirectoryAccessProvider = &_directory_access_provider;
+        m_VFSFetchingFlags = 0;
+        m_FlatView = false;
+        m_FlatViewGeneration = 0;
+        m_StreamingLoadId = 0;
+        m_PendingStreamingInstalls = 0;
+        m_NavigationEpoch = 0;
+        m_DirectorySizeEpoch = 0;
+        m_FlatTruncationReported = false;
+        m_IsAnythingWorksInBackground = false;
+        m_NextActivityTicket = 1;
+        m_LastFullReloadStartTicks = std::chrono::nanoseconds{0};
+        m_PendingFullRefresh = false;
+        m_PendingFullRefreshForce = false;
+        m_PendingRefreshScheduled = false;
+        m_ViewLayoutIndex = 0;
+        m_DataGeneration = 0;
+
+        __weak PanelController *weakself = self;
+        auto on_change = [=] {
+            dispatch_to_main_queue([=] {
+                PanelController *const panel = static_cast<PanelController *>(weakself);
+                [panel startPendingDirectoryLoadIfPossible];
+                [panel updateSpinningIndicator];
+            });
+        };
+        m_DirectorySizeCountingQ.SetOnChange(on_change);
+        m_DirectoryReLoadingQ.SetOnChange(on_change);
+        m_DirectoryLoadingQ.SetOnChange(on_change);
+    }
+
+    return self;
+}
+
 - (void)dealloc
 {
     // we need to manually set data to nullptr, since PanelView can be destroyed a bit later due
@@ -1460,6 +1498,8 @@ namespace {
 - (void)updateSpinningIndicator
 {
     dispatch_assert_main_queue();
+    if( !m_View )
+        return;
 
     size_t ext_activities_no = call_locked(m_ActivitiesTicketsLock, [&] { return m_ActivitiesTickets.size(); });
     bool is_anything_working = !m_DirectorySizeCountingQ.Empty() || !m_DirectoryLoadingQ.Empty() ||
@@ -1905,12 +1945,21 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                                         hardFilter:(data::HardFilter)_hard_filter
                                         softFilter:(data::TextualFilter)_soft_filter
                                    previousListing:(const VFSListingPtr &)_previous_listing
+                                   navigationEpoch:(uint64_t)_epoch
 {
     assert(_request != nullptr);
     assert(_request->VFS != nullptr);
     Log::Debug("[PanelController doGoToDirWithContext] was called with {}", *_request);
 
     try {
+        const auto is_epoch_stale = [self, _epoch] { return m_NavigationEpoch.load() != _epoch; };
+        if( is_epoch_stale() || m_DirectoryLoadingQ.IsStopped() ) {
+            const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, ECANCELED});
+            if( _request->LoadingResultCallback )
+                dispatch_or_run_in_main_queue([callback = _request->LoadingResultCallback, err] { callback(err); });
+            return err;
+        }
+
         if( ![self probeDirectoryAccessForRequest:*_request] ) {
             const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, EPERM});
             if( _request->LoadingResultCallback )
@@ -1918,9 +1967,16 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
             return err;
         }
 
+        if( is_epoch_stale() || m_DirectoryLoadingQ.IsStopped() ) {
+            const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, ECANCELED});
+            if( _request->LoadingResultCallback )
+                dispatch_or_run_in_main_queue([callback = _request->LoadingResultCallback, err] { callback(err); });
+            return err;
+        }
+
         auto directory = _request->RequestedDirectory;
         auto &vfs = *_request->VFS;
-        const auto canceller = VFSCancelChecker([&] { return m_DirectoryLoadingQ.IsStopped(); });
+        const auto canceller = VFSCancelChecker([&] { return m_DirectoryLoadingQ.IsStopped() || is_epoch_stale(); });
 
         const unsigned long fetch_flags = m_VFSFetchingFlags;
 
@@ -1960,9 +2016,9 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
             merge_group.Wait();
         });
         const auto apply_merge_batch =
-            [self, stream_id, stream_state](const std::shared_ptr<std::vector<VFSListingPtr>> &_batch) -> bool {
-            if( _batch->empty() || m_StreamingLoadId.load() != stream_id || m_DirectoryLoadingQ.IsStopped() ||
-                !stream_state->listing )
+            [self, stream_id, _epoch, stream_state](const std::shared_ptr<std::vector<VFSListingPtr>> &_batch) -> bool {
+            if( _batch->empty() || m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch ||
+                m_DirectoryLoadingQ.IsStopped() || !stream_state->listing )
                 return true;
             unsigned appended = 0;
             for( const VFSListingPtr &chunk : *_batch )
@@ -1975,10 +2031,10 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
             auto prepared_append = std::make_shared<data::Model::PreparedAppend>(
                 data::Model::PrepareAppend(patched, appended, *stream_state));
             m_PendingStreamingInstalls.fetch_add(1, std::memory_order_acq_rel);
-            dispatch_or_run_in_main_queue([self, stream_id, batch = _batch, prepared_append] {
+            dispatch_or_run_in_main_queue([self, stream_id, _epoch, batch = _batch, prepared_append] {
                 const auto finish_pending =
                     at_scope_end([self] { m_PendingStreamingInstalls.fetch_sub(1, std::memory_order_acq_rel); });
-                if( m_StreamingLoadId.load() != stream_id )
+                if( m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch )
                     return;
                 const unsigned total_count = prepared_append->listing->Count();
                 const unsigned chunk_count = prepared_append->appended_count;
@@ -2003,8 +2059,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         auto sync_flush_index = std::make_shared<size_t>(0);
         auto sync_last_flush =
             std::make_shared<std::chrono::steady_clock::time_point>(std::chrono::steady_clock::now());
-        const auto start_async_merger = [self, stream_id, pipe, &merge_group, apply_merge_batch] {
-            merge_group.Run([self, stream_id, pipe, apply_merge_batch] {
+        const auto start_async_merger = [self, stream_id, _epoch, pipe, &merge_group, apply_merge_batch] {
+            merge_group.Run([self, stream_id, _epoch, pipe, apply_merge_batch] {
                 size_t flush_index = 0;
                 auto last_flush = std::chrono::steady_clock::now();
                 while( true ) {
@@ -2013,7 +2069,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                         std::unique_lock<std::mutex> lock(pipe->mutex);
                         while( true ) {
                             if( pipe->cancelled || m_StreamingLoadId.load() != stream_id ||
-                                m_DirectoryLoadingQ.IsStopped() ) {
+                                m_NavigationEpoch.load() != _epoch || m_DirectoryLoadingQ.IsStopped() ) {
                                 pipe->cancelled = true;
                                 pipe->cv.notify_all();
                                 return;
@@ -2067,6 +2123,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         };
         const auto on_chunk = [self,
                                stream_id,
+                               _epoch,
                                is_first_chunk,
                                saw_first_chunk,
                                stream_state,
@@ -2080,7 +2137,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                                _sort_mode,
                                _hard_filter,
                                _soft_filter](VFSListingPtr _chunk) -> bool {
-            if( m_StreamingLoadId.load() != stream_id || m_DirectoryLoadingQ.IsStopped() )
+            if( m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch ||
+                m_DirectoryLoadingQ.IsStopped() )
                 return false; // superseded by a newer navigation or cancelled outright
             if( *is_first_chunk ) {
                 *is_first_chunk = false;
@@ -2091,10 +2149,10 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                 prepared->preserve_current_view_state = true;
                 *stream_state = data::Model::MakeAppendState(*prepared, _sort_mode);
                 m_PendingStreamingInstalls.fetch_add(1, std::memory_order_acq_rel);
-                dispatch_or_run_in_main_queue([self, stream_id, prepared, _request] {
+                dispatch_or_run_in_main_queue([self, stream_id, _epoch, prepared, _request] {
                     const auto finish_pending =
                         at_scope_end([self] { m_PendingStreamingInstalls.fetch_sub(1, std::memory_order_acq_rel); });
-                    if( m_StreamingLoadId.load() != stream_id )
+                    if( m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch )
                         return;
                     const auto perf_begin = std::chrono::steady_clock::now();
                     [self setListingIncomplete:false];
@@ -2137,7 +2195,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                 {
                     std::unique_lock<std::mutex> lock(pipe->mutex);
                     while( pipe->pending_count >= max_queued_entries && !pipe->cancelled ) {
-                        if( m_StreamingLoadId.load() != stream_id || m_DirectoryLoadingQ.IsStopped() ) {
+                        if( m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch ||
+                            m_DirectoryLoadingQ.IsStopped() ) {
                             pipe->cancelled = true;
                             lock.unlock();
                             pipe->cv.notify_all();
@@ -2201,22 +2260,25 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         }
         std::expected<void, Error> final_result = stream_result;
         if( merger_failed && (final_result || IsCancellation(final_result.error())) &&
-            m_StreamingLoadId.load() == stream_id && !m_DirectoryLoadingQ.IsStopped() ) {
+            m_StreamingLoadId.load() == stream_id && m_NavigationEpoch.load() == _epoch &&
+            !m_DirectoryLoadingQ.IsStopped() ) {
             final_result = std::unexpected(Error{Error::POSIX, EIO});
         }
         if( final_result && !merger_failed && stream_state->listing && m_StreamingLoadId.load() == stream_id &&
-            !m_DirectoryLoadingQ.IsStopped() ) {
+            m_NavigationEpoch.load() == _epoch && !m_DirectoryLoadingQ.IsStopped() ) {
             if( auto *const native_host = dynamic_cast<VFSNativeHost *>(&vfs) )
                 native_host->CacheDirectoryListing(directory, fetch_flags, stream_state->listing);
         }
         if( !final_result && !IsCancellation(final_result.error()) && *saw_first_chunk ) {
             // The first screenful is already visible, so do not throw it away on a late error;
             // mark the header instead and let the user retry/refresh.
-            dispatch_or_run_in_main_queue([self, stream_id] {
-                if( m_StreamingLoadId.load() == stream_id )
+            dispatch_or_run_in_main_queue([self, stream_id, _epoch] {
+                if( m_StreamingLoadId.load() == stream_id && m_NavigationEpoch.load() == _epoch )
                     [self setListingIncomplete:true];
             });
         }
+        if( m_NavigationEpoch.load() != _epoch )
+            final_result = std::unexpected(Error{Error::POSIX, ECANCELED});
         if( _request->LoadingResultCallback )
             dispatch_or_run_in_main_queue(
                 [callback = _request->LoadingResultCallback, final_result] { callback(final_result); });
@@ -2275,7 +2337,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                                                                     sortMode:sort_mode
                                                                   hardFilter:hard_filtering
                                                                   softFilter:soft_filtering
-                                                             previousListing:m_Data.ListingPtr()];
+                                                             previousListing:m_Data.ListingPtr()
+                                                             navigationEpoch:epoch];
         return result;
     }
     else {
@@ -2304,7 +2367,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                               sortMode:sort_mode
                             hardFilter:hard_filtering
                             softFilter:soft_filtering
-                       previousListing:previous_listing];
+                       previousListing:previous_listing
+                       navigationEpoch:epoch];
         });
         return {};
     }
@@ -2332,11 +2396,11 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         return false;
 
     m_NavigationEpoch.fetch_add(1);
+    m_DirectoryLoadingQ.Stop();
     m_StreamingLoadId.fetch_add(1);
     std::shared_ptr<DirectoryChangeRequest> pending = std::move(m_PendingDirectoryChangeRequest);
     m_PendingDirectoryChangeRequest.reset();
     m_PendingLoadingTask = nullptr;
-    m_DirectoryLoadingQ.Stop();
     if( pending && pending->LoadingResultCallback )
         pending->LoadingResultCallback(std::unexpected(Error{Error::POSIX, ECANCELED}));
     return true;

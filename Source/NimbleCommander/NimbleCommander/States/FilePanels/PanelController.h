@@ -166,6 +166,10 @@ using ContextMenuProvider =
              nativeFSManager:(nc::utility::NativeFSManager &)_native_fs_mgr
                   nativeHost:(nc::vfs::NativeHost &)_native_host;
 
+// Minimal headless initializer for unit tests exercising directory loading and cancellation without
+// PanelView or GlobalConfig().
+- (instancetype)initWithDirectoryAccessProvider:(nc::panel::DirectoryAccessProvider &)_directory_access_provider;
+
 - (void)refreshPanel;                 // reload panel contents
 - (void)forceRefreshPanel;            // user pressed cmd+r by default
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState

@@ -355,6 +355,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         ctx.home = NSHomeDirectory().UTF8String ?: "/";
         ctx.cwd = m_POSIXPathForActions.UTF8String ?: "/";
         ctx.is_native_fs = true;
+        ctx.dot_segment_policy = PathBarDotSegmentPolicy::PreserveForHost;
     }
 
     NSData *const utf8_data = [input dataUsingEncoding:NSUTF8StringEncoding];
@@ -370,7 +371,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         utf8_data ? utf8_data.length : 0,
     };
 
-    const auto result = ResolvePathBarEditInput(raw, ctx.home, ctx.cwd, ctx.is_native_fs);
+    const auto result = ResolvePathBarEditInput(raw, ctx.home, ctx.cwd, ctx.is_native_fs, ctx.dot_segment_policy);
     if( !result.valid ) {
         if( result.error_message.empty() ) {
             [self cancelPathEditingIfActive];

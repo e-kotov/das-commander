@@ -1826,6 +1826,7 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
                 .home = nc::base::CommonPaths::Home(),
                 .cwd = s->m_Data->DirectoryPathWithTrailingSlash(),
                 .is_native_fs = host && host->IsNativeFS(),
+                .dot_segment_policy = nc::panel::PathBarDotSegmentPolicyForHost(host.get()),
             };
         }
         editNavigationHandler:[weak_self](const std::string &path, nc::panel::PathBarNavigationCompletion completion)

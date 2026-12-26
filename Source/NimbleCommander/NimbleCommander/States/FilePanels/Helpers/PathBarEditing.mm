@@ -3,6 +3,14 @@
 #include "PathBarEditing.h"
 #include "../PanelController.h"
 #include <Utility/StringExtras.h>
+#include <VFS/ArcLA.h>
+#include <VFS/ArcLARaw.h>
+#include <VFS/NetFTP.h>
+#include <VFS/NetSFTP.h>
+#include <VFS/NetWebDAV.h>
+#include <VFS/PS.h>
+#include <VFS/RarHelper.h>
+#include <VFS/XAttr.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
@@ -92,9 +100,24 @@ static std::string NormalizeLexicalPOSIXPath(std::string_view _path)
     return result;
 }
 
-static std::string FinalizePath(std::string_view _path, bool _is_native_fs)
+static std::string FinalizePath(std::string_view _path, bool _lexically_normalize)
 {
-    return _is_native_fs ? CollapseDuplicateSlashesAndStripTrailing(_path) : NormalizeLexicalPOSIXPath(_path);
+    return _lexically_normalize ? NormalizeLexicalPOSIXPath(_path) : CollapseDuplicateSlashesAndStripTrailing(_path);
+}
+
+PathBarDotSegmentPolicy PathBarDotSegmentPolicyForHost(const VFSHost *_Nullable _host) noexcept
+{
+    if( !_host || _host->IsNativeFS() )
+        return PathBarDotSegmentPolicy::PreserveForHost;
+    const char *const raw_tag = _host->Tag();
+    const std::string_view tag = raw_tag ? raw_tag : "";
+    if( tag == vfs::SFTPHost::UniqueTag )
+        return PathBarDotSegmentPolicy::PreserveForHost;
+    if( _host->IsImmutableFS() || tag == vfs::ArchiveHost::UniqueTag || tag == vfs::ArchiveRawHost::UniqueTag ||
+        tag == vfs::rar::RarHelperHostTag() || tag == vfs::FTPHost::UniqueTag || tag == vfs::WebDAVHost::UniqueTag ||
+        tag == vfs::PSHost::UniqueTag || tag == vfs::XAttrHost::UniqueTag )
+        return PathBarDotSegmentPolicy::NormalizeLexically;
+    return PathBarDotSegmentPolicy::PreserveForHost;
 }
 
 static bool HasDotOrDotDotComponent(std::string_view _path) noexcept
@@ -113,16 +136,22 @@ static bool HasDotOrDotDotComponent(std::string_view _path) noexcept
     return false;
 }
 
-static PathBarEditResult
-ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::string_view _cwd, bool _is_native_fs)
+static PathBarEditResult ExpandUncollapsedPath(std::string_view _input,
+                                               std::string_view _home,
+                                               std::string_view _cwd,
+                                               bool _is_native_fs,
+                                               PathBarDotSegmentPolicy _dot_segment_policy)
 {
     if( _input.empty() )
         return {.valid = false, .resolved_path = {}, .error_message = "Path could not be resolved."};
 
+    const bool lexically_normalize =
+        !_is_native_fs && _dot_segment_policy == PathBarDotSegmentPolicy::NormalizeLexically;
+
     if( _input.front() == '/' ) {
         return {
             .valid = true,
-            .resolved_path = FinalizePath(_input, _is_native_fs),
+            .resolved_path = FinalizePath(_input, lexically_normalize),
             .error_message = {},
         };
     }
@@ -132,7 +161,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
         if( _input.size() == 1 ) {
             return {
                 .valid = true,
-                .resolved_path = FinalizePath(effective_home, _is_native_fs),
+                .resolved_path = FinalizePath(effective_home, lexically_normalize),
                 .error_message = {},
             };
         }
@@ -141,7 +170,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
         combined.append(_input.substr(2));
         return {
             .valid = true,
-            .resolved_path = FinalizePath(combined, _is_native_fs),
+            .resolved_path = FinalizePath(combined, lexically_normalize),
             .error_message = {},
         };
     }
@@ -182,7 +211,7 @@ ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::stri
     combined.append(_input);
     return {
         .valid = true,
-        .resolved_path = FinalizePath(combined, _is_native_fs),
+        .resolved_path = FinalizePath(combined, lexically_normalize),
         .error_message = {},
     };
 }
@@ -193,8 +222,11 @@ static bool IsExistingNativeDirectory(const std::string &_path) noexcept
     return ::stat(_path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-PathBarEditResult
-ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std::string_view _cwd, bool _is_native_fs)
+PathBarEditResult ResolvePathBarEditInput(std::string_view _raw_input,
+                                          std::string_view _home,
+                                          std::string_view _cwd,
+                                          bool _is_native_fs,
+                                          PathBarDotSegmentPolicy _dot_segment_policy)
 {
     if( _raw_input.contains('\0') )
         return {.valid = false, .resolved_path = {}, .error_message = "Path contains invalid control characters."};
@@ -221,14 +253,16 @@ ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std
 
     if( IsMatchingQuotedPath(trimmed_ws) ) {
         const std::string_view unquoted = trimmed_ws.substr(1, trimmed_ws.size() - 2);
-        return ExpandUncollapsedPath(unquoted, _home, _cwd, _is_native_fs);
+        return ExpandUncollapsedPath(unquoted, _home, _cwd, _is_native_fs, _dot_segment_policy);
     }
 
-    auto trimmed_result = ExpandUncollapsedPath(trimmed_ws, _home, _cwd, _is_native_fs);
+    auto trimmed_result = ExpandUncollapsedPath(trimmed_ws, _home, _cwd, _is_native_fs, _dot_segment_policy);
     if( stripped.size() != trimmed_ws.size() ) {
-        auto raw_result = ExpandUncollapsedPath(stripped, _home, _cwd, _is_native_fs);
+        auto raw_result = ExpandUncollapsedPath(stripped, _home, _cwd, _is_native_fs, _dot_segment_policy);
         if( raw_result.valid ) {
-            const std::string normalized_cwd = FinalizePath(_cwd, _is_native_fs);
+            const bool lexically_normalize =
+                !_is_native_fs && _dot_segment_policy == PathBarDotSegmentPolicy::NormalizeLexically;
+            const std::string normalized_cwd = FinalizePath(_cwd, lexically_normalize);
             if( raw_result.resolved_path == normalized_cwd ||
                 (_is_native_fs && IsExistingNativeDirectory(raw_result.resolved_path)) ) {
                 return raw_result;

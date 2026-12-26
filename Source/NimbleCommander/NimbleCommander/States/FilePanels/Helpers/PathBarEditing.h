@@ -4,6 +4,8 @@
 
 #include <Base/Error.h>
 #include <Cocoa/Cocoa.h>
+#include <VFS/VFSDeclarations.h>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -21,10 +23,16 @@ using PathBarNavigationCancel = std::function<void()>;
 using PathBarEditNavigationHandler =
     std::function<PathBarNavigationCancel(const std::string &, PathBarNavigationCompletion)>;
 
+enum class PathBarDotSegmentPolicy : uint8_t {
+    PreserveForHost,    // Native FS and POSIX SFTP: let kernel/server resolve symlinks & '..'
+    NormalizeLexically, // Archives, FTP/WebDAV caches, virtual hosts: lexically resolve '.' / '..'
+};
+
 struct PathBarEditContext {
     std::string home;
     std::string cwd;
     bool is_native_fs = true;
+    PathBarDotSegmentPolicy dot_segment_policy = PathBarDotSegmentPolicy::PreserveForHost;
 };
 
 struct PathBarEditResult {
@@ -33,13 +41,24 @@ struct PathBarEditResult {
     std::string error_message;
 };
 
+// Returns the dot-segment normalization policy for _host. Native filesystems, SFTP (where POSIX
+// servers resolve symlink/..), null hosts, and unknown writable hosts preserve `.` and `..`;
+// immutable hosts, archives, FTP/WebDAV, PSFS, and XAttr hosts normalize lexically.
+[[nodiscard]] PathBarDotSegmentPolicy PathBarDotSegmentPolicyForHost(const VFSHost *_Nullable _host) noexcept;
+
 // Trims, validates, and expands inline path bar input (including ~, ~user on native FS,
-// matching quotes, and relative paths against _cwd). Native paths keep `.` and `..` un-collapsed
-// so the kernel resolves symlinks and rejects nonexistent intermediate components; non-native
-// VFS paths are lexically normalized. Empty/whitespace-only input returns valid=false with an
-// empty error_message (silent cancel).
+// matching quotes, and relative paths against _cwd). Native paths and hosts using
+// PathBarDotSegmentPolicy::PreserveForHost (such as SFTP) keep `.` and `..` un-collapsed so the
+// kernel or remote server resolves symlinks and rejects nonexistent intermediate components;
+// non-native hosts using PathBarDotSegmentPolicy::NormalizeLexically (such as archives) are
+// lexically normalized. Native FS never lexically normalizes regardless of _dot_segment_policy.
+// Empty/whitespace-only input returns valid=false with an empty error_message (silent cancel).
 [[nodiscard]] PathBarEditResult
-ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std::string_view _cwd, bool _is_native_fs);
+ResolvePathBarEditInput(std::string_view _raw_input,
+                        std::string_view _home,
+                        std::string_view _cwd,
+                        bool _is_native_fs,
+                        PathBarDotSegmentPolicy _dot_segment_policy = PathBarDotSegmentPolicy::PreserveForHost);
 
 // Validates a resolved path for navigation.
 // Non-native VFS paths return the resolved path unchanged so the VFS reports its own errors.
