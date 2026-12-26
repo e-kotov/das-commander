@@ -9,6 +9,7 @@
 
 #include <rapidjson/error/en.h>
 
+#include <Base/algo.h>
 #include <algorithm>
 #include <atomic>
 #include <thread>
@@ -434,6 +435,40 @@ TEST_CASE(PREFIX "DiscardAllThemesChanges reverts modified defaults while preser
     CHECK(man.SelectedTheme()->AppearanceType() == ThemeAppearance::Dark);
 }
 
+TEST_CASE(PREFIX "Isolated ThemesManager instances do not overwrite each other or global CurrentTheme")
+{
+    const auto defaults = "\
+    {\
+        'current': 'Light',\
+        'themes': {\
+            'themes_v1': [\
+                {'themeName': 'Light', 'themeAppearance': 'light'},\
+                {'themeName': 'Dark', 'themeAppearance': 'dark'}\
+            ]\
+        }\
+    }";
+    ConfigImpl config_global{ReplQuotes(defaults), MakeOverwritesStorage("{}")};
+    ConfigImpl config_isolated_a{ReplQuotes(defaults), MakeOverwritesStorage("{}")};
+    ConfigImpl config_isolated_b{ReplQuotes(defaults), MakeOverwritesStorage("{}")};
+
+    ThemesManager global_man(config_global, "current", "themes", /*_publish_global=*/true);
+    ThemesManager local_a(config_isolated_a, "current", "themes");
+    ThemesManager local_b(config_isolated_b, "current", "themes");
+
+    REQUIRE(nc::CurrentTheme()->AppearanceType() == ThemeAppearance::Light);
+    REQUIRE(local_a.SelectTheme("Dark"));
+    CHECK(local_a.SelectedTheme()->AppearanceType() == ThemeAppearance::Dark);
+    CHECK(local_b.SelectedTheme()->AppearanceType() == ThemeAppearance::Light);
+    CHECK(global_man.SelectedTheme()->AppearanceType() == ThemeAppearance::Light);
+    CHECK(nc::CurrentTheme()->AppearanceType() == ThemeAppearance::Light);
+
+    // Held snapshot must stay valid and unchanged across theme switches.
+    const auto dark_snapshot = local_a.SelectedTheme();
+    REQUIRE(local_a.SelectTheme("Light"));
+    CHECK(dark_snapshot->AppearanceType() == ThemeAppearance::Dark);
+    CHECK(local_a.SelectedTheme()->AppearanceType() == ThemeAppearance::Light);
+}
+
 TEST_CASE(PREFIX "Concurrent CurrentTheme and SelectedTheme snapshots stay valid across theme switches")
 {
     const auto defaults = "\
@@ -447,13 +482,19 @@ TEST_CASE(PREFIX "Concurrent CurrentTheme and SelectedTheme snapshots stay valid
         }\
     }";
     ConfigImpl config{ReplQuotes(defaults), MakeOverwritesStorage("{}")};
-    ThemesManager man(config, "current", "themes");
+    ThemesManager man(config, "current", "themes", /*_publish_global=*/true);
 
     std::atomic_bool done{false};
     std::atomic_uint64_t reads{0};
     std::atomic_bool saw_invalid{false};
 
     std::vector<std::thread> readers;
+    const auto stop_and_join_readers = at_scope_end([&] {
+        done.store(true, std::memory_order_relaxed);
+        for( auto &t : readers )
+            if( t.joinable() )
+                t.join();
+    });
     for( int i = 0; i < 4; ++i ) {
         readers.emplace_back([&] {
             while( !done.load(std::memory_order_relaxed) ) {
@@ -475,13 +516,19 @@ TEST_CASE(PREFIX "Concurrent CurrentTheme and SelectedTheme snapshots stay valid
         });
     }
 
+    bool all_switched = true;
     for( int iter = 0; iter < 60; ++iter ) {
-        REQUIRE(man.SelectTheme((iter % 2) == 0 ? "Dark" : "Light"));
+        if( !man.SelectTheme((iter % 2) == 0 ? "Dark" : "Light") ) {
+            all_switched = false;
+            break;
+        }
     }
     done.store(true, std::memory_order_relaxed);
     for( auto &t : readers )
-        t.join();
+        if( t.joinable() )
+            t.join();
 
+    REQUIRE(all_switched);
     CHECK(!saw_invalid.load());
     CHECK(reads.load() > 0);
 }

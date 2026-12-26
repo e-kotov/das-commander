@@ -26,6 +26,12 @@ public:
 
     void OnVolumeWillUnmount(const std::string &_on_path) override;
 
+    // Exposed for unit testing stale/replaced watch delivery ordering.
+    [[nodiscard]] static bool ShouldApplyWatchUpdate(uint64_t _expected_watch_id,
+                                                     uint64_t _actual_watch_id,
+                                                     uint64_t _event_gen,
+                                                     uint64_t _last_applied_gen) noexcept;
+
     using FSEventsFileUpdate::empty_token;
 
 private:
@@ -35,10 +41,18 @@ private:
     };
     struct Watch {
         FSEventStreamRef stream = nullptr;
+        uint64_t watch_id = 0;
+        uint64_t next_event_gen = 1;
+        uint64_t last_applied_gen = 0;
         std::string canonical_path;
         std::optional<struct stat> stat;
         std::chrono::nanoseconds snapshot_time{};
         ankerl::unordered_dense::map<uint64_t, HandlerEntry> handlers;
+    };
+    struct WatchSnapshot {
+        std::filesystem::path path;
+        uint64_t watch_id = 0;
+        uint64_t event_gen = 0;
     };
     struct AsyncContext {
         FSEventsFileUpdateImpl *me = nullptr;
@@ -90,9 +104,9 @@ private:
 
     void ScheduleScannerKickstart();
     void KickstartBackgroundScanner();
-    void AcceptScannedStats(const std::vector<std::filesystem::path> &_paths,
+    void AcceptScannedStats(const std::vector<WatchSnapshot> &_targets,
                             const std::vector<std::optional<struct stat>> &_stats);
-    static void BackgroundScanner(std::vector<std::filesystem::path> _paths,
+    static void BackgroundScanner(std::vector<WatchSnapshot> _targets,
                                   std::weak_ptr<AsyncContext> _context) noexcept;
     static bool DidChange(const std::optional<struct stat> &_was, const std::optional<struct stat> &_now) noexcept;
 
@@ -116,6 +130,7 @@ private:
     dispatch_queue_t m_EventsQueue = nullptr;
     dispatch_queue_t m_KickstartQueue = nullptr;
     uint64_t m_NextTicket = 1;
+    uint64_t m_NextWatchId = 1;
     bool m_KickstartIsOnline = false;
     std::shared_ptr<AsyncContext> m_AsyncContext;             // the only strong ownership
     std::weak_ptr<AsyncContext> m_WeakAsyncContext;           // 'points' at m_AsyncContext

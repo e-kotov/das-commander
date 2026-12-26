@@ -195,6 +195,38 @@ TEST_CASE(PREFIX "Cache handles indexed lookup, directory rename, dirty normaliz
     REQUIRE(found_root->EntryByName("renamed.txt") != nullptr);
     CHECK(found_root->EntryByName("renamed.txt")->size == 123);
 
+    // Same-dir file rename overwriting an existing entry must leave exactly one entry with source metadata.
+    auto dir_same = std::make_shared<Directory>();
+    dir_same->entries.emplace_back("a.txt");
+    dir_same->entries.back().size = 42;
+    dir_same->entries.back().time = 1000;
+    dir_same->entries.back().mode = S_IFREG | 0644;
+    dir_same->entries.emplace_back("b.txt");
+    dir_same->entries.back().size = 7;
+    dir_same->entries.back().time = 500;
+    dir_same->entries.back().mode = S_IFREG | 0600;
+    cache.InsertLISTDirectory("/same", dir_same);
+    cache.CommitRename("/same/a.txt", "/same/b.txt");
+    const auto found_same = cache.FindDirectory("/same/");
+    REQUIRE(found_same != nullptr);
+    CHECK(found_same->EntryByName("a.txt") == nullptr);
+    int same_count = 0;
+    uint64_t same_size = 0;
+    time_t same_time = 0;
+    mode_t same_mode = 0;
+    for( const auto &e : found_same->entries ) {
+        if( e.name == "b.txt" ) {
+            ++same_count;
+            same_size = e.size;
+            same_time = e.time;
+            same_mode = e.mode;
+        }
+    }
+    CHECK(same_count == 1);
+    CHECK(same_size == 42);
+    CHECK(same_time == 1000);
+    CHECK(same_mode == (S_IFREG | 0644));
+
     // Cross-dir file move
     cache.CommitRename("/renamed.txt", "/dirA/moved.txt");
     auto found_a = cache.FindDirectory("/dirA/");

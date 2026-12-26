@@ -51,6 +51,12 @@ public:
     // Exposed for unit testing and programmatic pre-unmount release.
     void NotifyWillUnmount(const std::string &_on_path);
 
+    // Checks whether a resolved DiskArbitration disk matches the originally captured volume identity.
+    [[nodiscard]] static bool MatchesDiskIdentity(std::optional<std::string_view> _expected_bsd,
+                                                  std::string_view _actual_bsd,
+                                                  std::optional<std::string_view> _expected_uuid,
+                                                  std::optional<std::string_view> _actual_uuid) noexcept;
+
 private:
     struct UnmountObserver {
         uint64_t ticket = 0;

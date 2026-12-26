@@ -1530,6 +1530,35 @@ TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
     });
 }
 
+TEST_CASE(PREFIX "WriteChildInput does not mark shell busy when rejecting an over-cap write")
+{
+    const TempTestDir dir;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    REQUIRE(kill(pid, SIGSTOP) == 0);
+    {
+        const auto resume = at_scope_end([pid] { kill(pid, SIGCONT); });
+        REQUIRE(WaitFor(
+            [pid] {
+                proc_bsdinfo info{};
+                constexpr int size = static_cast<int>(sizeof(info));
+                return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size && info.pbi_status == SSTOP;
+            },
+            5s));
+        // Exceeds the 16 MiB pending-write safety cap; must be rejected atomically without flipping state.
+        const std::string oversized = std::string((size_t{16} * 1024 * 1024) + 1, 'a') + "\n";
+        shell.WriteChildInput(oversized);
+        CHECK(shell.State() == TaskState::Shell);
+    }
+    shell.Terminate();
+}
+
 TEST_CASE(PREFIX "Terminate escalates to SIGKILL when shell ignores SIGTERM")
 {
     ShellTask shell;

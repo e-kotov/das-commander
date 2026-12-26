@@ -160,6 +160,7 @@ uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path
 
         const auto lock = std::lock_guard{m_Lock};
         const auto was_empty = m_Watches.empty();
+        watch.watch_id = m_NextWatchId++;
         m_Watches.emplace(_path, std::move(watch));
         added = true;
         if( was_empty && !m_KickstartIsOnline )
@@ -278,7 +279,12 @@ FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem
         return nullptr;
     }
     FSEventStreamSetDispatchQueue(stream, m_EventsQueue);
-    FSEventStreamStart(stream);
+    if( !FSEventStreamStart(stream) ) {
+        Log::Warn("Failed to start a stream for {}", _path);
+        FSEventStreamInvalidate(stream);
+        FSEventStreamRelease(stream);
+        return nullptr;
+    }
     Log::Debug("Started a stream for {}", _path);
     return stream;
 }
@@ -289,6 +295,14 @@ void FSEventsFileUpdateImpl::DeleteEventStream(FSEventStreamRef _stream)
     FSEventStreamStop(_stream);
     FSEventStreamInvalidate(_stream);
     FSEventStreamRelease(_stream);
+}
+
+bool FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(uint64_t _expected_watch_id,
+                                                    uint64_t _actual_watch_id,
+                                                    uint64_t _event_gen,
+                                                    uint64_t _last_applied_gen) noexcept
+{
+    return _expected_watch_id == _actual_watch_id && _event_gen > _last_applied_gen;
 }
 
 void FSEventsFileUpdateImpl::Callback([[maybe_unused]] ConstFSEventStreamRef _stream_ref,
@@ -303,26 +317,32 @@ void FSEventsFileUpdateImpl::Callback([[maybe_unused]] ConstFSEventStreamRef _st
     std::vector<std::string_view> paths(cpaths, cpaths + _num);
     paths.erase(std::ranges::unique(paths).begin(), paths.end());
 
-    // Snapshot matching watched paths under m_Lock on m_EventsQueue, then perform blocking stat()
-    // calls on the global concurrent queue so a hung volume never stalls AddWatchPath().
-    std::vector<std::filesystem::path> matched_paths;
+    // Snapshot matching watched paths and generation numbers under m_Lock on m_EventsQueue, then perform blocking
+    // stat() calls on the global concurrent queue so a hung volume never stalls AddWatchPath().
+    std::vector<WatchSnapshot> matched_watches;
     {
         const auto lock = std::lock_guard{m_Lock};
-        matched_paths.reserve(paths.size());
+        matched_watches.reserve(paths.size());
         for( const auto path : paths ) {
             const auto watches_it = m_Watches.find(path);
-            if( watches_it != m_Watches.end() )
-                matched_paths.push_back(watches_it->first);
+            if( watches_it != m_Watches.end() ) {
+                auto &watch = watches_it->second;
+                matched_watches.push_back(WatchSnapshot{
+                    .path = watches_it->first,
+                    .watch_id = watch.watch_id,
+                    .event_gen = watch.next_event_gen++,
+                });
+            }
         }
     }
-    if( matched_paths.empty() )
+    if( matched_watches.empty() )
         return;
 
-    dispatch_to_background([matched_paths = std::move(matched_paths), context = m_WeakAsyncContext] mutable {
+    dispatch_to_background([matched_watches = std::move(matched_watches), context = m_WeakAsyncContext] mutable {
         std::vector<std::optional<struct stat>> fresh_stats;
-        fresh_stats.reserve(matched_paths.size());
-        for( const auto &p : matched_paths )
-            fresh_stats.emplace_back(GetStat(p));
+        fresh_stats.reserve(matched_watches.size());
+        for( const auto &target : matched_watches )
+            fresh_stats.emplace_back(GetStat(target.path));
 
         const auto ctx = context.lock();
         if( !ctx || !ctx->TryEnterBg() )
@@ -332,16 +352,22 @@ void FSEventsFileUpdateImpl::Callback([[maybe_unused]] ConstFSEventStreamRef _st
             const auto leave = at_scope_end([&ctx] { ctx->LeaveBg(); });
             const auto lock = std::lock_guard{ctx->me->m_Lock};
             const auto now = base::machtime();
-            for( size_t i = 0; i < matched_paths.size(); ++i ) {
-                Log::Debug("Callback fired for {}", matched_paths[i]);
-                const auto watches_it = ctx->me->m_Watches.find(matched_paths[i]);
-                if( watches_it != ctx->me->m_Watches.end() ) {
-                    watches_it->second.stat = fresh_stats[i];
-                    watches_it->second.snapshot_time = now;
-                    for( const auto &[_, entry] : watches_it->second.handlers ) {
-                        if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
-                            to_call.push_back(entry);
-                    }
+            for( size_t i = 0; i < matched_watches.size(); ++i ) {
+                const auto &target = matched_watches[i];
+                const auto watches_it = ctx->me->m_Watches.find(target.path);
+                if( watches_it == ctx->me->m_Watches.end() ||
+                    !ShouldApplyWatchUpdate(target.watch_id,
+                                            watches_it->second.watch_id,
+                                            target.event_gen,
+                                            watches_it->second.last_applied_gen) )
+                    continue;
+                Log::Debug("Callback fired for {}", target.path);
+                watches_it->second.last_applied_gen = target.event_gen;
+                watches_it->second.stat = fresh_stats[i];
+                watches_it->second.snapshot_time = now;
+                for( const auto &[_, entry] : watches_it->second.handlers ) {
+                    if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
+                        to_call.push_back(entry);
                 }
             }
         }
@@ -390,22 +416,26 @@ void FSEventsFileUpdateImpl::KickstartBackgroundScanner()
         return;
     }
 
-    std::vector<std::filesystem::path> paths;
-    paths.reserve(m_Watches.size());
+    std::vector<WatchSnapshot> targets;
+    targets.reserve(m_Watches.size());
     const auto now = base::machtime();
-    for( const auto &watch : m_Watches ) {
+    for( auto &[path, watch] : m_Watches ) {
         // check that the last snapshot is stale enough to bother
-        if( watch.second.snapshot_time + m_StaleInterval < now ) {
-            paths.emplace_back(watch.first);
+        if( watch.snapshot_time + m_StaleInterval < now ) {
+            targets.push_back(WatchSnapshot{
+                .path = path,
+                .watch_id = watch.watch_id,
+                .event_gen = watch.next_event_gen++,
+            });
         }
     }
 
-    dispatch_to_background([paths = std::move(paths), context = m_WeakAsyncContext] mutable {
-        BackgroundScanner(std::move(paths), context);
+    dispatch_to_background([targets = std::move(targets), context = m_WeakAsyncContext] mutable {
+        BackgroundScanner(std::move(targets), context);
     });
 }
 
-void FSEventsFileUpdateImpl::AcceptScannedStats(const std::vector<std::filesystem::path> &_paths,
+void FSEventsFileUpdateImpl::AcceptScannedStats(const std::vector<WatchSnapshot> &_targets,
                                                 const std::vector<std::optional<struct stat>> &_stats)
 {
     dispatch_assert_main_queue();
@@ -414,19 +444,23 @@ void FSEventsFileUpdateImpl::AcceptScannedStats(const std::vector<std::filesyste
         const auto lock = std::lock_guard{m_Lock};
         ScheduleScannerKickstart();
 
-        assert(_paths.size() == _stats.size());
+        assert(_targets.size() == _stats.size());
         const auto now = base::machtime();
-        for( size_t i = 0; i != _paths.size(); ++i ) {
-            const auto it = m_Watches.find(_paths[i]);
-            if( it == m_Watches.end() )
-                continue; // _paths[i] was removed in the meantime
+        for( size_t i = 0; i != _targets.size(); ++i ) {
+            const auto &target = _targets[i];
+            const auto it = m_Watches.find(target.path);
+            if( it == m_Watches.end() ||
+                !ShouldApplyWatchUpdate(
+                    target.watch_id, it->second.watch_id, target.event_gen, it->second.last_applied_gen) )
+                continue; // removed, replaced, or superseded by a newer event/scan
 
+            it->second.last_applied_gen = target.event_gen;
             const auto changed = DidChange(it->second.stat, _stats[i]);
             it->second.stat = _stats[i];
             it->second.snapshot_time = now;
 
             if( changed ) {
-                Log::Debug("Callback fired for {}", _paths[i]);
+                Log::Debug("Callback fired for {}", target.path);
                 for( const auto &[_, entry] : it->second.handlers ) {
                     if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
                         to_call.push_back(entry);
@@ -464,7 +498,7 @@ bool FSEventsFileUpdateImpl::DidChange(const std::optional<struct stat> &_was,
     return false;
 }
 
-void FSEventsFileUpdateImpl::BackgroundScanner(std::vector<std::filesystem::path> _paths,
+void FSEventsFileUpdateImpl::BackgroundScanner(std::vector<WatchSnapshot> _targets,
                                                std::weak_ptr<AsyncContext> _context) noexcept
 
 {
@@ -472,14 +506,14 @@ void FSEventsFileUpdateImpl::BackgroundScanner(std::vector<std::filesystem::path
     Log::Trace("FSEventsFileUpdateImpl background file scan");
 
     std::vector<std::optional<struct stat>> stats;
-    stats.reserve(_paths.size());
-    for( const auto &path : _paths )
-        stats.emplace_back(GetStat(path));
+    stats.reserve(_targets.size());
+    for( const auto &target : _targets )
+        stats.emplace_back(GetStat(target.path));
 
-    dispatch_to_main_queue([paths = std::move(_paths), stats = std::move(stats), _context] {
+    dispatch_to_main_queue([targets = std::move(_targets), stats = std::move(stats), _context] {
         if( const auto instance = _context.lock(); instance && instance->TryEnterMain() ) {
             const auto leave = at_scope_end([&instance] { instance->LeaveMain(); });
-            instance->me->AcceptScannedStats(paths, stats);
+            instance->me->AcceptScannedStats(targets, stats);
         }
     });
 }

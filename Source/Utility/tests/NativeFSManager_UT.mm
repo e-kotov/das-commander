@@ -104,6 +104,16 @@ TEST_CASE(PREFIX "NotifyWillUnmount dispatches C++ observers and Cocoa notificat
     fsm.RemoveWillUnmountObserver(t1);
 }
 
+TEST_CASE(PREFIX "MatchesDiskIdentity rejects replaced BSD devices and volume UUIDs")
+{
+    CHECK(NativeFSManagerImpl::MatchesDiskIdentity("disk4s1", "disk4s1", "UUID-A", "UUID-A"));
+    CHECK(NativeFSManagerImpl::MatchesDiskIdentity(std::nullopt, "disk4s1", std::nullopt, std::nullopt));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesDiskIdentity("disk4s1", "", "UUID-A", "UUID-A"));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesDiskIdentity("disk4s1", "disk5s1", "UUID-A", "UUID-A"));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesDiskIdentity("disk4s1", "disk4s1", "UUID-A", "UUID-B"));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesDiskIdentity("disk4s1", "disk4s1", "UUID-A", std::nullopt));
+}
+
 TEST_CASE(PREFIX "Can detect filesystem mounts and unmounts")
 {
     using namespace std::chrono_literals;

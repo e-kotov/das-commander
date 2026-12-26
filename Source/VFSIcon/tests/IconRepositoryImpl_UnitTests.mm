@@ -662,6 +662,79 @@ TEST_CASE("IconRepositoryImpl Unregister wakes waiter and destructor does not bl
         cb(CookSomeBuildResult());
 }
 
+TEST_CASE("IconRepositoryImpl queued client-executor callback after destruction is a no-op")
+{
+    struct CaptureBuilder final : IconBuilder {
+        LookupResult LookupExistingIcon(const VFSListingItem & /*_item*/, int /*_icon_px_size*/) override { return {}; }
+        void BuildRealIconAsync(const VFSListingItem & /*_item*/,
+                                int /*_icon_px_size*/,
+                                BuildCallback _callback,
+                                const CancelChecker & /*_cancel_checker*/) override
+        {
+            const std::lock_guard lock{mu};
+            callback = std::move(_callback);
+            cv.notify_all();
+        }
+        std::mutex mu;
+        std::condition_variable cv;
+        BuildCallback callback;
+    };
+
+    struct QueuedExecutor final : base::Executor {
+        void Execute(std::function<void()> _block) override
+        {
+            const std::lock_guard lock{mu};
+            pending.push_back(std::move(_block));
+            cv.notify_all();
+        }
+        void Drain()
+        {
+            std::vector<std::function<void()>> batch;
+            {
+                const std::lock_guard lock{mu};
+                batch.swap(pending);
+            }
+            for( auto &fn : batch )
+                if( fn )
+                    fn();
+        }
+        std::mutex mu;
+        std::condition_variable cv;
+        std::vector<std::function<void()>> pending;
+    };
+
+    const auto builder = std::make_shared<CaptureBuilder>();
+    const auto executor = std::make_shared<QueuedExecutor>();
+    auto repo =
+        std::make_unique<IconRepositoryImpl>(builder, std::make_unique<base::GCDLimitedConcurrentQueue>(1), executor);
+
+    int updates = 0;
+    repo->SetUpdateCallback([&](IconRepository::SlotKey, NSImage *) { ++updates; });
+    const auto item = CookListingItem(10, 20, 30);
+    const auto key = repo->Register(item);
+    REQUIRE(key != IconRepository::InvalidKey);
+    repo->ScheduleIconProduction(key, item);
+
+    IconBuilder::BuildCallback build_cb;
+    {
+        std::unique_lock lock{builder->mu};
+        REQUIRE(builder->cv.wait_for(lock, std::chrono::seconds{5}, [&] { return builder->callback != nullptr; }));
+        build_cb = std::move(builder->callback);
+    }
+
+    // Deliver build result BEFORE destroying repo so a commit callback is ALREADY queued on executor.
+    build_cb(CookSomeBuildResult());
+    {
+        std::unique_lock lock{executor->mu};
+        REQUIRE(executor->cv.wait_for(lock, std::chrono::seconds{5}, [&] { return !executor->pending.empty(); }));
+    }
+
+    // Destroy repo while the commit callback sits queued, then drain executor: must be a safe no-op.
+    repo.reset();
+    executor->Drain();
+    CHECK(updates == 0);
+}
+
 static IconBuilder::BuildResult CookSomeBuildResult()
 {
     IconBuilder::BuildResult br;

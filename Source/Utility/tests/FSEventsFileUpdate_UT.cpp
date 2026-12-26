@@ -193,6 +193,15 @@ TEST_CASE(PREFIX "OnVolumeWillUnmount tears down watches on matching mount prefi
     CHECK_FALSE(fired_a);
 }
 
+TEST_CASE(PREFIX "ShouldApplyWatchUpdate rejects replaced watches and out-of-order generations")
+{
+    CHECK(FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(7, 7, 1, 0));
+    CHECK(FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(7, 7, 5, 2));
+    CHECK_FALSE(FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(7, 7, 2, 2));
+    CHECK_FALSE(FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(7, 7, 1, 3));
+    CHECK_FALSE(FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(7, 8, 10, 0));
+}
+
 bool run_until_timeout_or_predicate(std::chrono::nanoseconds _timeout,
                                     std::chrono::nanoseconds _slice,
                                     std::function<bool()> _done)

@@ -340,6 +340,8 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     dispatch_assert_background_queue();
     const bool is_first_prompt = (m_PromptSeq.fetch_add(1, std::memory_order_acq_rel) == 0);
+    const bool had_input_before_first_prompt =
+        is_first_prompt && m_HasUserInputSincePrompt.load(std::memory_order_acquire);
     m_HasUserInputSincePrompt.store(false, std::memory_order_release);
     m_TypedAtPrompt.Prompt();
     const bool was_chdir = m_ExpectingChDirPrompt.exchange(false, std::memory_order_acq_rel);
@@ -353,9 +355,18 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     });
 
     if( is_first_prompt ) {
-        dispatch_to_main_queue([weak_self] {
+        dispatch_to_main_queue([weak_self, had_input_before_first_prompt] {
             if( FilePanelOverlappedTerminal *const me = weak_self ) {
-                if( me->m_OnShellFirstPrompt )
+                bool replayed = false;
+                if( !me->m_PendingChDir.empty() ) {
+                    auto next = std::move(me->m_PendingChDir);
+                    me->m_PendingChDir.clear();
+                    if( !had_input_before_first_prompt && me.isShellVirgin ) {
+                        [me changeWorkingDirectory:next];
+                        replayed = true;
+                    }
+                }
+                if( !replayed && !had_input_before_first_prompt && me->m_OnShellFirstPrompt )
                     me->m_OnShellFirstPrompt();
             }
         });
@@ -363,10 +374,11 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     else if( was_chdir ) {
         dispatch_to_main_queue([weak_self] {
             if( FilePanelOverlappedTerminal *const me = weak_self ) {
-                if( !me->m_PendingChDir.empty() && me.isShellVirgin ) {
+                if( !me->m_PendingChDir.empty() ) {
                     auto next = std::move(me->m_PendingChDir);
                     me->m_PendingChDir.clear();
-                    [me changeWorkingDirectory:next];
+                    if( me.isShellVirgin )
+                        [me changeWorkingDirectory:next];
                 }
             }
         });
@@ -508,6 +520,8 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
         m_PromptSeq.store(0, std::memory_order_release);
         m_HasUserInputSincePrompt.store(false, std::memory_order_release);
+        m_ExpectingChDirPrompt.store(false, std::memory_order_release);
+        m_PendingChDir.clear();
         if( m_GhosttyHost != nil && self.superview != nil )
             [self layoutSubtreeIfNeeded];
         ConfigureTerminalShell(*m_Task);
@@ -528,8 +542,13 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 - (void)changeWorkingDirectory:(const std::string &)_new_dir
 {
     if( m_Task->State() == ShellTask::TaskState::Shell ) {
-        m_PendingChDir.clear();
         const auto seq = m_PromptSeq.load(std::memory_order_acquire);
+        if( seq == 0 ) {
+            // Defer programmatic chdir until the first prompt arrives; keep only the latest target folder.
+            m_PendingChDir = _new_dir;
+            return;
+        }
+        m_PendingChDir.clear();
         m_ExpectingChDirPrompt.store(true, std::memory_order_release);
         m_Task->ChDir(_new_dir.c_str());
         if( m_Task->State() == ShellTask::TaskState::Shell && m_PromptSeq.load(std::memory_order_acquire) == seq )
@@ -538,6 +557,11 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     else if( m_ExpectingChDirPrompt.load(std::memory_order_acquire) ) {
         m_PendingChDir = _new_dir;
     }
+}
+
+- (bool)hasSeenFirstPrompt
+{
+    return m_PromptSeq.load(std::memory_order_acquire) != 0;
 }
 
 - (bool)isChDirInProgress
@@ -673,10 +697,6 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 - (bool)isShellVirgin
 {
     if( self.state != ShellTask::TaskState::Shell )
-        return false;
-
-    // The shell hasn't finished starting up yet; don't feed `cd` before its first prompt.
-    if( m_PromptSeq.load(std::memory_order_acquire) == 0 )
         return false;
 
     if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) )

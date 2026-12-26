@@ -171,6 +171,47 @@ TEST_CASE(PREFIX "rejects truncated header, oversized length, and out-of-bounds 
         REQUIRE(b2.Next(entry));
         CHECK(entry.ReadStringRef(&cstr).empty());
         CHECK(cstr == nullptr);
+
+        // Zero attr_length
+        auto zero_len = e;
+        attrreference_t orig_ref{};
+        std::memcpy(&orig_ref, zero_len.data() + ref_pos, sizeof(orig_ref));
+        attrreference_t zero_ref{.attr_dataoffset = orig_ref.attr_dataoffset, .attr_length = 0};
+        std::memcpy(zero_len.data() + ref_pos, &zero_ref, sizeof(zero_ref));
+        nc::base::BulkAttrBatch b3{zero_len.data(), zero_len.size(), 1};
+        REQUIRE(b3.Next(entry));
+        CHECK(entry.ReadStringRef(&cstr).empty());
+        CHECK(cstr == nullptr);
+
+        // Oversized attr_length extending past entry_end
+        auto oversized = e;
+        attrreference_t over_ref{.attr_dataoffset = orig_ref.attr_dataoffset, .attr_length = orig_ref.attr_length + 1};
+        std::memcpy(oversized.data() + ref_pos, &over_ref, sizeof(over_ref));
+        nc::base::BulkAttrBatch b4{oversized.data(), oversized.size(), 1};
+        REQUIRE(b4.Next(entry));
+        CHECK(entry.ReadStringRef(&cstr).empty());
+        CHECK(cstr == nullptr);
+
+        // Overflowing offset + attr_length
+        auto overflow = e;
+        attrreference_t ovf_ref{.attr_dataoffset = orig_ref.attr_dataoffset, .attr_length = UINT32_MAX};
+        std::memcpy(overflow.data() + ref_pos, &ovf_ref, sizeof(ovf_ref));
+        nc::base::BulkAttrBatch b5{overflow.data(), overflow.size(), 1};
+        REQUIRE(b5.Next(entry));
+        CHECK(entry.ReadStringRef(&cstr).empty());
+        CHECK(cstr == nullptr);
+
+        // Missing NUL terminator within attr_length (excludes trailing '\0')
+        auto unterminated = e;
+        attrreference_t unterm_ref{
+            .attr_dataoffset = orig_ref.attr_dataoffset,
+            .attr_length = orig_ref.attr_length - 1,
+        };
+        std::memcpy(unterminated.data() + ref_pos, &unterm_ref, sizeof(unterm_ref));
+        nc::base::BulkAttrBatch b6{unterminated.data(), unterminated.size(), 1};
+        REQUIRE(b6.Next(entry));
+        CHECK(entry.ReadStringRef(&cstr).empty());
+        CHECK(cstr == nullptr);
     }
 }
 

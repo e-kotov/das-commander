@@ -46,10 +46,14 @@ enum class RunResult : unsigned char;
 @property(nonatomic, readonly) bool isTerminalFocused;
 
 /**
- * tries to understand if Bash shell has something entered awaiting for Enter hit.
- * will return false if state is not Shell
+ * Tries to understand if the shell has user-entered input awaiting Return.
+ * Returns false if state is not Shell. Does NOT gate on first-prompt arrival; use hasSeenFirstPrompt for that.
  */
 @property(nonatomic, readonly) bool isShellVirgin;
+/**
+ * True once the launched shell has reported at least one prompt and can accept programmatic chdir commands.
+ */
+@property(nonatomic, readonly) bool hasSeenFirstPrompt;
 @property(nonatomic, readonly) bool isChDirInProgress;
 @property(nonatomic) std::function<void()> onShellCWDChanged;
 /**

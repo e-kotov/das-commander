@@ -120,18 +120,22 @@ static NSBundle *Bundle() noexcept
 - (void)Close
 {
     m_ClientClosed.store(true, std::memory_order_release);
-    [self Discard];
+    // Keep self alive until the main-queue close finishes even if a background caller immediately drops its ref.
+    dispatch_or_run_in_main_queue([self] {
+        if( !self->m_Running )
+            return;
+        [self.window close];
+        self->m_Running = false;
+    });
 }
 
 - (void)Discard
 {
-    __weak ProcessSheetController *const weak_self = self;
-    dispatch_or_run_in_main_queue([weak_self] {
-        ProcessSheetController *const me = weak_self;
-        if( me == nil || !me->m_Running )
+    dispatch_or_run_in_main_queue([self] {
+        if( !self->m_Running )
             return;
-        [me.window close];
-        me->m_Running = false;
+        [self.window close];
+        self->m_Running = false;
     });
 }
 

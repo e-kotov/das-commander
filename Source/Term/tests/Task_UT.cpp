@@ -72,4 +72,45 @@ TEST_CASE(PREFIX "RunDetachedProcess spawns child and closes non-standard descri
     CHECK(errno != 0);
 }
 
+TEST_CASE(PREFIX "WriteOrQueueAll preserves large bracketed pastes and rejects over-cap writes atomically")
+{
+    int fds[2] = {-1, -1};
+    REQUIRE(pipe(fds) == 0);
+    REQUIRE(fcntl(fds[0], F_SETFL, O_NONBLOCK) == 0);
+    REQUIRE(fcntl(fds[1], F_SETFL, O_NONBLOCK) == 0);
+
+    // Payload larger than the old 256 KiB cap must be preserved completely (including closing paste marker).
+    const std::string paste = "\x1b[200~" + std::string(size_t{300} * 1024, 'x') + "\x1b[201~";
+    std::string pending;
+    const auto res = Task::WriteOrQueueAll(fds[1], pending, paste, size_t{16} * 1024 * 1024);
+    CHECK(res.accepted);
+    CHECK_FALSE(res.hard_error);
+    CHECK(res.written_now + pending.size() == paste.size());
+
+    std::string received;
+    received.reserve(paste.size());
+    char buf[8192];
+    while( true ) {
+        const ssize_t n = read(fds[0], buf, sizeof(buf));
+        if( n > 0 )
+            received.append(buf, static_cast<size_t>(n));
+        else
+            break;
+    }
+    received.append(pending);
+    CHECK(received == paste);
+    CHECK(received.ends_with("\x1b[201~"));
+
+    // Over-cap write must reject atomically with 0 bytes written or queued and leave existing pending bytes intact.
+    std::string bounded = "existing!!";
+    const auto rejected = Task::WriteOrQueueAll(fds[1], bounded, "0123456789AB\n", 20);
+    CHECK_FALSE(rejected.accepted);
+    CHECK_FALSE(rejected.hard_error);
+    CHECK(rejected.written_now == 0);
+    CHECK(bounded == "existing!!");
+
+    close(fds[0]);
+    close(fds[1]);
+}
+
 } // namespace TaskTest

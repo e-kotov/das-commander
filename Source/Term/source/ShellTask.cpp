@@ -51,47 +51,6 @@ static char **g_ShellParams[3] = {g_BashParams, g_ZSHParams, g_TCSH};
 
 static const char *g_ZSHHistControlCmd = "setopt HIST_IGNORE_SPACE\n";
 
-static std::vector<std::string> BuildChildEnvEntries(std::span<const std::pair<std::string, std::string>> _base_env,
-                                                     std::span<const std::pair<std::string, std::string>> _custom_env,
-                                                     bool _add_bash_hist_control)
-{
-    std::vector<std::string> entries;
-    auto set_entry = [&entries](std::string_view _key, std::string_view _value) {
-        if( _key.empty() || _key.contains('=') )
-            return;
-        std::string entry;
-        entry.reserve(_key.size() + 1 + _value.size());
-        entry.append(_key);
-        entry.push_back('=');
-        entry.append(_value);
-        for( auto &existing : entries ) {
-            if( existing.size() > _key.size() && existing[_key.size()] == '=' &&
-                std::string_view{existing}.starts_with(_key) ) {
-                existing = std::move(entry);
-                return;
-            }
-        }
-        entries.push_back(std::move(entry));
-    };
-
-    if( environ != nullptr ) {
-        for( char *const *p = environ; *p != nullptr; ++p ) {
-            const std::string_view raw{*p};
-            if( const auto eq = raw.find('='); eq != std::string_view::npos )
-                set_entry(raw.substr(0, eq), raw.substr(eq + 1));
-            else
-                entries.emplace_back(raw);
-        }
-    }
-    for( const auto &[key, value] : _base_env )
-        set_entry(key, value);
-    for( const auto &[key, value] : _custom_env )
-        set_entry(key, value);
-    if( _add_bash_hist_control )
-        set_entry("HISTCONTROL", "ignorespace");
-    return entries;
-}
-
 static bool IsDirectoryAvailableForBrowsing(const char *_path) noexcept;
 static bool IsDirectoryAvailableForBrowsing(const std::string &_path) noexcept;
 static std::string GetDefaultShell();
@@ -281,7 +240,7 @@ struct ShellTask::Impl {
     std::vector<std::pair<std::string, std::string>> custom_env_vars;
     std::vector<std::string> custom_shell_args;
 
-    static constexpr size_t kMaxPendingWriteBytes = 256uz * 1024;
+    static constexpr size_t kMaxPendingWriteBytes = 16uz * 1024 * 1024;
     std::mutex master_write_lock; // lock order: lock -> master_write_lock
     std::string pending_write_buf;
     bool master_write_source_resumed = false; // guarded by master_write_lock
@@ -377,6 +336,35 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     for( auto &env_record : env )
         Log::Debug("\t{} = {}", env_record.first, env_record.second);
 
+    // Keep all newly created descriptors local until fork() succeeds so errors and fork() < 0 unwind cleanly.
+    int master_fd = -1;
+    int slave_fd = -1;
+    int cwd_pipe[2] = {-1, -1};
+    int semaphore_pipe[2] = {-1, -1};
+    std::string tcsh_cwd_path;
+    std::string tcsh_semaphore_path;
+    bool committed = false;
+    const auto close_fd = [](int &_fd) noexcept {
+        if( _fd >= 0 ) {
+            close(_fd);
+            _fd = -1;
+        }
+    };
+    const auto cleanup_locals = at_scope_end([&] {
+        if( committed )
+            return;
+        close_fd(slave_fd);
+        close_fd(master_fd);
+        close_fd(cwd_pipe[0]);
+        close_fd(cwd_pipe[1]);
+        close_fd(semaphore_pipe[0]);
+        close_fd(semaphore_pipe[1]);
+        if( !tcsh_cwd_path.empty() )
+            unlink(tcsh_cwd_path.c_str());
+        if( !tcsh_semaphore_path.empty() )
+            unlink(tcsh_semaphore_path.c_str());
+    });
+
     // open a pseudo-terminal device
     const int openpt_rc = posix_openpt(O_RDWR);
     if( openpt_rc < 0 ) {
@@ -384,27 +372,27 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         throw std::runtime_error("posix_openpt() returned a negative value");
     }
     Log::Debug("posix_openpt(O_RDWR) returned {} (master_fd)", openpt_rc);
-    I->master_fd = openpt_rc;
-    if( const int fl = fcntl(I->master_fd, F_GETFL); fl >= 0 )
-        fcntl(I->master_fd, F_SETFL, fl | O_NONBLOCK);
-    fcntl(I->master_fd, F_SETFD, FD_CLOEXEC);
+    master_fd = openpt_rc;
+    if( const int fl = fcntl(master_fd, F_GETFL); fl >= 0 )
+        fcntl(master_fd, F_SETFL, fl | O_NONBLOCK);
+    fcntl(master_fd, F_SETFD, FD_CLOEXEC);
 
     // grant access to the slave pseudo-terminal device
-    const int graptpt_rc = grantpt(I->master_fd);
+    const int graptpt_rc = grantpt(master_fd);
     if( graptpt_rc != 0 ) {
         Log::Warn("graptpt_rc() failed");
         throw std::runtime_error("graptpt_rc() failed");
     }
 
     // unlock a pseudo-terminal master/slave pair
-    const int unlockpt_rc = unlockpt(I->master_fd);
+    const int unlockpt_rc = unlockpt(master_fd);
     if( unlockpt_rc != 0 ) {
         Log::Warn("unlockpt() failed");
         throw std::runtime_error("unlockpt() failed");
     }
 
     // get name of the slave pseudo-terminal device
-    const char *const ptsname = ::ptsname(I->master_fd);
+    const char *const ptsname = ::ptsname(master_fd);
     if( ptsname == nullptr ) {
         Log::Warn("ptsname() failed");
         throw std::runtime_error("ptsname() failed");
@@ -412,7 +400,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     Log::Debug("ptsname: {}", ptsname);
 
     // opening a slave fd for the pseudo-terminal
-    const int slave_fd = open(ptsname, O_RDWR);
+    slave_fd = open(ptsname, O_RDWR);
     if( slave_fd < 0 ) {
         Log::Warn("open() returned a negative value");
         throw std::runtime_error("open() returned a negative value");
@@ -422,16 +410,16 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     // init FIFO stuff for Shell's CWD
     if( I->shell_type == ShellType::Bash || I->shell_type == ShellType::ZSH ) {
         // for Bash and ZSH use a regular pipe handle
-        const int cwd_pipe_rc = pipe(I->cwd_pipe);
+        const int cwd_pipe_rc = pipe(cwd_pipe);
         if( cwd_pipe_rc != 0 ) {
-            Log::Warn("pipe(I->cwd_pipe) failed");
-            throw std::runtime_error("pipe(I->cwd_pipe) failed");
+            Log::Warn("pipe(cwd_pipe) failed");
+            throw std::runtime_error("pipe(cwd_pipe) failed");
         }
 
-        const int semaphore_pipe_rc = pipe(I->semaphore_pipe);
+        const int semaphore_pipe_rc = pipe(semaphore_pipe);
         if( semaphore_pipe_rc != 0 ) {
-            Log::Warn("pipe(I->semaphore_pipe) failed");
-            throw std::runtime_error("pipe(I->semaphore_pipe) failed");
+            Log::Warn("pipe(semaphore_pipe) failed");
+            throw std::runtime_error("pipe(semaphore_pipe) failed");
         }
     }
     else if( I->shell_type == ShellType::TCSH ) {
@@ -441,43 +429,43 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         const auto gen = std::to_string(g_TCSHPipeGeneration++);
 
         // open the cwd channel first
-        I->tcsh_cwd_path = dir + "nimble_commander.tcsh.cwd_pipe." + mypid + "." + gen;
-        Log::Debug("tcsh_cwd_path: {}", I->tcsh_cwd_path);
+        tcsh_cwd_path = dir + "nimble_commander.tcsh.cwd_pipe." + mypid + "." + gen;
+        Log::Debug("tcsh_cwd_path: {}", tcsh_cwd_path);
 
-        const int cwd_fifo_rc = mkfifo(I->tcsh_cwd_path.c_str(), 0600);
+        const int cwd_fifo_rc = mkfifo(tcsh_cwd_path.c_str(), 0600);
         if( cwd_fifo_rc != 0 ) {
-            Log::Warn("mkfifo(I->tcsh_cwd_path.c_str(), 0600) failed");
-            throw std::runtime_error("mkfifo(I->tcsh_cwd_path.c_str(), 0600) failed");
+            Log::Warn("mkfifo(tcsh_cwd_path.c_str(), 0600) failed");
+            throw std::runtime_error("mkfifo(tcsh_cwd_path.c_str(), 0600) failed");
         }
 
-        const int cwd_open_rc = open(I->tcsh_cwd_path.c_str(), O_RDWR);
+        const int cwd_open_rc = open(tcsh_cwd_path.c_str(), O_RDWR);
         if( cwd_open_rc < 0 ) {
-            Log::Warn("open(I->tcsh_cwd_path.c_str(), O_RDWR) failed");
-            throw std::runtime_error("open(I->tcsh_cwd_path.c_str(), O_RDWR) failed");
+            Log::Warn("open(tcsh_cwd_path.c_str(), O_RDWR) failed");
+            throw std::runtime_error("open(tcsh_cwd_path.c_str(), O_RDWR) failed");
         }
-        I->cwd_pipe[0] = cwd_open_rc;
+        cwd_pipe[0] = cwd_open_rc;
 
         // and then open the semaphore channel
-        I->tcsh_semaphore_path = dir + "nimble_commander.tcsh.semaphore_pipe." + mypid + "." + gen;
-        Log::Debug("tcsh_semaphore_path: {}", I->tcsh_semaphore_path);
+        tcsh_semaphore_path = dir + "nimble_commander.tcsh.semaphore_pipe." + mypid + "." + gen;
+        Log::Debug("tcsh_semaphore_path: {}", tcsh_semaphore_path);
 
-        const int semaphore_fifo_rc = mkfifo(I->tcsh_semaphore_path.c_str(), 0600);
+        const int semaphore_fifo_rc = mkfifo(tcsh_semaphore_path.c_str(), 0600);
         if( semaphore_fifo_rc != 0 ) {
-            Log::Warn("mkfifo(I->tcsh_semaphore_path.c_str(), 0600) failed");
-            throw std::runtime_error("mkfifo(I->tcsh_semaphore_path.c_str(), 0600) failed");
+            Log::Warn("mkfifo(tcsh_semaphore_path.c_str(), 0600) failed");
+            throw std::runtime_error("mkfifo(tcsh_semaphore_path.c_str(), 0600) failed");
         }
 
-        const int semaphore_open_rc = open(I->tcsh_semaphore_path.c_str(), O_RDWR);
+        const int semaphore_open_rc = open(tcsh_semaphore_path.c_str(), O_RDWR);
         if( semaphore_open_rc < 0 ) {
-            Log::Warn("open(I->tcsh_semaphore_path.c_str(), O_RDWR) failed");
-            throw std::runtime_error("open(I->tcsh_semaphore_path.c_str(), O_RDWR) failed");
+            Log::Warn("open(tcsh_semaphore_path.c_str(), O_RDWR) failed");
+            throw std::runtime_error("open(tcsh_semaphore_path.c_str(), O_RDWR) failed");
         }
 
-        I->semaphore_pipe[1] = semaphore_open_rc;
+        semaphore_pipe[1] = semaphore_open_rc;
     }
 
-    Log::Debug("cwd_pipe: {}, {}", I->cwd_pipe[0], I->cwd_pipe[1]);
-    Log::Debug("semaphore_pipe: {}, {}", I->semaphore_pipe[0], I->semaphore_pipe[1]);
+    Log::Debug("cwd_pipe: {}, {}", cwd_pipe[0], cwd_pipe[1]);
+    Log::Debug("semaphore_pipe: {}, {}", semaphore_pipe[0], semaphore_pipe[1]);
 
     // Pre-build child argv, envp, paths, and FD-list buffer before fork() so the child does no
     // heap allocation, libc locking, or C++ runtime calls between fork() and execve().
@@ -485,8 +473,8 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     const char *const shell_path_cstr = I->shell_resolved_path.c_str();
     const auto child_term_sx = static_cast<unsigned short>(I->term_sx);
     const auto child_term_sy = static_cast<unsigned short>(I->term_sy);
-    const int child_cwd_write_fd = I->cwd_pipe[1];
-    const int child_sema_read_fd = I->semaphore_pipe[0];
+    const int child_cwd_write_fd = cwd_pipe[1];
+    const int child_sema_read_fd = semaphore_pipe[0];
     const bool child_remap_pipes = I->shell_type != ShellType::TCSH;
 
     std::vector<char *> custom_argv_storage;
@@ -522,11 +510,19 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     else if( fork_rc > 0 ) {
         Log::Debug("fork() returned {}", fork_rc);
 
-        // master
+        // master - commit ownership of parent-side descriptors only after fork() succeeds.
+        committed = true;
+        I->master_fd = master_fd;
+        I->cwd_pipe[0] = cwd_pipe[0];
+        I->cwd_pipe[1] = -1;
+        I->semaphore_pipe[0] = -1;
+        I->semaphore_pipe[1] = semaphore_pipe[1];
+        I->tcsh_cwd_path = std::move(tcsh_cwd_path);
+        I->tcsh_semaphore_path = std::move(tcsh_semaphore_path);
         I->shell_pid = fork_rc;
-        close(slave_fd);
-        close(I->cwd_pipe[1]);
-        close(I->semaphore_pipe[0]);
+        close_fd(slave_fd);
+        close_fd(cwd_pipe[1]);
+        close_fd(semaphore_pipe[0]);
         I->temporary_suppressed = true; /// HACKY!!!
 
         // wait until either the forked process becomes an expected shell or dies
@@ -656,7 +652,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         // close all file descriptors except [0], [1], [2] and [g_PromptPipe][g_SemaphorePipe]
         const int buf_bytes = static_cast<int>(child_fd_buf.size() * sizeof(proc_fdinfo));
         const int list_rc = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, child_fd_buf.data(), buf_bytes);
-        if( list_rc >= 0 && list_rc < buf_bytes && (static_cast<size_t>(list_rc) % sizeof(proc_fdinfo)) == 0 ) {
+        if( list_rc > 0 && list_rc < buf_bytes && (static_cast<size_t>(list_rc) % sizeof(proc_fdinfo)) == 0 ) {
             const size_t count = static_cast<size_t>(list_rc) / sizeof(proc_fdinfo);
             for( size_t i = 0; i < count; ++i ) {
                 const int fd = child_fd_buf[i].proc_fd;
@@ -797,35 +793,12 @@ bool ShellTask::Impl::WriteOrQueueStartupBytes(std::string_view _data)
     const auto write_lock = std::lock_guard{master_write_lock};
     if( master_fd < 0 )
         return false;
-    size_t written = 0;
-    if( pending_write_buf.empty() ) {
-        while( written < _data.size() ) {
-            const ssize_t rc = write(master_fd, _data.data() + written, _data.size() - written);
-            if( rc > 0 ) {
-                written += static_cast<size_t>(rc);
-            }
-            else if( rc < 0 && errno == EINTR ) {
-                continue;
-            }
-            else if( rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) ) {
-                break;
-            }
-            else {
-                return false;
-            }
-        }
+    const auto res = WriteOrQueueAll(master_fd, pending_write_buf, _data, kMaxPendingWriteBytes);
+    if( res.accepted && !pending_write_buf.empty() && master_write_source != nullptr && !master_write_source_resumed ) {
+        dispatch_resume(master_write_source);
+        master_write_source_resumed = true;
     }
-    if( written < _data.size() ) {
-        const size_t remaining = _data.size() - written;
-        if( remaining > kMaxPendingWriteBytes - std::min(pending_write_buf.size(), kMaxPendingWriteBytes) )
-            return false;
-        pending_write_buf.append(_data.data() + written, remaining);
-        if( master_write_source != nullptr && !master_write_source_resumed ) {
-            dispatch_resume(master_write_source);
-            master_write_source_resumed = true;
-        }
-    }
-    return true;
+    return res.accepted;
 }
 
 void ShellTask::Impl::DoCalloutOnChildOutput(const void *_d, size_t _sz)
@@ -994,48 +967,38 @@ void ShellTask::WriteChildInput(std::string_view _data)
     if( _data.empty() )
         return;
 
+    WriteQueueResult res;
+    size_t pending_size = 0;
     {
         const auto lock = std::lock_guard{I->master_write_lock};
         if( I->master_fd < 0 )
             return;
 
-        size_t written = 0;
-        bool hard_error = false;
-        if( I->pending_write_buf.empty() ) {
-            while( written < _data.size() ) {
-                const ssize_t rc = write(I->master_fd, _data.data() + written, _data.size() - written);
-                if( rc > 0 ) {
-                    written += static_cast<size_t>(rc);
-                }
-                else if( rc < 0 && errno == EINTR ) {
-                    continue;
-                }
-                else {
-                    if( rc < 0 && errno != EAGAIN && errno != EWOULDBLOCK ) {
-                        hard_error = true;
-                        std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) returned " << rc << '\n';
-                    }
-                    break;
-                }
-            }
-        }
-        if( !hard_error && written < _data.size() ) {
-            const size_t remaining = _data.size() - written;
-            const size_t space = I->pending_write_buf.size() < Impl::kMaxPendingWriteBytes
-                                     ? (Impl::kMaxPendingWriteBytes - I->pending_write_buf.size())
-                                     : 0;
-            const size_t to_queue = std::min(remaining, space);
-            if( to_queue > 0 ) {
-                I->pending_write_buf.append(_data.data() + written, to_queue);
-                if( I->master_write_source != nullptr && !I->master_write_source_resumed ) {
-                    dispatch_resume(I->master_write_source);
-                    I->master_write_source_resumed = true;
-                }
-            }
+        res = WriteOrQueueAll(I->master_fd, I->pending_write_buf, _data, Impl::kMaxPendingWriteBytes);
+        pending_size = I->pending_write_buf.size();
+        if( res.accepted && !I->pending_write_buf.empty() && I->master_write_source != nullptr &&
+            !I->master_write_source_resumed ) {
+            dispatch_resume(I->master_write_source);
+            I->master_write_source_resumed = true;
         }
     }
 
-    if( _data.back() == '\n' || _data.back() == '\r' ) {
+    if( !res.accepted ) {
+        if( res.hard_error ) {
+            std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) failed with errno " << errno << '\n';
+        }
+        else {
+            Log::Warn("Rejecting oversized PTY input write of {} bytes (pending: {}, cap: {})",
+                      _data.size(),
+                      pending_size,
+                      Impl::kMaxPendingWriteBytes);
+        }
+    }
+
+    const bool should_mark_busy =
+        (res.accepted && (_data.back() == '\n' || _data.back() == '\r')) ||
+        (!res.accepted && res.hard_error && res.written_now > 0 && ContainsLineEnd(_data.substr(0, res.written_now)));
+    if( should_mark_busy ) {
         const auto lock = std::lock_guard{I->lock};
         if( I->state == TaskState::Shell )
             I->SetState(TaskState::ProgramInternal);
