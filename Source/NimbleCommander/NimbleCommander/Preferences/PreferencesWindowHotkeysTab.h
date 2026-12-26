@@ -24,6 +24,6 @@ class ActionsShortcutsManager;
     actionsShortcutsManager:(nc::utility::ActionsShortcutsManager &)_actions_shortcuts_manager;
 
 // Returns 1 (find), 2 (back), 3 (forward), or nil for live Settings navigation shortcuts.
-- (nullable NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event;
+- (NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event;
 
 @end

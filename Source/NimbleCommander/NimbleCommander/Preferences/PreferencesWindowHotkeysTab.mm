@@ -791,7 +791,7 @@ static bool ValidateNodeForFilter(const std::any &_node, NSString *_filter)
 
 // Consulted by SettingsWindow (SettingsWindow.swift) so Settings navigation follows live
 // ActionsShortcutsManager bindings (including overrides and secondary shortcuts).
-- (nullable NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event
+- (NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event
 {
     if( m_ActionsShortcutsManager == nullptr || _event == nil || _event.type != NSEventTypeKeyDown )
         return nil;
