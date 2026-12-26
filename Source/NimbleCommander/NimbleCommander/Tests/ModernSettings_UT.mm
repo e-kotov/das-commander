@@ -7,7 +7,6 @@
 #include <Config/ObjCBridge.h>
 #include <NimbleCommander/Bootstrap/Actions.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
-#include <NimbleCommander/Preferences/PreferencesWindowHotkeysTab.h>
 #include <NimbleCommander/Preferences/SettingsModernPanes.h>
 #include <NimbleCommander/Preferences/SettingsModernUI.h>
 #include <NimbleCommander/Preferences/SettingsSearch.h>
@@ -15,6 +14,7 @@
 #include <Utility/ObjCpp.h>
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -59,7 +59,12 @@ std::vector<std::string> EntryTitles(NSArray<NCSettingsSearchEntry *> *_entries)
 
 } // namespace
 
-@interface PreferencesWindowHotkeysTab (ModernSettingsUT)
+// Declared locally because PreferencesWindowHotkeysTab.h imports NimbleCommanderCommon-Swift.h,
+// which is private to the NimbleCommanderCommon static library target.
+@interface PreferencesWindowHotkeysTab : NSViewController <NSTableViewDataSource, NSTableViewDelegate>
+- (id)initWithToolsStorage:(std::function<nc::panel::ExternalToolsStorage &()>)_tool_storage
+    actionsShortcutsManager:(nc::utility::ActionsShortcutsManager &)_actions_shortcuts_manager;
+- (NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event;
 - (void)rebuildAll;
 @end
 
@@ -499,13 +504,14 @@ TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and kee
         // Verify hidden menu.file.close_window is kept in the NIB-free table model while absent menu items are dropped
         [tab rebuildAll];
         CHECK_FALSE(tab.viewLoaded);
-        const NSInteger row_count = [tab numberOfRowsInTableView:nil];
+        NSTableView *const dummy_table = [[NSTableView alloc] initWithFrame:NSZeroRect];
+        const NSInteger row_count = [tab numberOfRowsInTableView:dummy_table];
         CHECK(row_count >= 1);
         NSTableColumn *const action_col = [[NSTableColumn alloc] initWithIdentifier:@"action"];
         bool found_close_window = false;
         bool found_absent_close = false;
         for( NSInteger row = 0; row < row_count; ++row ) {
-            NSView *const cell = [tab tableView:nil viewForTableColumn:action_col row:row];
+            NSView *const cell = [tab tableView:dummy_table viewForTableColumn:action_col row:row];
             if( [cell isKindOfClass:NSTextField.class] ) {
                 NSTextField *const tf = static_cast<NSTextField *>(cell);
                 if( [tf.toolTip isEqualToString:@"menu.file.close_window"] &&
