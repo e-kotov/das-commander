@@ -199,3 +199,15 @@ TEST_CASE(PREFIX "shipped default action shortcuts have zero overlapping-scope c
         CHECK(conflicts.empty());
     }
 }
+
+TEST_CASE(PREFIX "reserves Cmd+W for Settings window navigation actions")
+{
+    CHECK(IsReservedInSettingsWindow("menu.file.find", ActionShortcut{"⌘w"}));
+    CHECK(IsReservedInSettingsWindow("menu.go.back", ActionShortcut{"⌘w"}));
+    CHECK(IsReservedInSettingsWindow("menu.go.forward", ActionShortcut{"⌘w"}));
+
+    CHECK_FALSE(IsReservedInSettingsWindow("menu.file.find", ActionShortcut{"⌥⌘w"}));
+    CHECK_FALSE(IsReservedInSettingsWindow("menu.file.find", ActionShortcut{"⌘f"}));
+    CHECK_FALSE(IsReservedInSettingsWindow("menu.file.find", ActionShortcut{}));
+    CHECK_FALSE(IsReservedInSettingsWindow("menu.file.close", ActionShortcut{"⌘w"}));
+}

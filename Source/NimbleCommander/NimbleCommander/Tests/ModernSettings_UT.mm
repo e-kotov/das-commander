@@ -1,14 +1,20 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Base/KeyCodes.h>
+#include <Base/algo.h>
 #include <Config/ConfigImpl.h>
 #include <Config/NonPersistentOverwritesStorage.h>
 #include <Config/ObjCBridge.h>
+#include <NimbleCommander/Bootstrap/Actions.h>
+#include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <NimbleCommander/Preferences/SettingsModernPanes.h>
 #include <NimbleCommander/Preferences/SettingsModernUI.h>
 #include <NimbleCommander/Preferences/SettingsSearch.h>
+#include <Panel/ExternalTools.h>
 #include <Utility/ObjCpp.h>
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -53,8 +59,18 @@ std::vector<std::string> EntryTitles(NSArray<NCSettingsSearchEntry *> *_entries)
 
 } // namespace
 
+// Declared locally because PreferencesWindowHotkeysTab.h imports NimbleCommanderCommon-Swift.h,
+// which is private to the NimbleCommanderCommon static library target.
+@interface PreferencesWindowHotkeysTab : NSViewController <NSTableViewDataSource, NSTableViewDelegate>
+- (id)initWithToolsStorage:(std::function<nc::panel::ExternalToolsStorage &()>)_tool_storage
+    actionsShortcutsManager:(nc::utility::ActionsShortcutsManager &)_actions_shortcuts_manager;
+- (NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event;
+- (void)rebuildAll;
+@end
+
 TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and target/action")
 {
+    [NSApplication sharedApplication];
     NCModernSettingsUTTarget *const model = [NCModernSettingsUTTarget new];
     model.flag = YES;
 
@@ -86,7 +102,7 @@ TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and targe
     CHECK(action_sw.action == @selector(onToggle:));
     CHECK(action_sw.state == NSControlStateValueOn);
     action_sw.state = NSControlStateValueOff;
-    [action_sw sendAction:action_sw.action to:action_sw.target];
+    REQUIRE([action_sw sendAction:action_sw.action to:action_sw.target]);
     CHECK(model.actionCount == 1);
     CHECK(model.lastState == NSControlStateValueOff);
 
@@ -409,4 +425,104 @@ TEST_CASE(PREFIX "NCSettingsAddMasterDetailFooterButton adds a button below the 
                                        title:@"Themes"
                                        group:@"General"];
     CHECK([NCSettingsSearch resultsForQuery:@"revert all" inEntries:disabled_entries].count == 1);
+}
+
+TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and keeps hidden close_window")
+{
+    [NSApplication sharedApplication];
+    nc::config::ConfigImpl cfg{R"({
+        "hotkeyOverrides_v1": {},
+        "externalTools": {"tools_v1": []}
+    })",
+                               std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+    nc::panel::ExternalToolsStorage tools{"externalTools.tools_v1", cfg};
+    nc::core::ActionsShortcutsManager shortcuts{
+        nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, cfg};
+
+    @autoreleasepool {
+        NSMenu *const previous_menu = NSApp.mainMenu;
+        const auto restore_menu = at_scope_end([&] { NSApp.mainMenu = previous_menu; });
+
+        NSMenu *const menu = [[NSMenu alloc] initWithTitle:@"Main"];
+        NSMenuItem *const file_root = [[NSMenuItem alloc] initWithTitle:@"File" action:nil keyEquivalent:@""];
+        NSMenu *const file_menu = [[NSMenu alloc] initWithTitle:@"File"];
+        NSMenuItem *const close_window_item = [[NSMenuItem alloc] initWithTitle:@"Close Window"
+                                                                         action:@selector(performClose:)
+                                                                  keyEquivalent:@"W"];
+        close_window_item.tag = 11'041; // menu.file.close_window
+        close_window_item.hidden = YES;
+        [file_menu addItem:close_window_item];
+        file_root.submenu = file_menu;
+        [menu addItem:file_root];
+        NSApp.mainMenu = menu;
+
+        PreferencesWindowHotkeysTab *const tab = [[PreferencesWindowHotkeysTab alloc]
+               initWithToolsStorage:[&]() -> nc::panel::ExternalToolsStorage & { return tools; }
+            actionsShortcutsManager:shortcuts];
+        CHECK_FALSE(tab.viewLoaded);
+
+        const auto make_key = [](NSString *_chars, unsigned short _code, NSEventModifierFlags _mods) {
+            return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:_mods
+                                   timestamp:0
+                                windowNumber:0
+                                     context:nil
+                                  characters:_chars
+                 charactersIgnoringModifiers:_chars
+                                   isARepeat:NO
+                                     keyCode:_code];
+        };
+
+        // Default Cmd+F -> find (1), Cmd+[ -> back (2), Cmd+] -> forward (3)
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                      nc::base::keycodes::kVK_ANSI_F,
+                                                                      NSEventModifierFlagCommand)] intValue] == 1);
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"[",
+                                                                      nc::base::keycodes::kVK_ANSI_LeftBracket,
+                                                                      NSEventModifierFlagCommand)] intValue] == 2);
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"]",
+                                                                      nc::base::keycodes::kVK_ANSI_RightBracket,
+                                                                      NSEventModifierFlagCommand)] intValue] == 3);
+
+        // Live override updates resolution immediately
+        REQUIRE(shortcuts.SetShortcutOverride("menu.file.find", nc::utility::ActionShortcut{"⌥⌘f"}));
+        CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                     nc::base::keycodes::kVK_ANSI_F,
+                                                                     NSEventModifierFlagCommand)] == nil);
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                      nc::base::keycodes::kVK_ANSI_F,
+                                                                      NSEventModifierFlagCommand |
+                                                                          NSEventModifierFlagOption)] intValue] == 1);
+
+        // Cmd+W is reserved to close Settings even if persisted on a navigation action
+        REQUIRE(shortcuts.SetShortcutOverride("menu.file.find", nc::utility::ActionShortcut{"⌘w"}));
+        CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"w",
+                                                                     nc::base::keycodes::kVK_ANSI_W,
+                                                                     NSEventModifierFlagCommand)] == nil);
+
+        // Verify hidden menu.file.close_window is kept in the NIB-free table model while absent menu items are dropped
+        [tab rebuildAll];
+        CHECK_FALSE(tab.viewLoaded);
+        NSTableView *const dummy_table = [[NSTableView alloc] initWithFrame:NSZeroRect];
+        const NSInteger row_count = [tab numberOfRowsInTableView:dummy_table];
+        CHECK(row_count >= 1);
+        NSTableColumn *const action_col = [[NSTableColumn alloc] initWithIdentifier:@"action"];
+        bool found_close_window = false;
+        bool found_absent_close = false;
+        for( NSInteger row = 0; row < row_count; ++row ) {
+            NSView *const cell = [tab tableView:dummy_table viewForTableColumn:action_col row:row];
+            if( [cell isKindOfClass:NSTextField.class] ) {
+                NSTextField *const tf = static_cast<NSTextField *>(cell);
+                if( [tf.toolTip isEqualToString:@"menu.file.close_window"] &&
+                    [tf.stringValue containsString:@"Close Window"] ) {
+                    found_close_window = true;
+                }
+                if( [tf.toolTip isEqualToString:@"menu.file.close"] )
+                    found_absent_close = true;
+            }
+        }
+        CHECK(found_close_window);
+        CHECK_FALSE(found_absent_close);
+    }
 }

@@ -404,7 +404,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.command.rename_in_place",                        "^\uF709" }, // ctrl+F6
     {"menu.command.create_directory",                       "\uF70a"  }, // F7
     {"menu.command.create_directory_in_opposite_panel",     "⇧\uF70a" }, // shift+F7
-    {"menu.command.move_to_trash",                          "⌘\u007f" }, // cmd+backspace
+    {"menu.command.move_to_trash",                          "⌘\u007f"  }, // cmd+backspace
     {"menu.command.delete",                                 "\uF70b"  }, // F8
     {"menu.command.delete_permanently",                     "⇧\uF70b" }, // shift+F8
     {"menu.command.compress_here",                          "\uF70c"  }, // F9

@@ -71,4 +71,9 @@ ActionsCanConflict(std::string_view _a_id, HotkeyScope _a_scope, std::string_vie
 [[nodiscard]] bool RemoveShortcut(std::vector<nc::utility::ActionShortcut> &_shortcuts,
                                   nc::utility::ActionShortcut _shortcut);
 
+// True iff _shortcut is reserved by the Settings window (Cmd+W always closes Settings) and
+// cannot be assigned to Settings navigation actions (Find, Back, Forward).
+[[nodiscard]] bool IsReservedInSettingsWindow(std::string_view _action_name,
+                                              nc::utility::ActionShortcut _shortcut) noexcept;
+
 } // namespace nc::preferences
