@@ -40,19 +40,26 @@ struct SyncReplyState {
 
 // Sends an XPC request synchronously with a bounded timeout so an unresponsive XPC service cannot
 // hang the caller indefinitely. Returns {reply, timed_out}; caller owns non-null reply.
-std::pair<xpc_object_t, bool>
-detail::SendMessageWithReplyTimeout(xpc_connection_t _connection, xpc_object_t _message, int64_t _timeout_ns)
+std::pair<xpc_object_t, bool> detail::SendMessageWithReplyTimeout(xpc_connection_t _connection,
+                                                                  xpc_object_t _message,
+                                                                  int64_t _timeout_ns,
+                                                                  LateReplyObserver _late_reply_observer)
 {
     auto state = std::make_shared<SyncReplyState>();
+    auto observer = std::make_shared<LateReplyObserver>(std::move(_late_reply_observer));
     const dispatch_queue_t reply_queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     xpc_connection_send_message_with_reply(_connection, _message, reply_queue, ^(xpc_object_t _reply) {
+      bool was_timed_out = false;
       {
           const std::lock_guard lock{state->lock};
-          if( !state->timed_out && _reply != nullptr ) {
+          was_timed_out = state->timed_out;
+          if( !was_timed_out && _reply != nullptr ) {
               xpc_retain(_reply);
               state->reply = _reply;
           }
       }
+      if( was_timed_out && *observer )
+          (*observer)(_reply);
       dispatch_semaphore_signal(state->sem);
     });
 

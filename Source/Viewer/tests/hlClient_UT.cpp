@@ -2,6 +2,7 @@
 #include "Tests.h"
 #include "../source/Highlighting/ClientInternal.h"
 #include <Base/CFString.h>
+#include <Base/algo.h>
 #include <Base/mach_time.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <ankerl/unordered_dense.h>
@@ -11,6 +12,7 @@
 #include <fmt/format.h>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -329,6 +331,12 @@ struct AnonymousXPCPeer {
         });
     }
 
+    [[nodiscard]] xpc_connection_t RetainedListener() const
+    {
+        xpc_retain(listener);
+        return listener;
+    }
+
     [[nodiscard]] xpc_connection_t Connect() const
     {
         xpc_endpoint_t endpoint = xpc_endpoint_create(listener);
@@ -424,59 +432,200 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
     {
         AnonymousXPCPeer peer(PeerMode::EchoReply);
         xpc_connection_t conn = peer.Connect();
+        const auto release_conn = at_scope_end([&] {
+            xpc_connection_cancel(conn);
+            xpc_release(conn);
+        });
         xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+        const auto release_msg = at_scope_end([&] { xpc_release(msg); });
         xpc_dictionary_set_int64(msg, "value", 123);
 
         auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 2LL * NSEC_PER_SEC);
-        xpc_release(msg);
-        xpc_connection_cancel(conn);
-        xpc_release(conn);
+        const auto release_reply = at_scope_end([&] {
+            if( reply != nullptr )
+                xpc_release(reply);
+        });
 
         CHECK_FALSE(timed_out);
         REQUIRE(reply != nullptr);
         CHECK(xpc_get_type(reply) == XPC_TYPE_DICTIONARY);
         CHECK(xpc_dictionary_get_int64(reply, "echo") == 123);
-        xpc_release(reply);
     }
 
-    // Silent peer receives request, triggers timeout (~100ms), and cleans up late replies safely
+    // Silent peer receives request, times out (~100ms), and client receives late reply before cancel
     {
-        AnonymousXPCPeer peer(PeerMode::Silent);
-        xpc_connection_t conn = peer.Connect();
-        xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
-        xpc_dictionary_set_int64(msg, "value", 456);
+        struct SilentScenarioState {
+            std::mutex handle_lock;
+            xpc_connection_t active_conn = nullptr;
+            xpc_connection_t active_listener = nullptr;
 
-        const auto started = std::chrono::steady_clock::now();
-        auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 100LL * NSEC_PER_MSEC);
-        const auto elapsed = std::chrono::steady_clock::now() - started;
-        xpc_release(msg);
+            std::mutex late_lock;
+            std::condition_variable late_cv;
+            bool late_reply_arrived = false;
+            bool late_reply_is_dict = false;
+            int64_t late_reply_echo = 0;
 
-        CHECK(timed_out);
-        CHECK(reply == nullptr);
-        CHECK(elapsed >= std::chrono::milliseconds(80));
-        CHECK(elapsed < std::chrono::seconds(15));
-        REQUIRE(peer.WaitForReceivedCount(1, std::chrono::seconds(5)));
-        peer.SendLateReplies();
+            std::mutex done_lock;
+            std::condition_variable done_cv;
+            bool finished = false;
 
-        xpc_connection_cancel(conn);
-        xpc_release(conn);
+            bool timed_out = false;
+            bool reply_was_null = false;
+            std::chrono::steady_clock::duration elapsed{};
+            bool peer_received = false;
+
+            void CancelActiveHandles()
+            {
+                xpc_connection_t conn = nullptr;
+                xpc_connection_t listener = nullptr;
+                {
+                    const std::lock_guard lock{handle_lock};
+                    conn = std::exchange(active_conn, nullptr);
+                    listener = std::exchange(active_listener, nullptr);
+                }
+                if( conn != nullptr ) {
+                    xpc_connection_cancel(conn);
+                    xpc_release(conn);
+                }
+                if( listener != nullptr ) {
+                    xpc_connection_cancel(listener);
+                    xpc_release(listener);
+                }
+            }
+        };
+
+        auto scenario = std::make_shared<SilentScenarioState>();
+        std::thread worker([scenario] {
+            const auto mark_finished = at_scope_end([&] {
+                {
+                    const std::lock_guard lock{scenario->done_lock};
+                    scenario->finished = true;
+                }
+                scenario->done_cv.notify_all();
+            });
+
+            AnonymousXPCPeer peer(PeerMode::Silent);
+            {
+                const std::lock_guard lock{scenario->handle_lock};
+                scenario->active_listener = peer.RetainedListener();
+            }
+            const auto clear_listener = at_scope_end([&] {
+                xpc_connection_t listener = nullptr;
+                {
+                    const std::lock_guard lock{scenario->handle_lock};
+                    listener = std::exchange(scenario->active_listener, nullptr);
+                }
+                if( listener != nullptr )
+                    xpc_release(listener);
+            });
+
+            xpc_connection_t conn = peer.Connect();
+            const auto release_conn = at_scope_end([&] {
+                xpc_connection_cancel(conn);
+                xpc_release(conn);
+            });
+            {
+                const std::lock_guard lock{scenario->handle_lock};
+                xpc_retain(conn);
+                scenario->active_conn = conn;
+            }
+            const auto clear_active_conn = at_scope_end([&] {
+                xpc_connection_t active = nullptr;
+                {
+                    const std::lock_guard lock{scenario->handle_lock};
+                    active = std::exchange(scenario->active_conn, nullptr);
+                }
+                if( active != nullptr )
+                    xpc_release(active);
+            });
+
+            xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+            const auto release_msg = at_scope_end([&] { xpc_release(msg); });
+            xpc_dictionary_set_int64(msg, "value", 456);
+
+            const auto late_observer = [scenario](xpc_object_t _reply) {
+                {
+                    const std::lock_guard lock{scenario->late_lock};
+                    scenario->late_reply_arrived = true;
+                    scenario->late_reply_is_dict = (_reply != nullptr && xpc_get_type(_reply) == XPC_TYPE_DICTIONARY);
+                    scenario->late_reply_echo =
+                        scenario->late_reply_is_dict ? xpc_dictionary_get_int64(_reply, "echo") : -1;
+                }
+                scenario->late_cv.notify_all();
+            };
+
+            const auto started = std::chrono::steady_clock::now();
+            auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 100LL * NSEC_PER_MSEC, late_observer);
+            const auto elapsed = std::chrono::steady_clock::now() - started;
+            const auto release_reply = at_scope_end([&] {
+                if( reply != nullptr )
+                    xpc_release(reply);
+            });
+
+            scenario->timed_out = timed_out;
+            scenario->reply_was_null = (reply == nullptr);
+            scenario->elapsed = elapsed;
+            scenario->peer_received = peer.WaitForReceivedCount(1, std::chrono::seconds(5));
+            if( scenario->peer_received ) {
+                peer.SendLateReplies();
+                std::unique_lock lock{scenario->late_lock};
+                scenario->late_cv.wait_for(lock, std::chrono::seconds(5), [&] { return scenario->late_reply_arrived; });
+            }
+        });
+
+        bool watchdog_tripped = false;
+        bool finished = false;
+        {
+            std::unique_lock lock{scenario->done_lock};
+            finished = scenario->done_cv.wait_for(lock, std::chrono::seconds(10), [&] { return scenario->finished; });
+        }
+        if( !finished ) {
+            watchdog_tripped = true;
+            scenario->CancelActiveHandles();
+            std::unique_lock lock{scenario->done_lock};
+            finished = scenario->done_cv.wait_for(lock, std::chrono::seconds(2), [&] { return scenario->finished; });
+        }
+
+        bool joined = false;
+        if( finished ) {
+            worker.join();
+            joined = true;
+        }
+        else {
+            worker.detach();
+        }
+
+        REQUIRE_FALSE(watchdog_tripped);
+        REQUIRE(joined);
+        CHECK(scenario->timed_out);
+        CHECK(scenario->reply_was_null);
+        CHECK(scenario->elapsed >= std::chrono::milliseconds(80));
+        CHECK(scenario->peer_received);
+        CHECK(scenario->late_reply_arrived);
+        CHECK(scenario->late_reply_is_dict);
+        CHECK(scenario->late_reply_echo == 456);
     }
 
     // Dropped peer returns XPC error promptly
     {
         AnonymousXPCPeer peer(PeerMode::Drop);
         xpc_connection_t conn = peer.Connect();
+        const auto release_conn = at_scope_end([&] {
+            xpc_connection_cancel(conn);
+            xpc_release(conn);
+        });
         xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
+        const auto release_msg = at_scope_end([&] { xpc_release(msg); });
 
         auto [reply, timed_out] = SendMessageWithReplyTimeout(conn, msg, 2LL * NSEC_PER_SEC);
-        xpc_release(msg);
-        xpc_connection_cancel(conn);
-        xpc_release(conn);
+        const auto release_reply = at_scope_end([&] {
+            if( reply != nullptr )
+                xpc_release(reply);
+        });
 
         CHECK_FALSE(timed_out);
         REQUIRE(reply != nullptr);
         CHECK(xpc_get_type(reply) == XPC_TYPE_ERROR);
-        xpc_release(reply);
     }
 }
 
