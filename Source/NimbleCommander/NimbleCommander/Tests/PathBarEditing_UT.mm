@@ -1526,8 +1526,8 @@ TEST_CASE(PREFIX "PanelController access probe denial reports ECANCELED when can
             return !panel.isDoingBackgroundLoading;
         };
 
-        auto bg_cancel = StartPathBarDirectoryChange(
-            panel, "/remote/denied", CompletionRecord::MakeCallback(post_cancel_bg_record));
+        auto bg_cancel =
+            StartPathBarDirectoryChange(panel, "/remote/denied", CompletionRecord::MakeCallback(post_cancel_bg_record));
         REQUIRE(bg_cancel != nullptr);
         REQUIRE(wait_worker_done());
         [panel CancelBackgroundOperations];
