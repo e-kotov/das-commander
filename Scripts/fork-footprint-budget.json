@@ -428,7 +428,7 @@
   "Source/VFSIcon/include/VFSIcon/WorkspaceIconsCacheImpl.h": 4,
   "Source/VFSIcon/source/ExtensionsWhitelistImpl.cpp": 37,
   "Source/VFSIcon/source/IconBuilderImpl.mm": 21,
-  "Source/VFSIcon/source/IconRepositoryImpl.mm": 164,
+  "Source/VFSIcon/source/IconRepositoryImpl.mm": 183,
   "Source/VFSIcon/source/IconRepositoryImplBase.mm": 58,
   "Source/VFSIcon/source/WorkspaceExtensionIconsCacheImpl.mm": 55,
   "Source/VFSIcon/source/WorkspaceIconsCacheImpl.mm": 26,
