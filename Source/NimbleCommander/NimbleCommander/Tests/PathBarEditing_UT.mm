@@ -139,10 +139,12 @@ private:
 class RaceTestVFSHost final : public VFSHost
 {
 public:
-    using FetchHandler = std::function<std::expected<VFSListingPtr, nc::Error>(
-        std::string_view, unsigned long, const VFSCancelChecker &)>;
-    using IncrementalHandler = std::function<std::expected<void, nc::Error>(
-        std::string_view, unsigned long, const VFSCancelChecker &, const DirectoryListingChunkHandler &)>;
+    using FetchHandler = std::function<
+        std::expected<VFSListingPtr, nc::Error>(std::string_view, unsigned long, const VFSCancelChecker &)>;
+    using IncrementalHandler = std::function<std::expected<void, nc::Error>(std::string_view,
+                                                                            unsigned long,
+                                                                            const VFSCancelChecker &,
+                                                                            const DirectoryListingChunkHandler &)>;
 
     RaceTestVFSHost() : VFSHost("", nullptr, "race_test") {}
 
@@ -160,11 +162,11 @@ public:
         return BuildTestListing(SharedPtr(), _path);
     }
 
-    std::expected<void, nc::Error> FetchDirectoryListingIncremental(
-        std::string_view _path,
-        unsigned long _flags,
-        const VFSCancelChecker &_cancel_checker,
-        const DirectoryListingChunkHandler &_on_chunk) override
+    std::expected<void, nc::Error>
+    FetchDirectoryListingIncremental(std::string_view _path,
+                                     unsigned long _flags,
+                                     const VFSCancelChecker &_cancel_checker,
+                                     const DirectoryListingChunkHandler &_on_chunk) override
     {
         if( on_incremental )
             return on_incremental(_path, _flags, _cancel_checker, _on_chunk);
@@ -192,9 +194,8 @@ public:
     }
 };
 
-std::expected<void, nc::Error> LoadInitialSyncDirectory(PanelController *_panel,
-                                                        const VFSHostPtr &_host,
-                                                        const std::string &_path)
+std::expected<void, nc::Error>
+LoadInitialSyncDirectory(PanelController *_panel, const VFSHostPtr &_host, const std::string &_path)
 {
     auto req = std::make_shared<DirectoryChangeRequest>();
     req->RequestedDirectory = _path;
@@ -1117,10 +1118,10 @@ TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fe
         REQUIRE(panel.dataGeneration == 1);
 
         const std::weak_ptr<RaceTestVFSHost> weak_host = host;
-        host->on_fetch = [gate, weak_host](std::string_view _path,
-                                           unsigned long /*_flags*/,
-                                           const VFSCancelChecker & /*_cancel_checker*/)
-            -> std::expected<VFSListingPtr, nc::Error> {
+        host->on_fetch =
+            [gate, weak_host](std::string_view _path,
+                              unsigned long /*_flags*/,
+                              const VFSCancelChecker & /*_cancel_checker*/) -> std::expected<VFSListingPtr, nc::Error> {
             gate->MarkEntered();
             (void)gate->WaitUntilReleased();
             return BuildTestListing(weak_host.lock(), _path);
@@ -1166,11 +1167,11 @@ TEST_CASE(PREFIX "PanelController cancel prevents already-queued first chunk fro
 
         const std::weak_ptr<RaceTestVFSHost> weak_host = host;
         host->on_incremental =
-            [gate, weak_host, &chunk_accepted](std::string_view _path,
-                                               unsigned long /*_flags*/,
-                                               const VFSCancelChecker & /*_cancel_checker*/,
-                                               const VFSHost::DirectoryListingChunkHandler &_on_chunk)
-            -> std::expected<void, nc::Error> {
+            [gate, weak_host, &chunk_accepted](
+                std::string_view _path,
+                unsigned long /*_flags*/,
+                const VFSCancelChecker & /*_cancel_checker*/,
+                const VFSHost::DirectoryListingChunkHandler &_on_chunk) -> std::expected<void, nc::Error> {
             chunk_accepted.store(_on_chunk(BuildTestListing(weak_host.lock(), _path)));
             gate->MarkEntered();
             (void)gate->WaitUntilReleased();
@@ -1217,15 +1218,14 @@ TEST_CASE(PREFIX "PanelController cancel during access probe skips fetch and rep
         REQUIRE(panel.dataGeneration == 1);
         host->fetch_calls.store(0);
 
-        access.on_has_access = [gate](PanelController * /*_panel*/,
-                                      const std::string &_directory_path,
-                                      VFSHost & /*_host*/) {
-            if( _directory_path == "/remote/gated" ) {
-                gate->MarkEntered();
-                (void)gate->WaitUntilReleased();
-            }
-            return true;
-        };
+        access.on_has_access =
+            [gate](PanelController * /*_panel*/, const std::string &_directory_path, VFSHost & /*_host*/) {
+                if( _directory_path == "/remote/gated" ) {
+                    gate->MarkEntered();
+                    (void)gate->WaitUntilReleased();
+                }
+                return true;
+            };
 
         auto cancel = StartPathBarDirectoryChange(panel, "/remote/gated", record.Callback());
         REQUIRE(cancel != nullptr);
@@ -1276,11 +1276,11 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
         req->LoadingResultCallback = record.Callback();
 
         const auto rc = [panel doGoToDirWithContext:req
-                                           sortMode:nc::panel::data::SortMode{}
-                                         hardFilter:nc::panel::data::HardFilter{}
-                                         softFilter:nc::panel::data::TextualFilter::NoFilter()
-                                    previousListing:nullptr
-                                    navigationEpoch:stale_epoch];
+            sortMode:nc::panel::data::SortMode {}
+            hardFilter:nc::panel::data::HardFilter {}
+            softFilter:nc::panel::data::TextualFilter::NoFilter()
+            previousListing:nullptr
+            navigationEpoch:stale_epoch];
         DrainMainQueueForTest();
 
         CHECK_FALSE(rc.has_value());
@@ -1320,10 +1320,11 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
             REQUIRE(panel.dataGeneration == 1);
 
             const std::weak_ptr<RaceTestVFSHost> weak_host = host;
-            host->on_fetch = [gate_a, weak_host, &b_fetch_calls](std::string_view _path,
-                                                                 unsigned long /*_flags*/,
-                                                                 const VFSCancelChecker & /*_cancel_checker*/)
-                -> std::expected<VFSListingPtr, nc::Error> {
+            host->on_fetch =
+                [gate_a, weak_host, &b_fetch_calls](
+                    std::string_view _path,
+                    unsigned long /*_flags*/,
+                    const VFSCancelChecker & /*_cancel_checker*/) -> std::expected<VFSListingPtr, nc::Error> {
                 if( _path == "/remote/a" ) {
                     gate_a->MarkEntered();
                     (void)gate_a->WaitUntilReleased();
@@ -1383,10 +1384,11 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
             REQUIRE(panel.dataGeneration == 1);
 
             const std::weak_ptr<RaceTestVFSHost> weak_host = host;
-            host->on_fetch = [gate_a, gate_b, weak_host](std::string_view _path,
-                                                         unsigned long /*_flags*/,
-                                                         const VFSCancelChecker & /*_cancel_checker*/)
-                -> std::expected<VFSListingPtr, nc::Error> {
+            host->on_fetch =
+                [gate_a, gate_b, weak_host](
+                    std::string_view _path,
+                    unsigned long /*_flags*/,
+                    const VFSCancelChecker & /*_cancel_checker*/) -> std::expected<VFSListingPtr, nc::Error> {
                 if( _path == "/remote/a" ) {
                     gate_a->MarkEntered();
                     (void)gate_a->WaitUntilReleased();
