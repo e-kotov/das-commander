@@ -43,8 +43,10 @@ VFSListingItem FindItem(const VFSListing &_listing, std::string_view _name)
     return {};
 }
 
-nc::config::ConfigImpl
-MakeTestConfig(std::string_view _defaults_json = R"({"filePanel":{"general":{"launchAppBundlesOnEnter":false}}})")
+constexpr std::string_view kDefaultTestConfigJSON =
+    R"({"filePanel":{"general":{"launchAppBundlesOnEnter":false,"archivesExtensionsWhitelist":"zip"}}})";
+
+nc::config::ConfigImpl MakeTestConfig(std::string_view _defaults_json = kDefaultTestConfigJSON)
 {
     return nc::config::ConfigImpl{_defaults_json, std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
 }

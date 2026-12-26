@@ -19,6 +19,7 @@
 #include "Helpers.h"
 #include <Utility/ObjCpp.h>
 #include <Utility/SystemInformation.h>
+#include <Utility/ExtensionLowercaseComparison.h>
 
 namespace nc::panel::actions {
 
@@ -215,13 +216,19 @@ GoIntoFolder::GoIntoFolder(bool _force_checking_for_archive, const nc::config::C
 {
 }
 
-static bool IsItemInArchivesWhitelist(const VFSListingItem &_item) noexcept
+static bool IsItemInArchivesWhitelist(const VFSListingItem &_item, const nc::config::Config *_config) noexcept
 {
     if( _item.IsDir() )
         return false;
 
     if( !_item.HasExtension() )
         return false;
+
+    if( _config ) {
+        const utility::ExtensionsLowercaseList archive_extensions(
+            _config->GetString("filePanel.general.archivesExtensionsWhitelist"));
+        return archive_extensions.contains(_item.Extension());
+    }
 
     return IsExtensionInArchivesWhitelist(_item.Extension());
 }
@@ -241,7 +248,7 @@ bool GoIntoFolder::Predicate(PanelController *_target) const
     if( m_ForceArchivesChecking )
         return true;
     else
-        return IsItemInArchivesWhitelist(item);
+        return IsItemInArchivesWhitelist(item, m_Config);
 }
 
 bool GoIntoFolder::ValidateMenuItem(PanelController *_target, NSMenuItem *_item) const
@@ -275,7 +282,7 @@ void GoIntoFolder::Perform(PanelController *_target, id /*_sender*/) const
         return;
     }
 
-    const auto eligible_to_check = m_ForceArchivesChecking || IsItemInArchivesWhitelist(item);
+    const auto eligible_to_check = m_ForceArchivesChecking || IsItemInArchivesWhitelist(item, m_Config);
     if( eligible_to_check ) {
 
         auto task = [item, _target](const std::function<bool()> &_cancelled) {
