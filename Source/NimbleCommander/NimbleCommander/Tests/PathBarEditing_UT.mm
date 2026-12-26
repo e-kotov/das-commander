@@ -41,7 +41,10 @@ using namespace nc::panel;
                                             hardFilter:(nc::panel::data::HardFilter)_hard_filter
                                             softFilter:(nc::panel::data::TextualFilter)_soft_filter
                                        previousListing:(const VFSListingPtr &)_previous_listing
-                                       navigationEpoch:(uint64_t)_epoch;
+                                       navigationEpoch:(uint64_t)_epoch
+                                              streamId:(unsigned long)_stream_id;
+- (void)waitForBackgroundLoading;
+- (unsigned long)currentStreamingLoadId;
 @end
 
 namespace {
@@ -1451,6 +1454,8 @@ TEST_CASE(PREFIX "PanelController access probe denial reports ECANCELED when can
     auto gate = std::make_shared<SyncGate>();
     auto cancelled_record = std::make_shared<CompletionRecord>();
     auto denied_record = std::make_shared<CompletionRecord>();
+    auto post_cancel_bg_record = std::make_shared<CompletionRecord>();
+    auto post_cancel_epoch_record = std::make_shared<CompletionRecord>();
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
@@ -1512,6 +1517,41 @@ TEST_CASE(PREFIX "PanelController access probe denial reports ECANCELED when can
         CHECK(denied_record->called.load());
         CHECK_FALSE(denied_record->ok.load());
         CHECK(denied_record->error_code.load() == EPERM);
+
+        // CancelBackgroundOperations after denial is queued (before main-queue delivery) delivers ECANCELED.
+        auto wait_worker_done = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while( panel.isDoingBackgroundLoading && std::chrono::steady_clock::now() < deadline )
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return !panel.isDoingBackgroundLoading;
+        };
+
+        auto bg_cancel = StartPathBarDirectoryChange(
+            panel, "/remote/denied", CompletionRecord::MakeCallback(post_cancel_bg_record));
+        REQUIRE(bg_cancel != nullptr);
+        REQUIRE(wait_worker_done());
+        [panel CancelBackgroundOperations];
+        DrainMainQueueForTest();
+
+        CHECK(host->fetch_calls.load() == 0);
+        CHECK(panel.currentDirectoryPath == "/remote/start/");
+        CHECK(post_cancel_bg_record->called.load());
+        CHECK_FALSE(post_cancel_bg_record->ok.load());
+        CHECK(post_cancel_bg_record->error_code.load() == ECANCELED);
+
+        // cancelDirectoryChangeWithEpoch: after denial is queued (before main-queue delivery) delivers ECANCELED.
+        auto epoch_cancel = StartPathBarDirectoryChange(
+            panel, "/remote/denied", CompletionRecord::MakeCallback(post_cancel_epoch_record));
+        REQUIRE(epoch_cancel != nullptr);
+        REQUIRE(wait_worker_done());
+        epoch_cancel();
+        DrainMainQueueForTest();
+
+        CHECK(host->fetch_calls.load() == 0);
+        CHECK(panel.currentDirectoryPath == "/remote/start/");
+        CHECK(post_cancel_epoch_record->called.load());
+        CHECK_FALSE(post_cancel_epoch_record->ok.load());
+        CHECK(post_cancel_epoch_record->error_code.load() == ECANCELED);
     }
 }
 
@@ -1554,7 +1594,8 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
             hardFilter:nc::panel::data::HardFilter {}
             softFilter:nc::panel::data::TextualFilter::NoFilter()
             previousListing:nullptr
-            navigationEpoch:stale_epoch];
+            navigationEpoch:stale_epoch
+            streamId:[panel currentStreamingLoadId]];
         DrainMainQueueForTest();
 
         CHECK_FALSE(rc.has_value());

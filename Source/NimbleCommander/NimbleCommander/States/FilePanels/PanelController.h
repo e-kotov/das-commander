@@ -241,9 +241,6 @@ using ContextMenuProvider =
 // Returns true if cancelled on the main queue, false otherwise (including epoch 0 or mismatch).
 - (bool)cancelDirectoryChangeWithEpoch:(uint64_t)_epoch;
 
-// Synchronously waits until the directory loading queue is dry.
-- (void)waitForBackgroundLoading;
-
 /**
  * Flat view lists every file and directory underneath the current directory, recursively, in a
  * single listing. It is only available on top of a regular directory listing; leaving it reloads

@@ -1946,14 +1946,19 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                                         softFilter:(data::TextualFilter)_soft_filter
                                    previousListing:(const VFSListingPtr &)_previous_listing
                                    navigationEpoch:(uint64_t)_epoch
+                                          streamId:(unsigned long)_stream_id
 {
     assert(_request != nullptr);
     assert(_request->VFS != nullptr);
     Log::Debug("[PanelController doGoToDirWithContext] was called with {}", *_request);
 
     try {
-        const auto is_epoch_stale = [self, _epoch] { return m_NavigationEpoch.load() != _epoch; };
-        if( is_epoch_stale() || m_DirectoryLoadingQ.IsStopped() ) {
+        const unsigned long stream_id = _stream_id;
+        const auto is_cancelled = [self, _epoch, stream_id] {
+            return m_NavigationEpoch.load() != _epoch || m_StreamingLoadId.load() != stream_id ||
+                   m_DirectoryLoadingQ.IsStopped();
+        };
+        if( is_cancelled() ) {
             const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, ECANCELED});
             if( _request->LoadingResultCallback )
                 dispatch_or_run_in_main_queue([callback = _request->LoadingResultCallback, err] { callback(err); });
@@ -1961,19 +1966,20 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         }
 
         if( ![self probeDirectoryAccessForRequest:*_request] ) {
-            const bool cancelled = is_epoch_stale() || m_DirectoryLoadingQ.IsStopped();
+            const bool cancelled = is_cancelled();
             const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, cancelled ? ECANCELED : EPERM});
             if( _request->LoadingResultCallback )
-                dispatch_or_run_in_main_queue([self, callback = _request->LoadingResultCallback, err, _epoch] {
-                    if( m_NavigationEpoch.load() != _epoch )
-                        callback(std::unexpected(Error{Error::POSIX, ECANCELED}));
-                    else
-                        callback(err);
-                });
+                dispatch_or_run_in_main_queue(
+                    [self, callback = _request->LoadingResultCallback, err, _epoch, stream_id] {
+                        if( m_NavigationEpoch.load() != _epoch || m_StreamingLoadId.load() != stream_id )
+                            callback(std::unexpected(Error{Error::POSIX, ECANCELED}));
+                        else
+                            callback(err);
+                    });
             return err;
         }
 
-        if( is_epoch_stale() || m_DirectoryLoadingQ.IsStopped() ) {
+        if( is_cancelled() ) {
             const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, ECANCELED});
             if( _request->LoadingResultCallback )
                 dispatch_or_run_in_main_queue([callback = _request->LoadingResultCallback, err] { callback(err); });
@@ -1982,7 +1988,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
         auto directory = _request->RequestedDirectory;
         auto &vfs = *_request->VFS;
-        const auto canceller = VFSCancelChecker([&] { return m_DirectoryLoadingQ.IsStopped() || is_epoch_stale(); });
+        const auto canceller = VFSCancelChecker([&] { return is_cancelled(); });
 
         const unsigned long fetch_flags = m_VFSFetchingFlags;
 
@@ -1991,7 +1997,6 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         // every following chunk extends the same model in place. This is what keeps the scroll
         // position and the focused item intact while a huge directory is being read - the view
         // never sees a second, different listing.
-        const unsigned long stream_id = m_StreamingLoadId.fetch_add(1) + 1;
         auto is_first_chunk = std::make_shared<bool>(true);
         auto saw_first_chunk = std::make_shared<bool>(false);
         auto first_chunk_installed = std::make_shared<bool>(false);
@@ -2286,7 +2291,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                     [self setListingIncomplete:true];
             });
         }
-        if( m_NavigationEpoch.load() != _epoch )
+        if( m_NavigationEpoch.load() != _epoch || m_StreamingLoadId.load() != stream_id )
             final_result = std::unexpected(Error{Error::POSIX, ECANCELED});
         if( _request->LoadingResultCallback )
             dispatch_or_run_in_main_queue([self,
@@ -2344,7 +2349,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
     if( !_request->PerformAsynchronous ) {
         assert(dispatch_is_main_queue());
-        m_StreamingLoadId.fetch_add(1);
+        const unsigned long stream_id = m_StreamingLoadId.fetch_add(1) + 1;
         m_DirectoryLoadingQ.Stop();
         m_DirectoryLoadingQ.Wait();
         if( m_PendingDirectoryChangeRequest && m_PendingDirectoryChangeRequest->LoadingResultCallback ) {
@@ -2358,7 +2363,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                                                                   hardFilter:hard_filtering
                                                                   softFilter:soft_filtering
                                                              previousListing:m_Data.ListingPtr()
-                                                             navigationEpoch:epoch];
+                                                             navigationEpoch:epoch
+                                                                    streamId:stream_id];
         return result;
     }
     else {
@@ -2381,6 +2387,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         }
         m_PendingDirectoryChangeRequest.reset();
         m_PendingLoadingTask = nullptr;
+        const unsigned long stream_id = m_StreamingLoadId.fetch_add(1) + 1;
         const VFSListingPtr previous_listing = m_Data.ListingPtr();
         m_DirectoryLoadingQ.Run([=] {
             [self doGoToDirWithContext:_request
@@ -2388,7 +2395,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                             hardFilter:hard_filtering
                             softFilter:soft_filtering
                        previousListing:previous_listing
-                       navigationEpoch:epoch];
+                       navigationEpoch:epoch
+                              streamId:stream_id];
         });
         return {};
     }
@@ -2426,9 +2434,17 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     return true;
 }
 
+// Test-only helper: must not be called on the main thread when a real SandboxManager prompt
+// may synchronously dispatch to the main queue.
 - (void)waitForBackgroundLoading
 {
     m_DirectoryLoadingQ.Wait();
+}
+
+// Test-only helper exposing the current streaming load ID.
+- (unsigned long)currentStreamingLoadId
+{
+    return m_StreamingLoadId.load();
 }
 
 - (bool)listingIncomplete
