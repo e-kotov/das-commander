@@ -2,7 +2,6 @@
 #include "ShellTask.h"
 #include "Log.h"
 #include "ShellTaskExitTail.h"
-#include <Base/CloseFrom.h>
 #include <Base/CommonPaths.h>
 #include <Base/algo.h>
 #include <Base/dispatch_cpp.h>
@@ -12,6 +11,7 @@
 #include <Utility/PathManip.h>
 #include <Utility/SystemInformation.h>
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -36,6 +36,8 @@
 #include <unistd.h>
 #include <vector>
 
+extern char **environ;
+
 namespace nc::term {
 
 static const int g_PromptPipe = 20;
@@ -47,8 +49,48 @@ static char *g_ZSHParams[3] = {const_cast<char *>("-Z"), const_cast<char *>("-g"
 static char *g_TCSH[2] = {const_cast<char *>("tcsh"), nullptr};
 static char **g_ShellParams[3] = {g_BashParams, g_ZSHParams, g_TCSH};
 
-static char g_BashHistControlEnv[] = "HISTCONTROL=ignorespace";
 static const char *g_ZSHHistControlCmd = "setopt HIST_IGNORE_SPACE\n";
+
+static std::vector<std::string> BuildChildEnvEntries(std::span<const std::pair<std::string, std::string>> _base_env,
+                                                     std::span<const std::pair<std::string, std::string>> _custom_env,
+                                                     bool _add_bash_hist_control)
+{
+    std::vector<std::string> entries;
+    auto set_entry = [&entries](std::string_view _key, std::string_view _value) {
+        if( _key.empty() || _key.contains('=') )
+            return;
+        std::string entry;
+        entry.reserve(_key.size() + 1 + _value.size());
+        entry.append(_key);
+        entry.push_back('=');
+        entry.append(_value);
+        for( auto &existing : entries ) {
+            if( existing.size() > _key.size() && existing[_key.size()] == '=' &&
+                std::string_view{existing}.starts_with(_key) ) {
+                existing = std::move(entry);
+                return;
+            }
+        }
+        entries.push_back(std::move(entry));
+    };
+
+    if( environ != nullptr ) {
+        for( char *const *p = environ; *p != nullptr; ++p ) {
+            const std::string_view raw{*p};
+            if( const auto eq = raw.find('='); eq != std::string_view::npos )
+                set_entry(raw.substr(0, eq), raw.substr(eq + 1));
+            else
+                entries.emplace_back(raw);
+        }
+    }
+    for( const auto &[key, value] : _base_env )
+        set_entry(key, value);
+    for( const auto &[key, value] : _custom_env )
+        set_entry(key, value);
+    if( _add_bash_hist_control )
+        set_entry("HISTCONTROL", "ignorespace");
+    return entries;
+}
 
 static bool IsDirectoryAvailableForBrowsing(const char *_path) noexcept;
 static bool IsDirectoryAvailableForBrowsing(const std::string &_path) noexcept;
@@ -437,6 +479,39 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     Log::Debug("cwd_pipe: {}, {}", I->cwd_pipe[0], I->cwd_pipe[1]);
     Log::Debug("semaphore_pipe: {}, {}", I->semaphore_pipe[0], I->semaphore_pipe[1]);
 
+    // Pre-build child argv, envp, paths, and FD-list buffer before fork() so the child does no
+    // heap allocation, libc locking, or C++ runtime calls between fork() and execve().
+    const char *const work_dir_cstr = I->cwd.c_str();
+    const char *const shell_path_cstr = I->shell_resolved_path.c_str();
+    const auto child_term_sx = static_cast<unsigned short>(I->term_sx);
+    const auto child_term_sy = static_cast<unsigned short>(I->term_sy);
+    const int child_cwd_write_fd = I->cwd_pipe[1];
+    const int child_sema_read_fd = I->semaphore_pipe[0];
+    const bool child_remap_pipes = I->shell_type != ShellType::TCSH;
+
+    std::vector<char *> custom_argv_storage;
+    char *const *shell_argv = g_ShellParams[static_cast<int>(I->shell_type)];
+    if( !I->custom_shell_args.empty() ) {
+        custom_argv_storage.reserve(I->custom_shell_args.size() + 1);
+        for( const auto &arg : I->custom_shell_args )
+            custom_argv_storage.push_back(const_cast<char *>(arg.c_str()));
+        custom_argv_storage.push_back(nullptr);
+        shell_argv = custom_argv_storage.data();
+    }
+
+    auto child_env_entries = BuildChildEnvEntries(env, I->custom_env_vars, I->shell_type == ShellType::Bash);
+    std::vector<char *> child_envp;
+    child_envp.reserve(child_env_entries.size() + 1);
+    for( auto &entry : child_env_entries )
+        child_envp.push_back(entry.data());
+    child_envp.push_back(nullptr);
+
+    const long max_fd = sysconf(_SC_OPEN_MAX);
+    const int fd_list_bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nullptr, 0);
+    const size_t fd_buf_count =
+        fd_list_bytes > 0 ? (static_cast<size_t>(fd_list_bytes) / sizeof(proc_fdinfo)) + 64 : 256;
+    std::vector<proc_fdinfo> child_fd_buf(fd_buf_count);
+
     // Create the child process
     const auto fork_rc = fork();
     if( fork_rc < 0 ) {
@@ -521,82 +596,86 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         return true;
     }
     else { // fork_rc == 0
-        // slave/child
+        // slave/child - async-signal-safe calls only (no allocations, libc locks, or exit()).
         SetupTermios(slave_fd);
-        SetTermWindow(slave_fd, static_cast<unsigned short>(I->term_sx), static_cast<unsigned short>(I->term_sy));
+        SetTermWindow(slave_fd, child_term_sx, child_term_sy);
         SetupHandlesAndSID(slave_fd);
 
-        chdir(_work_dir.generic_string().c_str());
+        chdir(work_dir_cstr);
 
-        // put basic environment stuff
-        SetEnv(env);
-
-        // put custom variables if any
-        SetEnv(I->custom_env_vars);
-
-        if( I->shell_type != ShellType::TCSH ) {
+        if( child_remap_pipes ) {
             // setup piping for CWD prompt
             // using FDs g_PromptPipe/g_SemaphorePipe because Bash is closing fds [3,20) upon
             // opening in logon mode (our case)
 
             // This remapping has to be done "atomically" respecting that FDs can clobber each other
-            if( I->cwd_pipe[1] != g_PromptPipe &&       //
-                I->cwd_pipe[1] != g_SemaphorePipe &&    //
-                I->semaphore_pipe[0] != g_PromptPipe && //
-                I->semaphore_pipe[0] != g_SemaphorePipe ) {
+            if( child_cwd_write_fd != g_PromptPipe &&       //
+                child_cwd_write_fd != g_SemaphorePipe &&    //
+                child_sema_read_fd != g_PromptPipe &&       //
+                child_sema_read_fd != g_SemaphorePipe ) {
                 // Common/sane case: both FDs are different from each other and from the target ones, just dup2 them
-                if( dup2(I->cwd_pipe[1], g_PromptPipe) != g_PromptPipe )
-                    exit(-1);
+                if( dup2(child_cwd_write_fd, g_PromptPipe) != g_PromptPipe )
+                    _exit(-1);
 
-                if( dup2(I->semaphore_pipe[0], g_SemaphorePipe) != g_SemaphorePipe )
-                    exit(-1);
+                if( dup2(child_sema_read_fd, g_SemaphorePipe) != g_SemaphorePipe )
+                    _exit(-1);
             }
-            else if( I->cwd_pipe[1] == g_PromptPipe ) {
+            else if( child_cwd_write_fd == g_PromptPipe ) {
                 // Lucky case: the cwd_pipe write end is already at the target fd, just need to dup2 the semaphore_pipe
-                if( dup2(I->semaphore_pipe[0], g_SemaphorePipe) != g_SemaphorePipe ) // safe if equal
-                    exit(-1);
+                if( dup2(child_sema_read_fd, g_SemaphorePipe) != g_SemaphorePipe ) // safe if equal
+                    _exit(-1);
             }
-            else if( I->semaphore_pipe[0] == g_SemaphorePipe ) {
+            else if( child_sema_read_fd == g_SemaphorePipe ) {
                 // Lucky case: the semaphore_pipe read end is already at the target fd, just need to dup2 the cwd_pipe
-                if( dup2(I->cwd_pipe[1], g_PromptPipe) != g_PromptPipe ) // safe if equal
-                    exit(-1);
+                if( dup2(child_cwd_write_fd, g_PromptPipe) != g_PromptPipe ) // safe if equal
+                    _exit(-1);
             }
-            else if( I->cwd_pipe[1] == g_SemaphorePipe ) {
+            else if( child_cwd_write_fd == g_SemaphorePipe ) {
                 // Unlucky case: the cwd_pipe write end is at the other target fd, need to move it somewhere else first
-                const int tmp_cwd_pipe_fd = dup(I->cwd_pipe[1]);
+                const int tmp_cwd_pipe_fd = dup(child_cwd_write_fd);
                 if( tmp_cwd_pipe_fd < 0 )
-                    exit(-1);
-                if( dup2(I->semaphore_pipe[0], g_SemaphorePipe) != g_SemaphorePipe )
-                    exit(-1);
+                    _exit(-1);
+                if( dup2(child_sema_read_fd, g_SemaphorePipe) != g_SemaphorePipe )
+                    _exit(-1);
                 if( dup2(tmp_cwd_pipe_fd, g_PromptPipe) != g_PromptPipe )
-                    exit(-1);
+                    _exit(-1);
             }
-            else /* if( I->semaphore_pipe[0] == g_PromptPipe  ) */ {
+            else /* if( child_sema_read_fd == g_PromptPipe ) */ {
                 // Unlucky case: the semaphore_pipe read end is at the other target fd, need to move it somewhere else
                 // first
-                const int tmp_semaphore_pipe_fd = dup(I->semaphore_pipe[0]);
+                const int tmp_semaphore_pipe_fd = dup(child_sema_read_fd);
                 if( tmp_semaphore_pipe_fd < 0 )
-                    exit(-1);
-                if( dup2(I->cwd_pipe[1], g_PromptPipe) != g_PromptPipe )
-                    exit(-1);
+                    _exit(-1);
+                if( dup2(child_cwd_write_fd, g_PromptPipe) != g_PromptPipe )
+                    _exit(-1);
                 if( dup2(tmp_semaphore_pipe_fd, g_SemaphorePipe) != g_SemaphorePipe )
-                    exit(-1);
+                    _exit(-1);
             }
-        }
-
-        if( I->shell_type == ShellType::Bash ) {
-            // say BASH to not put into history any commands starting with space character
-            putenv(g_BashHistControlEnv);
         }
 
         // close all file descriptors except [0], [1], [2] and [g_PromptPipe][g_SemaphorePipe]
-        nc::base::CloseFromExcept(3, std::array<int, 2>{g_PromptPipe, g_SemaphorePipe});
+        const int buf_bytes = static_cast<int>(child_fd_buf.size() * sizeof(proc_fdinfo));
+        const int list_rc = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, child_fd_buf.data(), buf_bytes);
+        if( list_rc >= 0 && list_rc < buf_bytes && (static_cast<size_t>(list_rc) % sizeof(proc_fdinfo)) == 0 ) {
+            const size_t count = static_cast<size_t>(list_rc) / sizeof(proc_fdinfo);
+            for( size_t i = 0; i < count; ++i ) {
+                const int fd = child_fd_buf[i].proc_fd;
+                if( fd >= 3 && fd != g_PromptPipe && fd != g_SemaphorePipe )
+                    close(fd);
+            }
+        }
+        else {
+            for( long fd = 3; fd < max_fd; ++fd ) {
+                if( fd != g_PromptPipe && fd != g_SemaphorePipe )
+                    close(static_cast<int>(fd));
+            }
+        }
 
         // execution of the program
-        execv(I->shell_resolved_path.c_str(), BuildShellArgs());
+        execve(shell_path_cstr, shell_argv, child_envp.data());
 
         // we never get here in normal condition
-        exit(-1);
+        _exit(-1);
     }
 }
 
@@ -1542,27 +1621,6 @@ void ShellTask::AddCustomShellArgument(std::string_view argument)
     if( argument.empty() )
         return;
     I->custom_shell_args.emplace_back(argument);
-}
-
-char **ShellTask::BuildShellArgs() const
-{
-    if( I->shell_type == ShellType::Unknown )
-        return nullptr;
-
-    const auto &custom_args = I->custom_shell_args;
-
-    if( !custom_args.empty() ) {
-        // Feed the custom arguments
-        char **args = new char *[custom_args.size() + 1];
-        for( size_t i = 0; i != custom_args.size(); ++i )
-            args[i] = strdup(custom_args[i].c_str());
-        args[custom_args.size()] = nullptr;
-        return args;
-    }
-    else {
-        // Feed the built-in ones
-        return g_ShellParams[static_cast<int>(I->shell_type)];
-    }
 }
 
 ShellTask::ShellType ShellTask::GetShellType() const

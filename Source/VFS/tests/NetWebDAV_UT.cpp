@@ -5,6 +5,7 @@
 #include "../source/NetWebDAV/Internal.h"
 #include "../source/NetWebDAV/ReadBuffer.h"
 #include "../source/NetWebDAV/WriteBuffer.h"
+#include <algorithm>
 #include <cstring>
 #include <set>
 #include <string>

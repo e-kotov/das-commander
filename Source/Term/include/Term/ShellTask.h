@@ -204,7 +204,6 @@ public:
     [[nodiscard]] ShellType GetShellType() const;
 
 private:
-    [[nodiscard]] char **BuildShellArgs() const;
     [[nodiscard]] std::string ComposePromptCommand() const;
     struct Impl;
     std::unique_ptr<Impl> I;
