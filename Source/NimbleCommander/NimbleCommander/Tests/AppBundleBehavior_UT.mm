@@ -13,6 +13,7 @@
 #include <Utility/NativeFSManagerImpl.h>
 #include <VFS/Native.h>
 #include <VFS/VFSListingInput.h>
+#include <chrono>
 #include <dirent.h>
 #include <fstream>
 #include <memory>
@@ -46,6 +47,17 @@ nc::config::ConfigImpl
 MakeTestConfig(std::string_view _defaults_json = R"({"filePanel":{"general":{"launchAppBundlesOnEnter":false}}})")
 {
     return nc::config::ConfigImpl{_defaults_json, std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
+}
+
+void DrainMainQueueForTest()
+{
+    __block bool reached = false;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      reached = true;
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while( !reached && std::chrono::steady_clock::now() < deadline )
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
 }
 
 } // namespace
@@ -157,33 +169,37 @@ TEST_CASE("AppBundleBehavior Show Package Contents menu eligibility and wiring")
 TEST_CASE("AppBundleBehavior settings switch syncs config and is discoverable in Settings search")
 {
     auto config = MakeTestConfig();
-    NCAppBundleLaunchSwitch *const controller = [[NCAppBundleLaunchSwitch alloc] initWithConfig:config];
-    NSSwitch *const sw = controller.launchSwitch;
-    REQUIRE(sw != nil);
-    CHECK(sw.state == NSControlStateValueOff);
+    @autoreleasepool {
+        NCAppBundleLaunchSwitch *const controller = [[NCAppBundleLaunchSwitch alloc] initWithConfig:config];
+        NSSwitch *const sw = controller.launchSwitch;
+        REQUIRE(sw != nil);
+        CHECK(sw.state == NSControlStateValueOff);
 
-    sw.state = NSControlStateValueOn;
-    [sw sendAction:sw.action to:sw.target];
-    CHECK(config.GetBool(kConfigLaunchAppBundlesOnEnter));
+        sw.state = NSControlStateValueOn;
+        [sw sendAction:sw.action to:sw.target];
+        CHECK(config.GetBool(kConfigLaunchAppBundlesOnEnter));
 
-    sw.state = NSControlStateValueOff;
-    [sw sendAction:sw.action to:sw.target];
-    CHECK_FALSE(config.GetBool(kConfigLaunchAppBundlesOnEnter));
+        sw.state = NSControlStateValueOff;
+        [sw sendAction:sw.action to:sw.target];
+        CHECK_FALSE(config.GetBool(kConfigLaunchAppBundlesOnEnter));
 
-    NSView *const legacy = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 400.)];
-    NSView *const pane = NCModernizeGeneralPaneView(legacy, nil, nil, sw);
-    NSArray<NCSettingsSearchEntry *> *const entries =
-        [NCSettingsSearch entriesForPaneView:pane identifier:@"PreferencesWindowGeneralTab" title:@"General"];
+        NSView *const legacy = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 400.)];
+        NSView *const pane = NCModernizeGeneralPaneView(legacy, nil, nil, sw);
+        NSArray<NCSettingsSearchEntry *> *const entries =
+            [NCSettingsSearch entriesForPaneView:pane identifier:@"PreferencesWindowGeneralTab" title:@"General"];
 
-    bool found = false;
-    for( NCSettingsSearchEntry *entry in entries ) {
-        if( [entry.title isEqualToString:@"Open .app bundles on Enter"] ) {
-            found = true;
-            CHECK([entry.breadcrumb isEqualToString:@"General › Applications"]);
-            break;
+        bool found = false;
+        for( NCSettingsSearchEntry *entry in entries ) {
+            if( [entry.title isEqualToString:@"Open .app bundles on Enter"] ) {
+                found = true;
+                CHECK([entry.breadcrumb isEqualToString:@"General › Applications"]);
+                break;
+            }
         }
+        CHECK(found);
+        [controller invalidate];
     }
-    CHECK(found);
+    DrainMainQueueForTest();
 }
 
 @interface NCEnterTestPanelViewStub : NSObject
@@ -232,45 +248,48 @@ TEST_CASE("AppBundleBehavior Enter launches exact focused .app instead of marked
         void Perform(PanelController *, id) const override { ++calls; }
     };
 
-    NCEnterTestPanelViewStub *const view = [[NCEnterTestPanelViewStub alloc] init];
-    NCEnterTestPanelControllerStub *const controller = [[NCEnterTestPanelControllerStub alloc] init];
-    controller.view = view;
-    controller.selectedEntriesOrFocusedEntryWithDotDot = std::vector<VFSListingItem>{app_b};
-    PanelController *const panel = reinterpret_cast<PanelController *>(controller);
-
     auto config = MakeTestConfig();
     config.Set(kConfigLaunchAppBundlesOnEnter, true);
 
     RecordingOpenFilesAction open_files_action;
     std::vector<std::string> launched_paths;
-    const nc::panel::actions::Enter enter{
-        open_files_action,
-        [&](const VFSListingItem &_item, PanelController *_target) {
-            CHECK(_target == panel);
-            launched_paths.emplace_back(_item.Path());
-        },
-        config,
-    };
+    @autoreleasepool {
+        NCEnterTestPanelViewStub *const view = [[NCEnterTestPanelViewStub alloc] init];
+        NCEnterTestPanelControllerStub *const controller = [[NCEnterTestPanelControllerStub alloc] init];
+        controller.view = view;
+        controller.selectedEntriesOrFocusedEntryWithDotDot = std::vector<VFSListingItem>{app_b};
+        PanelController *const panel = reinterpret_cast<PanelController *>(controller);
 
-    // Setting ON + focused unmarked A.app (while B.app is marked): launch ONLY A.app.
-    view.item = app_a;
-    enter.Perform(panel, nil);
-    REQUIRE(launched_paths.size() == 1);
-    CHECK(launched_paths.front() == app_a.Path());
-    CHECK(open_files_action.calls == 0);
-    CHECK(controller.lastRequestedDirectory.empty());
+        const nc::panel::actions::Enter enter{
+            open_files_action,
+            [&](const VFSListingItem &_item, PanelController *_target) {
+                CHECK(_target == panel);
+                launched_paths.emplace_back(_item.Path());
+            },
+            config,
+        };
 
-    // Setting ON + focused regular file: delegate to open_files_action.
-    launched_paths.clear();
-    view.item = file_item;
-    enter.Perform(panel, nil);
-    CHECK(launched_paths.empty());
-    CHECK(open_files_action.calls == 1);
-    CHECK(controller.lastRequestedDirectory.empty());
+        // Setting ON + focused unmarked A.app (while B.app is marked): launch ONLY A.app.
+        view.item = app_a;
+        enter.Perform(panel, nil);
+        REQUIRE(launched_paths.size() == 1);
+        CHECK(launched_paths.front() == app_a.Path());
+        CHECK(open_files_action.calls == 0);
+        CHECK(controller.lastRequestedDirectory.empty());
 
-    // Setting OFF + focused A.app: GoIntoFolder::Predicate returns true.
-    config.Set(kConfigLaunchAppBundlesOnEnter, false);
-    view.item = app_a;
-    const nc::panel::actions::GoIntoFolder go_into{false, &config};
-    CHECK(go_into.Predicate(panel));
+        // Setting ON + focused regular file: delegate to open_files_action.
+        launched_paths.clear();
+        view.item = file_item;
+        enter.Perform(panel, nil);
+        CHECK(launched_paths.empty());
+        CHECK(open_files_action.calls == 1);
+        CHECK(controller.lastRequestedDirectory.empty());
+
+        // Setting OFF + focused A.app: GoIntoFolder::Predicate returns true.
+        config.Set(kConfigLaunchAppBundlesOnEnter, false);
+        view.item = app_a;
+        const nc::panel::actions::GoIntoFolder go_into{false, &config};
+        CHECK(go_into.Predicate(panel));
+    }
+    DrainMainQueueForTest();
 }

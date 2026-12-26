@@ -48,6 +48,7 @@ void ShowPackageContentsInPanel(PanelController *_panel, const VFSListingItem &_
 
 - (instancetype)initWithConfig:(nc::config::Config &)_config;
 - (void)refresh;
+- (void)invalidate;
 
 @end
 

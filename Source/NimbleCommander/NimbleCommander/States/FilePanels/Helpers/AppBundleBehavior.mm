@@ -94,7 +94,14 @@ void ShowPackageContentsInPanel(PanelController *_panel, const VFSListingItem &_
 
 - (void)dealloc
 {
+    [self invalidate];
+}
+
+- (void)invalidate
+{
     m_Token = {};
+    m_Config = nullptr;
+    m_Switch.target = nil;
 }
 
 - (NSSwitch *)launchSwitch
