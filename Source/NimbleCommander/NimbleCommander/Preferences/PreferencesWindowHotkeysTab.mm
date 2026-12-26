@@ -14,6 +14,7 @@
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <ranges>
 #include <any>

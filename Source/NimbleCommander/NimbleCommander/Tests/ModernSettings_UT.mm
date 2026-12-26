@@ -57,6 +57,22 @@ std::vector<std::string> EntryTitles(NSArray<NCSettingsSearchEntry *> *_entries)
     return titles;
 }
 
+NSTableView *FindTableView(NSView *_root)
+{
+    if( _root == nil )
+        return nil;
+    if( [_root isKindOfClass:NSScrollView.class] ) {
+        if( auto *const doc = static_cast<NSScrollView *>(_root).documentView; [doc isKindOfClass:NSTableView.class] ) {
+            return static_cast<NSTableView *>(doc);
+        }
+    }
+    for( NSView *sub in _root.subviews ) {
+        if( NSTableView *const found = FindTableView(sub) )
+            return found;
+    }
+    return nil;
+}
+
 } // namespace
 
 TEST_CASE(PREFIX "NCSettingsSwitchFromCheckbox migrates Cocoa bindings and target/action")
@@ -420,91 +436,87 @@ TEST_CASE(PREFIX "NCSettingsAddMasterDetailFooterButton adds a button below the 
 TEST_CASE(PREFIX "HotkeysTab resolves live Settings navigation shortcuts and keeps hidden close_window")
 {
     [NSApplication sharedApplication];
-    NSMenu *const previous_menu = NSApp.mainMenu;
-    const auto restore_menu = at_scope_end([&] { NSApp.mainMenu = previous_menu; });
-
-    NSMenu *const menu = [[NSMenu alloc] initWithTitle:@"Main"];
-    NSMenuItem *const file_root = [[NSMenuItem alloc] initWithTitle:@"File" action:nil keyEquivalent:@""];
-    NSMenu *const file_menu = [[NSMenu alloc] initWithTitle:@"File"];
-    NSMenuItem *const close_window_item = [[NSMenuItem alloc] initWithTitle:@"Close Window"
-                                                                     action:@selector(performClose:)
-                                                              keyEquivalent:@"W"];
-    close_window_item.tag = 11'041; // menu.file.close_window
-    close_window_item.hidden = YES;
-    [file_menu addItem:close_window_item];
-    file_root.submenu = file_menu;
-    [menu addItem:file_root];
-    NSApp.mainMenu = menu;
-
     nc::config::ConfigImpl cfg{R"({
         "hotkeyOverrides_v1": {},
         "externalTools": {"tools_v1": []}
     })",
                                std::make_shared<nc::config::NonPersistentOverwritesStorage>("")};
-    nc::panel::ExternalToolsStorage tools{cfg, "externalTools.tools_v1"};
+    nc::panel::ExternalToolsStorage tools{"externalTools.tools_v1", cfg};
     nc::core::ActionsShortcutsManager shortcuts{
         nc::bootstrap::g_ActionsTags, nc::bootstrap::g_DefaultActionShortcuts, cfg};
 
-    PreferencesWindowHotkeysTab *const tab = [[PreferencesWindowHotkeysTab alloc]
-           initWithToolsStorage:[&]() -> nc::panel::ExternalToolsStorage & { return tools; }
-        actionsShortcutsManager:shortcuts];
-    REQUIRE(tab.view != nil);
-    REQUIRE([tab.view isKindOfClass:NSView.class]);
+    @autoreleasepool {
+        NSMenu *const previous_menu = NSApp.mainMenu;
+        const auto restore_menu = at_scope_end([&] { NSApp.mainMenu = previous_menu; });
 
-    const auto make_key = [](NSString *_chars, unsigned short _code, NSEventModifierFlags _mods) {
-        return [NSEvent keyEventWithType:NSEventTypeKeyDown
-                                location:NSZeroPoint
-                           modifierFlags:_mods
-                               timestamp:0
-                            windowNumber:0
-                                 context:nil
-                              characters:_chars
-             charactersIgnoringModifiers:_chars
-                               isARepeat:NO
-                                 keyCode:_code];
-    };
+        NSMenu *const menu = [[NSMenu alloc] initWithTitle:@"Main"];
+        NSMenuItem *const file_root = [[NSMenuItem alloc] initWithTitle:@"File" action:nil keyEquivalent:@""];
+        NSMenu *const file_menu = [[NSMenu alloc] initWithTitle:@"File"];
+        NSMenuItem *const close_window_item = [[NSMenuItem alloc] initWithTitle:@"Close Window"
+                                                                         action:@selector(performClose:)
+                                                                  keyEquivalent:@"W"];
+        close_window_item.tag = 11'041; // menu.file.close_window
+        close_window_item.hidden = YES;
+        [file_menu addItem:close_window_item];
+        file_root.submenu = file_menu;
+        [menu addItem:file_root];
+        NSApp.mainMenu = menu;
 
-    // Default Cmd+F -> find (1), Cmd+[ -> back (2), Cmd+] -> forward (3)
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
-                                                                  nc::base::keycodes::kVK_ANSI_F,
-                                                                  NSEventModifierFlagCommand)] intValue] == 1);
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"[",
-                                                                  nc::base::keycodes::kVK_ANSI_LeftBracket,
-                                                                  NSEventModifierFlagCommand)] intValue] == 2);
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"]",
-                                                                  nc::base::keycodes::kVK_ANSI_RightBracket,
-                                                                  NSEventModifierFlagCommand)] intValue] == 3);
+        PreferencesWindowHotkeysTab *const tab = [[PreferencesWindowHotkeysTab alloc]
+               initWithToolsStorage:[&]() -> nc::panel::ExternalToolsStorage & { return tools; }
+            actionsShortcutsManager:shortcuts];
+        REQUIRE(tab.view != nil);
+        REQUIRE([tab.view isKindOfClass:NSView.class]);
 
-    // Live override updates resolution immediately
-    REQUIRE(shortcuts.SetShortcutOverride("menu.file.find", nc::utility::ActionShortcut{"⌥⌘f"}));
-    CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
-                                                                 nc::base::keycodes::kVK_ANSI_F,
-                                                                 NSEventModifierFlagCommand)] == nil);
-    CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
-                                                                  nc::base::keycodes::kVK_ANSI_F,
-                                                                  NSEventModifierFlagCommand |
-                                                                      NSEventModifierFlagOption)] intValue] == 1);
+        const auto make_key = [](NSString *_chars, unsigned short _code, NSEventModifierFlags _mods) {
+            return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:_mods
+                                   timestamp:0
+                                windowNumber:0
+                                     context:nil
+                                  characters:_chars
+                 charactersIgnoringModifiers:_chars
+                                   isARepeat:NO
+                                     keyCode:_code];
+        };
 
-    // Verify hidden menu.file.close_window is kept in the table model
-    NSTableView *table = nil;
-    for( NSView *sub in tab.view.subviews ) {
-        if( [sub isKindOfClass:NSScrollView.class] &&
-            [static_cast<NSScrollView *>(sub).documentView isKindOfClass:NSTableView.class] ) {
-            table = static_cast<NSTableView *>(static_cast<NSScrollView *>(sub).documentView);
-            break;
+        // Default Cmd+F -> find (1), Cmd+[ -> back (2), Cmd+] -> forward (3)
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                      nc::base::keycodes::kVK_ANSI_F,
+                                                                      NSEventModifierFlagCommand)] intValue] == 1);
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"[",
+                                                                      nc::base::keycodes::kVK_ANSI_LeftBracket,
+                                                                      NSEventModifierFlagCommand)] intValue] == 2);
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"]",
+                                                                      nc::base::keycodes::kVK_ANSI_RightBracket,
+                                                                      NSEventModifierFlagCommand)] intValue] == 3);
+
+        // Live override updates resolution immediately
+        REQUIRE(shortcuts.SetShortcutOverride("menu.file.find", nc::utility::ActionShortcut{"⌥⌘f"}));
+        CHECK([tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                     nc::base::keycodes::kVK_ANSI_F,
+                                                                     NSEventModifierFlagCommand)] == nil);
+        CHECK([[tab settingsNavigationActionForKeyEquivalent:make_key(@"f",
+                                                                      nc::base::keycodes::kVK_ANSI_F,
+                                                                      NSEventModifierFlagCommand |
+                                                                          NSEventModifierFlagOption)] intValue] == 1);
+
+        // Verify hidden menu.file.close_window is kept in the table model
+        NSTableView *const table = FindTableView(tab.view);
+        REQUIRE(table != nil);
+        CHECK([tab numberOfRowsInTableView:table] >= 1);
+        NSTableColumn *const action_col = [table tableColumnWithIdentifier:@"action"];
+        REQUIRE(action_col != nil);
+        bool found_close_window = false;
+        for( NSInteger row = 0; row < [tab numberOfRowsInTableView:table]; ++row ) {
+            NSView *const cell = [tab tableView:table viewForTableColumn:action_col row:row];
+            if( [cell isKindOfClass:NSTextField.class] ) {
+                NSTextField *const tf = static_cast<NSTextField *>(cell);
+                if( [tf.stringValue containsString:@"Close Window"] )
+                    found_close_window = true;
+            }
         }
+        CHECK(found_close_window);
     }
-    REQUIRE(table != nil);
-    CHECK([tab numberOfRowsInTableView:table] >= 1);
-    NSTableColumn *const action_col = [table tableColumnWithIdentifier:@"action"];
-    bool found_close_window = false;
-    for( NSInteger row = 0; row < [tab numberOfRowsInTableView:table]; ++row ) {
-        NSView *const cell = [tab tableView:table viewForTableColumn:action_col row:row];
-        if( [cell isKindOfClass:NSTableCellView.class] ) {
-            NSTableCellView *const cv = static_cast<NSTableCellView *>(cell);
-            if( [cv.textField.stringValue containsString:@"Close Window"] )
-                found_close_window = true;
-        }
-    }
-    CHECK(found_close_window);
 }
