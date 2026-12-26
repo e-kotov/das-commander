@@ -2,6 +2,7 @@
 #include "Tests.h"
 
 #include <Base/algo.h>
+#include <NimbleCommander/States/FilePanels/Actions/GoToFolder.h>
 #include <NimbleCommander/States/FilePanels/Helpers/PathBarEditing.h>
 #include <NimbleCommander/States/FilePanels/NCPanelBreadcrumbsView.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarController.h>
@@ -26,6 +27,7 @@
 #include <fstream>
 #include <mutex>
 #include <sys/stat.h>
+#include <thread>
 #include <vector>
 
 using namespace nc::panel;
@@ -174,10 +176,152 @@ public:
     }
 };
 
+class FakeSFTPSession final : public nc::vfs::sftp::Session
+{
+public:
+    using Attributes = nc::vfs::sftp::Attributes;
+    using DirEntry = nc::vfs::sftp::DirEntry;
+    using FSStat = nc::vfs::sftp::FSStat;
+    using Handle = nc::vfs::sftp::Handle;
+    using RealPathHandler = std::function<std::expected<std::string, nc::Error>(std::string_view)>;
+
+    std::atomic<int> real_path_calls{0};
+    std::mutex mutex;
+    RealPathHandler on_real_path;
+    std::vector<std::string> opened_dirs;
+    Handle next_handle = 1;
+
+    void SetRealPathHandler(RealPathHandler _handler)
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        on_real_path = std::move(_handler);
+    }
+
+    std::vector<std::string> OpenedDirs()
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return opened_dirs;
+    }
+
+    [[nodiscard]] bool Alive() const override { return true; }
+
+    std::expected<Attributes, nc::Error> Stat(std::string_view /*_path*/, bool /*_follow_symlinks*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<Handle, nc::Error> OpenDir(std::string_view _path) override
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        opened_dirs.emplace_back(_path);
+        return next_handle++;
+    }
+
+    std::expected<std::vector<DirEntry>, nc::Error> ReadDir(Handle /*_handle*/) override { return {}; }
+
+    std::expected<Handle, nc::Error>
+    Open(std::string_view /*_path*/, uint32_t /*_open_flags*/, uint32_t /*_mode*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<Attributes, nc::Error> FStat(Handle /*_handle*/) override { return Unsupported(); }
+
+    std::expected<size_t, nc::Error>
+    Read(Handle /*_handle*/, uint64_t /*_offset*/, void * /*_buf*/, size_t /*_size*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<size_t, nc::Error>
+    Write(Handle /*_handle*/, uint64_t /*_offset*/, const void * /*_buf*/, size_t /*_size*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<void, nc::Error> Close(Handle /*_handle*/) override { return {}; }
+
+    std::expected<void, nc::Error> Unlink(std::string_view /*_path*/) override { return Unsupported(); }
+
+    std::expected<void, nc::Error> Rename(std::string_view /*_old_path*/, std::string_view /*_new_path*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<void, nc::Error> MakeDirectory(std::string_view /*_path*/, uint32_t /*_mode*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<void, nc::Error> RemoveDirectory(std::string_view /*_path*/) override { return Unsupported(); }
+
+    std::expected<std::string, nc::Error> ReadLink(std::string_view /*_path*/) override { return Unsupported(); }
+
+    std::expected<void, nc::Error> Symlink(std::string_view /*_link_path*/, std::string_view /*_link_value*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<void, nc::Error> SetStat(std::string_view /*_path*/, const Attributes & /*_attrs*/) override
+    {
+        return Unsupported();
+    }
+
+    std::expected<std::string, nc::Error> RealPath(std::string_view _path) override
+    {
+        real_path_calls.fetch_add(1);
+        RealPathHandler handler;
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            handler = on_real_path;
+        }
+        if( handler )
+            return handler(_path);
+        return Unsupported();
+    }
+
+    std::expected<FSStat, nc::Error> StatFS(std::string_view /*_path*/) override { return Unsupported(); }
+
+    std::expected<std::string, nc::Error> Execute(const std::string & /*_command*/) override { return Unsupported(); }
+
+private:
+    static std::unexpected<nc::Error> Unsupported() { return std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP}); }
+};
+
+class FakeSFTPHost final : public VFSHost
+{
+public:
+    explicit FakeSFTPHost(std::shared_ptr<FakeSFTPSession> _session)
+        : VFSHost("", nullptr, nc::vfs::SFTPHost::UniqueTag), m_Session(std::move(_session))
+    {
+    }
+
+    std::expected<VFSListingPtr, nc::Error> FetchDirectoryListing(std::string_view _path,
+                                                                  unsigned long _flags,
+                                                                  const VFSCancelChecker &_cancel_checker) override
+    {
+        return nc::vfs::SFTPHost::FetchDirectoryListingWithSession(
+            SharedPtr(), *m_Session, _path, _flags, _cancel_checker);
+    }
+
+private:
+    std::shared_ptr<FakeSFTPSession> m_Session;
+};
+
+bool ListingHasEntry(const nc::vfs::Listing &_listing, std::string_view _name)
+{
+    for( unsigned i = 0; i < _listing.Count(); ++i ) {
+        if( _listing.Filename(i) == _name )
+            return true;
+    }
+    return false;
+}
+
 class RaceTestDirectoryAccessProvider final : public DirectoryAccessProvider
 {
 public:
     std::function<bool(PanelController *, const std::string &, VFSHost &)> on_has_access;
+    std::function<bool(PanelController *, const std::string &, VFSHost &)> on_request_access;
 
     bool HasAccess(PanelController *_panel, const std::string &_directory_path, VFSHost &_host) override
     {
@@ -186,10 +330,10 @@ public:
         return true;
     }
 
-    bool RequestAccessSync(PanelController * /*_panel*/,
-                           const std::string & /*_directory_path*/,
-                           VFSHost & /*_host*/) override
+    bool RequestAccessSync(PanelController *_panel, const std::string &_directory_path, VFSHost &_host) override
     {
+        if( on_request_access )
+            return on_request_access(_panel, _directory_path, _host);
         return true;
     }
 };
@@ -210,13 +354,13 @@ struct CompletionRecord {
     std::atomic<bool> ok{false};
     std::atomic<int64_t> error_code{0};
 
-    PathBarNavigationCompletion Callback()
+    static PathBarNavigationCompletion MakeCallback(const std::shared_ptr<CompletionRecord> &_record)
     {
-        return [this](const std::expected<void, nc::Error> &_result) {
-            ok.store(_result.has_value());
+        return [_record](const std::expected<void, nc::Error> &_result) {
+            _record->ok.store(_result.has_value());
             if( !_result )
-                error_code.store(_result.error().Code());
-            called.store(true);
+                _record->error_code.store(_result.error().Code());
+            _record->called.store(true);
         };
     }
 };
@@ -1102,14 +1246,18 @@ TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fe
     RaceTestDirectoryAccessProvider access;
     auto host = std::make_shared<RaceTestVFSHost>();
     auto gate = std::make_shared<SyncGate>();
-    CompletionRecord record;
+    auto record = std::make_shared<CompletionRecord>();
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
         const auto cleanup = at_scope_end([&] {
             gate->Release();
             [panel CancelBackgroundOperations];
-            (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
             DrainMainQueueForTest();
         });
 
@@ -1127,20 +1275,20 @@ TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fe
             return BuildTestListing(weak_host.lock(), _path);
         };
 
-        auto cancel = StartPathBarDirectoryChange(panel, "/remote/slow", record.Callback());
+        auto cancel = StartPathBarDirectoryChange(panel, "/remote/slow", CompletionRecord::MakeCallback(record));
         REQUIRE(cancel != nullptr);
         REQUIRE(gate->WaitUntilEntered());
 
         cancel();
         gate->Release();
 
-        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record.called.load(); }));
+        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record->called.load(); }));
         DrainMainQueueForTest();
 
         CHECK(panel.currentDirectoryPath == "/remote/start/");
         CHECK(panel.dataGeneration == 1);
-        CHECK_FALSE(record.ok.load());
-        CHECK(record.error_code.load() == ECANCELED);
+        CHECK_FALSE(record->ok.load());
+        CHECK(record->error_code.load() == ECANCELED);
     }
 }
 
@@ -1149,15 +1297,19 @@ TEST_CASE(PREFIX "PanelController cancel prevents already-queued first chunk fro
     RaceTestDirectoryAccessProvider access;
     auto host = std::make_shared<RaceTestVFSHost>();
     auto gate = std::make_shared<SyncGate>();
-    std::atomic<bool> chunk_accepted{false};
-    CompletionRecord record;
+    auto chunk_accepted = std::make_shared<std::atomic<bool>>(false);
+    auto record = std::make_shared<CompletionRecord>();
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
         const auto cleanup = at_scope_end([&] {
             gate->Release();
             [panel CancelBackgroundOperations];
-            (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
             DrainMainQueueForTest();
         });
 
@@ -1167,18 +1319,18 @@ TEST_CASE(PREFIX "PanelController cancel prevents already-queued first chunk fro
 
         const std::weak_ptr<RaceTestVFSHost> weak_host = host;
         host->on_incremental =
-            [gate, weak_host, &chunk_accepted](
+            [gate, weak_host, chunk_accepted](
                 std::string_view _path,
                 unsigned long /*_flags*/,
                 const VFSCancelChecker & /*_cancel_checker*/,
                 const VFSHost::DirectoryListingChunkHandler &_on_chunk) -> std::expected<void, nc::Error> {
-            chunk_accepted.store(_on_chunk(BuildTestListing(weak_host.lock(), _path)));
+            chunk_accepted->store(_on_chunk(BuildTestListing(weak_host.lock(), _path)));
             gate->MarkEntered();
             (void)gate->WaitUntilReleased();
             return {};
         };
 
-        auto cancel = StartPathBarDirectoryChange(panel, "/remote/chunked", record.Callback());
+        auto cancel = StartPathBarDirectoryChange(panel, "/remote/chunked", CompletionRecord::MakeCallback(record));
         REQUIRE(cancel != nullptr);
         REQUIRE(gate->WaitUntilEntered());
 
@@ -1186,14 +1338,56 @@ TEST_CASE(PREFIX "PanelController cancel prevents already-queued first chunk fro
         cancel();
         gate->Release();
 
-        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record.called.load(); }));
+        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record->called.load(); }));
         DrainMainQueueForTest();
 
-        CHECK(chunk_accepted.load());
+        CHECK(chunk_accepted->load());
         CHECK(panel.currentDirectoryPath == "/remote/start/");
         CHECK(panel.dataGeneration == 1);
-        CHECK_FALSE(record.ok.load());
-        CHECK(record.error_code.load() == ECANCELED);
+        CHECK_FALSE(record->ok.load());
+        CHECK(record->error_code.load() == ECANCELED);
+    }
+}
+
+TEST_CASE(PREFIX "PanelController cancel after worker queued both first chunk and success reports ECANCELED")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto record = std::make_shared<CompletionRecord>();
+
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
+            DrainMainQueueForTest();
+        });
+
+        REQUIRE(LoadInitialSyncDirectory(panel, host, "/remote/start").has_value());
+        REQUIRE(panel.currentDirectoryPath == "/remote/start/");
+        REQUIRE(panel.dataGeneration == 1);
+
+        auto cancel = StartPathBarDirectoryChange(panel, "/remote/finished", CompletionRecord::MakeCallback(record));
+        REQUIRE(cancel != nullptr);
+
+        // Wait without pumping CFRunLoop so both the first-chunk install and success callback remain queued.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while( panel.isDoingBackgroundLoading && std::chrono::steady_clock::now() < deadline )
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        REQUIRE_FALSE(panel.isDoingBackgroundLoading);
+
+        cancel();
+        DrainMainQueueForTest();
+
+        CHECK(panel.currentDirectoryPath == "/remote/start/");
+        CHECK(panel.dataGeneration == 1);
+        CHECK(record->called.load());
+        CHECK_FALSE(record->ok.load());
+        CHECK(record->error_code.load() == ECANCELED);
     }
 }
 
@@ -1202,14 +1396,18 @@ TEST_CASE(PREFIX "PanelController cancel during access probe skips fetch and rep
     RaceTestDirectoryAccessProvider access;
     auto host = std::make_shared<RaceTestVFSHost>();
     auto gate = std::make_shared<SyncGate>();
-    CompletionRecord record;
+    auto record = std::make_shared<CompletionRecord>();
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
         const auto cleanup = at_scope_end([&] {
             gate->Release();
             [panel CancelBackgroundOperations];
-            (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
             DrainMainQueueForTest();
         });
 
@@ -1227,21 +1425,93 @@ TEST_CASE(PREFIX "PanelController cancel during access probe skips fetch and rep
                 return true;
             };
 
-        auto cancel = StartPathBarDirectoryChange(panel, "/remote/gated", record.Callback());
+        auto cancel = StartPathBarDirectoryChange(panel, "/remote/gated", CompletionRecord::MakeCallback(record));
         REQUIRE(cancel != nullptr);
         REQUIRE(gate->WaitUntilEntered());
 
         cancel();
         gate->Release();
 
-        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record.called.load(); }));
+        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record->called.load(); }));
         DrainMainQueueForTest();
 
         CHECK(host->fetch_calls.load() == 0);
         CHECK(panel.currentDirectoryPath == "/remote/start/");
         CHECK(panel.dataGeneration == 1);
-        CHECK_FALSE(record.ok.load());
-        CHECK(record.error_code.load() == ECANCELED);
+        CHECK_FALSE(record->ok.load());
+        CHECK(record->error_code.load() == ECANCELED);
+    }
+}
+
+TEST_CASE(PREFIX "PanelController access probe denial reports ECANCELED when cancelled and EPERM otherwise")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto gate = std::make_shared<SyncGate>();
+    auto cancelled_record = std::make_shared<CompletionRecord>();
+    auto denied_record = std::make_shared<CompletionRecord>();
+
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            gate->Release();
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
+            DrainMainQueueForTest();
+        });
+
+        REQUIRE(LoadInitialSyncDirectory(panel, host, "/remote/start").has_value());
+        REQUIRE(panel.currentDirectoryPath == "/remote/start/");
+        REQUIRE(panel.dataGeneration == 1);
+        host->fetch_calls.store(0);
+
+        access.on_has_access =
+            [gate](PanelController * /*_panel*/, const std::string &_directory_path, VFSHost & /*_host*/) {
+                if( _directory_path == "/remote/denied_cancelled" ) {
+                    gate->MarkEntered();
+                    (void)gate->WaitUntilReleased();
+                    return false;
+                }
+                if( _directory_path == "/remote/denied" )
+                    return false;
+                return true;
+            };
+        access.on_request_access =
+            [](PanelController * /*_panel*/, const std::string & /*_directory_path*/, VFSHost & /*_host*/) {
+                return false;
+            };
+
+        auto cancel = StartPathBarDirectoryChange(
+            panel, "/remote/denied_cancelled", CompletionRecord::MakeCallback(cancelled_record));
+        REQUIRE(cancel != nullptr);
+        REQUIRE(gate->WaitUntilEntered());
+
+        cancel();
+        gate->Release();
+        [panel waitForBackgroundLoading];
+        DrainMainQueueForTest();
+
+        CHECK(host->fetch_calls.load() == 0);
+        CHECK(panel.currentDirectoryPath == "/remote/start/");
+        CHECK(cancelled_record->called.load());
+        CHECK_FALSE(cancelled_record->ok.load());
+        CHECK(cancelled_record->error_code.load() == ECANCELED);
+
+        auto denied_cancel =
+            StartPathBarDirectoryChange(panel, "/remote/denied", CompletionRecord::MakeCallback(denied_record));
+        REQUIRE(denied_cancel != nullptr);
+        [panel waitForBackgroundLoading];
+        DrainMainQueueForTest();
+
+        CHECK(host->fetch_calls.load() == 0);
+        CHECK(panel.currentDirectoryPath == "/remote/start/");
+        CHECK(denied_record->called.load());
+        CHECK_FALSE(denied_record->ok.load());
+        CHECK(denied_record->error_code.load() == EPERM);
     }
 }
 
@@ -1249,13 +1519,17 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
 {
     RaceTestDirectoryAccessProvider access;
     auto host = std::make_shared<RaceTestVFSHost>();
-    CompletionRecord record;
+    auto record = std::make_shared<CompletionRecord>();
 
     @autoreleasepool {
         PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
         const auto cleanup = at_scope_end([&] {
             [panel CancelBackgroundOperations];
-            (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
             DrainMainQueueForTest();
         });
 
@@ -1273,7 +1547,7 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
         req->VFS = host;
         req->PerformAsynchronous = false;
         req->InitiatedByUser = true;
-        req->LoadingResultCallback = record.Callback();
+        req->LoadingResultCallback = CompletionRecord::MakeCallback(record);
 
         const auto rc = [panel doGoToDirWithContext:req
             sortMode:nc::panel::data::SortMode {}
@@ -1289,9 +1563,9 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
         CHECK(host->fetch_calls.load() == 0);
         CHECK(panel.currentDirectoryPath == "/remote/start/");
         CHECK(panel.dataGeneration == 1);
-        CHECK(record.called.load());
-        CHECK_FALSE(record.ok.load());
-        CHECK(record.error_code.load() == ECANCELED);
+        CHECK(record->called.load());
+        CHECK_FALSE(record->ok.load());
+        CHECK(record->error_code.load() == ECANCELED);
     }
 }
 
@@ -1302,16 +1576,20 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
         RaceTestDirectoryAccessProvider access;
         auto host = std::make_shared<RaceTestVFSHost>();
         auto gate_a = std::make_shared<SyncGate>();
-        std::atomic<int> b_fetch_calls{0};
-        CompletionRecord record_a;
-        CompletionRecord record_b;
+        auto b_fetch_calls = std::make_shared<std::atomic<int>>(0);
+        auto record_a = std::make_shared<CompletionRecord>();
+        auto record_b = std::make_shared<CompletionRecord>();
 
         @autoreleasepool {
             PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
             const auto cleanup = at_scope_end([&] {
                 gate_a->Release();
                 [panel CancelBackgroundOperations];
-                (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
+                [panel waitForBackgroundLoading];
+                host->on_fetch = nullptr;
+                host->on_incremental = nullptr;
+                access.on_has_access = nullptr;
+                access.on_request_access = nullptr;
                 DrainMainQueueForTest();
             });
 
@@ -1321,7 +1599,7 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
 
             const std::weak_ptr<RaceTestVFSHost> weak_host = host;
             host->on_fetch =
-                [gate_a, weak_host, &b_fetch_calls](
+                [gate_a, weak_host, b_fetch_calls](
                     std::string_view _path,
                     unsigned long /*_flags*/,
                     const VFSCancelChecker & /*_cancel_checker*/) -> std::expected<VFSListingPtr, nc::Error> {
@@ -1330,33 +1608,33 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
                     (void)gate_a->WaitUntilReleased();
                 }
                 else if( _path == "/remote/b" ) {
-                    b_fetch_calls.fetch_add(1);
+                    b_fetch_calls->fetch_add(1);
                 }
                 return BuildTestListing(weak_host.lock(), _path);
             };
 
-            auto cancel_a = StartPathBarDirectoryChange(panel, "/remote/a", record_a.Callback());
+            auto cancel_a = StartPathBarDirectoryChange(panel, "/remote/a", CompletionRecord::MakeCallback(record_a));
             REQUIRE(cancel_a != nullptr);
             REQUIRE(gate_a->WaitUntilEntered());
 
-            auto cancel_b = StartPathBarDirectoryChange(panel, "/remote/b", record_b.Callback());
+            auto cancel_b = StartPathBarDirectoryChange(panel, "/remote/b", CompletionRecord::MakeCallback(record_b));
             REQUIRE(cancel_b != nullptr);
             cancel_b();
 
-            CHECK(record_b.called.load());
-            CHECK_FALSE(record_b.ok.load());
-            CHECK(record_b.error_code.load() == ECANCELED);
+            CHECK(record_b->called.load());
+            CHECK_FALSE(record_b->ok.load());
+            CHECK(record_b->error_code.load() == ECANCELED);
 
             gate_a->Release();
             REQUIRE(
-                WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record_a.called.load(); }));
+                WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading && record_a->called.load(); }));
             DrainMainQueueForTest();
 
-            CHECK(b_fetch_calls.load() == 0);
+            CHECK(b_fetch_calls->load() == 0);
             CHECK(panel.currentDirectoryPath == "/remote/start/");
             CHECK(panel.dataGeneration == 1);
-            CHECK_FALSE(record_a.ok.load());
-            CHECK(record_a.error_code.load() == ECANCELED);
+            CHECK_FALSE(record_a->ok.load());
+            CHECK(record_a->error_code.load() == ECANCELED);
         }
     }
 
@@ -1366,8 +1644,8 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
         auto host = std::make_shared<RaceTestVFSHost>();
         auto gate_a = std::make_shared<SyncGate>();
         auto gate_b = std::make_shared<SyncGate>();
-        CompletionRecord record_a;
-        CompletionRecord record_b;
+        auto record_a = std::make_shared<CompletionRecord>();
+        auto record_b = std::make_shared<CompletionRecord>();
 
         @autoreleasepool {
             PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
@@ -1375,7 +1653,11 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
                 gate_a->Release();
                 gate_b->Release();
                 [panel CancelBackgroundOperations];
-                (void)WaitForMainQueueCondition([&] { return !panel.isDoingBackgroundLoading; });
+                [panel waitForBackgroundLoading];
+                host->on_fetch = nullptr;
+                host->on_incremental = nullptr;
+                access.on_has_access = nullptr;
+                access.on_request_access = nullptr;
                 DrainMainQueueForTest();
             });
 
@@ -1400,11 +1682,11 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
                 return BuildTestListing(weak_host.lock(), _path);
             };
 
-            auto cancel_a = StartPathBarDirectoryChange(panel, "/remote/a", record_a.Callback());
+            auto cancel_a = StartPathBarDirectoryChange(panel, "/remote/a", CompletionRecord::MakeCallback(record_a));
             REQUIRE(cancel_a != nullptr);
             REQUIRE(gate_a->WaitUntilEntered());
 
-            auto cancel_b = StartPathBarDirectoryChange(panel, "/remote/b", record_b.Callback());
+            auto cancel_b = StartPathBarDirectoryChange(panel, "/remote/b", CompletionRecord::MakeCallback(record_b));
             REQUIRE(cancel_b != nullptr);
 
             // Let A finish so startPendingDirectoryLoadIfPossible launches B and updates *req_epoch.
@@ -1415,15 +1697,113 @@ TEST_CASE(PREFIX "PanelController cancels pending request before and after it st
             gate_b->Release();
 
             REQUIRE(WaitForMainQueueCondition(
-                [&] { return !panel.isDoingBackgroundLoading && record_a.called.load() && record_b.called.load(); }));
+                [&] { return !panel.isDoingBackgroundLoading && record_a->called.load() && record_b->called.load(); }));
             DrainMainQueueForTest();
 
             CHECK(panel.currentDirectoryPath == "/remote/start/");
             CHECK(panel.dataGeneration == 1);
-            CHECK_FALSE(record_a.ok.load());
-            CHECK(record_a.error_code.load() == ECANCELED);
-            CHECK_FALSE(record_b.ok.load());
-            CHECK(record_b.error_code.load() == ECANCELED);
+            CHECK_FALSE(record_a->ok.load());
+            CHECK(record_a->error_code.load() == ECANCELED);
+            CHECK_FALSE(record_b->ok.load());
+            CHECK(record_b->error_code.load() == ECANCELED);
         }
+    }
+}
+
+TEST_CASE(PREFIX "SFTPHost canonicalizes dot segments via RealPath and keeps Go Up consistent")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto session = std::make_shared<FakeSFTPSession>();
+    auto sftp_host = std::make_shared<FakeSFTPHost>(session);
+
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            session->SetRealPathHandler(nullptr);
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
+            DrainMainQueueForTest();
+        });
+
+        const auto policy = PathBarDotSegmentPolicyForHost(sftp_host.get());
+        REQUIRE(policy == PathBarDotSegmentPolicy::PreserveForHost);
+
+        session->SetRealPathHandler([](std::string_view _path) -> std::expected<std::string, nc::Error> {
+            if( _path == "/home/me/child/.." )
+                return std::string{"/home/me"};
+            if( _path == "/home/me/link/.." )
+                return std::string{"/srv/team"};
+            if( _path == "/dir/.." )
+                return std::string{"/"};
+            return std::unexpected(nc::Error{nc::Error::POSIX, ENOENT});
+        });
+
+        // 1. Absolute `..` resolves to `/home/me/` so Go Up goes to `/home/`, not `/home/me/child/`.
+        REQUIRE(LoadInitialSyncDirectory(panel, sftp_host, "/home/me/child/").has_value());
+        REQUIRE(panel.currentDirectoryPath == "/home/me/child/");
+        const auto abs_parsed =
+            ResolvePathBarEditInput("/home/me/child/..", "/Users/alice", panel.currentDirectoryPath, false, policy);
+        REQUIRE(abs_parsed.valid);
+        const auto abs_target = ResolveNavigablePathBarTarget(abs_parsed.resolved_path, false);
+        REQUIRE(abs_target.has_value());
+        CHECK(*abs_target == "/home/me/child/..");
+
+        REQUIRE(LoadInitialSyncDirectory(panel, sftp_host, *abs_target).has_value());
+        CHECK(panel.currentDirectoryPath == "/home/me/");
+        CHECK(session->OpenedDirs().back() == "/home/me");
+        CHECK(ListingHasEntry(panel.data.Listing(), ".."));
+        CHECK(session->real_path_calls.load() == 1);
+        REQUIRE(nc::panel::actions::GoToEnclosingFolder{}.Predicate(panel));
+        nc::panel::actions::GoToEnclosingFolder{}.Perform(panel, nil);
+        [panel waitForBackgroundLoading];
+        DrainMainQueueForTest();
+        CHECK(panel.currentDirectoryPath == "/home/");
+
+        // 2. Relative `..` from symlinked directory resolves via server to `/srv/team/`, then Go Up goes to `/srv/`.
+        REQUIRE(LoadInitialSyncDirectory(panel, sftp_host, "/home/me/link/").has_value());
+        const auto rel_parsed =
+            ResolvePathBarEditInput("..", "/Users/alice", panel.currentDirectoryPath, false, policy);
+        REQUIRE(rel_parsed.valid);
+        const auto rel_target = ResolveNavigablePathBarTarget(rel_parsed.resolved_path, false);
+        REQUIRE(rel_target.has_value());
+        CHECK(*rel_target == "/home/me/link/..");
+
+        REQUIRE(LoadInitialSyncDirectory(panel, sftp_host, *rel_target).has_value());
+        CHECK(panel.currentDirectoryPath == "/srv/team/");
+        CHECK(session->OpenedDirs().back() == "/srv/team");
+        nc::panel::actions::GoToEnclosingFolder{}.Perform(panel, nil);
+        [panel waitForBackgroundLoading];
+        DrainMainQueueForTest();
+        CHECK(panel.currentDirectoryPath == "/srv/");
+
+        // 3. `/dir/..` resolving to `/` suppresses `..` and disables Go Up.
+        const auto root_parsed =
+            ResolvePathBarEditInput("/dir/..", "/Users/alice", panel.currentDirectoryPath, false, policy);
+        REQUIRE(root_parsed.valid);
+        const auto root_target = ResolveNavigablePathBarTarget(root_parsed.resolved_path, false);
+        REQUIRE(root_target.has_value());
+        CHECK(*root_target == "/dir/..");
+
+        REQUIRE(LoadInitialSyncDirectory(panel, sftp_host, *root_target).has_value());
+        CHECK(panel.currentDirectoryPath == "/");
+        CHECK(session->OpenedDirs().back() == "/");
+        CHECK_FALSE(ListingHasEntry(panel.data.Listing(), ".."));
+        CHECK_FALSE(nc::panel::actions::GoToEnclosingFolder{}.Predicate(panel));
+
+        // 4. Plain symlink without `.` or `..` skips RealPath and keeps its un-expanded path.
+        session->real_path_calls.store(0);
+        const auto link_parsed =
+            ResolvePathBarEditInput("/home/me/link", "/Users/alice", panel.currentDirectoryPath, false, policy);
+        REQUIRE(link_parsed.valid);
+        const auto link_target = ResolveNavigablePathBarTarget(link_parsed.resolved_path, false);
+        REQUIRE(link_target.has_value());
+        CHECK(*link_target == "/home/me/link");
+
+        REQUIRE(LoadInitialSyncDirectory(panel, sftp_host, *link_target).has_value());
+        CHECK(session->real_path_calls.load() == 0);
+        CHECK(session->OpenedDirs().back() == "/home/me/link");
+        CHECK(panel.currentDirectoryPath == "/home/me/link/");
     }
 }

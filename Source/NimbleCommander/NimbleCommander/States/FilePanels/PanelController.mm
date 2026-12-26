@@ -1961,9 +1961,15 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         }
 
         if( ![self probeDirectoryAccessForRequest:*_request] ) {
-            const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, EPERM});
+            const bool cancelled = is_epoch_stale() || m_DirectoryLoadingQ.IsStopped();
+            const std::expected<void, Error> err = std::unexpected(Error{Error::POSIX, cancelled ? ECANCELED : EPERM});
             if( _request->LoadingResultCallback )
-                dispatch_or_run_in_main_queue([callback = _request->LoadingResultCallback, err] { callback(err); });
+                dispatch_or_run_in_main_queue([self, callback = _request->LoadingResultCallback, err, _epoch] {
+                    if( m_NavigationEpoch.load() != _epoch )
+                        callback(std::unexpected(Error{Error::POSIX, ECANCELED}));
+                    else
+                        callback(err);
+                });
             return err;
         }
 
@@ -1988,6 +1994,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         const unsigned long stream_id = m_StreamingLoadId.fetch_add(1) + 1;
         auto is_first_chunk = std::make_shared<bool>(true);
         auto saw_first_chunk = std::make_shared<bool>(false);
+        auto first_chunk_installed = std::make_shared<bool>(false);
         auto stream_state = std::make_shared<data::Model::AppendState>();
         // Decouple kernel enumeration from listing patching and parallel index merges: the
         // enumerator thread pushes completed chunks into a bounded queue and returns straight to
@@ -2126,6 +2133,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                                _epoch,
                                is_first_chunk,
                                saw_first_chunk,
+                               first_chunk_installed,
                                stream_state,
                                pipe,
                                use_async_pipeline,
@@ -2149,7 +2157,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                 prepared->preserve_current_view_state = true;
                 *stream_state = data::Model::MakeAppendState(*prepared, _sort_mode);
                 m_PendingStreamingInstalls.fetch_add(1, std::memory_order_acq_rel);
-                dispatch_or_run_in_main_queue([self, stream_id, _epoch, prepared, _request] {
+                dispatch_or_run_in_main_queue([self, stream_id, _epoch, prepared, _request, first_chunk_installed] {
                     const auto finish_pending =
                         at_scope_end([self] { m_PendingStreamingInstalls.fetch_sub(1, std::memory_order_acq_rel); });
                     if( m_StreamingLoadId.load() != stream_id || m_NavigationEpoch.load() != _epoch )
@@ -2162,6 +2170,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                     m_FlatViewRoot.clear();
                     ++m_FlatViewGeneration;
                     m_Data.InstallLoad(std::move(*prepared));
+                    *first_chunk_installed = true;
                     const auto perf_loaded = std::chrono::steady_clock::now();
                     for( const auto &i : _request->RequestSelectedEntries )
                         m_Data.CustomFlagsSelectSorted(m_Data.SortedIndexForName(i), true);
@@ -2280,8 +2289,19 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         if( m_NavigationEpoch.load() != _epoch )
             final_result = std::unexpected(Error{Error::POSIX, ECANCELED});
         if( _request->LoadingResultCallback )
-            dispatch_or_run_in_main_queue(
-                [callback = _request->LoadingResultCallback, final_result] { callback(final_result); });
+            dispatch_or_run_in_main_queue([self,
+                                           callback = _request->LoadingResultCallback,
+                                           final_result,
+                                           stream_id,
+                                           _epoch,
+                                           first_chunk_installed] {
+                std::expected<void, Error> delivered = final_result;
+                if( !*first_chunk_installed &&
+                    (m_NavigationEpoch.load() != _epoch || m_StreamingLoadId.load() != stream_id) ) {
+                    delivered = std::unexpected(Error{Error::POSIX, ECANCELED});
+                }
+                callback(delivered);
+            });
         if( !final_result )
             return std::unexpected(final_result.error());
     } catch( std::exception &e ) {
@@ -2404,6 +2424,11 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     if( pending && pending->LoadingResultCallback )
         pending->LoadingResultCallback(std::unexpected(Error{Error::POSIX, ECANCELED}));
     return true;
+}
+
+- (void)waitForBackgroundLoading
+{
+    m_DirectoryLoadingQ.Wait();
 }
 
 - (bool)listingIncomplete

@@ -132,6 +132,13 @@ public:
     std::expected<std::vector<VFSGroup>, Error> FetchGroups(const VFSCancelChecker &_cancel_checker = {}) override;
 
     // internal stuff
+    static std::expected<VFSListingPtr, Error>
+    FetchDirectoryListingWithSession(const std::shared_ptr<Host> &_host,
+                                     sftp::Session &_conn,
+                                     std::string_view _path,
+                                     unsigned long _flags,
+                                     const VFSCancelChecker &_cancel_checker = {});
+
     // Takes a session from the pool or spawns a new one; spawning can be cancelled.
     std::expected<std::unique_ptr<sftp::Session>, Error> GetConnection(const VFSCancelChecker &_cancel_checker = {});
 
