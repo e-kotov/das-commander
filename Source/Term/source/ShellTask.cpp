@@ -609,9 +609,9 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
             // opening in logon mode (our case)
 
             // This remapping has to be done "atomically" respecting that FDs can clobber each other
-            if( child_cwd_write_fd != g_PromptPipe &&       //
-                child_cwd_write_fd != g_SemaphorePipe &&    //
-                child_sema_read_fd != g_PromptPipe &&       //
+            if( child_cwd_write_fd != g_PromptPipe &&    //
+                child_cwd_write_fd != g_SemaphorePipe && //
+                child_sema_read_fd != g_PromptPipe &&    //
                 child_sema_read_fd != g_SemaphorePipe ) {
                 // Common/sane case: both FDs are different from each other and from the target ones, just dup2 them
                 if( dup2(child_cwd_write_fd, g_PromptPipe) != g_PromptPipe )
