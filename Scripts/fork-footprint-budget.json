@@ -416,7 +416,7 @@
   "Source/Viewer/include/Viewer/TextModeWorkingSetHighlighting.h": 3,
   "Source/Viewer/include/Viewer/ViewerFooter.h": 10,
   "Source/Viewer/include/Viewer/ViewerView.h": 22,
-  "Source/Viewer/include/Viewer/ViewerViewController.h": 6,
+  "Source/Viewer/include/Viewer/ViewerViewController.h": 8,
   "Source/Viewer/resources/Base.lproj/NCViewerSheet.xib": 5,
   "Source/Viewer/resources/Highlighter.entitlements": 2,
   "Source/Viewer/resources/Highlighter.plist": 18,
