@@ -301,7 +301,7 @@ struct AnonymousXPCPeer {
 #endif
     }
 
-    bool WaitForReceivedCount(size_t _expected, std::chrono::milliseconds _timeout) const
+    [[nodiscard]] bool WaitForReceivedCount(size_t _expected, std::chrono::milliseconds _timeout) const
     {
         std::unique_lock lock{state->lock};
         return state->cv.wait_for(lock, _timeout, [&] { return state->received_count >= _expected; });
@@ -329,7 +329,7 @@ struct AnonymousXPCPeer {
         });
     }
 
-    xpc_connection_t Connect() const
+    [[nodiscard]] xpc_connection_t Connect() const
     {
         xpc_endpoint_t endpoint = xpc_endpoint_create(listener);
         xpc_connection_t conn = xpc_connection_create_from_endpoint(endpoint);
