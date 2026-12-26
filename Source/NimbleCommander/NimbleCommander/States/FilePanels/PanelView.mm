@@ -1828,9 +1828,8 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
                 .is_native_fs = host && host->IsNativeFS(),
             };
         }
-        editNavigationHandler:
-            [weak_self](const std::string &path,
-                        nc::panel::PathBarNavigationCompletion completion) -> nc::panel::PathBarNavigationCancel {
+        editNavigationHandler:[weak_self](const std::string &path, nc::panel::PathBarNavigationCompletion completion)
+                                  -> nc::panel::PathBarNavigationCancel {
             if( PanelView *const s = weak_self )
                 return [s navigateFromPathEditToDirectory:path completion:std::move(completion)];
             if( completion )

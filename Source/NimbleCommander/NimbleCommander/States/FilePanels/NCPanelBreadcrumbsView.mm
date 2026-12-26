@@ -326,46 +326,44 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
     __weak NCPanelBreadcrumbsView *const weak_self = self;
     const NSEventMask cancel_mask =
         NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown | NSEventMaskKeyDown;
-    m_PendingClickMonitor =
-        [NSEvent addLocalMonitorForEventsMatchingMask:cancel_mask
-                                              handler:^NSEvent *(NSEvent *monitored_event) {
-                                                NCPanelBreadcrumbsView *const strong_self = weak_self;
-                                                if( !strong_self ||
-                                                    strong_self->m_EmptySpaceClickGeneration != generation )
-                                                    return monitored_event;
-                                                const NSEventType type = monitored_event.type;
-                                                if( type == NSEventTypeKeyDown || type == NSEventTypeRightMouseDown ||
-                                                    type == NSEventTypeOtherMouseDown ) {
-                                                    [strong_self cancelPendingEmptySpaceClick];
-                                                }
-                                                else if( type == NSEventTypeLeftMouseDown ) {
-                                                    if( strong_self.window == nil ||
-                                                        monitored_event.window != strong_self.window ) {
-                                                        [strong_self cancelPendingEmptySpaceClick];
-                                                    }
-                                                    else {
-                                                        const NSPoint local =
-                                                            [strong_self convertPoint:monitored_event.locationInWindow
-                                                                             fromView:nil];
-                                                        if( !NSPointInRect(local, strong_self.bounds) )
-                                                            [strong_self cancelPendingEmptySpaceClick];
-                                                    }
-                                                }
-                                                return monitored_event;
-                                              }];
+    m_PendingClickMonitor = [NSEvent
+        addLocalMonitorForEventsMatchingMask:cancel_mask
+                                     handler:^NSEvent *(NSEvent *monitored_event) {
+                                       NCPanelBreadcrumbsView *const strong_self = weak_self;
+                                       if( !strong_self || strong_self->m_EmptySpaceClickGeneration != generation )
+                                           return monitored_event;
+                                       const NSEventType type = monitored_event.type;
+                                       if( type == NSEventTypeKeyDown || type == NSEventTypeRightMouseDown ||
+                                           type == NSEventTypeOtherMouseDown ) {
+                                           [strong_self cancelPendingEmptySpaceClick];
+                                       }
+                                       else if( type == NSEventTypeLeftMouseDown ) {
+                                           if( strong_self.window == nil ||
+                                               monitored_event.window != strong_self.window ) {
+                                               [strong_self cancelPendingEmptySpaceClick];
+                                           }
+                                           else {
+                                               const NSPoint local =
+                                                   [strong_self convertPoint:monitored_event.locationInWindow
+                                                                    fromView:nil];
+                                               if( !NSPointInRect(local, strong_self.bounds) )
+                                                   [strong_self cancelPendingEmptySpaceClick];
+                                           }
+                                       }
+                                       return monitored_event;
+                                     }];
     if( NSWindow *const current_window = self.window ) {
-        m_WindowResignKeyObserver =
-            [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification
-                                                            object:current_window
-                                                             queue:NSOperationQueue.mainQueue
-                                                        usingBlock:^(NSNotification *note) {
-                                                          (void)note;
-                                                          NCPanelBreadcrumbsView *const strong_self = weak_self;
-                                                          if( strong_self &&
-                                                              strong_self->m_EmptySpaceClickGeneration == generation ) {
-                                                              [strong_self cancelPendingEmptySpaceClick];
-                                                          }
-                                                        }];
+        m_WindowResignKeyObserver = [NSNotificationCenter.defaultCenter
+            addObserverForName:NSWindowDidResignKeyNotification
+                        object:current_window
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+                      (void)note;
+                      NCPanelBreadcrumbsView *const strong_self = weak_self;
+                      if( strong_self && strong_self->m_EmptySpaceClickGeneration == generation ) {
+                          [strong_self cancelPendingEmptySpaceClick];
+                      }
+                    }];
     }
 }
 

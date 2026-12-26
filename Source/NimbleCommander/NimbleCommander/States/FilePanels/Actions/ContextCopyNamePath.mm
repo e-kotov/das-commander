@@ -91,7 +91,7 @@ static NSString *ClipboardStringPreservingValidUTF8(std::string_view _bytes)
         return @"";
 
     const auto *const raw = reinterpret_cast<const UInt8 *>(_bytes.data());
-    if( CFStringRef const utf8 =
+    if( const CFStringRef utf8 =
             CFStringCreateWithBytes(nullptr, raw, static_cast<CFIndex>(_bytes.size()), kCFStringEncodingUTF8, false) ) {
         return CFBridgingRelease(utf8);
     }
@@ -107,15 +107,14 @@ static NSString *ClipboardStringPreservingValidUTF8(std::string_view _bytes)
             i += seq_len;
         }
         if( i > run_start ) {
-            CFStringRef const valid = CFStringCreateWithBytes(
+            const CFStringRef valid = CFStringCreateWithBytes(
                 nullptr, raw + run_start, static_cast<CFIndex>(i - run_start), kCFStringEncodingUTF8, false);
             if( !valid )
                 return nil;
             [result appendString:CFBridgingRelease(valid)];
         }
         if( i < _bytes.size() ) {
-            CFStringRef const fallback =
-                CFStringCreateWithBytes(nullptr, raw + i, 1, kCFStringEncodingMacRoman, false);
+            const CFStringRef fallback = CFStringCreateWithBytes(nullptr, raw + i, 1, kCFStringEncodingMacRoman, false);
             if( !fallback )
                 return nil;
             [result appendString:CFBridgingRelease(fallback)];
