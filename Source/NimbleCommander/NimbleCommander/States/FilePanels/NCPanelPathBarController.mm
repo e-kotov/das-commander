@@ -4,6 +4,7 @@
 #include "NCPanelPathBarPresentation.h"
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
+#include <utility>
 
 using namespace nc::panel;
 
@@ -53,11 +54,16 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     double m_HoverPadY;
     unsigned m_HoverCornerRadius;
     double m_SeparatorVerticalNudgeCoefficient;
+    uint64_t m_EditNavigationGeneration;
+    nc::panel::PathBarNavigationCancel m_PendingEditCancel;
+    bool m_PendingEditInFlight;
 }
 
 @synthesize defaultResponder;
 @synthesize directoryContextProvider = _directoryContextProvider;
+@synthesize pathEditContextProvider = _pathEditContextProvider;
 @synthesize navigateToVFSPathCallback = _navigateToVFSPathCallback;
+@synthesize navigateFromPathEditCallback = _navigateFromPathEditCallback;
 @synthesize contextMenuAction = _contextMenuAction;
 @synthesize fullPathSelectionActive = _fullPathSelectionActive;
 
@@ -71,6 +77,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         m_HoverPadY = 0;
         m_HoverCornerRadius = 0;
         m_SeparatorVerticalNudgeCoefficient = 0.;
+        m_EditNavigationGeneration = 0;
+        m_PendingEditInFlight = false;
 
         __weak NCPanelPathBarController *weak_self = self;
         m_View.onCancelFullPathSelection = ^{
@@ -109,6 +117,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (void)dealloc
 {
     [self removeOutsideClickMonitorIfNeeded];
+    if( auto cancel = std::exchange(m_PendingEditCancel, nullptr) )
+        cancel();
 }
 
 - (void)applyTheme:(const HeaderTheme &)theme active:(bool)active
@@ -123,6 +133,10 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     m_SeparatorVerticalNudgeCoefficient = theme.PathSeparatorVerticalNudgeCoefficient();
 
     m_View.pathTextView.font = m_Font;
+    if( self.pathEditingActive ) {
+        [m_View.editView applyFont:m_Font];
+        return;
+    }
     if( self.fullPathSelectionActive ) {
         m_View.pathTextView.textColor = m_TextColor;
         [m_View syncPathTextViewVerticalAlignmentWithFont:m_Font];
@@ -161,6 +175,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 
 - (void)setPlainDisplayPath:(NSString *)displayPath
 {
+    [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
+    [self leavePathEditingForNewPath];
     [self leaveFullPathSelectionForNewPath];
     m_Breadcrumbs.clear();
     m_FullPathForSelection = nil;
@@ -171,6 +187,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 
 - (void)setDisplayPath:(NSString *)displayPath directoryContext:(const PanelPathContext &)directoryContext
 {
+    [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
+    [self leavePathEditingForNewPath];
     [self leaveFullPathSelectionForNewPath];
     const auto breadcrumbs = BuildPanelHeaderBreadcrumbs(directoryContext);
     if( breadcrumbs.empty() ) {
@@ -196,14 +214,237 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     return true;
 }
 
+- (bool)pathEditingActive
+{
+    return m_View.pathEditingActive;
+}
+
+- (void)cancelPendingEditNavigation
+{
+    m_PendingEditInFlight = false;
+    if( auto cancel = std::exchange(m_PendingEditCancel, nullptr) )
+        cancel();
+}
+
+- (void)leavePathEditingForNewPath
+{
+    ++m_EditNavigationGeneration;
+    m_PendingEditInFlight = false;
+    m_PendingEditCancel = nullptr;
+    if( !self.pathEditingActive )
+        return;
+    if( m_View.window != nil && self.defaultResponder != nil ) {
+        NSResponder *const fr = m_View.window.firstResponder;
+        if( fr == m_View.editView.textField ||
+            ([fr isKindOfClass:NSTextView.class] &&
+             static_cast<id>(static_cast<NSTextView *>(fr).delegate) == m_View.editView.textField) )
+            [m_View.window makeFirstResponder:self.defaultResponder];
+    }
+    [m_View exitPathEditing];
+    [self refreshPathBarContent];
+}
+
+- (void)beginPathEditing
+{
+    [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
+    if( m_Breadcrumbs.empty() || self.pathEditingActive )
+        return;
+    ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
+
+    if( self.fullPathSelectionActive )
+        [self leaveFullPathSelectionForNewPath];
+
+    m_View.breadcrumbsView.hoveredSegmentIndex = -1;
+    NSString *const initial_path = m_POSIXPathForActions ?: (m_FullPathForSelection ?: @"");
+    NSFont *const edit_font = m_Font ?: [NSFont systemFontOfSize:13.];
+    __weak NCPanelPathBarController *const weak_self = self;
+    [m_View enterPathEditingWithString:initial_path
+        font:edit_font
+        onCommit:^(NSString *input) {
+          if( NCPanelPathBarController *const controller = weak_self )
+              [controller commitPathEditingWithInput:input];
+        }
+        onCancel:^(bool restoreFocus) {
+          if( NCPanelPathBarController *const controller = weak_self )
+              [controller handlePathEditingCancelledWithRestoreFocus:restoreFocus];
+        }];
+}
+
+- (bool)cancelPathEditingIfActive
+{
+    ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
+    if( !self.pathEditingActive )
+        return false;
+    [m_View exitPathEditing];
+    [self refreshPathBarContent];
+    if( m_View.window != nil && self.defaultResponder != nil )
+        [m_View.window makeFirstResponder:self.defaultResponder];
+    return true;
+}
+
+- (void)handlePathEditingCancelledWithRestoreFocus:(bool)restoreFocus
+{
+    ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
+    [self refreshPathBarContent];
+    if( restoreFocus && m_View.window != nil && self.defaultResponder != nil )
+        [m_View.window makeFirstResponder:self.defaultResponder];
+}
+
+- (void)focusPathEditFieldIfNeeded
+{
+    if( m_View.window == nil || !self.pathEditingActive )
+        return;
+    NSResponder *const fr = m_View.window.firstResponder;
+    if( fr == m_View.editView.textField ||
+        ([fr isKindOfClass:NSTextView.class] &&
+         static_cast<id>(static_cast<NSTextView *>(fr).delegate) == m_View.editView.textField) )
+        return;
+    [m_View.window makeFirstResponder:m_View.editView.textField];
+}
+
+- (void)handlePathEditNavigationResult:(const std::expected<void, nc::Error> &)result
+                                  path:(const std::string &)resolvedPath
+                            generation:(uint64_t)generation
+{
+    if( generation != m_EditNavigationGeneration || !self.pathEditingActive )
+        return;
+
+    m_PendingEditInFlight = false;
+    m_PendingEditCancel = nullptr;
+
+    if( result ) {
+        [m_View exitPathEditing];
+        [self refreshPathBarContent];
+        if( m_View.window != nil && self.defaultResponder != nil )
+            [m_View.window makeFirstResponder:self.defaultResponder];
+        return;
+    }
+
+    if( nc::IsCancellation(result.error()) )
+        return;
+
+    std::string reason = result.error().LocalizedFailureReason();
+    if( reason.empty() )
+        reason = result.error().Description();
+    NSString *const ns_path = [NSString stringWithUTF8StdStringFallback:resolvedPath] ?: @"";
+    NSString *const ns_reason = [NSString stringWithUTF8StdStringFallback:reason] ?: @"";
+    NSString *const message =
+        [NSString stringWithFormat:NSLocalizedString(@"Can't open %@: %@", @"Inline path bar navigation error message"),
+                                   ns_path,
+                                   ns_reason];
+    NSBeep();
+    [m_View.editView showErrorMessage:message];
+    [self focusPathEditFieldIfNeeded];
+}
+
+- (void)commitPathEditingWithInput:(NSString *)input
+{
+    PathBarEditContext ctx;
+    if( self.pathEditContextProvider ) {
+        const auto provided = self.pathEditContextProvider();
+        if( !provided ) {
+            NSBeep();
+            return;
+        }
+        ctx = *provided;
+    }
+    else {
+        ctx.home = NSHomeDirectory().UTF8String ?: "/";
+        ctx.cwd = m_POSIXPathForActions.UTF8String ?: "/";
+        ctx.is_native_fs = true;
+        ctx.dot_segment_policy = PathBarDotSegmentPolicy::PreserveForHost;
+    }
+
+    NSData *const utf8_data = [input dataUsingEncoding:NSUTF8StringEncoding];
+    if( input != nil && utf8_data == nil ) {
+        NSBeep();
+        [m_View.editView showErrorMessage:NSLocalizedString(@"Path contains invalid characters.",
+                                                            @"Inline path bar invalid encoding error")];
+        [self focusPathEditFieldIfNeeded];
+        return;
+    }
+    const std::string_view raw{
+        (utf8_data && utf8_data.length > 0) ? static_cast<const char *>(utf8_data.bytes) : "",
+        utf8_data ? utf8_data.length : 0,
+    };
+
+    const auto result = ResolvePathBarEditInput(raw, ctx.home, ctx.cwd, ctx.is_native_fs, ctx.dot_segment_policy);
+    if( !result.valid ) {
+        if( result.error_message.empty() ) {
+            [self cancelPathEditingIfActive];
+            return;
+        }
+        NSBeep();
+        NSString *const ns_err = [NSString stringWithUTF8StdStringFallback:result.error_message] ?: @"";
+        [m_View.editView showErrorMessage:ns_err];
+        [self focusPathEditFieldIfNeeded];
+        return;
+    }
+
+    const auto target_path = ResolveNavigablePathBarTarget(result.resolved_path, ctx.is_native_fs);
+    if( !target_path ) {
+        NSString *const ns_path = [NSString stringWithUTF8StdStringFallback:result.resolved_path] ?: @"";
+        NSString *const message =
+            [NSString stringWithFormat:NSLocalizedString(@"Can't open %@: No such folder.",
+                                                         @"Inline path bar missing directory error"),
+                                       ns_path];
+        NSBeep();
+        [m_View.editView showErrorMessage:message];
+        [self focusPathEditFieldIfNeeded];
+        return;
+    }
+
+    if( self.navigateFromPathEditCallback ) {
+        const uint64_t generation = ++m_EditNavigationGeneration;
+        [self cancelPendingEditNavigation];
+        if( generation != m_EditNavigationGeneration || !self.pathEditingActive )
+            return;
+        [m_View.editView clearErrorMessage];
+        m_PendingEditInFlight = true;
+        const std::string &resolved_path = *target_path;
+        __weak NCPanelPathBarController *const weak_self = self;
+        auto cancel = self.navigateFromPathEditCallback(
+            resolved_path, [weak_self, resolved_path, generation](const std::expected<void, nc::Error> &nav_result) {
+                auto apply = [weak_self, resolved_path, generation, nav_result] {
+                    if( NCPanelPathBarController *const controller = weak_self )
+                        [controller handlePathEditNavigationResult:nav_result path:resolved_path generation:generation];
+                };
+                if( [NSThread isMainThread] )
+                    apply();
+                else
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                      apply();
+                    });
+            });
+        if( generation == m_EditNavigationGeneration && m_PendingEditInFlight && self.pathEditingActive )
+            m_PendingEditCancel = std::move(cancel);
+        return;
+    }
+
+    [m_View exitPathEditing];
+    [self refreshPathBarContent];
+    if( m_View.window != nil && self.defaultResponder != nil )
+        [m_View.window makeFirstResponder:self.defaultResponder];
+    if( self.navigateToVFSPathCallback )
+        self.navigateToVFSPathCallback(*target_path);
+}
+
 - (void)invalidate
 {
+    ++m_EditNavigationGeneration;
+    [self cancelPendingEditNavigation];
+    [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
     [self removeOutsideClickMonitorIfNeeded];
+    if( self.pathEditingActive )
+        [m_View exitPathEditing];
 }
 
 - (void)refreshPathBarContent
 {
-    if( self.fullPathSelectionActive )
+    if( self.fullPathSelectionActive || self.pathEditingActive )
         return;
 
     NCPanelBreadcrumbsView *const breadcrumbs_view = m_View.breadcrumbsView;
@@ -260,6 +501,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 
 - (void)beginFullPathSelection
 {
+    [m_View.breadcrumbsView cancelPendingEmptySpaceClick];
     if( m_Breadcrumbs.empty() )
         return;
 
@@ -362,6 +604,11 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 - (void)breadcrumbsViewDidRequestFullPathSelection:(NCPanelBreadcrumbsView *) [[maybe_unused]] view
 {
     [self beginFullPathSelection];
+}
+
+- (void)breadcrumbsViewDidClickEmptySpace:(NCPanelBreadcrumbsView *) [[maybe_unused]] view
+{
+    [self beginPathEditing];
 }
 
 @end

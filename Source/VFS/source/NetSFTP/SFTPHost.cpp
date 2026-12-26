@@ -274,22 +274,43 @@ void SFTPHost::ReturnConnection(std::unique_ptr<sftp::Session> _t)
     m_Connections.emplace_back(std::move(_t));
 }
 
-std::expected<VFSListingPtr, Error>
-SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel_checker)
+static bool HasDotOrDotDotComponent(std::string_view _path) noexcept
 {
-    std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = GetConnection(_cancel_checker);
-    if( !exp_conn )
-        return std::unexpected(exp_conn.error());
+    size_t start = 0;
+    while( start < _path.size() ) {
+        const size_t slash = _path.find('/', start);
+        const std::string_view part =
+            (slash == std::string_view::npos) ? _path.substr(start) : _path.substr(start, slash - start);
+        if( part == "." || part == ".." )
+            return true;
+        if( slash == std::string_view::npos )
+            break;
+        start = slash + 1;
+    }
+    return false;
+}
 
-    const AutoConnectionReturn acr(*exp_conn, this);
-    sftp::Session &conn = **exp_conn;
-    const sftp::CancelScope cancel_scope(conn, _cancel_checker);
+std::expected<VFSListingPtr, Error> SFTPHost::FetchDirectoryListingWithSession(const std::shared_ptr<Host> &_host,
+                                                                               sftp::Session &_conn,
+                                                                               std::string_view _path,
+                                                                               unsigned long _flags,
+                                                                               const VFSCancelChecker &_cancel_checker)
+{
+    std::string resolved_path{_path};
+    if( HasDotOrDotDotComponent(_path) ) {
+        const std::expected<std::string, Error> real = _conn.RealPath(_path);
+        if( !real )
+            return std::unexpected(real.error());
+        if( real->empty() || real->front() != '/' )
+            return std::unexpected(Error{Error::POSIX, EINVAL});
+        resolved_path = *real;
+    }
 
     // setup of listing structure
     using nc::base::variable_container;
     ListingInput listing_source;
-    listing_source.hosts[0] = shared_from_this();
-    listing_source.directories[0] = EnsureTrailingSlash(std::string(_path));
+    listing_source.hosts[0] = _host;
+    listing_source.directories[0] = EnsureTrailingSlash(resolved_path);
     listing_source.sizes.reset(variable_container<>::type::dense);
     listing_source.uids.reset(variable_container<>::type::dense);
     listing_source.gids.reset(variable_container<>::type::dense);
@@ -301,10 +322,10 @@ SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, co
 
     {
         // fetch listing using readdir
-        const std::expected<sftp::Handle, Error> handle = conn.OpenDir(_path);
+        const std::expected<sftp::Handle, Error> handle = _conn.OpenDir(resolved_path);
         if( !handle )
             return std::unexpected(handle.error());
-        const auto close_sftp_handle = at_scope_end([&] { std::ignore = conn.Close(*handle); });
+        const auto close_sftp_handle = at_scope_end([&] { std::ignore = _conn.Close(*handle); });
 
         const bool should_have_dot_dot = !(_flags & VFSFlags::F_NoDotDot) && listing_source.directories[0] != "/";
         if( should_have_dot_dot ) {
@@ -315,7 +336,7 @@ SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, co
         }
 
         while( true ) {
-            std::expected<std::vector<sftp::DirEntry>, Error> entries = conn.ReadDir(*handle);
+            std::expected<std::vector<sftp::DirEntry>, Error> entries = _conn.ReadDir(*handle);
             if( !entries )
                 return std::unexpected(entries.error());
             if( entries->empty() )
@@ -367,7 +388,7 @@ SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, co
         }
     }
     if( !symlink_paths.empty() ) {
-        const std::vector<sftp::SymlinkResolution> resolved = conn.ResolveSymlinks(symlink_paths);
+        const std::vector<sftp::SymlinkResolution> resolved = _conn.ResolveSymlinks(symlink_paths);
         for( size_t i = 0; i < symlink_indices.size() && i < resolved.size(); ++i ) {
             const int index = symlink_indices[i];
             if( resolved[i].target )
@@ -379,10 +400,23 @@ SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, co
         }
     }
 
-    if( !conn.Alive() && _cancel_checker && _cancel_checker() )
+    if( !_conn.Alive() && _cancel_checker && _cancel_checker() )
         return std::unexpected(Error{Error::POSIX, ECANCELED});
 
     return VFSListing::Build(std::move(listing_source));
+}
+
+std::expected<VFSListingPtr, Error>
+SFTPHost::FetchDirectoryListing(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel_checker)
+{
+    std::expected<std::unique_ptr<sftp::Session>, Error> exp_conn = GetConnection(_cancel_checker);
+    if( !exp_conn )
+        return std::unexpected(exp_conn.error());
+
+    const AutoConnectionReturn acr(*exp_conn, this);
+    sftp::Session &conn = **exp_conn;
+    const sftp::CancelScope cancel_scope(conn, _cancel_checker);
+    return FetchDirectoryListingWithSession(shared_from_this(), conn, _path, _flags, _cancel_checker);
 }
 
 std::expected<VFSStat, Error>

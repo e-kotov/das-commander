@@ -13,6 +13,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)breadcrumbsView:(NCPanelBreadcrumbsView *)v didActivatePOSIXPath:(NSString *)path;
 - (void)breadcrumbsViewDidActivateCurrentSegment:(NCPanelBreadcrumbsView *)v;
 - (void)breadcrumbsViewDidRequestFullPathSelection:(NCPanelBreadcrumbsView *)v;
+@optional
+- (void)breadcrumbsViewDidClickEmptySpace:(NCPanelBreadcrumbsView *)v;
 @end
 
 /// Manual draw: layout and vertical centering are precomputed in rebuildLayout (see NCBreadcrumbTextLayout);
@@ -29,9 +31,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) double hoverPadY;
 @property(nonatomic) unsigned hoverCornerRadius;
 @property(nonatomic) double separatorVerticalNudgeCoefficient;
+@property(nonatomic) NSTimeInterval emptySpaceClickDelayOverride; // 0 = NSEvent.doubleClickInterval
 @property(nonatomic, copy, nullable) NSMenu * (^menuForEventBlock)(NSEvent *event);
 
 - (void)setBreadcrumbs:(const std::vector<nc::panel::PanelHeaderBreadcrumb> &)breadcrumbs;
+- (void)cancelPendingEmptySpaceClick;
 - (void)rebuildLayout;
 /// Context menu: POSIX path for link under point, else fallback for empty/gap clicks.
 - (nullable NSString *)posixPathAtViewPoint:(NSPoint)p

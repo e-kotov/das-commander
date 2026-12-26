@@ -36,6 +36,9 @@ struct CopyPathname final : PanelAction {
     [[nodiscard]] bool ValidateMenuItem(PanelController *_source, NSMenuItem *_item) const override;
     void Perform(PanelController *_source, id _sender) const override;
 
+    // Exposed for unit testing with an isolated pasteboard and separator.
+    void PerformToPasteboard(NSPasteboard *_pasteboard, std::string_view _separator) const;
+
 private:
     const std::vector<VFSListingItem> &m_Items;
 };

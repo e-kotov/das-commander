@@ -166,6 +166,10 @@ using ContextMenuProvider =
              nativeFSManager:(nc::utility::NativeFSManager &)_native_fs_mgr
                   nativeHost:(nc::vfs::NativeHost &)_native_host;
 
+// Minimal headless initializer for unit tests exercising directory loading and cancellation without
+// PanelView or GlobalConfig().
+- (instancetype)initWithDirectoryAccessProvider:(nc::panel::DirectoryAccessProvider &)_directory_access_provider;
+
 - (void)refreshPanel;                 // reload panel contents
 - (void)forceRefreshPanel;            // user pressed cmd+r by default
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState
@@ -232,6 +236,10 @@ using ContextMenuProvider =
 // Starts a new navigation epoch and returns it. Call before scheduling a listing restore so the
 // token is fixed at submission time, not when the queued task happens to run.
 - (uint64_t)beginNavigationEpoch;
+
+// Cancels the directory load matching _epoch if it is still the current navigation epoch.
+// Returns true if cancelled on the main queue, false otherwise (including epoch 0 or mismatch).
+- (bool)cancelDirectoryChangeWithEpoch:(uint64_t)_epoch;
 
 /**
  * Flat view lists every file and directory underneath the current directory, recursively, in a

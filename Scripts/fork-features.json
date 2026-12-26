@@ -244,6 +244,24 @@
       "Source/Operations/tests/BatchRenaming_UT.mm"
     ]
   },
+  "Context menu Copy Name and always-visible Copy Path": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ContextCopyNamePath_UT.mm"
+    ],
+    "manual": "Right-click one file and multiple files in a panel. Confirm both Copy Name and Copy Path (or Copy N Names / Copy N Paths) are visible without holding Option, and verify each copies the expected plain-text names or paths."
+  },
+  "Opt-in .app bundle launch and Show Package Contents": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/AppBundleBehavior_UT.mm"
+    ],
+    "manual": "With Settings > General > Applications > Open .app bundles on Enter off (default), press Enter on a native .app bundle and confirm it opens as a folder. Turn the switch on, press Enter or double-click a native .app bundle and confirm it launches. Right-click a single native .app bundle and confirm Show Package Contents enters it; confirm the item does not appear for multiple selections, regular folders, or remote .app entries."
+  },
+  "Editable path bar": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PathBarEditing_UT.mm"
+    ],
+    "manual": "Click empty space to the left or right of the breadcrumbs in a panel header to open the inline path editor. Confirm clicking a parent breadcrumb still navigates, clicking the current segment or double-clicking still selects the full path, and right-clicking still opens the path context menu. Type or paste a path including ~/ or relative segments and press Enter to navigate. Confirm Escape, Cancel, or clicking outside returns to breadcrumbs without navigating, and entering a missing native path beeps and keeps the editor open."
+  },
   "External NSFileViewer reveal": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"

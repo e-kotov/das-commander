@@ -1,5 +1,7 @@
 // Copyright (C) 2017-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "GoToFolder.h"
+#include "../Helpers/AppBundleBehavior.h"
+#include <NimbleCommander/Bootstrap/Config.h>
 #include <Base/CommonPaths.h>
 #include <VFS/Native.h>
 #include <VFS/NativeSpecialDirectories.h>
@@ -17,6 +19,7 @@
 #include "Helpers.h"
 #include <Utility/ObjCpp.h>
 #include <Utility/SystemInformation.h>
+#include <Utility/ExtensionLowercaseComparison.h>
 
 namespace nc::panel::actions {
 
@@ -208,17 +211,24 @@ void GoToEnclosingFolder::Perform(PanelController *_target, id _sender) const
     }
 }
 
-GoIntoFolder::GoIntoFolder(bool _force_checking_for_archive) : m_ForceArchivesChecking(_force_checking_for_archive)
+GoIntoFolder::GoIntoFolder(bool _force_checking_for_archive, const nc::config::Config *_config)
+    : m_ForceArchivesChecking(_force_checking_for_archive), m_Config(_config)
 {
 }
 
-static bool IsItemInArchivesWhitelist(const VFSListingItem &_item) noexcept
+static bool IsItemInArchivesWhitelist(const VFSListingItem &_item, const nc::config::Config *_config) noexcept
 {
     if( _item.IsDir() )
         return false;
 
     if( !_item.HasExtension() )
         return false;
+
+    if( _config ) {
+        const utility::ExtensionsLowercaseList archive_extensions(
+            _config->GetString("filePanel.general.archivesExtensionsWhitelist"));
+        return archive_extensions.contains(_item.Extension());
+    }
 
     return IsExtensionInArchivesWhitelist(_item.Extension());
 }
@@ -229,13 +239,16 @@ bool GoIntoFolder::Predicate(PanelController *_target) const
     if( !item )
         return false;
 
-    if( item.IsDir() )
-        return true;
+    if( item.IsDir() ) {
+        const auto &config = m_Config ? *m_Config : GlobalConfig();
+        return !ShouldLaunchAppBundleOnEnter(
+            item, ShouldLaunchAppBundlesOnEnterFromConfig(config), m_ForceArchivesChecking);
+    }
 
     if( m_ForceArchivesChecking )
         return true;
     else
-        return IsItemInArchivesWhitelist(item);
+        return IsItemInArchivesWhitelist(item, m_Config);
 }
 
 bool GoIntoFolder::ValidateMenuItem(PanelController *_target, NSMenuItem *_item) const
@@ -269,7 +282,7 @@ void GoIntoFolder::Perform(PanelController *_target, id /*_sender*/) const
         return;
     }
 
-    const auto eligible_to_check = m_ForceArchivesChecking || IsItemInArchivesWhitelist(item);
+    const auto eligible_to_check = m_ForceArchivesChecking || IsItemInArchivesWhitelist(item, m_Config);
     if( eligible_to_check ) {
 
         auto task = [item, _target](const std::function<bool()> &_cancelled) {

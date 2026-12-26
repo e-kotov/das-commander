@@ -11,6 +11,10 @@ NS_ASSUME_NONNULL_BEGIN
 NSView *NCModernizeGeneralPaneView(NSView *_legacy_view,
                                    NSSwitch *_Nullable _folder_handler_switch,
                                    NSSwitch *_Nullable _file_viewer_switch);
+NSView *NCModernizeGeneralPaneView(NSView *_legacy_view,
+                                   NSSwitch *_Nullable _folder_handler_switch,
+                                   NSSwitch *_Nullable _file_viewer_switch,
+                                   NSSwitch *_Nullable _launch_app_bundles_switch);
 NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
                                   NSPopUpButton *_default_encoding,
                                   NSSwitch *_prepare_ql_switch,

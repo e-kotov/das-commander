@@ -3,6 +3,7 @@
 #include "../PanelController.h"
 #include "../PanelView.h"
 #include "CopyFilePaths.h"
+#include "ContextCopyNamePath.h"
 #include <VFS/VFS.h>
 #include <functional>
 #include <Utility/StringExtras.h>
@@ -19,9 +20,7 @@ static const char *Separator()
 
 static void WriteSingleStringToClipboard(const std::string &_s)
 {
-    NSPasteboard *const pb = NSPasteboard.generalPasteboard;
-    [pb clearContents];
-    [pb setString:[NSString stringWithUTF8StdString:_s] forType:NSPasteboardTypeString];
+    context::WriteStringToPasteboard(_s, NSPasteboard.generalPasteboard);
 }
 
 std::string JoinItemStrings(std::span<const VFSListingItem> _entries,
@@ -103,24 +102,19 @@ context::CopyPathname::CopyPathname(const std::vector<VFSListingItem> &_items) :
 
 bool context::CopyPathname::ValidateMenuItem([[maybe_unused]] PanelController *_source, NSMenuItem *_item) const
 {
-    if( m_Items.size() > 1 ) {
-        _item.title = [NSString stringWithFormat:NSLocalizedStringFromTable(@"Copy %lu Items as Pathnames",
-                                                                            @"FilePanelsContextMenu",
-                                                                            "Copy many items as plain-text pathnames"),
-                                                 m_Items.size()];
-    }
-    else {
-        _item.title = [NSString stringWithFormat:NSLocalizedStringFromTable(@"Copy “%@” as Pathname",
-                                                                            @"FilePanelsContextMenu",
-                                                                            "Copy one item as a plain-text pathname"),
-                                                 m_Items.front().DisplayNameNS()];
-    }
+    _item.title = CopyPathMenuTitle(m_Items.size());
     return Predicate(_source);
+}
+
+void context::CopyPathname::PerformToPasteboard(NSPasteboard *_pasteboard, std::string_view _separator) const
+{
+    WriteStringToPasteboard(JoinItemStrings(m_Items, _separator, [](const auto &item) { return item.Path(); }),
+                            _pasteboard);
 }
 
 void context::CopyPathname::Perform([[maybe_unused]] PanelController *_source, id /*_sender*/) const
 {
-    WriteSingleStringToClipboard(JoinItemStrings(m_Items, [](const auto &item) { return item.Path(); }));
+    PerformToPasteboard(NSPasteboard.generalPasteboard, Separator());
 }
 
 } // namespace nc::panel::actions

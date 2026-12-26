@@ -17,6 +17,7 @@
 #include "PanelViewHeader.h"
 #include "PanelViewFooter.h"
 #include "PanelViewDelegate.h"
+#include <Base/CommonPaths.h>
 #include "DragReceiver.h"
 #include "DragSender.h"
 #include "ContextMenu.h"
@@ -1762,6 +1763,12 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
     [pc GoToDirWithContext:req];
 }
 
+- (nc::panel::PathBarNavigationCancel)navigateFromPathEditToDirectory:(const std::string &)path
+                                                           completion:(nc::panel::PathBarNavigationCompletion)completion
+{
+    return nc::panel::StartPathBarDirectoryChange(self.controller, path, std::move(completion));
+}
+
 - (void)handlePathBarContextMenuCommand:(nc::panel::NCPanelPathBarContextCommand)cmd forPath:(NSString *)path
 {
     if( path.length == 0 )
@@ -1809,6 +1816,26 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
         contextMenuAction:[weak_self](NSString *path, nc::panel::NCPanelPathBarContextCommand cmd) {
             if( PanelView *const s = weak_self )
                 [s handlePathBarContextMenuCommand:cmd forPath:path];
+        }
+        editContextProvider:[weak_self]() -> std::optional<nc::panel::PathBarEditContext> {
+            PanelView *const s = weak_self;
+            if( !s || !s->m_Data || !s->m_Data->Listing().HasCommonHost() )
+                return std::nullopt;
+            const auto host = s->m_Data->Host();
+            return nc::panel::PathBarEditContext{
+                .home = nc::base::CommonPaths::Home(),
+                .cwd = s->m_Data->DirectoryPathWithTrailingSlash(),
+                .is_native_fs = host && host->IsNativeFS(),
+                .dot_segment_policy = nc::panel::PathBarDotSegmentPolicyForHost(host.get()),
+            };
+        }
+        editNavigationHandler:[weak_self](const std::string &path, nc::panel::PathBarNavigationCompletion completion)
+                                  -> nc::panel::PathBarNavigationCancel {
+            if( PanelView *const s = weak_self )
+                return [s navigateFromPathEditToDirectory:path completion:std::move(completion)];
+            if( completion )
+                completion(std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+            return {};
         }];
 }
 

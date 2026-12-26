@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Editable path bar.** Click empty space next to the breadcrumbs in a panel header to edit the path inline with `~` and relative path expansion, validation, an inline **Cancel** button, **Enter** to navigate, and **Escape** or focus loss to cancel back to breadcrumbs. Breadcrumb clicks, full-path selection, and context menus remain unchanged. Inspired by [nimble-commander-ex](https://github.com/dajkim76/nimble-commander-ex/commit/79c824f93f63d39cd081a5a8f07b7bafbf29d5f0).
+
+- **Opt-in launch `.app` on Enter and Show Package Contents.** Added **Settings → General → Applications → Open .app bundles on Enter** (off by default to preserve entering bundles as folders) and a **Show Package Contents** context menu item for single native `.app` bundles. Adapted from [nimble-commander-ex](https://github.com/dajkim76/nimble-commander-ex/commit/f6245db91cda5d2aef443bb7e851495b97f14d4b).
+
+- **Copy Name and always-visible Copy Path.** Added **Copy Name** (`Copy N Names` for multiple items) to the file panel context menu and made **Copy Path** (`Copy N Paths`) always visible without holding Option. Adapted from [simplecommander](https://github.com/bombadiltom/simplecommander/commit/e02967de8ad9bbc8f9c695162e72d82f7a082f71).
+
 - Fixed empty placeholder files pasted or dropped by remote desktop clients. Wait for the source app to provide their contents before copying. If preparation fails, retry it or stop before copying or moving any files. Unreadable or vanished nested entries inside copied or dropped folders are skipped instead of blocking the operation. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/765a14340fa6af8a101a9a97d2982027e1382260).
 
 - Fixed lost configuration changes during background saves, and synchronized configuration callbacks. Adapted from Nimble Commander-Fork.
