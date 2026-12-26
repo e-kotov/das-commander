@@ -1906,3 +1906,67 @@ TEST_CASE(PREFIX "PanelController listing refresh during access probe does not c
         CHECK(record->ok.load());
     }
 }
+
+TEST_CASE(PREFIX "PanelController listing refresh during active fetch cancels VFS checker before first chunk")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto gate = std::make_shared<SyncGate>();
+    auto cancelled_before_refresh = std::make_shared<std::atomic<bool>>(true);
+    auto cancelled_after_refresh = std::make_shared<std::atomic<bool>>(false);
+    auto record = std::make_shared<CompletionRecord>();
+
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            gate->Release();
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
+            DrainMainQueueForTest();
+        });
+
+        REQUIRE(LoadInitialSyncDirectory(panel, host, "/remote/start").has_value());
+        REQUIRE(panel.currentDirectoryPath == "/remote/start/");
+        REQUIRE(panel.dataGeneration == 1);
+
+        const std::weak_ptr<RaceTestVFSHost> weak_host = host;
+        host->on_fetch = [gate, weak_host, cancelled_before_refresh, cancelled_after_refresh](
+                             std::string_view _path,
+                             unsigned long /*_flags*/,
+                             const VFSCancelChecker &_cancel_checker) -> std::expected<VFSListingPtr, nc::Error> {
+            if( _path == "/remote/downloading" ) {
+                cancelled_before_refresh->store(_cancel_checker && _cancel_checker());
+                gate->MarkEntered();
+                (void)gate->WaitUntilReleased();
+                const bool cancelled = _cancel_checker && _cancel_checker();
+                cancelled_after_refresh->store(cancelled);
+                if( cancelled )
+                    return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
+            }
+            return BuildTestListing(weak_host.lock(), _path);
+        };
+
+        auto cancel = StartPathBarDirectoryChange(panel, "/remote/downloading", CompletionRecord::MakeCallback(record));
+        REQUIRE(cancel != nullptr);
+        REQUIRE(gate->WaitUntilEntered());
+
+        // Simulate a rename refresh invalidating the active fetch before its first chunk arrives.
+        [panel reloadRefreshedListing:BuildTestListing(host, "/remote/start")];
+
+        gate->Release();
+        [panel waitForBackgroundLoading];
+        DrainMainQueueForTest();
+
+        CHECK_FALSE(cancelled_before_refresh->load());
+        CHECK(cancelled_after_refresh->load());
+        CHECK(panel.currentDirectoryPath == "/remote/start/");
+        CHECK(panel.dataGeneration == 1);
+        CHECK(record->called.load());
+        CHECK_FALSE(record->ok.load());
+        CHECK(record->error_code.load() == ECANCELED);
+    }
+}

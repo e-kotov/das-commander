@@ -1995,7 +1995,6 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
         auto directory = _request->RequestedDirectory;
         auto &vfs = *_request->VFS;
-        const auto canceller = VFSCancelChecker([&] { return is_request_cancelled(); });
 
         const unsigned long fetch_flags = m_VFSFetchingFlags;
 
@@ -2005,6 +2004,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         // position and the focused item intact while a huge directory is being read - the view
         // never sees a second, different listing.
         const unsigned long stream_id = m_StreamingLoadId.fetch_add(1) + 1;
+        const auto canceller =
+            VFSCancelChecker([&] { return is_request_cancelled() || m_StreamingLoadId.load() != stream_id; });
         auto is_first_chunk = std::make_shared<bool>(true);
         auto saw_first_chunk = std::make_shared<bool>(false);
         auto first_chunk_installed = std::make_shared<bool>(false);
