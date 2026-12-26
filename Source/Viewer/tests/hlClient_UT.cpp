@@ -473,6 +473,9 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
             bool reply_was_null = false;
             std::chrono::steady_clock::duration elapsed{};
             bool peer_received = false;
+            bool observed_late_reply = false;
+            bool observed_late_reply_is_dict = false;
+            int64_t observed_late_reply_echo = 0;
 
             void CancelActiveHandles()
             {
@@ -503,21 +506,25 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
                 }
                 scenario->done_cv.notify_all();
             });
+            const auto clear_active_handles = at_scope_end([&] {
+                xpc_connection_t conn = nullptr;
+                xpc_connection_t listener = nullptr;
+                {
+                    const std::lock_guard lock{scenario->handle_lock};
+                    conn = std::exchange(scenario->active_conn, nullptr);
+                    listener = std::exchange(scenario->active_listener, nullptr);
+                }
+                if( conn != nullptr )
+                    xpc_release(conn);
+                if( listener != nullptr )
+                    xpc_release(listener);
+            });
 
             AnonymousXPCPeer peer(PeerMode::Silent);
             {
                 const std::lock_guard lock{scenario->handle_lock};
                 scenario->active_listener = peer.RetainedListener();
             }
-            const auto clear_listener = at_scope_end([&] {
-                xpc_connection_t listener = nullptr;
-                {
-                    const std::lock_guard lock{scenario->handle_lock};
-                    listener = std::exchange(scenario->active_listener, nullptr);
-                }
-                if( listener != nullptr )
-                    xpc_release(listener);
-            });
 
             xpc_connection_t conn = peer.Connect();
             const auto release_conn = at_scope_end([&] {
@@ -529,15 +536,6 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
                 xpc_retain(conn);
                 scenario->active_conn = conn;
             }
-            const auto clear_active_conn = at_scope_end([&] {
-                xpc_connection_t active = nullptr;
-                {
-                    const std::lock_guard lock{scenario->handle_lock};
-                    active = std::exchange(scenario->active_conn, nullptr);
-                }
-                if( active != nullptr )
-                    xpc_release(active);
-            });
 
             xpc_object_t msg = xpc_dictionary_create(nullptr, nullptr, 0);
             const auto release_msg = at_scope_end([&] { xpc_release(msg); });
@@ -569,7 +567,12 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
             if( scenario->peer_received ) {
                 peer.SendLateReplies();
                 std::unique_lock lock{scenario->late_lock};
-                scenario->late_cv.wait_for(lock, std::chrono::seconds(5), [&] { return scenario->late_reply_arrived; });
+                const auto arrived = [&] { return scenario->late_reply_arrived; };
+                scenario->observed_late_reply = scenario->late_cv.wait_for(lock, std::chrono::seconds(5), arrived);
+                if( scenario->observed_late_reply ) {
+                    scenario->observed_late_reply_is_dict = scenario->late_reply_is_dict;
+                    scenario->observed_late_reply_echo = scenario->late_reply_echo;
+                }
             }
         });
 
@@ -601,9 +604,9 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
         CHECK(scenario->reply_was_null);
         CHECK(scenario->elapsed >= std::chrono::milliseconds(80));
         CHECK(scenario->peer_received);
-        CHECK(scenario->late_reply_arrived);
-        CHECK(scenario->late_reply_is_dict);
-        CHECK(scenario->late_reply_echo == 456);
+        CHECK(scenario->observed_late_reply);
+        CHECK(scenario->observed_late_reply_is_dict);
+        CHECK(scenario->observed_late_reply_echo == 456);
     }
 
     // Dropped peer returns XPC error promptly
