@@ -108,7 +108,7 @@
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/FindFiles.mm": 5,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/FocusOverlappedTerminal.mm": 3,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/GoToFolder.h": 7,
-  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/GoToFolder.mm": 14,
+  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/GoToFolder.mm": 27,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Helpers.h": 13,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Helpers.mm": 140,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/InsertFromPasteboard.mm": 23,
