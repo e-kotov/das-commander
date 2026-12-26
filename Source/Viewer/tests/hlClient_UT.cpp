@@ -456,6 +456,7 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
     {
         struct SilentScenarioState {
             std::mutex handle_lock;
+            bool handles_cancelled = false;
             xpc_connection_t active_conn = nullptr;
             xpc_connection_t active_listener = nullptr;
 
@@ -483,6 +484,7 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
                 xpc_connection_t listener = nullptr;
                 {
                     const std::lock_guard lock{handle_lock};
+                    handles_cancelled = true;
                     conn = std::exchange(active_conn, nullptr);
                     listener = std::exchange(active_listener, nullptr);
                 }
@@ -523,6 +525,8 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
             AnonymousXPCPeer peer(PeerMode::Silent);
             {
                 const std::lock_guard lock{scenario->handle_lock};
+                if( scenario->handles_cancelled )
+                    return;
                 scenario->active_listener = peer.RetainedListener();
             }
 
@@ -533,6 +537,8 @@ TEST_CASE(PREFIX "SendMessageWithReplyTimeout with anonymous XPC peer")
             });
             {
                 const std::lock_guard lock{scenario->handle_lock};
+                if( scenario->handles_cancelled )
+                    return;
                 xpc_retain(conn);
                 scenario->active_conn = conn;
             }
