@@ -680,10 +680,10 @@ TEST_CASE(PREFIX "GhosttyVTAdapter Option+Left/Right sends ESC b / ESC f for wor
 
         CHECK(send_arrow(kVK_LeftArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[D");
         CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[C");
-        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bb");
-        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bf");
-        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\x1bb");
-        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\x1bf");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033f");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\033f");
         CHECK(send_arrow(kVK_LeftArrow,
                          NSEventModifierFlagOption | NSEventModifierFlagShift,
                          GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[1;4D");
@@ -695,8 +695,8 @@ TEST_CASE(PREFIX "GhosttyVTAdapter Option+Left/Right sends ESC b / ESC f for wor
         adapter.FeedOutput("\x1b[?1h");
         CHECK(send_arrow(kVK_LeftArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bOD");
         CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bOC");
-        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bb");
-        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bf");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033f");
     }
 }
 

@@ -895,10 +895,10 @@ bool GhosttyVTAdapter::EncodeKeyEvent(const KeyInput &_input, GhosttyOptionAsAlt
         if( option_only && (_input.action == GHOSTTY_KEY_ACTION_PRESS || _input.action == GHOSTTY_KEY_ACTION_REPEAT) ) {
             if( _input.mac_key_code == kVK_LeftArrow &&
                 (encoded == "\x1b[1;3D" || encoded == "\x1b[D" || encoded == "\x1bOD") )
-                encoded = "\x1bb";
+                encoded = "\033b";
             else if( _input.mac_key_code == kVK_RightArrow &&
                      (encoded == "\x1b[1;3C" || encoded == "\x1b[C" || encoded == "\x1bOC") )
-                encoded = "\x1bf";
+                encoded = "\033f";
         }
     }
 
