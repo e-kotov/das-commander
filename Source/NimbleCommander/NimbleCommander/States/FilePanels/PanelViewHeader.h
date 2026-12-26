@@ -34,6 +34,13 @@ NS_ASSUME_NONNULL_BEGIN
                  editContextProvider:
                      (std::function<std::optional<nc::panel::PathBarEditContext>()>)edit_context_provider;
 
+- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>()>)context_source
+                   navigationHandler:(std::function<void(const std::string &)>)navigation_handler
+                   contextMenuAction:(nc::panel::NCPanelPathBarContextMenuAction)context_menu_action
+                 editContextProvider:
+                     (std::function<std::optional<nc::panel::PathBarEditContext>()>)edit_context_provider
+               editNavigationHandler:(nc::panel::PathBarEditNavigationHandler)edit_navigation_handler;
+
 // Marks the displayed listing as incomplete (for example, when a streaming load failed after the
 // first screenful was installed).
 @property(nonatomic) bool incomplete;

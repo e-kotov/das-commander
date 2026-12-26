@@ -259,6 +259,8 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
     CGFloat m_DrawCacheSepAdvance;          ///< Separator advance = glyph width + 2×side-inset.
     CGFloat m_DrawCacheSepSideInset;        ///< Side spacing around the separator glyph.
     NSMutableArray<NCBreadcrumbTextLayout *> *m_DrawCacheSegments; ///< Per visible segment, from m_LayoutStartIndex.
+    dispatch_block_t m_PendingEmptySpaceClick;
+    uint64_t m_EmptySpaceClickGeneration;
 }
 
 @synthesize crumbDelegate = _crumbDelegate;
@@ -272,6 +274,7 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
 @synthesize hoverPadY = _hoverPadY;
 @synthesize hoverCornerRadius = _hoverCornerRadius;
 @synthesize separatorVerticalNudgeCoefficient = _separatorVerticalNudgeCoefficient;
+@synthesize emptySpaceClickDelayOverride = _emptySpaceClickDelayOverride;
 @synthesize menuForEventBlock = _menuForEventBlock;
 
 - (instancetype)initWithFrame:(NSRect)frameRect
@@ -285,8 +288,31 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
         m_LayoutStartIndex = 0;
         m_LeadingEllipsisWidth = 0;
         m_ContentOriginX = 0;
+        _emptySpaceClickDelayOverride = 0.;
+        m_EmptySpaceClickGeneration = 0;
     }
     return self;
+}
+
+- (void)dealloc
+{
+    [self cancelPendingEmptySpaceClick];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)newWindow
+{
+    if( newWindow == nil )
+        [self cancelPendingEmptySpaceClick];
+    [super viewWillMoveToWindow:newWindow];
+}
+
+- (void)cancelPendingEmptySpaceClick
+{
+    ++m_EmptySpaceClickGeneration;
+    if( m_PendingEmptySpaceClick ) {
+        dispatch_block_cancel(m_PendingEmptySpaceClick);
+        m_PendingEmptySpaceClick = nil;
+    }
 }
 
 - (BOOL)isFlipped
@@ -296,6 +322,7 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
 
 - (void)setBreadcrumbs:(const std::vector<nc::panel::PanelHeaderBreadcrumb> &)breadcrumbs
 {
+    [self cancelPendingEmptySpaceClick];
     m_Breadcrumbs = breadcrumbs;
     [self rebuildLayout];
     [self setNeedsDisplay:YES];
@@ -648,6 +675,7 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
 
 - (void)mouseDown:(NSEvent *)event
 {
+    [self cancelPendingEmptySpaceClick];
     if( !self.crumbDelegate ) {
         [super mouseDown:event];
         return;
@@ -665,8 +693,25 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
     const NSInteger idx = [self segmentIndexAtPoint:p];
     if( idx < 0 ) {
         if( event.clickCount == 1 &&
-            [self.crumbDelegate respondsToSelector:@selector(breadcrumbsViewDidClickEmptySpace:)] )
-            [self.crumbDelegate breadcrumbsViewDidClickEmptySpace:self];
+            [self.crumbDelegate respondsToSelector:@selector(breadcrumbsViewDidClickEmptySpace:)] ) {
+            const NSTimeInterval delay = self.emptySpaceClickDelayOverride > 0. ? self.emptySpaceClickDelayOverride
+                                                                                : NSEvent.doubleClickInterval;
+            const uint64_t generation = ++m_EmptySpaceClickGeneration;
+            __weak NCPanelBreadcrumbsView *const weak_self = self;
+            dispatch_block_t const block = dispatch_block_create(DISPATCH_BLOCK_INHERIT_QOS_CLASS, ^{
+                NCPanelBreadcrumbsView *const strong_self = weak_self;
+                if( !strong_self || strong_self->m_EmptySpaceClickGeneration != generation )
+                    return;
+                strong_self->m_PendingEmptySpaceClick = nil;
+                if( strong_self.hidden || strong_self.window == nil || strong_self.crumbDelegate == nil )
+                    return;
+                if( [strong_self.crumbDelegate respondsToSelector:@selector(breadcrumbsViewDidClickEmptySpace:)] )
+                    [strong_self.crumbDelegate breadcrumbsViewDidClickEmptySpace:strong_self];
+            });
+            m_PendingEmptySpaceClick = block;
+            const int64_t delta = static_cast<int64_t>(delay * static_cast<double>(NSEC_PER_SEC));
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delta), dispatch_get_main_queue(), block);
+        }
         return;
     }
     const auto &segment = m_Breadcrumbs[static_cast<size_t>(idx)];
@@ -683,8 +728,15 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
     }
 }
 
+- (void)rightMouseDown:(NSEvent *)event
+{
+    [self cancelPendingEmptySpaceClick];
+    [super rightMouseDown:event];
+}
+
 - (NSMenu *)menuForEvent:(NSEvent *)event
 {
+    [self cancelPendingEmptySpaceClick];
     if( self.menuForEventBlock ) {
         NSMenu *const m = self.menuForEventBlock(event);
         if( m )

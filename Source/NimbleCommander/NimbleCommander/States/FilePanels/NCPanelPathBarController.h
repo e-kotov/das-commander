@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) std::function<std::optional<nc::panel::PanelPathContext>()> directoryContextProvider;
 @property(nonatomic) std::function<std::optional<nc::panel::PathBarEditContext>()> pathEditContextProvider;
 @property(nonatomic) std::function<void(const std::string &)> navigateToVFSPathCallback;
+@property(nonatomic) nc::panel::PathBarEditNavigationHandler navigateFromPathEditCallback;
 @property(nonatomic) nc::panel::NCPanelPathBarContextMenuAction contextMenuAction;
 @property(nonatomic, readonly) bool fullPathSelectionActive;
 @property(nonatomic, readonly) bool pathEditingActive;

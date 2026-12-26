@@ -224,10 +224,25 @@ static bool IsDark(NSColor *_color);
                  editContextProvider:
                      (std::function<std::optional<nc::panel::PathBarEditContext>()>)edit_context_provider
 {
+    [self wirePathBarWithContextSource:std::move(context_source)
+                     navigationHandler:std::move(navigation_handler)
+                     contextMenuAction:std::move(context_menu_action)
+                   editContextProvider:std::move(edit_context_provider)
+                 editNavigationHandler:nullptr];
+}
+
+- (void)wirePathBarWithContextSource:(std::function<std::optional<nc::panel::PanelPathContext>()>)context_source
+                   navigationHandler:(std::function<void(const std::string &)>)navigation_handler
+                   contextMenuAction:(nc::panel::NCPanelPathBarContextMenuAction)context_menu_action
+                 editContextProvider:
+                     (std::function<std::optional<nc::panel::PathBarEditContext>()>)edit_context_provider
+               editNavigationHandler:(nc::panel::PathBarEditNavigationHandler)edit_navigation_handler
+{
     m_PathBarController.directoryContextProvider = std::move(context_source);
     m_PathBarController.navigateToVFSPathCallback = std::move(navigation_handler);
     m_PathBarController.contextMenuAction = std::move(context_menu_action);
     m_PathBarController.pathEditContextProvider = std::move(edit_context_provider);
+    m_PathBarController.navigateFromPathEditCallback = std::move(edit_navigation_handler);
 }
 
 - (void)setupAppearance

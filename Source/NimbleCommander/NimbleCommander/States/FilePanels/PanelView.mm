@@ -1763,6 +1763,26 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
     [pc GoToDirWithContext:req];
 }
 
+- (void)navigateFromPathEditToDirectory:(const std::string &)path
+                             completion:(nc::panel::PathBarNavigationCompletion)completion
+{
+    PanelController *const pc = self.controller;
+    if( !pc ) {
+        if( completion )
+            completion(std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+        return;
+    }
+    auto req = std::make_shared<nc::panel::DirectoryChangeRequest>();
+    req->RequestedDirectory = path;
+    req->VFS = pc.vfs;
+    req->PerformAsynchronous = true;
+    req->InitiatedByUser = true;
+    req->LoadingResultCallback = completion;
+    const auto rc = [pc GoToDirWithContext:req];
+    if( !rc && completion )
+        completion(rc);
+}
+
 - (void)handlePathBarContextMenuCommand:(nc::panel::NCPanelPathBarContextCommand)cmd forPath:(NSString *)path
 {
     if( path.length == 0 )
@@ -1821,6 +1841,12 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
                 .cwd = s->m_Data->DirectoryPathWithTrailingSlash(),
                 .is_native_fs = host && host->IsNativeFS(),
             };
+        }
+        editNavigationHandler:[weak_self](const std::string &path, nc::panel::PathBarNavigationCompletion completion) {
+            if( PanelView *const s = weak_self )
+                [s navigateFromPathEditToDirectory:path completion:std::move(completion)];
+            else if( completion )
+                completion(std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
         }];
 }
 

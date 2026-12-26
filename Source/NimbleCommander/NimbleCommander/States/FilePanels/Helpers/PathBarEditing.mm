@@ -1,12 +1,18 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 // Inspired by dajkim76/nimble-commander-ex commit 79c824f93f63d39cd081a5a8f07b7bafbf29d5f0.
 #include "PathBarEditing.h"
-#include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
+#include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <sys/stat.h>
 
 namespace nc::panel {
+
+static bool IsASCIIWhitespace(char _ch) noexcept
+{
+    return _ch == ' ' || _ch == '\t' || _ch == '\r' || _ch == '\n';
+}
 
 static bool HasInvalidControlCharacters(std::string_view _s) noexcept
 {
@@ -17,15 +23,132 @@ static bool HasInvalidControlCharacters(std::string_view _s) noexcept
     return false;
 }
 
-static std::string_view StripMatchingQuotes(std::string_view _s) noexcept
+static bool IsMatchingQuotedPath(std::string_view _s) noexcept
 {
-    if( _s.size() >= 2 ) {
-        const char first = _s.front();
-        const char second = _s[1];
-        if( (first == '\'' || first == '"') && (second == '/' || second == '~') && _s.back() == first )
-            return _s.substr(1, _s.size() - 2);
+    if( _s.size() < 2 )
+        return false;
+    const char first = _s.front();
+    const char second = _s[1];
+    return (first == '\'' || first == '"') && (second == '/' || second == '~') && _s.back() == first;
+}
+
+// Collapses duplicate '/' separators and strips trailing '/' except for root "/".
+// Deliberately leaves `.` and `..` components untouched so the kernel/VFS resolves them.
+static std::string CollapseDuplicateSlashesAndStripTrailing(std::string_view _path)
+{
+    std::string result;
+    result.reserve(_path.size());
+    bool prev_slash = false;
+    for( const char ch : _path ) {
+        if( ch == '/' ) {
+            if( !prev_slash )
+                result.push_back('/');
+            prev_slash = true;
+        }
+        else {
+            result.push_back(ch);
+            prev_slash = false;
+        }
     }
-    return _s;
+    while( result.size() > 1 && result.back() == '/' )
+        result.pop_back();
+    return result;
+}
+
+static bool HasDotOrDotDotComponent(std::string_view _path) noexcept
+{
+    size_t start = 0;
+    while( start < _path.size() ) {
+        const size_t slash = _path.find('/', start);
+        const std::string_view part =
+            (slash == std::string_view::npos) ? _path.substr(start) : _path.substr(start, slash - start);
+        if( part == "." || part == ".." )
+            return true;
+        if( slash == std::string_view::npos )
+            break;
+        start = slash + 1;
+    }
+    return false;
+}
+
+static PathBarEditResult
+ExpandUncollapsedPath(std::string_view _input, std::string_view _home, std::string_view _cwd, bool _is_native_fs)
+{
+    if( _input.empty() )
+        return {.valid = false, .resolved_path = {}, .error_message = "Path could not be resolved."};
+
+    if( _input.front() == '/' ) {
+        return {
+            .valid = true,
+            .resolved_path = CollapseDuplicateSlashesAndStripTrailing(_input),
+            .error_message = {},
+        };
+    }
+
+    if( _input == "~" || _input.starts_with("~/") ) {
+        const std::string_view effective_home = (_is_native_fs && !_home.empty()) ? _home : "/";
+        if( _input.size() == 1 ) {
+            return {
+                .valid = true,
+                .resolved_path = CollapseDuplicateSlashesAndStripTrailing(effective_home),
+                .error_message = {},
+            };
+        }
+        std::string combined{effective_home};
+        combined.push_back('/');
+        combined.append(_input.substr(2));
+        return {
+            .valid = true,
+            .resolved_path = CollapseDuplicateSlashesAndStripTrailing(combined),
+            .error_message = {},
+        };
+    }
+
+    if( _is_native_fs && _input.size() >= 2 && _input[0] == '~' && _input[1] != '/' ) {
+        // Split at the first '/' before calling stringByExpandingTildeInPath so the trailing
+        // path suffix is not standardized or collapsed by Foundation.
+        const size_t slash = _input.find('/');
+        const std::string_view user_part = (slash == std::string_view::npos) ? _input : _input.substr(0, slash);
+        const std::string_view rest_part =
+            (slash == std::string_view::npos) ? std::string_view{} : _input.substr(slash);
+
+        NSString *const ns_user = [NSString stringWithUTF8StdStringView:user_part];
+        if( !ns_user )
+            return {.valid = false, .resolved_path = {}, .error_message = "Unknown user home directory."};
+        NSString *const expanded_user = ns_user.stringByExpandingTildeInPath;
+        if( !expanded_user || [expanded_user hasPrefix:@"~"] )
+            return {.valid = false, .resolved_path = {}, .error_message = "Unknown user home directory."};
+        const char *const user_utf8 = expanded_user.UTF8String;
+        if( !user_utf8 )
+            return {.valid = false, .resolved_path = {}, .error_message = "Unknown user home directory."};
+
+        std::string combined{user_utf8};
+        if( !rest_part.empty() )
+            combined.append(rest_part);
+        return {
+            .valid = true,
+            .resolved_path = CollapseDuplicateSlashesAndStripTrailing(combined),
+            .error_message = {},
+        };
+    }
+
+    if( _cwd.empty() )
+        return {.valid = false, .resolved_path = {}, .error_message = "Path could not be resolved."};
+
+    std::string combined{_cwd};
+    combined.push_back('/');
+    combined.append(_input);
+    return {
+        .valid = true,
+        .resolved_path = CollapseDuplicateSlashesAndStripTrailing(combined),
+        .error_message = {},
+    };
+}
+
+static bool IsExistingNativeDirectory(const std::string &_path) noexcept
+{
+    struct stat st = {};
+    return ::stat(_path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
 PathBarEditResult
@@ -34,59 +157,77 @@ ResolvePathBarEditInput(std::string_view _raw_input, std::string_view _home, std
     if( _raw_input.find('\0') != std::string_view::npos )
         return {.valid = false, .resolved_path = {}, .error_message = "Path contains invalid control characters."};
 
-    // Trim leading/trailing ASCII whitespace and newlines (e.g. from pasted paths),
-    // while still rejecting embedded control characters below.
-    while( !_raw_input.empty() && (_raw_input.front() == ' ' || _raw_input.front() == '\t' ||
-                                   _raw_input.front() == '\r' || _raw_input.front() == '\n') ) {
-        _raw_input.remove_prefix(1);
-    }
-    while( !_raw_input.empty() && (_raw_input.back() == ' ' || _raw_input.back() == '\t' || _raw_input.back() == '\r' ||
-                                   _raw_input.back() == '\n') ) {
-        _raw_input.remove_suffix(1);
-    }
+    // Strip only leading/trailing CR/LF; preserve spaces/tabs until we know whether they are
+    // part of a real directory name or surrounding paste padding.
+    std::string_view stripped = _raw_input;
+    while( !stripped.empty() && (stripped.front() == '\r' || stripped.front() == '\n') )
+        stripped.remove_prefix(1);
+    while( !stripped.empty() && (stripped.back() == '\r' || stripped.back() == '\n') )
+        stripped.remove_suffix(1);
 
-    const std::string_view trimmed = _raw_input;
-    if( trimmed.empty() )
+    if( std::all_of(stripped.begin(), stripped.end(), IsASCIIWhitespace) )
         return {.valid = false, .resolved_path = {}, .error_message = {}};
 
-    if( HasInvalidControlCharacters(trimmed) )
+    if( HasInvalidControlCharacters(stripped) )
         return {.valid = false, .resolved_path = {}, .error_message = "Path contains invalid control characters."};
 
-    std::string input_storage{StripMatchingQuotes(trimmed)};
-    if( input_storage.empty() )
-        return {.valid = false, .resolved_path = {}, .error_message = {}};
+    std::string_view trimmed_ws = stripped;
+    while( !trimmed_ws.empty() && (trimmed_ws.front() == ' ' || trimmed_ws.front() == '\t') )
+        trimmed_ws.remove_prefix(1);
+    while( !trimmed_ws.empty() && (trimmed_ws.back() == ' ' || trimmed_ws.back() == '\t') )
+        trimmed_ws.remove_suffix(1);
 
-    if( _is_native_fs && input_storage.size() >= 2 && input_storage[0] == '~' && input_storage[1] != '/' ) {
-        NSString *const ns_input = [NSString stringWithUTF8StdString:input_storage];
-        NSString *const expanded = ns_input.stringByExpandingTildeInPath;
-        if( !expanded || [expanded hasPrefix:@"~"] )
-            return {.valid = false, .resolved_path = {}, .error_message = "Unknown user home directory."};
-        input_storage = expanded.UTF8String;
+    if( IsMatchingQuotedPath(trimmed_ws) ) {
+        const std::string_view unquoted = trimmed_ws.substr(1, trimmed_ws.size() - 2);
+        return ExpandUncollapsedPath(unquoted, _home, _cwd, _is_native_fs);
     }
 
-    const std::string_view effective_home = _is_native_fs ? _home : "/";
-    const auto expanded_path = utility::PathManip::Expand(input_storage, effective_home, _cwd);
-    if( expanded_path.empty() )
-        return {.valid = false, .resolved_path = {}, .error_message = "Path could not be resolved."};
+    auto trimmed_result = ExpandUncollapsedPath(trimmed_ws, _home, _cwd, _is_native_fs);
+    if( stripped.size() != trimmed_ws.size() ) {
+        auto raw_result = ExpandUncollapsedPath(stripped, _home, _cwd, _is_native_fs);
+        if( raw_result.valid ) {
+            const std::string normalized_cwd = CollapseDuplicateSlashesAndStripTrailing(_cwd);
+            if( raw_result.resolved_path == normalized_cwd ||
+                (_is_native_fs && IsExistingNativeDirectory(raw_result.resolved_path)) ) {
+                return raw_result;
+            }
+        }
+    }
 
-    const std::string normalized_str = expanded_path.native();
-    const std::string_view without_trailing = utility::PathManip::WithoutTrailingSlashes(normalized_str);
-    return {.valid = true, .resolved_path = std::string{without_trailing}, .error_message = {}};
+    return trimmed_result;
+}
+
+std::optional<std::string> ResolveNavigablePathBarTarget(std::string_view _resolved_path, bool _is_native_fs) noexcept
+{
+    if( _resolved_path.empty() )
+        return std::nullopt;
+    if( !_is_native_fs )
+        return std::string{_resolved_path};
+
+    const std::string path_str{_resolved_path};
+    struct stat st = {};
+    if( ::stat(path_str.c_str(), &st) == 0 ) {
+        if( !S_ISDIR(st.st_mode) )
+            return std::nullopt;
+        if( HasDotOrDotDotComponent(_resolved_path) ) {
+            char *const real = ::realpath(path_str.c_str(), nullptr);
+            if( real ) {
+                std::string resolved{real};
+                std::free(real);
+                return resolved;
+            }
+        }
+        return path_str;
+    }
+
+    if( errno == EACCES || errno == EPERM )
+        return path_str;
+    return std::nullopt;
 }
 
 bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_native_fs) noexcept
 {
-    if( !_is_native_fs )
-        return !_resolved_path.empty();
-    if( _resolved_path.empty() )
-        return false;
-
-    const std::string path_str{_resolved_path};
-    struct stat st = {};
-    if( ::stat(path_str.c_str(), &st) == 0 )
-        return S_ISDIR(st.st_mode);
-
-    return errno == EACCES || errno == EPERM;
+    return ResolveNavigablePathBarTarget(_resolved_path, _is_native_fs).has_value();
 }
 
 } // namespace nc::panel
@@ -94,12 +235,17 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
 @implementation NCPanelPathBarEditView {
     NSTextField *m_TextField;
     NSButton *m_CancelButton;
+    NSString *m_LastErrorMessage;
+    NSPopover *m_ErrorPopover;
+    NSTextField *m_ErrorLabel;
     bool m_Editing;
+    bool m_SuppressFocusLossCancel;
 }
 
 @synthesize textField = m_TextField;
 @synthesize cancelButton = m_CancelButton;
 @synthesize editing = m_Editing;
+@synthesize lastErrorMessage = m_LastErrorMessage;
 @synthesize onCommit;
 @synthesize onCancel;
 
@@ -108,9 +254,11 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
     self = [super initWithFrame:frameRect];
     if( self ) {
         m_Editing = false;
+        m_SuppressFocusLossCancel = false;
 
         m_TextField = [[NSTextField alloc] initWithFrame:NSZeroRect];
         m_TextField.translatesAutoresizingMaskIntoConstraints = NO;
+        m_TextField.wantsLayer = YES;
         m_TextField.stringValue = @"";
         m_TextField.bordered = YES;
         m_TextField.bezeled = YES;
@@ -154,6 +302,13 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
     return self;
 }
 
+- (void)dealloc
+{
+    if( m_ErrorPopover.shown )
+        [m_ErrorPopover close];
+    m_ErrorPopover = nil;
+}
+
 - (void)applyFont:(NSFont *)font
 {
     NSFont *const effective_font = font ?: [NSFont systemFontOfSize:13.0];
@@ -168,6 +323,7 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
 
 - (void)beginEditingWithString:(NSString *)initialPath font:(NSFont *)font
 {
+    [self clearErrorMessage];
     [self applyFont:font];
     m_Editing = true;
     m_TextField.stringValue = initialPath ?: @"";
@@ -181,6 +337,7 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
 
 - (void)endEditingAndNotifyCancel:(bool)notify restoreFocus:(bool)restoreFocus
 {
+    [self clearErrorMessage];
     if( !m_Editing )
         return;
     m_Editing = false;
@@ -189,9 +346,86 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
         self.onCancel(restoreFocus);
 }
 
+- (void)showErrorMessage:(NSString *)message
+{
+    if( message.length == 0 ) {
+        [self clearErrorMessage];
+        return;
+    }
+
+    m_LastErrorMessage = [message copy];
+    m_TextField.toolTip = m_LastErrorMessage;
+    m_TextField.wantsLayer = YES;
+    m_TextField.layer.borderWidth = 1.0;
+    m_TextField.layer.borderColor = [NSColor.systemRedColor colorWithAlphaComponent:0.85].CGColor;
+    m_TextField.layer.cornerRadius = 2.0;
+
+    if( !m_Editing || self.window == nil )
+        return;
+
+    if( !m_ErrorPopover ) {
+        m_ErrorLabel = [NSTextField labelWithString:@""];
+        m_ErrorLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        m_ErrorLabel.editable = NO;
+        m_ErrorLabel.selectable = NO;
+        m_ErrorLabel.refusesFirstResponder = YES;
+        m_ErrorLabel.font = [NSFont systemFontOfSize:12.0];
+        m_ErrorLabel.textColor = NSColor.labelColor;
+        m_ErrorLabel.lineBreakMode = NSLineBreakByWordWrapping;
+        m_ErrorLabel.maximumNumberOfLines = 4;
+        m_ErrorLabel.preferredMaxLayoutWidth = 320.0;
+
+        NSView *const content_view = [[NSView alloc] initWithFrame:NSZeroRect];
+        content_view.translatesAutoresizingMaskIntoConstraints = YES;
+        [content_view addSubview:m_ErrorLabel];
+        [NSLayoutConstraint activateConstraints:@[
+            [m_ErrorLabel.leadingAnchor constraintEqualToAnchor:content_view.leadingAnchor constant:10.0],
+            [m_ErrorLabel.trailingAnchor constraintEqualToAnchor:content_view.trailingAnchor constant:-10.0],
+            [m_ErrorLabel.topAnchor constraintEqualToAnchor:content_view.topAnchor constant:8.0],
+            [m_ErrorLabel.bottomAnchor constraintEqualToAnchor:content_view.bottomAnchor constant:-8.0],
+        ]];
+
+        NSViewController *const vc = [[NSViewController alloc] init];
+        vc.view = content_view;
+
+        m_ErrorPopover = [[NSPopover alloc] init];
+        m_ErrorPopover.behavior = NSPopoverBehaviorApplicationDefined;
+        m_ErrorPopover.animates = NO;
+        m_ErrorPopover.contentViewController = vc;
+    }
+
+    m_ErrorLabel.stringValue = m_LastErrorMessage;
+    [m_ErrorPopover.contentViewController.view layoutSubtreeIfNeeded];
+    m_ErrorPopover.contentSize = m_ErrorPopover.contentViewController.view.fittingSize;
+
+    const bool was_suppressed = m_SuppressFocusLossCancel;
+    m_SuppressFocusLossCancel = true;
+    if( !m_ErrorPopover.shown )
+        [m_ErrorPopover showRelativeToRect:m_TextField.bounds ofView:m_TextField preferredEdge:NSRectEdgeMaxY];
+    m_SuppressFocusLossCancel = was_suppressed;
+}
+
+- (void)clearErrorMessage
+{
+    m_LastErrorMessage = nil;
+    m_TextField.toolTip = nil;
+    if( m_TextField.layer ) {
+        m_TextField.layer.borderWidth = 0.0;
+        m_TextField.layer.borderColor = nil;
+    }
+    if( m_ErrorPopover.shown )
+        [m_ErrorPopover close];
+}
+
 - (void)onCancelAction:(id) [[maybe_unused]] sender
 {
     [self endEditingAndNotifyCancel:true restoreFocus:true];
+}
+
+- (void)controlTextDidChange:(NSNotification *)obj
+{
+    if( obj.object == m_TextField )
+        [self clearErrorMessage];
 }
 
 - (BOOL)control:(NSControl *)control
@@ -214,7 +448,7 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
 
 - (void)controlTextDidEndEditing:(NSNotification *)obj
 {
-    if( obj.object == m_TextField && m_Editing )
+    if( obj.object == m_TextField && m_Editing && !m_SuppressFocusLossCancel )
         [self endEditingAndNotifyCancel:true restoreFocus:false];
 }
 
