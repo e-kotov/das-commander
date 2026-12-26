@@ -41,8 +41,11 @@ void WriteStringToPasteboard(const std::string &_s, NSPasteboard *_pasteboard)
 {
     if( !_pasteboard )
         return;
+    NSString *const str = [NSString stringWithUTF8StdStringFallback:_s];
+    if( !str )
+        return;
     [_pasteboard clearContents];
-    [_pasteboard setString:[NSString stringWithUTF8StdString:_s] forType:NSPasteboardTypeString];
+    [_pasteboard setString:str forType:NSPasteboardTypeString];
 }
 
 void AddCopyNameAndPathMenuItems(NSMenu *_menu, id _target)
@@ -53,6 +56,9 @@ void AddCopyNameAndPathMenuItems(NSMenu *_menu, id _target)
     NSMenuItem *const name_item = [NSMenuItem new];
     name_item.target = _target;
     name_item.action = NSSelectorFromString(@"OnCopyName:");
+    name_item.alternate = NO;
+    name_item.keyEquivalent = @"";
+    name_item.keyEquivalentModifierMask = 0;
     [_menu addItem:name_item];
 
     NSMenuItem *const path_item = [NSMenuItem new];

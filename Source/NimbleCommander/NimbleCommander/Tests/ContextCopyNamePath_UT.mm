@@ -92,6 +92,7 @@ TEST_CASE("ContextCopyNamePath adds always-visible Copy Name and Copy Path items
     CHECK(name_item.action == NSSelectorFromString(@"OnCopyName:"));
     CHECK_FALSE(name_item.hidden);
     CHECK_FALSE(name_item.alternate);
+    CHECK(name_item.keyEquivalent.length == 0);
     CHECK(name_item.keyEquivalentModifierMask == 0);
 
     NSMenuItem *const path_item = [menu itemAtIndex:1];
@@ -99,5 +100,43 @@ TEST_CASE("ContextCopyNamePath adds always-visible Copy Name and Copy Path items
     CHECK(path_item.action == NSSelectorFromString(@"OnCopyPathname:"));
     CHECK_FALSE(path_item.hidden);
     CHECK_FALSE(path_item.alternate);
+    CHECK(path_item.keyEquivalent.length == 0);
     CHECK(path_item.keyEquivalentModifierMask == 0);
+}
+
+TEST_CASE("ContextCopyNamePath preserves non-UTF8 bytes via fallback without wiping pasteboard")
+{
+    const char *const bad_dir = "/remote/\xfe/";
+    const char *const bad_name = "bad_\xff_name.txt";
+    const auto listing = MakeListing({bad_name}, bad_dir);
+    const std::vector<VFSListingItem> items = {listing->Item(0)};
+
+    NSString *const expected_name = [[NSString alloc] initWithBytes:bad_name
+                                                             length:std::string_view{bad_name}.size()
+                                                           encoding:NSMacOSRomanStringEncoding];
+    const std::string raw_path = std::string{bad_dir} + bad_name;
+    NSString *const expected_path = [[NSString alloc] initWithBytes:raw_path.data()
+                                                             length:raw_path.size()
+                                                           encoding:NSMacOSRomanStringEncoding];
+    REQUIRE(expected_name.length > 0);
+    REQUIRE(expected_path.length > 0);
+
+    NSPasteboard *const pb = [NSPasteboard pasteboardWithUniqueName];
+    REQUIRE(pb != nil);
+
+    [pb clearContents];
+    [pb setString:@"sentinel" forType:NSPasteboardTypeString];
+    CopyName{items}.PerformToPasteboard(pb, "\n");
+    NSString *const got_name = [pb stringForType:NSPasteboardTypeString];
+    REQUIRE(got_name != nil);
+    CHECK([got_name isEqualToString:expected_name]);
+
+    [pb clearContents];
+    [pb setString:@"sentinel" forType:NSPasteboardTypeString];
+    CopyPathname{items}.PerformToPasteboard(pb, "\n");
+    NSString *const got_path = [pb stringForType:NSPasteboardTypeString];
+    REQUIRE(got_path != nil);
+    CHECK([got_path isEqualToString:expected_path]);
+
+    [pb releaseGlobally];
 }
