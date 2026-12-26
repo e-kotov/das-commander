@@ -432,7 +432,7 @@
   "Source/VFSIcon/source/WorkspaceExtensionIconsCacheImpl.mm": 55,
   "Source/VFSIcon/source/WorkspaceIconsCacheImpl.mm": 26,
   "Source/VFSIcon/tests/ExtensionsWhitelistImpl_UT.cpp": 2,
-  "Source/VFSIcon/tests/IconRepositoryImpl_UnitTests.mm": 161,
+  "Source/VFSIcon/tests/IconRepositoryImpl_UnitTests.mm": 169,
   "Source/VFSIcon/tests/WorkspaceExtensionIconsCacheImpl_IntegrationTests.mm": 9,
   "Source/Viewer/Viewer.xcodeproj/project.pbxproj": 73,
   "Source/Viewer/config/default.xcconfig": 2,
