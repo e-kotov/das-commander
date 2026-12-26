@@ -526,6 +526,7 @@ TEST_CASE(PREFIX "Preserves symlink/.. for SFTP while lexically normalizing arch
     std::string navigated_to;
     PathBarEditContext active_ctx;
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
         NCPanelPathBarView *const bar_view = static_cast<NCPanelPathBarView *>(controller.view);
         controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {
@@ -606,6 +607,7 @@ TEST_CASE(PREFIX "NCPanelPathBarController supports inline editing commit, escap
     std::string navigated_to;
 
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
         controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {
             return PanelPathContext{
@@ -681,6 +683,7 @@ TEST_CASE(PREFIX "NCPanelPathBarController supports inline editing commit, escap
 TEST_CASE(PREFIX "NCPanelPathBarController ignores beginPathEditing on non-directory plain paths")
 {
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
         [controller setDisplayPath:@"Temporary Panel"];
         [controller beginPathEditing];
@@ -733,6 +736,7 @@ TEST_CASE(PREFIX "Preserves symlink/.. kernel resolution, rejects missing/.., an
 
     std::string navigated_to;
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
         controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {
             return PanelPathContext{
@@ -947,6 +951,7 @@ TEST_CASE(PREFIX "Surfaces async navigation errors, ignores cancellations/stale 
     int cancel_count = 0;
 
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
         NCPanelPathBarView *const bar_view = static_cast<NCPanelPathBarView *>(controller.view);
         controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {
@@ -1038,6 +1043,7 @@ TEST_CASE(PREFIX "Cancels pending remote navigation on Escape, Cancel button, fo
     std::vector<std::shared_ptr<PendingCall>> calls;
 
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCPanelPathBarController *const controller = [[NCPanelPathBarController alloc] init];
         NCPanelPathBarView *const bar_view = static_cast<NCPanelPathBarView *>(controller.view);
         controller.directoryContextProvider = [&]() -> std::optional<PanelPathContext> {

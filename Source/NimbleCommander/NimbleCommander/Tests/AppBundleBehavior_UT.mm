@@ -172,17 +172,18 @@ TEST_CASE("AppBundleBehavior settings switch syncs config and is discoverable in
 {
     auto config = MakeTestConfig();
     @autoreleasepool {
+        [NSApplication sharedApplication];
         NCAppBundleLaunchSwitch *const controller = [[NCAppBundleLaunchSwitch alloc] initWithConfig:config];
         NSSwitch *const sw = controller.launchSwitch;
         REQUIRE(sw != nil);
         CHECK(sw.state == NSControlStateValueOff);
 
         sw.state = NSControlStateValueOn;
-        [sw sendAction:sw.action to:sw.target];
+        REQUIRE([sw sendAction:sw.action to:sw.target]);
         CHECK(config.GetBool(kConfigLaunchAppBundlesOnEnter));
 
         sw.state = NSControlStateValueOff;
-        [sw sendAction:sw.action to:sw.target];
+        REQUIRE([sw sendAction:sw.action to:sw.target]);
         CHECK_FALSE(config.GetBool(kConfigLaunchAppBundlesOnEnter));
 
         NSView *const legacy = [[NSView alloc] initWithFrame:NSMakeRect(0., 0., 500., 400.)];
