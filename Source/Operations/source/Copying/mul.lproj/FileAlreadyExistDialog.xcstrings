@@ -122,13 +122,13 @@
       }
     },
     "30.ibShadowedToolTip" : {
-      "comment" : "Class = \"NSButton\"; ibShadowedToolTip = \"⌘⎋\"; ObjectID = \"30\";",
+      "comment" : "Class = \"NSButton\"; ibShadowedToolTip = \"⎋\"; ObjectID = \"30\";",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "⌘⎋"
+            "value" : "⎋"
           }
         }
       }

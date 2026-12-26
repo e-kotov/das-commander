@@ -131,4 +131,12 @@ bool RemoveShortcut(std::vector<nc::utility::ActionShortcut> &_shortcuts, const 
     return _shortcuts.size() != before;
 }
 
+bool IsReservedInSettingsWindow(const std::string_view _action_name,
+                                const nc::utility::ActionShortcut _shortcut) noexcept
+{
+    if( _action_name != "menu.file.find" && _action_name != "menu.go.back" && _action_name != "menu.go.forward" )
+        return false;
+    return _shortcut == nc::utility::ActionShortcut{"⌘w"};
+}
+
 } // namespace nc::preferences

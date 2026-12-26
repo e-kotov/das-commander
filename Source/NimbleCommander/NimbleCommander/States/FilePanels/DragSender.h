@@ -28,6 +28,11 @@ public:
         static constexpr size_t kMaxIndividualVisualDragItems = 10;
         static constexpr size_t kMaxExternalDragItems = 2000;
         static std::vector<VFSListingItem> ComposeItemsForDragging(int _sorted_pos, const data::Model &_data);
+        static NSArray<NSDraggingItem *> *BuildDraggingItems(const std::vector<VFSListingItem> &_items,
+                                                             NSPoint _origin,
+                                                             bool _allow_external,
+                                                             const IconCallback &_icon_callback,
+                                                             const VFSHostPtr &_native_host);
     };
 
 private:

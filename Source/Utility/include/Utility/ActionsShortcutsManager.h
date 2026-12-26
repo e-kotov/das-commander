@@ -1,12 +1,14 @@
 // Copyright (C) 2024-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #pragma once
 
+#include <Base/Observable.h>
 #include <Utility/ActionShortcut.h>
 #include <absl/container/inlined_vector.h>
-#include <vector>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string_view>
-#include <optional>
+#include <vector>
 
 namespace nc::utility {
 
@@ -29,6 +31,9 @@ public:
     // ActionTags represents a list of numberic action tags.
     // Normally they are tiny, thus an inline vector is used to avoid memory allocation.
     using ActionTags = absl::InlinedVector<int, 4>;
+
+    // Observation ticket returned by ObserveChanges.
+    using ObservationTicket = nc::base::ObservableBase::ObservationTicket;
 
     // Destructor.
     virtual ~ActionsShortcutsManager() = default;
@@ -83,6 +88,12 @@ public:
     // Returns true if any change was done to the actions maps.
     // If the _action doesn't exist or already has the same value, returns false.
     virtual bool SetShortcutsOverride(std::string_view _action, std::span<const Shortcut> _shortcuts) = 0;
+
+    // Registers a callback invoked whenever shortcut overrides change or revert to defaults.
+    [[nodiscard]] virtual ObservationTicket ObserveChanges([[maybe_unused]] std::function<void()> _callback) const
+    {
+        return {};
+    }
 };
 
 } // namespace nc::utility

@@ -14,6 +14,7 @@
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <ranges>
 #include <any>
@@ -113,12 +114,13 @@ enum class SourceType : uint8_t {
         m_ActionsShortcutsManager = &_actions_shortcuts_manager;
         m_Shortcuts = m_ActionsShortcutsManager->AllShortcuts();
 
-        // remove shortcuts whichs are absent in main menu
+        // remove shortcuts which are absent in main menu (keep dynamically hidden live items such as
+        // menu.file.close_window, which is hidden when fewer than two tabs are open)
         const auto absent = [](auto &_t) {
-            if( _t.first.find_first_of("menu.") != 0 )
+            if( !_t.first.starts_with("menu.") )
                 return false;
             const auto menu_item = [NSApp.mainMenu itemWithTagHierarchical:_t.second];
-            return menu_item == nil || menu_item.isHidden;
+            return menu_item == nil;
         };
         std::erase_if(m_Shortcuts, absent);
     }
@@ -281,7 +283,7 @@ static NSString *ConflictTooltip(const std::vector<HotkeyConflict> &_conflicts)
         shortcut.scope = nc::preferences::ScopeForAction(v.first);
         shortcut.current_shortcuts = m_ActionsShortcutsManager->ShortcutsFromTag(v.second).value();
         shortcut.default_shortcuts = m_ActionsShortcutsManager->DefaultShortcutsFromTag(v.second).value();
-        shortcut.is_menu_action = v.first.find_first_of("menu.") == 0;
+        shortcut.is_menu_action = v.first.starts_with("menu.");
         shortcut.is_customized = shortcut.current_shortcuts != shortcut.default_shortcuts;
         shortcut.has_submenu = menu_item != nil && menu_item.hasSubmenu;
 
@@ -628,7 +630,8 @@ static NSTextField *SpawnScopeLabel(HotkeyScope _scope)
     const std::optional<std::string_view> action = m_ActionsShortcutsManager->ActionFromTag(tag);
     if( !action )
         return;
-    if( !nc::panel::command_palette::CanAssignShortcut(*action, updated_shortcut) ) {
+    if( !nc::panel::command_palette::CanAssignShortcut(*action, updated_shortcut) ||
+        nc::preferences::IsReservedInSettingsWindow(*action, updated_shortcut) ) {
         NSBeep();
         [self rebuildAll]; // shows the previous shortcut again
         return;
@@ -784,6 +787,44 @@ static bool ValidateNodeForFilter(const std::any &_node, NSString *_filter)
     [self buildSourceNodes];
     [self buildFilteredNodes];
     [self.Table reloadData];
+}
+
+// Consulted by SettingsWindow (SettingsWindow.swift) so Settings navigation follows live
+// ActionsShortcutsManager bindings (including overrides and secondary shortcuts).
+- (NSNumber *)settingsNavigationActionForKeyEquivalent:(NSEvent *)_event
+{
+    if( m_ActionsShortcutsManager == nullptr || _event == nil || _event.type != NSEventTypeKeyDown )
+        return nil;
+    const ActionShortcut::EventData event_data{_event};
+    const ActionShortcut shortcut{event_data};
+    if( !shortcut )
+        return nil;
+    ActionShortcut unshifted_shortcut = shortcut;
+    if( _event.modifierFlags & NSEventModifierFlagShift ) {
+        if( NSString *const chars = [_event charactersByApplyingModifiers:0]; chars.length == 1 ) {
+            auto unshifted_data = event_data;
+            unshifted_data.char_without_modifiers = [chars characterAtIndex:0];
+            unshifted_shortcut = ActionShortcut{unshifted_data};
+        }
+    }
+    static constexpr std::array<std::string_view, 3> actions{
+        "menu.file.find",
+        "menu.go.back",
+        "menu.go.forward",
+    };
+    for( size_t i = 0; i < actions.size(); ++i ) {
+        if( nc::preferences::IsReservedInSettingsWindow(actions[i], shortcut) ||
+            nc::preferences::IsReservedInSettingsWindow(actions[i], unshifted_shortcut) ) {
+            continue;
+        }
+        const auto shortcuts = m_ActionsShortcutsManager->ShortcutsFromAction(actions[i]);
+        if( shortcuts && std::ranges::any_of(*shortcuts, [&](const ActionShortcut &_sc) {
+                return _sc == shortcut || _sc == unshifted_shortcut;
+            }) ) {
+            return @(static_cast<NSInteger>(i + 1)); // 1 = find, 2 = back, 3 = forward
+        }
+    }
+    return nil;
 }
 
 @end

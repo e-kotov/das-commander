@@ -32,6 +32,7 @@ static std::string_view g_ExternalToolsIdentifiersPrefix = "external_tool_";
     NSArray *m_AllowedToolbarItemsIdentifiers;
     nc::panel::ExternalToolsStorage *m_Storage;
     nc::panel::ExternalToolsStorage::ObservationTicket m_ToolsChangesTicket;
+    nc::utility::ActionsShortcutsManager::ObservationTicket m_ShortcutsChangesTicket;
     const nc::utility::ActionsShortcutsManager *m_ActionsShortcutsManager;
 
     id m_RepresentedObject;
@@ -59,6 +60,13 @@ static std::string_view g_ExternalToolsIdentifiersPrefix = "external_tool_";
         m_ToolsChangesTicket = m_Storage->ObserveChanges([=] {
             dispatch_to_main_queue(
                 [=] { [static_cast<MainWindowFilePanelsStateToolbarDelegate *>(weak_self) externalToolsChanged]; });
+        });
+
+        m_ShortcutsChangesTicket = m_ActionsShortcutsManager->ObserveChanges([weak_self] {
+            dispatch_to_main_queue([weak_self] {
+                if( MainWindowFilePanelsStateToolbarDelegate *const me = weak_self )
+                    [me updateShortcutTooltips];
+            });
         });
 
         m_PoolViewController = [[NCOpsPoolViewController alloc] initWithPool:_pool];
@@ -166,6 +174,24 @@ static NSString *EncodeToolIdentifier(const ExternalTool &_et)
     }();
 }
 
+- (NSString *)shortcutTooltipForAction:(std::string_view)_action
+{
+    if( const auto sc = m_ActionsShortcutsManager->ShortcutsFromAction(_action); sc && !sc->empty() )
+        return sc->front().PrettyString();
+    return @"";
+}
+
+- (void)updateShortcutTooltips
+{
+    dispatch_assert_main_queue();
+    for( NSToolbarItem *item in m_Toolbar.items ) {
+        if( [item.itemIdentifier isEqualToString:@"filepanels_left_goto_button"] )
+            item.toolTip = [self shortcutTooltipForAction:"menu.go.left_panel"];
+        else if( [item.itemIdentifier isEqualToString:@"filepanels_right_goto_button"] )
+            item.toolTip = [self shortcutTooltipForAction:"menu.go.right_panel"];
+    }
+}
+
 - (NSToolbarItem *)toolbar:(NSToolbar *) [[maybe_unused]] _toolbar
         itemForItemIdentifier:(NSString *)itemIdentifier
     willBeInsertedIntoToolbar:(BOOL) [[maybe_unused]] _flag
@@ -174,16 +200,14 @@ static NSString *EncodeToolIdentifier(const ExternalTool &_et)
         NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
         item.view = m_LeftPanelGoToButton;
         item.paletteLabel = item.label = NSLocalizedString(@"Left GoTo", "Toolbar palette");
-        auto shortcuts = m_ActionsShortcutsManager->ShortcutsFromAction("menu.go.left_panel").value();
-        item.toolTip = shortcuts.empty() ? @"" : shortcuts.front().PrettyString();
+        item.toolTip = [self shortcutTooltipForAction:"menu.go.left_panel"];
         return item;
     }
     if( [itemIdentifier isEqualToString:@"filepanels_right_goto_button"] ) {
         NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
         item.view = m_RightPanelGoToButton;
         item.paletteLabel = item.label = NSLocalizedString(@"Right GoTo", "Toolbar palette");
-        auto shortcuts = m_ActionsShortcutsManager->ShortcutsFromAction("menu.go.right_panel").value();
-        item.toolTip = shortcuts.empty() ? @"" : shortcuts.front().PrettyString();
+        item.toolTip = [self shortcutTooltipForAction:"menu.go.right_panel"];
         return item;
     }
     if( [itemIdentifier isEqualToString:@"operations_pool"] ) {

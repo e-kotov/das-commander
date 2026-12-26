@@ -19,4 +19,6 @@ TEST_CASE(PREFIX "tests")
     CHECK(not whitelist.AllowExtension("mm"));
     CHECK(not whitelist.AllowExtension(""));
     CHECK(not whitelist.AllowExtension("txt"));
+    CHECK(whitelist.AllowExtension("JPG"));
+    CHECK(not whitelist.AllowExtension("\xff\xfe"));
 }

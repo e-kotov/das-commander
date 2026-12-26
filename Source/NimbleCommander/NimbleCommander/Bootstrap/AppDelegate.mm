@@ -913,7 +913,7 @@ static void DoTemporaryFileStoragePurge()
 
 - (nc::utility::TemporaryFileStorage &)temporaryFileStorage
 {
-    const auto instance = [] {
+    static const auto instance = [] {
         const std::string &base_dir = nc::base::CommonPaths::AppTemporaryDirectory();
         const auto prefix = nc::utility::GetBundleID() + ".tmp.";
         g_TemporaryFileStorage = new nc::utility::TemporaryFileStorageImpl(base_dir, prefix);

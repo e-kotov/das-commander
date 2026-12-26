@@ -23,6 +23,10 @@
 - (instancetype)initWithItem:(const VFSListingItem &)_item nativeHost:(const VFSHostPtr &)_native_host;
 @end
 
+@interface PanelDraggingFileURLWriter : NSObject <NSPasteboardWriting>
+- (instancetype)initWithURL:(NSURL *)_url includePrivateUTI:(bool)_include_private;
+@end
+
 @interface FilesDraggingSource : NSObject <NSDraggingSource>
 
 + (NSString *)privateDragUTI;
@@ -39,7 +43,6 @@
 @property(nonatomic, readonly) const std::vector<VFSListingItem> &items;
 
 - (FilesDraggingSource *)initWithSourceController:(PanelController *)_controller;
-- (void)writeURLsPBoard:(NSPasteboard *)_sender;
 - (void)addItem:(PanelDraggingItem *)_item;
 - (void)setItems:(std::vector<VFSListingItem>)_items allowExternalDrop:(bool)_allow_external;
 

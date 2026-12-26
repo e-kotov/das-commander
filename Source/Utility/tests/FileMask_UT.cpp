@@ -186,4 +186,11 @@ TEST_CASE(PREFIX "Wildcards")
     CHECK(FileMask::ToFilenameWildCard("jpg,png") == "*jpg*, *png*");
 }
 
+TEST_CASE(PREFIX "MatchName handles long lowercase ASCII names without truncation")
+{
+    const std::string long_name = std::string(5000, 'a') + ".txt";
+    const FileMask regex_mask("a+\\.txt", FileMask::Type::RegEx);
+    CHECK(regex_mask.MatchName(long_name));
+}
+
 #undef PREFIX

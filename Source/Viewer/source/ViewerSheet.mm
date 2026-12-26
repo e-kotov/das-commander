@@ -5,6 +5,20 @@
 #include <Utility/ObjCpp.h>
 #include "Internal.h"
 
+@interface NCViewerSheetPanel : NSPanel
+@end
+
+@implementation NCViewerSheetPanel
+- (void)cancelOperation:(id)_sender
+{
+    if( auto *const sheet = nc::objc_cast<NCViewerSheet>(self.delegate) ) {
+        [sheet cancelOperation:_sender];
+        return;
+    }
+    [super cancelOperation:_sender];
+}
+@end
+
 @interface NCViewerSheet ()
 
 @property(nonatomic) NCViewerView *view;
@@ -84,6 +98,13 @@
 
     [self.window recalculateKeyViewLoop];
     [self.window makeFirstResponder:self.view.keyboardResponder];
+}
+
+- (void)cancelOperation:(id)_sender
+{
+    if( [m_Controller dismissSearchViewIfVisible] )
+        return;
+    [self OnClose:_sender];
 }
 
 - (IBAction)OnClose:(id) [[maybe_unused]] _sender
