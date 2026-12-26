@@ -42,9 +42,10 @@ using namespace nc::panel;
                                             softFilter:(nc::panel::data::TextualFilter)_soft_filter
                                        previousListing:(const VFSListingPtr &)_previous_listing
                                        navigationEpoch:(uint64_t)_epoch
-                                              streamId:(unsigned long)_stream_id;
+                                           cancelEpoch:(uint64_t)_cancel_epoch;
 - (void)waitForBackgroundLoading;
-- (unsigned long)currentStreamingLoadId;
+- (uint64_t)currentDirectoryLoadCancelEpoch;
+- (void)reloadRefreshedListing:(const VFSListingPtr &)_ptr;
 @end
 
 namespace {
@@ -1595,7 +1596,7 @@ TEST_CASE(PREFIX "PanelController rejects stale navigationEpoch even when loadin
             softFilter:nc::panel::data::TextualFilter::NoFilter()
             previousListing:nullptr
             navigationEpoch:stale_epoch
-            streamId:[panel currentStreamingLoadId]];
+            cancelEpoch:[panel currentDirectoryLoadCancelEpoch]];
         DrainMainQueueForTest();
 
         CHECK_FALSE(rc.has_value());
@@ -1846,5 +1847,56 @@ TEST_CASE(PREFIX "SFTPHost canonicalizes dot segments via RealPath and keeps Go 
         CHECK(session->real_path_calls.load() == 0);
         CHECK(session->OpenedDirs().back() == "/home/me/link");
         CHECK(panel.currentDirectoryPath == "/home/me/link/");
+    }
+}
+
+TEST_CASE(PREFIX "PanelController listing refresh during access probe does not cancel navigation")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto gate = std::make_shared<SyncGate>();
+    auto record = std::make_shared<CompletionRecord>();
+
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            gate->Release();
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            host->on_fetch = nullptr;
+            host->on_incremental = nullptr;
+            access.on_has_access = nullptr;
+            access.on_request_access = nullptr;
+            DrainMainQueueForTest();
+        });
+
+        REQUIRE(LoadInitialSyncDirectory(panel, host, "/remote/start").has_value());
+        REQUIRE(panel.currentDirectoryPath == "/remote/start/");
+        host->fetch_calls.store(0);
+
+        access.on_has_access =
+            [gate](PanelController * /*_panel*/, const std::string &_directory_path, VFSHost & /*_host*/) {
+                if( _directory_path == "/remote/dest" ) {
+                    gate->MarkEntered();
+                    (void)gate->WaitUntilReleased();
+                }
+                return true;
+            };
+
+        auto cancel = StartPathBarDirectoryChange(panel, "/remote/dest", CompletionRecord::MakeCallback(record));
+        REQUIRE(cancel != nullptr);
+        REQUIRE(gate->WaitUntilEntered());
+
+        // Simulate a rename callback refreshing the current listing while access probing is in flight.
+        [panel reloadRefreshedListing:BuildTestListing(host, "/remote/start")];
+
+        gate->Release();
+        [panel waitForBackgroundLoading];
+        DrainMainQueueForTest();
+
+        CHECK(host->fetch_calls.load() == 1);
+        CHECK(panel.currentDirectoryPath == "/remote/dest/");
+        CHECK(record->called.load());
+        CHECK(record->ok.load());
     }
 }
