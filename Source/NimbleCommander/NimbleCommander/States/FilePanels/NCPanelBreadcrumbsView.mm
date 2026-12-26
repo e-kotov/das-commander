@@ -698,15 +698,15 @@ static CGFloat NCBreadcrumbCenterContainerYForVisualRect(CGFloat stripH, NSRect 
                                                                                 : NSEvent.doubleClickInterval;
             const uint64_t generation = ++m_EmptySpaceClickGeneration;
             __weak NCPanelBreadcrumbsView *const weak_self = self;
-            dispatch_block_t const block = dispatch_block_create(DISPATCH_BLOCK_INHERIT_QOS_CLASS, ^{
-                NCPanelBreadcrumbsView *const strong_self = weak_self;
-                if( !strong_self || strong_self->m_EmptySpaceClickGeneration != generation )
-                    return;
-                strong_self->m_PendingEmptySpaceClick = nil;
-                if( strong_self.hidden || strong_self.window == nil || strong_self.crumbDelegate == nil )
-                    return;
-                if( [strong_self.crumbDelegate respondsToSelector:@selector(breadcrumbsViewDidClickEmptySpace:)] )
-                    [strong_self.crumbDelegate breadcrumbsViewDidClickEmptySpace:strong_self];
+            const dispatch_block_t block = dispatch_block_create(DISPATCH_BLOCK_INHERIT_QOS_CLASS, ^{
+              NCPanelBreadcrumbsView *const strong_self = weak_self;
+              if( !strong_self || strong_self->m_EmptySpaceClickGeneration != generation )
+                  return;
+              strong_self->m_PendingEmptySpaceClick = nil;
+              if( strong_self.hidden || strong_self.window == nil || strong_self.crumbDelegate == nil )
+                  return;
+              if( [strong_self.crumbDelegate respondsToSelector:@selector(breadcrumbsViewDidClickEmptySpace:)] )
+                  [strong_self.crumbDelegate breadcrumbsViewDidClickEmptySpace:strong_self];
             });
             m_PendingEmptySpaceClick = block;
             const int64_t delta = static_cast<int64_t>(delay * static_cast<double>(NSEC_PER_SEC));

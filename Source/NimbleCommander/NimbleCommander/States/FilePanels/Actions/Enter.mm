@@ -19,9 +19,7 @@ Enter::Enter(const PanelAction &_open_files_action, FileOpener &_file_opener)
 Enter::Enter(const PanelAction &_open_files_action,
              SingleItemOpener _single_item_opener,
              const nc::config::Config &_config)
-    : m_OpenFilesAction(_open_files_action),
-      m_SingleItemOpener(std::move(_single_item_opener)),
-      m_Config(&_config),
+    : m_OpenFilesAction(_open_files_action), m_SingleItemOpener(std::move(_single_item_opener)), m_Config(&_config),
       m_GoIntoFolder(false, &_config)
 {
 }

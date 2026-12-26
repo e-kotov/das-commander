@@ -310,10 +310,10 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         reason = result.error().Description();
     NSString *const ns_path = [NSString stringWithUTF8StdStringFallback:resolvedPath] ?: @"";
     NSString *const ns_reason = [NSString stringWithUTF8StdStringFallback:reason] ?: @"";
-    NSString *const message = [NSString
-        stringWithFormat:NSLocalizedString(@"Can't open %@: %@", @"Inline path bar navigation error message"),
-                         ns_path,
-                         ns_reason];
+    NSString *const message =
+        [NSString stringWithFormat:NSLocalizedString(@"Can't open %@: %@", @"Inline path bar navigation error message"),
+                                   ns_path,
+                                   ns_reason];
     NSBeep();
     [m_View.editView showErrorMessage:message];
     [self focusPathEditFieldIfNeeded];
@@ -365,10 +365,10 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     const auto target_path = ResolveNavigablePathBarTarget(result.resolved_path, ctx.is_native_fs);
     if( !target_path ) {
         NSString *const ns_path = [NSString stringWithUTF8StdStringFallback:result.resolved_path] ?: @"";
-        NSString *const message = [NSString
-            stringWithFormat:NSLocalizedString(@"Can't open %@: No such folder.",
-                                               @"Inline path bar missing directory error"),
-                             ns_path];
+        NSString *const message =
+            [NSString stringWithFormat:NSLocalizedString(@"Can't open %@: No such folder.",
+                                                         @"Inline path bar missing directory error"),
+                                       ns_path];
         NSBeep();
         [m_View.editView showErrorMessage:message];
         [self focusPathEditFieldIfNeeded];
@@ -381,18 +381,17 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         const std::string resolved_path = *target_path;
         __weak NCPanelPathBarController *const weak_self = self;
         self.navigateFromPathEditCallback(
-            resolved_path,
-            [weak_self, resolved_path, generation](const std::expected<void, nc::Error> &nav_result) {
+            resolved_path, [weak_self, resolved_path, generation](const std::expected<void, nc::Error> &nav_result) {
                 auto apply = [weak_self, resolved_path, generation, nav_result] {
                     if( NCPanelPathBarController *const controller = weak_self )
-                        [controller handlePathEditNavigationResult:nav_result
-                                                              path:resolved_path
-                                                        generation:generation];
+                        [controller handlePathEditNavigationResult:nav_result path:resolved_path generation:generation];
                 };
                 if( [NSThread isMainThread] )
                     apply();
                 else
-                    dispatch_async(dispatch_get_main_queue(), ^{ apply(); });
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                      apply();
+                    });
             });
         return;
     }
