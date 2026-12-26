@@ -342,9 +342,9 @@ struct AnonymousXPCPeer {
     }
 };
 
-static xpc_object_t AsXPCObject(xpc_object_t _obj) noexcept
+static xpc_object_t AsXPCObject(const void *_obj) noexcept
 {
-    return _obj;
+    return const_cast<void *>(_obj);
 }
 
 TEST_CASE(PREFIX "DecodeStylesRLE edge cases")
@@ -362,39 +362,39 @@ TEST_CASE(PREFIX "DecodeStylesRLE edge cases")
     // Valid multi-run including multi-byte varint (128 = 0x80, 0x01)
     {
         const std::array<uint8_t, 5> rle = {
-            static_cast<uint8_t>(Style::Keyword),
+            static_cast<uint8_t>(nc::viewer::hl::Style::Keyword),
             0x80,
             0x01,
-            static_cast<uint8_t>(Style::Comment),
+            static_cast<uint8_t>(nc::viewer::hl::Style::Comment),
             3,
         };
         const auto res = DecodeStylesRLE(rle.data(), rle.size(), 131);
         REQUIRE(res.has_value());
         REQUIRE(res->size() == 131);
-        CHECK((*res)[0] == Style::Keyword);
-        CHECK((*res)[127] == Style::Keyword);
-        CHECK((*res)[128] == Style::Comment);
-        CHECK((*res)[130] == Style::Comment);
+        CHECK((*res)[0] == nc::viewer::hl::Style::Keyword);
+        CHECK((*res)[127] == nc::viewer::hl::Style::Keyword);
+        CHECK((*res)[128] == nc::viewer::hl::Style::Comment);
+        CHECK((*res)[130] == nc::viewer::hl::Style::Comment);
     }
 
     // Invalid style value
     {
-        const std::array<uint8_t, 2> rle = {static_cast<uint8_t>(Style::String) + 1, 1};
+        const std::array<uint8_t, 2> rle = {static_cast<uint8_t>(nc::viewer::hl::Style::String) + 1, 1};
         CHECK_FALSE(DecodeStylesRLE(rle.data(), rle.size(), 1).has_value());
     }
 
     // Unterminated varint / zero run / length mismatch / overflow past limit / null non-empty
     {
-        const std::array<uint8_t, 2> unterminated = {static_cast<uint8_t>(Style::Default), 0x80};
+        const std::array<uint8_t, 2> unterminated = {static_cast<uint8_t>(nc::viewer::hl::Style::Default), 0x80};
         CHECK_FALSE(DecodeStylesRLE(unterminated.data(), unterminated.size(), 1).has_value());
 
-        const std::array<uint8_t, 2> zero_run = {static_cast<uint8_t>(Style::Default), 0};
+        const std::array<uint8_t, 2> zero_run = {static_cast<uint8_t>(nc::viewer::hl::Style::Default), 0};
         CHECK_FALSE(DecodeStylesRLE(zero_run.data(), zero_run.size(), 1).has_value());
 
-        const std::array<uint8_t, 2> too_short = {static_cast<uint8_t>(Style::Number), 2};
+        const std::array<uint8_t, 2> too_short = {static_cast<uint8_t>(nc::viewer::hl::Style::Number), 2};
         CHECK_FALSE(DecodeStylesRLE(too_short.data(), too_short.size(), 3).has_value());
 
-        const std::array<uint8_t, 2> too_long = {static_cast<uint8_t>(Style::Number), 4};
+        const std::array<uint8_t, 2> too_long = {static_cast<uint8_t>(nc::viewer::hl::Style::Number), 4};
         CHECK_FALSE(DecodeStylesRLE(too_long.data(), too_long.size(), 3).has_value());
 
         CHECK_FALSE(DecodeStylesRLE(nullptr, 0, kMaxDecodedStylesBytes + 1).has_value());
