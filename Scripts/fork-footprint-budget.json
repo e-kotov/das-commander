@@ -102,7 +102,7 @@
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Delete.mm": 29,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Duplicate.mm": 117,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Enter.h": 20,
-  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Enter.mm": 35,
+  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/Enter.mm": 33,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/ExecuteInTerminal.h": 10,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/ExecuteInTerminal.mm": 100,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Actions/FindFiles.mm": 5,
