@@ -235,7 +235,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     NSString *const initial_path = m_POSIXPathForActions ?: (m_FullPathForSelection ?: @"");
     __weak NCPanelPathBarController *const weak_self = self;
     [m_View enterPathEditingWithString:initial_path
-        font:(m_Font ?: [NSFont systemFontOfSize:13.]) onCommit:^(NSString *input) {
+        font:(m_Font ?: [NSFont systemFontOfSize:13.])onCommit:^(NSString *input) {
           if( NCPanelPathBarController *const controller = weak_self )
               [controller commitPathEditingWithInput:input];
         }
