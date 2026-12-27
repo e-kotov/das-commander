@@ -36,8 +36,6 @@
 #include <unistd.h>
 #include <vector>
 
-extern char **environ;
-
 namespace nc::term {
 
 static const int g_PromptPipe = 20;

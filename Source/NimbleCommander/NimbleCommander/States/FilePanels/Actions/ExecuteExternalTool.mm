@@ -107,9 +107,7 @@ void ExecuteExternalTool::RunExtTool(std::shared_ptr<Payload> _payload)
             const std::expected<pid_t, std::string> result =
                 ExternalToolExecution::StartDetached(tool, std::move(args));
             if( !result.has_value() ) {
-                const std::string title = tool.m_Title;
-                const std::string err = result.error();
-                dispatch_to_main_queue([title, err] {
+                dispatch_to_main_queue([title = std::move(tool.m_Title), err = result.error()] {
                     Alert *const alert = [[Alert alloc] init];
                     alert.alertStyle = NSAlertStyleWarning;
                     alert.messageText = [NSString

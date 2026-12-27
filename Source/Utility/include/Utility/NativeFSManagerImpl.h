@@ -28,15 +28,15 @@ public:
 
     using NativeFSManager::Info;
 
-    std::vector<Info> Volumes() const override;
+    [[nodiscard]] std::vector<Info> Volumes() const override;
 
-    Info VolumeFromFD(int _fd) const noexcept override;
+    [[nodiscard]] Info VolumeFromFD(int _fd) const noexcept override;
 
-    Info VolumeFromPath(std::string_view _path) const noexcept override;
+    [[nodiscard]] Info VolumeFromPath(std::string_view _path) const noexcept override;
 
-    Info VolumeFromPathFast(std::string_view _path) const noexcept override;
+    [[nodiscard]] Info VolumeFromPathFast(std::string_view _path) const noexcept override;
 
-    Info VolumeFromMountPoint(std::string_view _mount_point) const noexcept override;
+    [[nodiscard]] Info VolumeFromMountPoint(std::string_view _mount_point) const noexcept override;
 
     void UpdateSpaceInformation(const Info &_volume) override;
 
