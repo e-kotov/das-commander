@@ -99,7 +99,8 @@ FSEventsFileUpdateImpl::~FSEventsFileUpdateImpl()
     if( ctx ) {
         const bool on_main = dispatch_is_main_queue();
         std::unique_lock lock{ctx->gate_mutex};
-        ctx->gate_cv.wait(lock, [&] { return on_main || ctx->active_main == 0; });
+        ctx->gate_cv.wait(lock, [&] { return ctx->active_bg == 0 && (on_main || ctx->active_main == 0); });
+        ctx->me = nullptr;
     }
     Log::Trace("FSEventsFileUpdateImpl destroyed");
     if( m_EventsQueue != nullptr ) {
@@ -383,8 +384,10 @@ void FSEventsFileUpdateImpl::CallbackFFI(ConstFSEventStreamRef _stream_ref,
                                          const FSEventStreamEventId _ids[])
 {
     const auto *const stream_ctx = static_cast<const StreamCallbackContext *>(_user_data);
-    if( const auto ctx = stream_ctx->async_context.lock() )
+    if( const auto ctx = stream_ctx->async_context.lock(); ctx && ctx->TryEnterBg() ) {
+        const auto leave = at_scope_end([&ctx] { ctx->LeaveBg(); });
         ctx->me->Callback(_stream_ref, stream_ctx->watch_id, _num, _paths, _flags, _ids);
+    }
 }
 
 void FSEventsFileUpdateImpl::ScheduleScannerKickstart()
@@ -393,8 +396,10 @@ void FSEventsFileUpdateImpl::ScheduleScannerKickstart()
     m_KickstartIsOnline = true;
     // schedule the next scanner execution after g_ScanInterval
     dispatch_after(m_ScanInterval, m_KickstartQueue, [context = m_WeakAsyncContext] {
-        if( const auto instance = context.lock() )
+        if( const auto instance = context.lock(); instance && instance->TryEnterBg() ) {
+            const auto leave = at_scope_end([&instance] { instance->LeaveBg(); });
             instance->me->KickstartBackgroundScanner();
+        }
     });
 }
 

@@ -157,6 +157,30 @@ TEST_CASE(PREFIX "Re-entrant RemoveWatchPathWithToken inside callback does not d
     CHECK(fire_count == 1);
 }
 
+TEST_CASE(PREFIX "Destroying watcher inside callback does not deadlock or crash")
+{
+    const TempTestDir tmp_dir;
+    auto file_update = std::make_unique<FSEventsFileUpdateImpl>();
+    const auto path = tmp_dir.directory / "destroy_in_cb.txt";
+    close(open(path.c_str(), O_CREAT | O_RDWR, S_IRWXU));
+
+    int fire_count = 0;
+    const auto token = file_update->AddWatchPath(path, [&] {
+        ++fire_count;
+        file_update.reset();
+    });
+    REQUIRE(token != FSEventsFileUpdateImpl::empty_token);
+
+    const int fd = open(path.c_str(), O_RDWR);
+    REQUIRE(fd >= 0);
+    REQUIRE(write(fd, "xyz", 3) == 3);
+    close(fd);
+
+    REQUIRE(run_until_timeout_or_predicate(5s, 10ms, [&] { return fire_count >= 1; }));
+    CHECK(fire_count == 1);
+    CHECK(file_update == nullptr);
+}
+
 TEST_CASE(PREFIX "OnVolumeWillUnmount tears down watches on matching mount prefix only")
 {
     const TempTestDir tmp_dir;
