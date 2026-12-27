@@ -128,7 +128,7 @@ struct ViewerFixture {
         [view layoutSubtreeIfNeeded];
     }
 
-    NCViewerHexModeView *Hex() const
+    [[nodiscard]] NCViewerHexModeView *Hex() const
     {
         for( NSView *subview in view.subviews )
             if( auto *hex = nc::objc_cast<NCViewerHexModeView>(subview) )
@@ -146,7 +146,7 @@ NSSize ViewerSizeForRows(int _rows)
 {
     const double lh = nc::utility::FontGeometryInfo{g_Theme.Font()}.LineHeight();
     // Wide enough for 32 B without a horizontal scroller, inspector hidden.
-    return NSMakeSize(1400., 20. + std::ceil(lh) + 8. + 2. + _rows * lh);
+    return NSMakeSize(1400., 20. + std::ceil(lh) + 8. + 2. + (_rows * lh));
 }
 
 NSEvent *HexMouseEventAt(NCViewerHexModeView *_hex, NSEventType _type, NSPoint _point, int _clicks = 1)
@@ -166,9 +166,10 @@ NSEvent *HexMouseEvent(NCViewerHexModeView *_hex, NSEventType _type, int _byte_s
 {
     const nc::utility::FontGeometryInfo font{g_Theme.Font()};
     const double width = font.PreciseMonospaceWidth();
-    const double column_x = std::floor(8. + 8. * width + 24. + (_byte_slot / 8) * (23. * width + 14.));
-    const double x = column_x + (_byte_slot % 8) * (3. * width) + 1.;
-    const double y = std::ceil(font.LineHeight()) + 8. + 2. + (_visible_row + 0.5) * font.LineHeight();
+    const int column = _byte_slot / 8;
+    const double column_x = std::floor(8. + (8. * width) + 24. + (column * ((23. * width) + 14.)));
+    const double x = column_x + ((_byte_slot % 8) * (3. * width)) + 1.;
+    const double y = std::ceil(font.LineHeight()) + 8. + 2. + ((_visible_row + 0.5) * font.LineHeight());
     return HexMouseEventAt(_hex, _type, NSMakePoint(x, y), _clicks);
 }
 
@@ -275,7 +276,7 @@ TEST_CASE(PREFIX "A narrow viewport can scroll to and select the one-byte final 
     HexContext ctx{bytes, 64};
     const double lh = nc::utility::FontGeometryInfo{g_Theme.Font()}.LineHeight();
     // Footer + inspector + ruler + row inset + two full rows + horizontal strip.
-    ViewerFixture viewer{NSMakeSize(420., 20. + 68. + std::ceil(lh) + 8. + 2. + 2. * lh + 15.5)};
+    ViewerFixture viewer{NSMakeSize(420., 20. + 68. + std::ceil(lh) + 8. + 2. + (2. * lh) + 15.5)};
     viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
     viewer.Attach(ctx);
     NCViewerHexModeView *const hex = viewer.Hex();
@@ -402,10 +403,10 @@ TEST_CASE(PREFIX "Dragging straight below either pane selects to the visible row
 
     const nc::utility::FontGeometryInfo font{g_Theme.Font()};
     const double width = font.PreciseMonospaceWidth();
-    const double raw_x = 8. + 8. * width + 24.;
-    const double snippet_x = raw_x + 4. * 23. * width + 3. * 14. + 24.;
+    const double raw_x = 8. + (8. * width) + 24.;
+    const double snippet_x = raw_x + (4. * 23. * width) + (3. * 14.) + 24.;
     const double x = std::floor(snippet ? snippet_x : raw_x) + 1.;
-    const double y = std::ceil(font.LineHeight()) + 8. + 2. + 0.5 * font.LineHeight();
+    const double y = std::ceil(font.LineHeight()) + 8. + 2. + (0.5 * font.LineHeight());
     const auto below = NSMakePoint(x, hex.bounds.size.height + 4.);
     viewer.window.hexDragEvents = @[
         HexMouseEventAt(hex, NSEventTypeLeftMouseDragged, below),

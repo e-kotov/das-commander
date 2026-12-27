@@ -222,8 +222,8 @@ TEST_CASE(PREFIX "Continuation-only row has raw bytes and no snippet")
     const auto offsets = layout->CalcHorizontalOffsets();
     const double x = offsets.columns.front() + 1.;
     const double boundary = 26. + frame->FontInfo().LineHeight();
-    const auto above = layout->HitTestByte({x, boundary - 0.5});
-    const auto below = layout->HitTestByte({x, boundary + 0.5});
+    const auto above = layout->HitTestByte({.x = x, .y = boundary - 0.5});
+    const auto below = layout->HitTestByte({.x = x, .y = boundary + 0.5});
     REQUIRE(above);
     REQUIRE(below);
     CHECK(above->local_byte_index == 0);
@@ -240,9 +240,9 @@ TEST_CASE(PREFIX "Vertical thumb endpoints use unobscured complete rows")
     const auto frame = ProduceFrame(ws, bytes.data(), 97, 4);
     const auto layout = ProduceLayout(frame);
     const double lh = frame->FontInfo().LineHeight();
-    const double height = 26. + 2. * lh + 15.5;
+    const double height = 26. + (2. * lh) + 15.5;
     layout->SetHeaderHeight(24.);
-    layout->SetViewSize({420., height});
+    layout->SetViewSize({.width = 420., .height = height});
     CHECK(layout->HasHorizontalScroller());
     CHECK(layout->HasVerticalScroller());
     CHECK(layout->RowsInView() == 2);
@@ -254,7 +254,7 @@ TEST_CASE(PREFIX "Vertical thumb endpoints use unobscured complete rows")
     layout->SetOffset({.row = *top_row});
     CHECK(layout->CalcScrollerPosition().position == 1.);
     const double x = layout->CalcHorizontalOffsets().columns.front() + 1.;
-    const auto final_byte = layout->HitTestByte({x, 26. + lh + 0.5});
+    const auto final_byte = layout->HitTestByte({.x = x, .y = 26. + lh + 0.5});
     REQUIRE(final_byte);
     CHECK(final_byte->local_byte_index == 96);
     CHECK_FALSE(layout->HitTestByte({x, height - 1.}));
@@ -262,10 +262,10 @@ TEST_CASE(PREFIX "Vertical thumb endpoints use unobscured complete rows")
     // Both scrollers come and go without retaining a circular dependency after resize.
     const double content_w = layout->ContentWidth();
     layout->SetHorizontalOffset(42.);
-    layout->SetViewSize({content_w + 1., height});
+    layout->SetViewSize({.width = content_w + 1., .height = height});
     CHECK(layout->HasVerticalScroller());
     CHECK(layout->HasHorizontalScroller()); // vertical strip alone makes the content too wide
-    layout->SetViewSize({content_w + 1., 26. + 4. * lh + 0.5});
+    layout->SetViewSize({.width = content_w + 1., .height = 26. + (4. * lh) + 0.5});
     layout->ClampVerticalOffset();
     CHECK_FALSE(layout->HasVerticalScroller());
     CHECK_FALSE(layout->HasHorizontalScroller());
@@ -326,7 +326,7 @@ TEST_CASE(PREFIX "Drag boundaries include the clipped rows visible with a smooth
     const double lh = frame->FontInfo().LineHeight();
     layout->SetFileSize(512);
     layout->SetHeaderHeight(24.);
-    layout->SetViewSize({1400., 26. + 2. * lh});
+    layout->SetViewSize({.width = 1400., .height = 26. + (2. * lh)});
     layout->SetOffset({.row = 1, .smooth = 3.});
     const auto [first, end] = layout->VisibleRows();
     CHECK(first == 1);
@@ -334,8 +334,8 @@ TEST_CASE(PREFIX "Drag boundaries include the clipped rows visible with a smooth
     const auto offsets = layout->CalcHorizontalOffsets();
     CHECK(layout->ByteOffsetFromColumnHit({offsets.columns.front() + 40., 22.}) == 21);
     CHECK(layout->CharOffsetFromSnippetHit({offsets.snippet + 40., 22.}) == 21);
-    CHECK(layout->ByteOffsetFromColumnHit({offsets.columns.front(), 27. + 2. * lh}) == 117);
-    CHECK(layout->CharOffsetFromSnippetHit({offsets.snippet, 27. + 2. * lh}) == 117);
+    CHECK(layout->ByteOffsetFromColumnHit({offsets.columns.front(), 27. + (2. * lh)}) == 117);
+    CHECK(layout->CharOffsetFromSnippetHit({offsets.snippet, 27. + (2. * lh)}) == 117);
 }
 
 static std::shared_ptr<const TextModeWorkingSet>

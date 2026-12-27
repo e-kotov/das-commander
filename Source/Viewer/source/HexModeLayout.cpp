@@ -192,7 +192,7 @@ int64_t HexModeLayout::RequiredPageEnd(int64_t _top) const noexcept
     // The first row can start partway through an aligned row. Fill the remaining
     // rows, limited by EOF and by what can fit in one read window. Subtract before
     // adding so the exclusive end is representable even near INT64_MAX.
-    const int64_t page_bytes = std::max(1, RowsInView()) * stride - _top % stride;
+    const int64_t page_bytes = (std::max(1, RowsInView()) * stride) - (_top % stride);
     return _top + std::min({page_bytes, int64_t{m_Frame->WorkingSet().BytesLength()}, m_FileSize - _top});
 }
 
@@ -233,7 +233,7 @@ int64_t HexModeLayout::WindowPositionForGlobalOffset(int64_t _global_offset) con
     if( in_row >= window_size )
         return std::min(_global_offset, max_pos);
     const auto top = _global_offset - in_row;
-    const auto centered = std::min<int64_t>(_global_offset - window_size / 2, top);
+    const auto centered = std::min<int64_t>(_global_offset - (window_size / 2), top);
     return std::clamp(std::max(centered, RequiredPageEnd(top) - window_size), int64_t{0}, max_pos);
 }
 

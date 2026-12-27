@@ -992,8 +992,8 @@ enum class HexSelectionOrigin : uint8_t {
     const auto [lines_start, lines_end] = m_Layout->VisibleRows();
     const auto offset = m_Layout->GetOffset();
     const auto line_height = m_Frame->FontInfo().LineHeight();
-    auto line_pos =
-        CGPointMake(gaps.left_inset, m_Layout->RowOriginY() - offset.smooth + (lines_start - offset.row) * line_height);
+    auto line_pos = CGPointMake(gaps.left_inset,
+                                m_Layout->RowOriginY() - offset.smooth + ((lines_start - offset.row) * line_height));
     for( int row_index = lines_start; row_index < lines_end; ++row_index, line_pos.y += line_height ) {
         const auto text_origin = CGPointMake(line_pos.x, line_pos.y + line_height - m_Frame->FontInfo().Descent());
         auto &row = m_Frame->RowAtIndex(row_index);
