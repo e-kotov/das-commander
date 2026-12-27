@@ -883,12 +883,6 @@ enum class HexSelectionOrigin : uint8_t {
         case NSScrollerDecrementPage:
             m_Layout->SetHorizontalOffset(m_Layout->HorizontalOffset() - page_step);
             break;
-        case NSScrollerIncrementLine:
-            m_Layout->SetHorizontalOffset(m_Layout->HorizontalOffset() + (m_FontInfo.PreciseMonospaceWidth() * 3.));
-            break;
-        case NSScrollerDecrementLine:
-            m_Layout->SetHorizontalOffset(m_Layout->HorizontalOffset() - (m_FontInfo.PreciseMonospaceWidth() * 3.));
-            break;
         case NSScrollerKnob:
             m_Layout->SetHorizontalOffset(m_HorizontalScroller.doubleValue * max_off);
             break;
