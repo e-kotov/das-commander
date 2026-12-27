@@ -211,7 +211,7 @@ std::optional<int> HexModeLayout::FindRowToScrollWithGlobalOffset(int64_t _globa
     if( _global_offset < window_start || _global_offset >= window_end )
         return std::nullopt;
 
-    const auto rows = m_Frame->Rows();
+    const auto &rows = m_Frame->Rows();
     const int row = HexModeFrame::FindFloorClosest(
         rows.data(), rows.data() + rows.size(), static_cast<int>(_global_offset - window_start));
     const auto top = window_start + rows[row].BytesStart();
