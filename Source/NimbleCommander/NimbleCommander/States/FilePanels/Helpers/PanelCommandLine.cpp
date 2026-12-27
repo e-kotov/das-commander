@@ -370,6 +370,8 @@ void TerminalPromptChDirState::ResetForLaunch() noexcept
     ++m_CancelSeq;
     m_ActiveChDirId = 0;
     m_LaunchChDirIdBase = m_NextChDirId;
+    m_HasUserInputSincePrompt = false;
+    m_SubmittedPromptLine = false;
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
@@ -382,6 +384,8 @@ void TerminalPromptChDirState::Terminate() noexcept
     ++m_LaunchGen;
     ++m_CancelSeq;
     m_ActiveChDirId = 0;
+    m_HasUserInputSincePrompt = false;
+    m_SubmittedPromptLine = false;
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
@@ -397,6 +401,20 @@ void TerminalPromptChDirState::RecordTyped(std::string_view _bytes, bool _shell_
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
+
+    if( _bytes == "\x03" && _shell_state ) {
+        if( m_PromptSeq == 0 )
+            return;
+        m_HasUserInputSincePrompt = !_idle_prompt;
+        m_SubmittedPromptLine = false;
+        return;
+    }
+    m_HasUserInputSincePrompt = true;
+    // Input typed into a foreground program (e.g. cat, not an in-flight programmatic cd) is consumed by that
+    // program, so the next shell prompt re-enables snapshot capture and folder following (while TypedAtPrompt
+    // keeps its command-bar guard). Unsubmitted text typed during an in-flight cd stays buffered for the shell.
+    const bool in_foreground_program = !_shell_state && m_ActiveChDirId == 0;
+    m_SubmittedPromptLine = in_foreground_program || (_bytes.back() == '\r' || _bytes.back() == '\n');
 }
 
 void TerminalPromptChDirState::RecordCommandLineSent() noexcept
@@ -415,6 +433,8 @@ void TerminalPromptChDirState::RecordCommandLineWriteFailed() noexcept
     const auto lock = std::lock_guard{m_Lock};
     ++m_CancelSeq;
     m_TypedAtPrompt.WriteFailed();
+    m_HasUserInputSincePrompt = true;
+    m_SubmittedPromptLine = false;
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
@@ -424,7 +444,7 @@ TerminalPromptChDirState::ChDirRequest TerminalPromptChDirState::RequestChDir(st
 {
     const auto lock = std::lock_guard{m_Lock};
     if( m_ActiveChDirId != 0 ) {
-        if( !m_TypedAtPrompt.Any() ) {
+        if( !m_HasUserInputSincePrompt ) {
             m_PendingChDir.assign(_dir);
             m_PendingChDirCancelSeq = m_CancelSeq;
             m_PendingChDirOwnerId = m_ActiveChDirId;
@@ -434,13 +454,15 @@ TerminalPromptChDirState::ChDirRequest TerminalPromptChDirState::RequestChDir(st
     if( !_shell_state )
         return {};
     if( m_PromptSeq == 0 ) {
-        if( !m_TypedAtPrompt.Any() ) {
+        if( !m_HasUserInputSincePrompt ) {
             m_PendingChDir.assign(_dir);
             m_PendingChDirCancelSeq = m_CancelSeq;
             m_PendingChDirOwnerId = 0;
         }
         return {};
     }
+    if( m_HasUserInputSincePrompt )
+        return {};
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
@@ -463,8 +485,12 @@ TerminalPromptChDirState::PromptEvent TerminalPromptChDirState::OnPrompt() noexc
     ev.launch_gen = m_LaunchGen;
     ev.is_first_prompt = (m_PromptSeq == 0);
     ++m_PromptSeq;
-    ev.had_input = m_TypedAtPrompt.Any();
+    ev.had_input = m_HasUserInputSincePrompt;
     m_TypedAtPrompt.Prompt();
+    if( !ev.is_first_prompt && m_SubmittedPromptLine ) {
+        m_HasUserInputSincePrompt = false;
+        m_SubmittedPromptLine = false;
+    }
     ev.cancel_seq = m_CancelSeq;
     if( !ev.is_first_prompt ) {
         ev.completed_chdir_id = m_ActiveChDirId;
@@ -528,6 +554,12 @@ bool TerminalPromptChDirState::HasTypedAtPrompt() const noexcept
 {
     const auto lock = std::lock_guard{m_Lock};
     return m_TypedAtPrompt.Any();
+}
+
+bool TerminalPromptChDirState::HasUserInputSincePrompt() const noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    return m_HasUserInputSincePrompt;
 }
 
 } // namespace nc::panel::cmdline

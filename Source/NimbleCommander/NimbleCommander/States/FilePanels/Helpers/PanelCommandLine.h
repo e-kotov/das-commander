@@ -253,6 +253,7 @@ public:
     [[nodiscard]] bool HasSeenFirstPrompt() const noexcept;
     [[nodiscard]] bool IsChDirInProgress() const noexcept;
     [[nodiscard]] bool HasTypedAtPrompt() const noexcept;
+    [[nodiscard]] bool HasUserInputSincePrompt() const noexcept;
 
 private:
     mutable std::mutex m_Lock;
@@ -263,6 +264,8 @@ private:
     uint64_t m_NextChDirId = 1;
     uint64_t m_LaunchChDirIdBase = 1;
     uint64_t m_ActiveChDirId = 0;
+    bool m_HasUserInputSincePrompt = false;
+    bool m_SubmittedPromptLine = false;
     std::string m_PendingChDir;
     uint64_t m_PendingChDirCancelSeq = 0;
     uint64_t m_PendingChDirOwnerId = 0;

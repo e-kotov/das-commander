@@ -718,27 +718,63 @@ TEST_CASE(PREFIX "TerminalPromptChDirState")
         CHECK_FALSE(state.HasTypedAtPrompt());
     }
 
-    SECTION("Unsubmitted keystroke right before OnPrompt stays preserved so auto-cd cannot erase it")
+    SECTION("Unsubmitted keystroke prevents automatic cd even if the screen still looks clean")
     {
         state.ResetForLaunch();
         const auto first = state.OnPrompt();
         (void)state.ConsumePromptReplay(first, true);
 
-        // User starts typing a keystroke as an idle/background prompt arrives.
+        // User starts typing a keystroke; even before the terminal renders it, automatic cd must not run.
         state.RecordTyped("l", true);
         CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+        const auto blocked_before_prompt = state.RequestChDir("/other", true);
+        CHECK_FALSE(blocked_before_prompt.start_now);
+        CHECK_FALSE(state.IsChDirInProgress());
 
-        // OnPrompt settles TypedAtPrompt and prompt-sync atomically: unsubmitted text is preserved.
+        // OnPrompt settles TypedAtPrompt and prompt-sync atomically: unsubmitted text is still preserved
+        // and automatic cd remains blocked.
         const auto prompt = state.OnPrompt();
         CHECK(prompt.had_input);
         CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+        const auto blocked_after_prompt = state.RequestChDir("/other", true);
+        CHECK_FALSE(blocked_after_prompt.start_now);
+        CHECK_FALSE(state.IsChDirInProgress());
 
-        // Submitting the line and reaching the next prompt clears HasTypedAtPrompt.
+        // Submitting the line and reaching the next prompt clears input and re-enables automatic cd.
         state.RecordTyped("s\n", true);
         CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
         const auto after_cmd = state.OnPrompt();
         CHECK(after_cmd.had_input);
         CHECK_FALSE(state.HasTypedAtPrompt());
+        CHECK_FALSE(state.HasUserInputSincePrompt());
+        const auto allowed = state.RequestChDir("/other", true);
+        CHECK(allowed.start_now);
+        CHECK(state.IsChDirInProgress());
+    }
+
+    SECTION("Folder following resumes after a foreground program consumes its input")
+    {
+        state.ResetForLaunch();
+        const auto first = state.OnPrompt();
+        (void)state.ConsumePromptReplay(first, true);
+
+        // Launch a foreground program (e.g. cat), type input and Ctrl+D while it runs (_shell_state == false).
+        state.RecordTyped("cat\n", true);
+        state.RecordTyped("hello\n", false);
+        state.RecordTyped("\x04", false);
+
+        // When the foreground program exits and the shell prompts, command-bar typeahead guard stays set
+        // (TypedAtPrompt), while prompt snapshot eligibility and automatic folder following resume.
+        const auto after_cat = state.OnPrompt();
+        CHECK(after_cat.had_input);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK_FALSE(state.HasUserInputSincePrompt());
+        const auto follow = state.RequestChDir("/after_cat", true);
+        CHECK(follow.start_now);
+        CHECK(state.IsChDirInProgress());
     }
 
     SECTION("User input cancels deferred cd and rejected ChDir releases active tracking")
@@ -750,13 +786,17 @@ TEST_CASE(PREFIX "TerminalPromptChDirState")
         const auto req_a = state.RequestChDir("/A", true);
         REQUIRE(req_a.start_now);
         CHECK_FALSE(state.RequestChDir("/B", true).start_now);
-        state.RecordTyped("x", true);
+        // Keystroke typed while programmatic cd is in flight (_shell_state == false) stays buffered for the shell.
+        state.RecordTyped("x", false);
         CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
 
         const auto after_a = state.OnPrompt();
         CHECK(after_a.had_input);
         CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
         CHECK_FALSE(state.ConsumePromptReplay(after_a, true).replay_dir.has_value());
+        CHECK_FALSE(state.RequestChDir("/C", true).start_now);
 
         // Ctrl+C at idle prompt clears typed text so the next cd can proceed.
         state.RecordTyped("\x03", true, true);

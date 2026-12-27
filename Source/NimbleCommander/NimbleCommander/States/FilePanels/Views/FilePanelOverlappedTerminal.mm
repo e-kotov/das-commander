@@ -281,7 +281,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     if( m_GhosttyHost != nil ) {
         [m_GhosttyHost feedChildOutput:_data];
-        if( !m_PromptSync.HasTypedAtPrompt() && m_Task->State() == ShellTask::TaskState::Shell ) {
+        if( !m_PromptSync.HasUserInputSincePrompt() && m_Task->State() == ShellTask::TaskState::Shell ) {
             [m_GhosttyHost capturePromptSnapshot];
         }
         return;
@@ -299,7 +299,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             return;
         if( const auto lock = me->m_TermScrollView.screen.AcquireLock() ) {
             me->m_Interpreter->Interpret(cmds);
-            if( !me->m_PromptSync.HasTypedAtPrompt() && me->m_Task->State() == ShellTask::TaskState::Shell ) {
+            if( !me->m_PromptSync.HasUserInputSincePrompt() && me->m_Task->State() == ShellTask::TaskState::Shell ) {
                 [me capturePromptPositionLocked];
             }
         }
@@ -316,7 +316,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     __weak FilePanelOverlappedTerminal *weak_self = self;
     dispatch_to_main_queue_after(g_BashPromptInputDelay, [weak_self] {
         if( FilePanelOverlappedTerminal *const me = weak_self ) {
-            if( !me->m_PromptSync.HasTypedAtPrompt() )
+            if( !me->m_PromptSync.HasUserInputSincePrompt() )
                 [me guessWhereCommandLineIs];
         }
     });
@@ -634,7 +634,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( self.state != ShellTask::TaskState::Shell )
         return false;
 
-    if( !m_PromptSync.HasTypedAtPrompt() )
+    if( !m_PromptSync.HasUserInputSincePrompt() )
         return true;
 
     if( m_GhosttyHost != nil )
