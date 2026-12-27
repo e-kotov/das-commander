@@ -31,6 +31,8 @@
 @end
 
 @implementation HexTestWindow
+@synthesize hexDragEvents;
+
 - (NSEvent *)nextEventMatchingMask:(NSEventMask)_mask
 {
     if( _mask != (NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp) )
