@@ -224,7 +224,7 @@ static NSString *TitleForData(const data::Model *_data);
 
 - (void)updateLayer
 {
-    self.layer.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor().CGColor;
+    self.layer.backgroundColor = nc::CurrentTheme()->FilePanelsGeneralOverlayColor().CGColor;
 }
 
 - (void)loadDefaultPanelContent
@@ -284,7 +284,7 @@ static NSString *TitleForData(const data::Model *_data);
 
     m_SeparatorLine = [[ColoredSeparatorLine alloc] initWithFrame:NSRect()];
     m_SeparatorLine.translatesAutoresizingMaskIntoConstraints = NO;
-    m_SeparatorLine.borderColor = nc::CurrentTheme().FilePanelsGeneralTopSeparatorColor();
+    m_SeparatorLine.borderColor = nc::CurrentTheme()->FilePanelsGeneralTopSeparatorColor();
     [self addSubview:m_SeparatorLine];
 
     NCCommandLineBar *const command_line = [self createCommandLineBar];
@@ -358,7 +358,7 @@ static NSString *TitleForData(const data::Model *_data);
                                                         multiplier:1
                                                           constant:0];
     c.active = true;
-    self.window.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor();
+    self.window.backgroundColor = nc::CurrentTheme()->FilePanelsGeneralOverlayColor();
     [self setNeedsDisplay:true];
 
     if( m_LastResponder ) {
@@ -1066,6 +1066,14 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
         m_OppositePanelTerminal = terminal;
         __weak MainWindowFilePanelState *weak_self = self;
         __weak FilePanelOverlappedTerminal *weak_terminal = terminal;
+        terminal.onShellFirstPrompt = [weak_self, weak_terminal] {
+            MainWindowFilePanelState *const me = weak_self;
+            FilePanelOverlappedTerminal *const active_terminal = weak_terminal;
+            if( me == nil || active_terminal == nil || me.terminalInOppositePanel != active_terminal )
+                return;
+            if( PanelController *const owner = me.panelOwningTerminalInOppositePanel )
+                [me synchronizeTerminalInOppositePanelWithPanel:owner];
+        };
         terminal.onShellDied = [weak_self, weak_terminal] {
             // The user has ended the shell, e.g. with "exit" - forget the session and bring the panel back.
             MainWindowFilePanelState *const me = weak_self;
@@ -1165,7 +1173,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
         return;
     if( !GlobalConfig().GetBool(g_ConfigOppositePanelTerminalFollowsFolder) )
         return;
-    if( _pc.isUniform && _pc.vfs->IsNativeFS() && terminal.isShellVirgin )
+    if( _pc.isUniform && _pc.vfs->IsNativeFS() && (terminal.isShellVirgin || terminal.isChDirInProgress) )
         [terminal changeWorkingDirectory:_pc.currentDirectoryPath];
 }
 
@@ -1192,8 +1200,8 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
 
 - (void)onThemeChanged
 {
-    m_SeparatorLine.borderColor = nc::CurrentTheme().FilePanelsGeneralTopSeparatorColor();
-    self.window.backgroundColor = nc::CurrentTheme().FilePanelsGeneralOverlayColor();
+    m_SeparatorLine.borderColor = nc::CurrentTheme()->FilePanelsGeneralTopSeparatorColor();
+    self.window.backgroundColor = nc::CurrentTheme()->FilePanelsGeneralOverlayColor();
     [self setNeedsDisplay:true];
 }
 

@@ -19,7 +19,6 @@
 #include <Utility/StringExtras.h>
 #include <Utility/ObjCpp.h>
 #include <algorithm>
-#include <atomic>
 #include <vector>
 
 using namespace nc;
@@ -60,23 +59,19 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     std::unique_ptr<Interpreter> m_Interpreter;
     std::string m_InitalWD;
     std::function<void()> m_OnShellCWDChanged;
+    std::function<void()> m_OnShellFirstPrompt;
     std::function<void()> m_OnLongTaskStarted;
     std::function<void()> m_OnLongTaskFinished;
     std::function<void()> m_OnShellDied;
     int m_BashCommandStartX;
     int m_BashCommandStartY;
     std::vector<char32_t> m_PromptLineTail;
-    std::string m_PendingChDir;
-    std::atomic_bool m_HasUserInputSincePrompt;
-    std::atomic_bool m_ExpectingChDirPrompt;
-    std::atomic_uint64_t m_PromptSeq;
-    // Like m_HasUserInputSincePrompt, for commands from the command line, which check it rather than isShellVirgin: it
-    // also keeps text typed before the first prompt of a new shell, and a command line that couldn't be written whole.
-    nc::panel::cmdline::TypedAtPrompt m_TypedAtPrompt;
+    nc::panel::cmdline::TerminalPromptChDirState m_PromptSync;
     volatile bool m_RunningLongTask;
 }
 
 @synthesize onShellCWDChanged = m_OnShellCWDChanged;
+@synthesize onShellFirstPrompt = m_OnShellFirstPrompt;
 @synthesize onLongTaskStarted = m_OnLongTaskStarted;
 @synthesize onLongTaskFinished = m_OnLongTaskFinished;
 @synthesize onShellDied = m_OnShellDied;
@@ -86,9 +81,6 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     self = [super initWithFrame:frameRect];
     if( self ) {
         m_BashCommandStartX = m_BashCommandStartY = 0;
-        m_HasUserInputSincePrompt = false;
-        m_ExpectingChDirPrompt = false;
-        m_PromptSeq = 0;
         m_RunningLongTask = false;
         m_InitalWD = nc::base::CommonPaths::Home();
         __weak FilePanelOverlappedTerminal *weak_self = self;
@@ -130,18 +122,10 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             if( me == nil || !me->m_Task )
                 return;
             if( !_bytes.empty() ) {
-                if( _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
-                    me->m_Task->State() == ShellTask::TaskState::Shell ) {
-                    me->m_HasUserInputSincePrompt.store(false, std::memory_order_release);
-                }
-                else {
-                    me->m_HasUserInputSincePrompt.store(true, std::memory_order_release);
-                }
-                // Text typed at the prompt would become a part of a command from the command line.
-                me->m_TypedAtPrompt.Typed(
-                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                    me->m_Task->State() == ShellTask::TaskState::Shell,
-                    _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
+                const std::string_view sv(reinterpret_cast<const char *>(_bytes.data()), _bytes.size());
+                const bool shell_state = me->m_Task->State() == ShellTask::TaskState::Shell;
+                const bool idle_prompt = sv != "\x03" || me->m_Task->IsAtIdlePrompt();
+                me->m_PromptSync.RecordTyped(sv, shell_state, idle_prompt);
             }
             me->m_Task->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
@@ -201,18 +185,10 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
                 if( me == nil )
                     return;
                 if( !_bytes.empty() ) {
-                    if( _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
-                        me->m_Task->State() == ShellTask::TaskState::Shell ) {
-                        me->m_HasUserInputSincePrompt.store(false, std::memory_order_release);
-                    }
-                    else {
-                        me->m_HasUserInputSincePrompt.store(true, std::memory_order_release);
-                    }
-                    // Text typed at the prompt would become a part of a command from the command line.
-                    me->m_TypedAtPrompt.Typed(
-                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                        me->m_Task->State() == ShellTask::TaskState::Shell,
-                        _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
+                    const std::string_view sv(reinterpret_cast<const char *>(_bytes.data()), _bytes.size());
+                    const bool shell_state = me->m_Task->State() == ShellTask::TaskState::Shell;
+                    const bool idle_prompt = sv != "\x03" || me->m_Task->IsAtIdlePrompt();
+                    me->m_PromptSync.RecordTyped(sv, shell_state, idle_prompt);
                 }
                 me->m_Task->WriteChildInput(
                     std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
@@ -266,18 +242,18 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     }
 
     if( m_HintBar == nil ) {
-        const auto &theme = nc::CurrentTheme();
+        const auto theme = nc::CurrentTheme();
         m_HintBar = [[NSBox alloc] initWithFrame:NSMakeRect(0, 0, 100, g_HintBarHeight)];
         m_HintBar.translatesAutoresizingMaskIntoConstraints = false;
         m_HintBar.boxType = NSBoxCustom;
         m_HintBar.borderWidth = 0.;
         m_HintBar.contentViewMargins = NSMakeSize(0, 0);
-        m_HintBar.fillColor = theme.FilePanelsFooterInactiveBackgroundColor();
+        m_HintBar.fillColor = theme->FilePanelsFooterInactiveBackgroundColor();
 
         m_HintLabel = [NSTextField labelWithString:@""];
         m_HintLabel.translatesAutoresizingMaskIntoConstraints = false;
-        m_HintLabel.font = theme.FilePanelsFooterFont();
-        m_HintLabel.textColor = theme.FilePanelsFooterTextColor();
+        m_HintLabel.font = theme->FilePanelsFooterFont();
+        m_HintLabel.textColor = theme->FilePanelsFooterTextColor();
         m_HintLabel.alignment = NSTextAlignmentCenter;
         m_HintLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [m_HintLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
@@ -305,8 +281,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     if( m_GhosttyHost != nil ) {
         [m_GhosttyHost feedChildOutput:_data];
-        if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) &&
-            m_Task->State() == ShellTask::TaskState::Shell ) {
+        if( !m_PromptSync.HasUserInputSincePrompt() && m_Task->State() == ShellTask::TaskState::Shell ) {
             [m_GhosttyHost capturePromptSnapshot];
         }
         return;
@@ -324,8 +299,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             return;
         if( const auto lock = me->m_TermScrollView.screen.AcquireLock() ) {
             me->m_Interpreter->Interpret(cmds);
-            if( !me->m_HasUserInputSincePrompt.load(std::memory_order_acquire) &&
-                me->m_Task->State() == ShellTask::TaskState::Shell ) {
+            if( !me->m_PromptSync.HasUserInputSincePrompt() && me->m_Task->State() == ShellTask::TaskState::Shell ) {
                 [me capturePromptPositionLocked];
             }
         }
@@ -337,27 +311,25 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 - (void)onBashPrompt:(std::string_view) [[maybe_unused]] _cwd cwdChanged:(bool)_changed
 {
     dispatch_assert_background_queue();
-    m_PromptSeq.fetch_add(1, std::memory_order_acq_rel);
-    m_HasUserInputSincePrompt.store(false, std::memory_order_release);
-    m_TypedAtPrompt.Prompt();
-    const bool was_chdir = m_ExpectingChDirPrompt.exchange(false, std::memory_order_acq_rel);
+    const auto ev = m_PromptSync.OnPrompt();
 
     __weak FilePanelOverlappedTerminal *weak_self = self;
     dispatch_to_main_queue_after(g_BashPromptInputDelay, [weak_self] {
         if( FilePanelOverlappedTerminal *const me = weak_self ) {
-            if( !me->m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
+            if( !me->m_PromptSync.HasUserInputSincePrompt() )
                 [me guessWhereCommandLineIs];
         }
     });
 
-    if( was_chdir ) {
-        dispatch_to_main_queue([weak_self] {
+    if( ev.is_first_prompt || ev.completed_chdir_id != 0 ) {
+        dispatch_to_main_queue([weak_self, ev] {
             if( FilePanelOverlappedTerminal *const me = weak_self ) {
-                if( !me->m_PendingChDir.empty() && me.isShellVirgin ) {
-                    auto next = std::move(me->m_PendingChDir);
-                    me->m_PendingChDir.clear();
-                    [me changeWorkingDirectory:next];
-                }
+                const bool is_virgin = me.isShellVirgin;
+                const auto action = me->m_PromptSync.ConsumePromptReplay(ev, is_virgin);
+                if( action.replay_dir )
+                    [me changeWorkingDirectory:*action.replay_dir];
+                else if( action.notify_first_prompt && me->m_OnShellFirstPrompt )
+                    me->m_OnShellFirstPrompt();
             }
         });
     }
@@ -481,6 +453,14 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     return m_TermScrollView;
 }
 
+- (bool)isTerminalFocused
+{
+    NSResponder *const responder = self.window.firstResponder;
+    if( responder == nil )
+        return false;
+    return responder == (m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView.view);
+}
+
 - (bool)runShell:(const std::string &)_initial_wd
 {
     if( !_initial_wd.empty() )
@@ -488,13 +468,13 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     const auto s = m_Task->State();
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
+        m_PromptSync.ResetForLaunch();
         if( m_GhosttyHost != nil && self.superview != nil )
             [self layoutSubtreeIfNeeded];
         ConfigureTerminalShell(*m_Task);
         const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
         const int rows = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
         m_Task->ResizeWindow(cols, rows);
-        m_TypedAtPrompt.Launched();
         return m_Task->Launch(m_InitalWD.c_str());
     }
     return true;
@@ -507,22 +487,21 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (void)changeWorkingDirectory:(const std::string &)_new_dir
 {
-    if( m_Task->State() == ShellTask::TaskState::Shell ) {
-        m_PendingChDir.clear();
-        const auto seq = m_PromptSeq.load(std::memory_order_acquire);
-        m_ExpectingChDirPrompt.store(true, std::memory_order_release);
-        m_Task->ChDir(_new_dir.c_str());
-        if( m_Task->State() == ShellTask::TaskState::Shell && m_PromptSeq.load(std::memory_order_acquire) == seq )
-            m_ExpectingChDirPrompt.store(false, std::memory_order_release);
-    }
-    else if( m_ExpectingChDirPrompt.load(std::memory_order_acquire) ) {
-        m_PendingChDir = _new_dir;
-    }
+    const auto req = m_PromptSync.RequestChDir(_new_dir, m_Task->State() == ShellTask::TaskState::Shell);
+    if( !req.start_now )
+        return;
+    if( !m_Task->ChDir(_new_dir.c_str()) )
+        m_PromptSync.CancelChDirStart(req.chdir_id);
+}
+
+- (bool)hasSeenFirstPrompt
+{
+    return m_PromptSync.HasSeenFirstPrompt();
 }
 
 - (bool)isChDirInProgress
 {
-    return m_ExpectingChDirPrompt.load(std::memory_order_acquire);
+    return m_PromptSync.IsChDirInProgress();
 }
 
 - (void)focusTerminal
@@ -556,10 +535,11 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     dispatch_assert_main_queue();
     m_OnShellCWDChanged = {};
+    m_OnShellFirstPrompt = {};
     m_OnLongTaskStarted = {};
     m_OnLongTaskFinished = {};
     m_OnShellDied = {};
-    m_PendingChDir.clear();
+    m_PromptSync.Terminate();
     [self teardownTerminal];
 }
 
@@ -600,8 +580,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     auto esc = Task::EscapeShellFeed(_input);
     if( !esc.empty() ) {
         esc += ' ';
-        m_HasUserInputSincePrompt.store(true, std::memory_order_release);
-        m_TypedAtPrompt.Typed(esc, true);
+        m_PromptSync.RecordTyped(esc, true);
         m_Task->WriteChildInput(esc);
     }
 }
@@ -610,19 +589,19 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
-    m_TypedAtPrompt.Typed("\n", true);
+    m_PromptSync.RecordTyped("\n", true);
     m_Task->WriteChildInput("\n");
 }
 
 - (std::optional<RunResult>)commandLineRefusal
 {
-    if( self.state != ShellTask::TaskState::Shell || m_PromptSeq.load(std::memory_order_acquire) == 0 ||
-        self.isChDirInProgress || !m_Task->IsAtIdlePrompt() )
+    if( self.state != ShellTask::TaskState::Shell || !m_PromptSync.HasSeenFirstPrompt() || self.isChDirInProgress ||
+        !m_Task->IsAtIdlePrompt() )
         return RunResult::Busy;
     // Any input since the prompt counts, also keys that leave the screen as it was, e.g. Escape switching a vi-mode
     // line editor to command mode, or the Ctrl+X prefix: the command would be taken as keys of the editor. Hence not
     // isShellVirgin, which compares the screen.
-    if( m_TypedAtPrompt.Any() )
+    if( m_PromptSync.HasTypedAtPrompt() )
         return RunResult::TextAtPrompt;
     return std::nullopt;
 }
@@ -639,11 +618,12 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     // Checked once more together with writing, so that nothing can change in between.
     switch( m_Task->WriteCommandAtIdlePrompt(*input) ) {
         case ShellTask::CommandResult::Sent:
+            m_PromptSync.RecordCommandLineSent();
             return RunResult::Sent;
         case ShellTask::CommandResult::Busy:
             return RunResult::Busy;
         case ShellTask::CommandResult::Failed:
-            m_TypedAtPrompt.WriteFailed();
+            m_PromptSync.RecordCommandLineWriteFailed();
             return RunResult::NotReady;
     }
     return RunResult::NotReady;
@@ -654,7 +634,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( self.state != ShellTask::TaskState::Shell )
         return false;
 
-    if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) )
+    if( !m_PromptSync.HasUserInputSincePrompt() )
         return true;
 
     if( m_GhosttyHost != nil )

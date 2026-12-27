@@ -10,62 +10,62 @@ ThemeAdaptor::ThemeAdaptor(ThemesManager &_themes_mgr) : m_ThemesManager{_themes
 
 NSFont *ThemeAdaptor::Font() const
 {
-    return CurrentTheme().ViewerFont();
+    return CurrentTheme()->ViewerFont();
 }
 
 NSColor *ThemeAdaptor::OverlayColor() const
 {
-    return CurrentTheme().ViewerOverlayColor();
+    return CurrentTheme()->ViewerOverlayColor();
 }
 
 NSColor *ThemeAdaptor::TextColor() const
 {
-    return CurrentTheme().ViewerTextColor();
+    return CurrentTheme()->ViewerTextColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxCommentColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxCommentColor();
+    return CurrentTheme()->ViewerTextSyntaxCommentColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxPreprocessorColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxPreprocessorColor();
+    return CurrentTheme()->ViewerTextSyntaxPreprocessorColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxKeywordColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxKeywordColor();
+    return CurrentTheme()->ViewerTextSyntaxKeywordColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxOperatorColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxOperatorColor();
+    return CurrentTheme()->ViewerTextSyntaxOperatorColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxIdentifierColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxIdentifierColor();
+    return CurrentTheme()->ViewerTextSyntaxIdentifierColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxNumberColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxNumberColor();
+    return CurrentTheme()->ViewerTextSyntaxNumberColor();
 }
 
 NSColor *ThemeAdaptor::TextSyntaxStringColor() const
 {
-    return CurrentTheme().ViewerTextSyntaxStringColor();
+    return CurrentTheme()->ViewerTextSyntaxStringColor();
 }
 
 NSColor *ThemeAdaptor::ViewerSelectionColor() const
 {
-    return CurrentTheme().ViewerSelectionColor();
+    return CurrentTheme()->ViewerSelectionColor();
 }
 
 NSColor *ThemeAdaptor::ViewerBackgroundColor() const
 {
-    return CurrentTheme().ViewerBackgroundColor();
+    return CurrentTheme()->ViewerBackgroundColor();
 }
 
 void ThemeAdaptor::ObserveChanges(std::function<void()> _callback)
@@ -74,7 +74,7 @@ void ThemeAdaptor::ObserveChanges(std::function<void()> _callback)
     m_ThemeObservation = m_ThemesManager.ObserveChanges(filter, std::move(_callback));
 }
 
-const ::nc::Theme &ThemeAdaptor::CurrentTheme() const
+std::shared_ptr<const ::nc::Theme> ThemeAdaptor::CurrentTheme() const
 {
     return m_ThemesManager.SelectedTheme();
 }

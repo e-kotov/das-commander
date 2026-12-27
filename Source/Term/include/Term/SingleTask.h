@@ -3,6 +3,7 @@
 
 #include "Task.h"
 #include <Base/DispatchGroup.h>
+#include <atomic>
 
 namespace nc::term {
 
@@ -14,8 +15,9 @@ public:
 
     /**
      * _params will be divided by ' ' character. any "\ " entries will be changed to " ".
+     * Returns true if the child process and reader were started, false on setup or fork failure.
      */
-    void Launch(const char *_full_binary_path, const char *_params, int _sx, int _sy);
+    [[nodiscard]] bool Launch(const char *_full_binary_path, const char *_params, int _sx, int _sy);
 
     void Terminate();
     inline void SetOnChildDied(std::function<void()> _new_handler);
@@ -28,12 +30,16 @@ public:
 private:
     void CleanUp();
     void ReadChildOutput();
+    void WakeReader() noexcept;
     std::function<void()> m_OnChildDied;
     int m_MasterFD = -1;
+    int m_WakeupPipe[2] = {-1, -1};
     int m_TaskPID = -1;
     int m_TermSX = 0;
     int m_TermSY = 0;
+    std::atomic_bool m_StopRequested{false};
     mutable std::mutex m_MasterLock;
+    std::string m_PendingWrite;
     std::string m_TaskBinaryName;
     base::DispatchGroup m_Reader;
 };

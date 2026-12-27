@@ -1530,4 +1530,156 @@ TEST_CASE(PREFIX "WriteCommandAtIdlePrompt() reports a line it couldn't write")
     });
 }
 
+TEST_CASE(PREFIX "WriteChildInput does not mark shell busy when rejecting an over-cap write")
+{
+    const TempTestDir dir;
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    REQUIRE(kill(pid, SIGSTOP) == 0);
+    {
+        const auto resume = at_scope_end([pid] { kill(pid, SIGCONT); });
+        REQUIRE(WaitFor(
+            [pid] {
+                proc_bsdinfo info{};
+                constexpr int size = static_cast<int>(sizeof(info));
+                return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size && info.pbi_status == SSTOP;
+            },
+            5s));
+        // Exceeds the 16 MiB pending-write safety cap; must be rejected atomically without flipping state.
+        const std::string oversized = std::string((size_t{16} * 1024 * 1024) + 1, 'a') + "\n";
+        shell.WriteChildInput(oversized);
+        CHECK(shell.State() == TaskState::Shell);
+    }
+    shell.Terminate();
+}
+
+TEST_CASE(PREFIX "ChDir, Execute, and ExecuteWithFullPath do not wedge state when write queue is full")
+{
+    const TempTestDir dir;
+    const auto sub = dir.directory / "sub";
+    std::filesystem::create_directory(sub);
+
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    std::atomic_int external_changes = 0;
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::ProgramExternal )
+            ++external_changes;
+    });
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    REQUIRE(kill(pid, SIGSTOP) == 0);
+    {
+        const auto resume = at_scope_end([pid] { kill(pid, SIGCONT); });
+        REQUIRE(WaitFor(
+            [pid] {
+                proc_bsdinfo info{};
+                constexpr int size = static_cast<int>(sizeof(info));
+                return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size && info.pbi_status == SSTOP;
+            },
+            5s));
+        // Fill pending_write_buf to exactly the 16 MiB cap using newline-free bytes so the shell stays idle.
+        constexpr size_t cap = size_t{16} * 1024 * 1024;
+        shell.WriteChildInput(std::string(cap, 'x'));
+        for( size_t chunk = size_t{1024} * 1024; chunk > 0; chunk /= 2 )
+            shell.WriteChildInput(std::string(chunk, 'x'));
+        REQUIRE(shell.State() == TaskState::Shell);
+        REQUIRE(shell.IsAtIdlePrompt());
+
+        CHECK_FALSE(shell.ChDir(sub));
+        CHECK(shell.State() == TaskState::Shell);
+        CHECK(shell.IsAtIdlePrompt());
+
+        shell.Execute("true", nullptr, nullptr);
+        CHECK(shell.State() == TaskState::Shell);
+        CHECK(shell.IsAtIdlePrompt());
+
+        shell.ExecuteWithFullPath("/usr/bin/true", {});
+        CHECK(shell.State() == TaskState::Shell);
+        CHECK(shell.IsAtIdlePrompt());
+
+        CHECK(external_changes == 0);
+    }
+    shell.Terminate();
+}
+
+TEST_CASE(PREFIX "ChDir marks shell busy on admission and rejects overlapping ChDir until completion")
+{
+    const TempTestDir dir;
+    const auto dir1 = dir.directory / "dir1";
+    const auto dir2 = dir.directory / "dir2";
+    std::filesystem::create_directory(dir1);
+    std::filesystem::create_directory(dir2);
+
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    std::atomic_int internal_changes = 0;
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::ProgramInternal )
+            ++internal_changes;
+    });
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    REQUIRE(kill(pid, SIGSTOP) == 0);
+    {
+        const auto resume = at_scope_end([pid] { kill(pid, SIGCONT); });
+        REQUIRE(WaitFor(
+            [pid] {
+                proc_bsdinfo info{};
+                constexpr int size = static_cast<int>(sizeof(info));
+                return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size && info.pbi_status == SSTOP;
+            },
+            5s));
+
+        REQUIRE(shell.ChDir(dir1));
+        CHECK(shell.State() == TaskState::ProgramInternal);
+        CHECK_FALSE(shell.IsAtIdlePrompt());
+        CHECK(internal_changes >= 1);
+
+        // A second folder change before the first cd completes must not be admitted concurrently.
+        CHECK_FALSE(shell.ChDir(dir2));
+        CHECK(shell.State() == TaskState::ProgramInternal);
+    }
+
+    // After resuming, the first ChDir completes cleanly and a subsequent deferred ChDir succeeds.
+    REQUIRE(WaitFor([&] { return shell.IsAtIdlePrompt() && shell.IsCurrentWD(dir1.native()); }, 5s));
+    REQUIRE(shell.ChDir(dir2));
+    REQUIRE(WaitFor([&] { return shell.IsAtIdlePrompt() && shell.IsCurrentWD(dir2.native()); }, 5s));
+    shell.Terminate();
+}
+
+TEST_CASE(PREFIX "Terminate escalates to SIGKILL when shell ignores SIGTERM")
+{
+    ShellTask shell;
+    REQUIRE(shell.Launch("/tmp"));
+    REQUIRE(WaitFor([&] { return shell.IsAtIdlePrompt(); }, 5s));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    const auto cleanup = at_scope_end([pid] {
+        if( kill(pid, 0) == 0 )
+            kill(pid, SIGKILL);
+    });
+
+    shell.WriteChildInput("trap '' TERM\n");
+    REQUIRE(WaitFor([&] { return shell.IsAtIdlePrompt(); }, 5s));
+
+    shell.Terminate();
+    CHECK(WaitFor([pid] { return kill(pid, 0) != 0 && errno == ESRCH; }, 5s));
+}
+
 #include "ShellTaskExitTail_IT.h"

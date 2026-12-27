@@ -652,4 +652,81 @@ TEST_CASE(PREFIX "GhosttyVTAdapter reports the clicked cell with fractional cell
     }
 }
 
+TEST_CASE(PREFIX "GhosttyVTAdapter Option+Left/Right sends ESC b / ESC f for word movement")
+{
+    @autoreleasepool {
+        GhosttyVTAdapter adapter(80, 24, 8.0, 16.0, 1.0);
+        REQUIRE(adapter.IsValid());
+
+        std::string user_input;
+        adapter.SetCallbacks({
+            .on_user_input =
+                [&](std::span<const std::byte> _b) {
+                    user_input.append(reinterpret_cast<const char *>(_b.data()), _b.size());
+                },
+        });
+
+        auto send_arrow = [&](unsigned short _key_code,
+                              NSEventModifierFlags _flags,
+                              GhosttyOptionAsAlt _opt,
+                              GhosttyKeyAction _action = GHOSTTY_KEY_ACTION_PRESS) {
+            user_input.clear();
+            CHECK(adapter.EncodeKeyEvent(
+                {
+                    .action = _action,
+                    .mac_key_code = _key_code,
+                    .modifier_flags = _flags,
+                },
+                _opt));
+            return user_input;
+        };
+
+        CHECK(send_arrow(kVK_LeftArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[D");
+        CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[C");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033f");
+        CHECK(send_arrow(
+                  kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_REPEAT) ==
+              "\033b");
+        CHECK(send_arrow(
+                  kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_REPEAT) ==
+              "\033f");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_TRUE) == "\033f");
+        CHECK(send_arrow(kVK_LeftArrow,
+                         NSEventModifierFlagOption | NSEventModifierFlagShift,
+                         GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[1;4D");
+        CHECK(send_arrow(kVK_RightArrow,
+                         NSEventModifierFlagOption | NSEventModifierFlagShift,
+                         GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1b[1;4C");
+
+        // Application cursor keys mode.
+        adapter.FeedOutput("\x1b[?1h");
+        CHECK(send_arrow(kVK_LeftArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bOD");
+        CHECK(send_arrow(kVK_RightArrow, 0, GHOSTTY_OPTION_AS_ALT_FALSE) == "\x1bOC");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033f");
+
+        // Kitty keyboard protocol active: Option+Left/Right must NOT be rewritten to ESC b / ESC f.
+        adapter.FeedOutput("\x1b[>1u");
+        const std::string kitty_left_press =
+            send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_PRESS);
+        const std::string kitty_right_press = send_arrow(
+            kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_PRESS);
+        const std::string kitty_left_repeat = send_arrow(
+            kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_REPEAT);
+        const std::string kitty_right_repeat = send_arrow(
+            kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE, GHOSTTY_KEY_ACTION_REPEAT);
+        CHECK(kitty_left_press != "\033b");
+        CHECK(kitty_right_press != "\033f");
+        CHECK(kitty_left_repeat != "\033b");
+        CHECK(kitty_right_repeat != "\033f");
+
+        // Popping Kitty keyboard protocol restores legacy ESC b / ESC f rewriting.
+        adapter.FeedOutput("\x1b[<u");
+        CHECK(send_arrow(kVK_LeftArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033b");
+        CHECK(send_arrow(kVK_RightArrow, NSEventModifierFlagOption, GHOSTTY_OPTION_AS_ALT_FALSE) == "\033f");
+    }
+}
+
 #endif // defined(DAS_ENABLE_GHOSTTY) && DAS_ENABLE_GHOSTTY

@@ -43,14 +43,23 @@ enum class RunResult : unsigned char;
 @property(nonatomic, readonly) nc::term::ShellTask::TaskState state;
 @property(nonatomic, readonly) NCTermView *termView;
 @property(nonatomic, readonly) NCTermScrollView *termScrollView;
+@property(nonatomic, readonly) bool isTerminalFocused;
 
 /**
- * tries to understand if Bash shell has something entered awaiting for Enter hit.
- * will return false if state is not Shell
+ * Tries to understand if the shell has user-entered input awaiting Return.
+ * Returns false if state is not Shell. Does NOT gate on first-prompt arrival; use hasSeenFirstPrompt for that.
  */
 @property(nonatomic, readonly) bool isShellVirgin;
+/**
+ * True once the launched shell has reported at least one prompt and can accept programmatic chdir commands.
+ */
+@property(nonatomic, readonly) bool hasSeenFirstPrompt;
 @property(nonatomic, readonly) bool isChDirInProgress;
 @property(nonatomic) std::function<void()> onShellCWDChanged;
+/**
+ * Called once per launched shell when it reports its first prompt, i.e. when it is ready to accept commands.
+ */
+@property(nonatomic) std::function<void()> onShellFirstPrompt;
 @property(nonatomic) std::function<void()> onLongTaskStarted;
 @property(nonatomic) std::function<void()> onLongTaskFinished;
 // Called on the main thread once the shell has exited, e.g. after the "exit" command.

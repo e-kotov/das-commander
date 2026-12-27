@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 #include <memory>
+#include <mutex>
 #include <string_view>
 #include <span>
 #include <limits>
@@ -25,8 +26,11 @@ public:
     AR Get();
     std::unique_ptr<Connection> GetRaw();
     void Return(std::unique_ptr<Connection> _connection);
+    [[nodiscard]] size_t IdleCount() const noexcept;
 
 private:
+    static constexpr size_t kMaxPooledConnections = 8;
+    mutable std::mutex m_Mutex;
     std::vector<std::unique_ptr<Connection>> m_Connections;
     const HostConfiguration &m_Config;
 };

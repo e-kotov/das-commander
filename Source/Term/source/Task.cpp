@@ -3,17 +3,22 @@
 #include <Base/CloseFrom.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <clocale>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fcntl.h>
+#include <spawn.h>
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <termios.h>
 #include <unistd.h>
+
+extern char **environ;
 
 namespace nc::term {
 
@@ -165,6 +170,80 @@ std::vector<std::pair<std::string, std::string>> Task::ChildEnv() const
     return env;
 }
 
+std::vector<std::string> Task::BuildChildEnvEntries(std::span<const std::pair<std::string, std::string>> _base_env,
+                                                    std::span<const std::pair<std::string, std::string>> _custom_env,
+                                                    bool _add_bash_hist_control)
+{
+    std::vector<std::string> entries;
+    auto set_entry = [&entries](std::string_view _key, std::string_view _value) {
+        if( _key.empty() || _key.contains('=') )
+            return;
+        std::string entry;
+        entry.reserve(_key.size() + 1 + _value.size());
+        entry.append(_key);
+        entry.push_back('=');
+        entry.append(_value);
+        for( auto &existing : entries ) {
+            if( existing.size() > _key.size() && existing[_key.size()] == '=' &&
+                std::string_view{existing}.starts_with(_key) ) {
+                existing = std::move(entry);
+                return;
+            }
+        }
+        entries.push_back(std::move(entry));
+    };
+
+    if( environ != nullptr ) {
+        for( char *const *p = environ; *p != nullptr; ++p ) {
+            const std::string_view raw{*p};
+            if( const auto eq = raw.find('='); eq != std::string_view::npos )
+                set_entry(raw.substr(0, eq), raw.substr(eq + 1));
+            else
+                entries.emplace_back(raw);
+        }
+    }
+    for( const auto &[key, value] : _base_env )
+        set_entry(key, value);
+    for( const auto &[key, value] : _custom_env )
+        set_entry(key, value);
+    if( _add_bash_hist_control )
+        set_entry("HISTCONTROL", "ignorespace");
+    return entries;
+}
+
+Task::WriteQueueResult
+Task::WriteOrQueueAll(int _fd, std::string &_pending, std::string_view _data, size_t _max_pending_bytes)
+{
+    if( _data.empty() )
+        return {.accepted = true, .written_now = 0, .hard_error = false};
+    if( _fd < 0 )
+        return {.accepted = false, .written_now = 0, .hard_error = true};
+    if( _pending.size() >= _max_pending_bytes || _data.size() > _max_pending_bytes - _pending.size() )
+        return {.accepted = false, .written_now = 0, .hard_error = false};
+
+    size_t written = 0;
+    if( _pending.empty() ) {
+        while( written < _data.size() ) {
+            const ssize_t rc = write(_fd, _data.data() + written, _data.size() - written);
+            if( rc > 0 ) {
+                written += static_cast<size_t>(rc);
+            }
+            else if( rc < 0 && errno == EINTR ) {
+                continue;
+            }
+            else if( rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) ) {
+                break;
+            }
+            else {
+                return {.accepted = false, .written_now = written, .hard_error = true};
+            }
+        }
+    }
+    if( written < _data.size() )
+        _pending.append(_data.data() + written, _data.size() - written);
+    return {.accepted = true, .written_now = written, .hard_error = false};
+}
+
 void Task::SetEnv(std::span<const std::pair<std::string, std::string>> _env)
 {
     for( auto &i : _env )
@@ -258,22 +337,53 @@ int Task::RunDetachedProcess(const std::string &_process_path, const std::vector
     if( access(_process_path.c_str(), F_OK | X_OK) < 0 )
         return -1;
 
-    const int rc = fork();
-    if( rc == 0 ) {
-        char **argvs = static_cast<char **>(std::malloc(sizeof(char *) * (_args.size() + 2)));
-        argvs[0] = strdup(GetImgNameFromPath(_process_path.c_str()));
-        for( size_t i = 0; i < _args.size(); ++i )
-            argvs[i + 1] = strdup(_args[i].c_str());
-        argvs[_args.size() + 1] = nullptr;
+    // Use posix_spawn with POSIX_SPAWN_CLOEXEC_DEFAULT instead of fork()+malloc()+CloseFrom()+execvp()
+    // so launching from a multithreaded Cocoa process never deadlocks on libmalloc locks post-fork.
+    std::vector<char *> argv;
+    argv.reserve(_args.size() + 2);
+    argv.push_back(const_cast<char *>(GetImgNameFromPath(_process_path.c_str())));
+    for( const auto &arg : _args )
+        argv.push_back(const_cast<char *>(arg.c_str()));
+    argv.push_back(nullptr);
 
-        nc::base::CloseFrom(3);
-
-        execvp(_process_path.c_str(), argvs);
-
-        exit(1); // we never get here in normal condition
+    posix_spawnattr_t attr;
+    if( const int init_rc = posix_spawnattr_init(&attr); init_rc != 0 ) {
+        errno = init_rc;
+        return -1;
+    }
+    int err = posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+    posix_spawn_file_actions_t file_actions;
+    bool have_fa = false;
+    if( err == 0 ) {
+        const int fa_rc = posix_spawn_file_actions_init(&file_actions);
+        if( fa_rc != 0 ) {
+            err = fa_rc;
+        }
+        else {
+            have_fa = true;
+            // Explicitly inherit open stdin/stdout/stderr so POSIX_SPAWN_CLOEXEC_DEFAULT only closes higher FDs.
+            for( const int fd : std::array<int, 3>{STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO} ) {
+                if( fcntl(fd, F_GETFD) != -1 ) {
+                    if( const int inh_rc = posix_spawn_file_actions_addinherit_np(&file_actions, fd); inh_rc != 0 ) {
+                        err = inh_rc;
+                        break;
+                    }
+                }
+            }
+        }
     }
 
-    return rc;
+    pid_t pid = -1;
+    if( err == 0 )
+        err = posix_spawn(&pid, _process_path.c_str(), &file_actions, &attr, argv.data(), environ);
+    if( have_fa )
+        posix_spawn_file_actions_destroy(&file_actions);
+    posix_spawnattr_destroy(&attr);
+    if( err != 0 ) {
+        errno = err;
+        return -1;
+    }
+    return static_cast<int>(pid);
 }
 
 } // namespace nc::term

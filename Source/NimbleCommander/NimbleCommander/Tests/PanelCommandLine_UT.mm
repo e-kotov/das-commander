@@ -626,4 +626,207 @@ TEST_CASE("ExecuteInTerminal::CanExecute enforces effective execute bit and safe
     chmod((tmp.directory / "other_exec_only").c_str(), 0644);
 }
 
+TEST_CASE(PREFIX "TerminalPromptChDirState")
+{
+    TerminalPromptChDirState state;
+
+    SECTION("First prompt settles before readiness and preserves an immediately started cd plus deferred folder")
+    {
+        state.ResetForLaunch();
+        CHECK_FALSE(state.HasSeenFirstPrompt());
+        CHECK_FALSE(state.IsChDirInProgress());
+
+        // First prompt arrives; readiness and bookkeeping settle atomically.
+        const auto first = state.OnPrompt();
+        CHECK(first.is_first_prompt);
+        CHECK(first.completed_chdir_id == 0);
+        CHECK(state.HasSeenFirstPrompt());
+        CHECK_FALSE(state.IsChDirInProgress());
+
+        // Main starts cd B immediately upon seeing first-prompt readiness, then defers C behind B.
+        const auto req_b = state.RequestChDir("/B", true);
+        REQUIRE(req_b.start_now);
+        REQUIRE(req_b.chdir_id != 0);
+        CHECK(state.IsChDirInProgress());
+
+        const auto req_c = state.RequestChDir("/C", true);
+        CHECK_FALSE(req_c.start_now);
+        CHECK(state.IsChDirInProgress());
+
+        // First prompt's main-queue replay runs after B started: must not steal B's tracking or drop C.
+        const auto first_action = state.ConsumePromptReplay(first, false);
+        CHECK_FALSE(first_action.replay_dir.has_value());
+        CHECK_FALSE(first_action.notify_first_prompt);
+        CHECK(state.IsChDirInProgress());
+
+        // B's prompt completes and replays C.
+        const auto after_b = state.OnPrompt();
+        CHECK_FALSE(after_b.is_first_prompt);
+        CHECK(after_b.completed_chdir_id == req_b.chdir_id);
+        CHECK_FALSE(state.IsChDirInProgress());
+
+        const auto after_b_action = state.ConsumePromptReplay(after_b, true);
+        REQUIRE(after_b_action.replay_dir.has_value());
+        CHECK(*after_b_action.replay_dir == "/C");
+        CHECK_FALSE(after_b_action.notify_first_prompt);
+    }
+
+    SECTION("Older cd completion does not discard a folder deferred behind a newer cd")
+    {
+        state.ResetForLaunch();
+        const auto first = state.OnPrompt();
+        CHECK(state.ConsumePromptReplay(first, true).notify_first_prompt);
+
+        const auto req_a = state.RequestChDir("/A", true);
+        REQUIRE(req_a.start_now);
+        const auto after_a = state.OnPrompt();
+        CHECK(after_a.completed_chdir_id == req_a.chdir_id);
+
+        // Before A's replay runs on main, main starts B and defers C behind B.
+        const auto req_b = state.RequestChDir("/B", true);
+        REQUIRE(req_b.start_now);
+        CHECK_FALSE(state.RequestChDir("/C", true).start_now);
+
+        // Stale A replay must leave C intact for B.
+        const auto stale_a_action = state.ConsumePromptReplay(after_a, false);
+        CHECK_FALSE(stale_a_action.replay_dir.has_value());
+
+        const auto after_b = state.OnPrompt();
+        CHECK(after_b.completed_chdir_id == req_b.chdir_id);
+        const auto b_action = state.ConsumePromptReplay(after_b, true);
+        REQUIRE(b_action.replay_dir.has_value());
+        CHECK(*b_action.replay_dir == "/C");
+    }
+
+    SECTION("Sent command cancels first-prompt sync without marking the next prompt as having text")
+    {
+        state.ResetForLaunch();
+        CHECK_FALSE(state.RequestChDir("/A", true).start_now);
+
+        const auto first = state.OnPrompt();
+        state.RecordCommandLineSent();
+        CHECK_FALSE(state.HasTypedAtPrompt());
+
+        const auto first_action = state.ConsumePromptReplay(first, true);
+        CHECK_FALSE(first_action.replay_dir.has_value());
+        CHECK_FALSE(first_action.notify_first_prompt);
+
+        // Even if a fast command's prompt arrives before RecordCommandLineSent(), input stays clean.
+        const auto fast_prompt = state.OnPrompt();
+        CHECK_FALSE(fast_prompt.had_input);
+        state.RecordCommandLineSent();
+        CHECK_FALSE(state.HasTypedAtPrompt());
+    }
+
+    SECTION("Unsubmitted keystroke prevents automatic cd even if the screen still looks clean")
+    {
+        state.ResetForLaunch();
+        const auto first = state.OnPrompt();
+        (void)state.ConsumePromptReplay(first, true);
+
+        // User starts typing a keystroke; even before the terminal renders it, automatic cd must not run.
+        state.RecordTyped("l", true);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+        const auto blocked_before_prompt = state.RequestChDir("/other", true);
+        CHECK_FALSE(blocked_before_prompt.start_now);
+        CHECK_FALSE(state.IsChDirInProgress());
+
+        // OnPrompt settles TypedAtPrompt and prompt-sync atomically: unsubmitted text is still preserved
+        // and automatic cd remains blocked.
+        const auto prompt = state.OnPrompt();
+        CHECK(prompt.had_input);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+        const auto blocked_after_prompt = state.RequestChDir("/other", true);
+        CHECK_FALSE(blocked_after_prompt.start_now);
+        CHECK_FALSE(state.IsChDirInProgress());
+
+        // Submitting the line and reaching the next prompt clears input and re-enables automatic cd.
+        state.RecordTyped("s\n", true);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+        const auto after_cmd = state.OnPrompt();
+        CHECK(after_cmd.had_input);
+        CHECK_FALSE(state.HasTypedAtPrompt());
+        CHECK_FALSE(state.HasUserInputSincePrompt());
+        const auto allowed = state.RequestChDir("/other", true);
+        CHECK(allowed.start_now);
+        CHECK(state.IsChDirInProgress());
+    }
+
+    SECTION("Folder following resumes after a foreground program consumes its input")
+    {
+        state.ResetForLaunch();
+        const auto first = state.OnPrompt();
+        (void)state.ConsumePromptReplay(first, true);
+
+        // Launch a foreground program (e.g. cat), type input and Ctrl+D while it runs (_shell_state == false).
+        state.RecordTyped("cat\n", true);
+        state.RecordTyped("hello\n", false);
+        state.RecordTyped("\x04", false);
+
+        // When the foreground program exits and the shell prompts, command-bar typeahead guard stays set
+        // (TypedAtPrompt), while prompt snapshot eligibility and automatic folder following resume.
+        const auto after_cat = state.OnPrompt();
+        CHECK(after_cat.had_input);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK_FALSE(state.HasUserInputSincePrompt());
+        const auto follow = state.RequestChDir("/after_cat", true);
+        CHECK(follow.start_now);
+        CHECK(state.IsChDirInProgress());
+    }
+
+    SECTION("User input cancels deferred cd and rejected ChDir releases active tracking")
+    {
+        state.ResetForLaunch();
+        const auto first = state.OnPrompt();
+        (void)state.ConsumePromptReplay(first, true);
+
+        const auto req_a = state.RequestChDir("/A", true);
+        REQUIRE(req_a.start_now);
+        CHECK_FALSE(state.RequestChDir("/B", true).start_now);
+        // Keystroke typed while programmatic cd is in flight (_shell_state == false) stays buffered for the shell.
+        state.RecordTyped("x", false);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+
+        const auto after_a = state.OnPrompt();
+        CHECK(after_a.had_input);
+        CHECK(state.HasTypedAtPrompt());
+        CHECK(state.HasUserInputSincePrompt());
+        CHECK_FALSE(state.ConsumePromptReplay(after_a, true).replay_dir.has_value());
+        CHECK_FALSE(state.RequestChDir("/C", true).start_now);
+
+        // Ctrl+C at idle prompt clears typed text so the next cd can proceed.
+        state.RecordTyped("\x03", true, true);
+        CHECK_FALSE(state.HasTypedAtPrompt());
+
+        const auto rejected = state.RequestChDir("/missing", true);
+        REQUIRE(rejected.start_now);
+        CHECK(state.IsChDirInProgress());
+        state.CancelChDirStart(rejected.chdir_id);
+        CHECK_FALSE(state.IsChDirInProgress());
+    }
+
+    SECTION("Relaunch invalidates stale prompt events without clearing the new shell's deferred folder")
+    {
+        state.ResetForLaunch();
+        const auto old_first = state.OnPrompt();
+
+        state.ResetForLaunch();
+        CHECK_FALSE(state.RequestChDir("/new_shell_dir", true).start_now);
+
+        // Stale first-prompt event from the previous shell must return no action and keep /new_shell_dir intact.
+        const auto stale = state.ConsumePromptReplay(old_first, true);
+        CHECK_FALSE(stale.replay_dir.has_value());
+        CHECK_FALSE(stale.notify_first_prompt);
+
+        const auto new_first = state.OnPrompt();
+        const auto new_action = state.ConsumePromptReplay(new_first, true);
+        REQUIRE(new_action.replay_dir.has_value());
+        CHECK(*new_action.replay_dir == "/new_shell_dir");
+    }
+}
+
 #undef PREFIX

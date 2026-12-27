@@ -131,6 +131,9 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         m_OverlappedTerminal->terminal.onShellCWDChanged = [=] {
             [static_cast<MainWindowFilePanelState *>(weakself) onOverlappedTerminalShellCWDChanged];
         };
+        m_OverlappedTerminal->terminal.onShellFirstPrompt = [=] {
+            [static_cast<MainWindowFilePanelState *>(weakself) onOverlappedTerminalShellFirstPrompt];
+        };
         m_OverlappedTerminal->terminal.onLongTaskStarted = [=] {
             [static_cast<MainWindowFilePanelState *>(weakself) onOverlappedTerminalLongTaskStarted];
         };
@@ -157,10 +160,22 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     }
 }
 
+- (void)onOverlappedTerminalShellFirstPrompt
+{
+    // Any panel activation or navigation that happened while the shell was starting up was skipped.
+    // Sync now that the first prompt is ready.
+    auto pc = self.activePanelController;
+    if( !pc )
+        pc = m_LastFocusedPanelController;
+    if( pc )
+        [self synchronizeOverlappedTerminalWithPanel:pc];
+}
+
 - (void)onOverlappedTerminalLongTaskStarted
 {
     if( self.overlappedTerminalVisible && !self.isPanelsSplitViewHidden ) {
         m_OverlappedTerminal->did_hide_panels_for_long_task = true;
+        m_OverlappedTerminal->terminal_was_focused_before_long_task = m_OverlappedTerminal->terminal.isTerminalFocused;
         [self hidePanelsSplitView];
     }
 }
@@ -169,7 +184,15 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 {
     if( self.isPanelsSplitViewHidden && m_OverlappedTerminal->did_hide_panels_for_long_task ) {
         m_OverlappedTerminal->did_hide_panels_for_long_task = false;
-        [self showPanelsSplitView];
+        if( m_OverlappedTerminal->terminal_was_focused_before_long_task ) {
+            // The task was started from the terminal itself: bring the panels back without stealing focus.
+            m_SplitView.hidden = false;
+            [self updateCommandLineVisibility];
+            [self updateOverlappedTerminalVisibility];
+        }
+        else {
+            [self showPanelsSplitView];
+        }
     }
 }
 

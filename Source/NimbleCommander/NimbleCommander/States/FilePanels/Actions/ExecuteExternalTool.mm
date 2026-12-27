@@ -10,6 +10,7 @@
 #include "../ExternalToolParameterValueSheetController.h"
 #include <Utility/ObjCpp.h>
 #include <Base/debug.h>
+#include <Base/dispatch_cpp.h>
 
 namespace nc::panel::actions {
 
@@ -99,18 +100,26 @@ void ExecuteExternalTool::RunExtTool(std::shared_ptr<Payload> _payload)
             [ctrl requestTerminalExecutionWithFullPath:path andArguments:args];
     }
     else if( startup_mode == ExternalTool::StartupMode::RunDeatached ) {
-        const std::expected<pid_t, std::string> result = _payload->exec.StartDetached();
-        if( !result.has_value() ) {
-            Alert *const alert = [[Alert alloc] init];
-            alert.alertStyle = NSAlertStyleWarning;
-            alert.messageText =
-                [NSString localizedStringWithFormat:NSLocalizedString(
-                                                        @"Unable to run the external tool \"%s\"",
-                                                        "Message text alerting the inability to run an external tool"),
-                                                    _payload->tool.m_Title.c_str()];
-            alert.informativeText = [NSString stringWithUTF8String:result.error().c_str()];
-            [alert runModal];
-        }
+        // Snapshot the tool and build arguments on the main thread (which owns panel state), then launch off-main.
+        ExternalTool tool = _payload->tool;
+        std::vector<std::string> args = _payload->exec.BuildArguments();
+        dispatch_to_background([tool = std::move(tool), args = std::move(args)]() mutable {
+            const std::expected<pid_t, std::string> result =
+                ExternalToolExecution::StartDetached(tool, std::move(args));
+            if( !result.has_value() ) {
+                dispatch_to_main_queue([title = std::move(tool.m_Title), err = result.error()] {
+                    Alert *const alert = [[Alert alloc] init];
+                    alert.alertStyle = NSAlertStyleWarning;
+                    alert.messageText = [NSString
+                        localizedStringWithFormat:NSLocalizedString(
+                                                      @"Unable to run the external tool \"%s\"",
+                                                      "Message text alerting the inability to run an external tool"),
+                                                  title.c_str()];
+                    alert.informativeText = [NSString stringWithUTF8String:err.c_str()];
+                    [alert runModal];
+                });
+            }
+        });
     }
 }
 

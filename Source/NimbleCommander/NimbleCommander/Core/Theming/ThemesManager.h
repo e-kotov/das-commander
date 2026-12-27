@@ -3,6 +3,7 @@
 
 #include <Base/Observable.h>
 #include <Base/UnorderedUtil.h>
+#include <Base/spinlock.h>
 #include <Config/Config.h>
 
 #include "Appearance.h"
@@ -29,7 +30,11 @@ public:
     // '_themes_storage_path' location.
     // _config's lifespan must be longer than the theme manager's - it's referenced at internally.
     // '_current_theme_path' denotes the path to the string value with a name of currently selected theme.
-    ThemesManager(config::Config &_config, std::string_view _current_theme_path, std::string_view _themes_storage_path);
+    // Pass _publish_global = true only for the designated app-owned manager that backs nc::CurrentTheme().
+    ThemesManager(config::Config &_config,
+                  std::string_view _current_theme_path,
+                  std::string_view _themes_storage_path,
+                  bool _publish_global = false);
 
     // Not copy-constructable
     ThemesManager(const ThemesManager &) = delete;
@@ -42,8 +47,8 @@ public:
      */
     std::string SelectedThemeName() const;
 
-    // Returns the currently active theme.
-    const Theme &SelectedTheme() const;
+    // Returns a thread-safe snapshot of the currently active theme.
+    std::shared_ptr<const Theme> SelectedTheme() const noexcept;
 
     /**
      * Changes currently selected name, updates config, updates current theme object and
@@ -187,6 +192,9 @@ private:
     std::vector<std::string> m_OrderedThemeNames;
     ThemesDataT m_DefaultThemes;
     std::vector<std::string> m_OrderedDefaultThemeNames;
+    mutable nc::spinlock m_CurrentThemeLock;
+    std::shared_ptr<const Theme> m_CurrentTheme;
+    bool m_PublishGlobal = false;
     ObservationTicket m_AppearanceObservation;
 };
 

@@ -231,12 +231,21 @@ using namespace nc::term;
                                                           constant:0];
     m_TopLayoutConstraint.active = true;
     // The title bar is transparent and this view draws no background of its own.
-    self.window.backgroundColor = CurrentTheme().TerminalOverlayColor();
+    self.window.backgroundColor = CurrentTheme()->TerminalOverlayColor();
     [self layoutSubtreeIfNeeded];
 
     const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
     const int rows = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
-    m_Task->Launch(m_BinaryPath.c_str(), m_Params.c_str(), cols, rows);
+    if( !m_Task->Launch(m_BinaryPath.c_str(), m_Params.c_str(), cols, rows) ) {
+        NSBeep();
+        __weak NCTermExternalEditorState *weak_self = self;
+        dispatch_to_main_queue([weak_self] {
+            if( NCTermExternalEditorState *const me = weak_self; me != nil && me.window != nil ) {
+                [static_cast<NCMainWindowController *>(me.window.delegate) ResignAsWindowState:me];
+            }
+        });
+        return;
+    }
 
     [self.window makeFirstResponder:(m_GhosttyHost != nil ? m_GhosttyHost.view : m_TermScrollView.view)];
     [self updateTitle];

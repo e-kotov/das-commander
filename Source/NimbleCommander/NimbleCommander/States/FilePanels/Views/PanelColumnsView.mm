@@ -83,7 +83,8 @@ NSParagraphStyle *FilenameParagraphStyle()
 NSColor *RegularTextColor(const VFSListingItem &_item)
 {
     const data::ItemVolatileData vd;
-    for( const auto &rule : CurrentTheme().FilePanelsItemsColoringRules() )
+    const auto theme = CurrentTheme();
+    for( const auto &rule : theme->FilePanelsItemsColoringRules() )
         if( rule.filter.Filter(_item, vd) )
             return rule.regular;
     return NSColor.textColor;
@@ -166,10 +167,10 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 
 - (void)drawRect:(NSRect)_dirty_rect
 {
-    const auto &theme = CurrentTheme();
-    [theme.FilePanelsListRegularEvenRowBackgroundColor() set];
+    const auto theme = CurrentTheme();
+    [theme->FilePanelsListRegularEvenRowBackgroundColor() set];
     NSRectFill(_dirty_rect);
-    [theme.FilePanelsListHeaderSeparatorColor() set];
+    [theme->FilePanelsListHeaderSeparatorColor() set];
     for( NSUInteger i = 1; i <= self.columnsCount; ++i )
         NSRectFillUsingOperation(
             NSIntersectionRect(
@@ -218,13 +219,13 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     NCPanelColumnsView *const columns = self.owner;
     if( !columns || !self.item )
         return;
-    const auto &theme = CurrentTheme();
+    const auto theme = CurrentTheme();
     const auto &geometry = columns.geometry;
     const auto bounds = self.bounds;
 
-    NSColor *const regular = self.odd ? theme.FilePanelsListRegularOddRowBackgroundColor()
-                                      : theme.FilePanelsListRegularEvenRowBackgroundColor();
-    [(self.onPath ? Blend(theme.FilePanelsListFocusedInactiveRowBackgroundColor(), regular) : regular) set];
+    NSColor *const regular = self.odd ? theme->FilePanelsListRegularOddRowBackgroundColor()
+                                      : theme->FilePanelsListRegularEvenRowBackgroundColor();
+    [(self.onPath ? Blend(theme->FilePanelsListFocusedInactiveRowBackgroundColor(), regular) : regular) set];
     NSRectFill(bounds);
 
     NSColor *const text_color = RegularTextColor(self.item);
@@ -253,7 +254,7 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
     const double origin = geometry.FilenameOffsetInColumn();
     const double width = std::max(0., bounds.size.width - origin - PanelListViewGeometry::RightInset() - chevron);
     NSDictionary *const attributes = @{
-        NSFontAttributeName: theme.FilePanelsListFont(),
+        NSFontAttributeName: theme->FilePanelsListFont(),
         NSForegroundColorAttributeName: text_color,
         NSParagraphStyleAttributeName: FilenameParagraphStyle()
     };
@@ -321,14 +322,14 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 
 - (void)drawBackgroundInClipRect:(NSRect)_clip
 {
-    const auto &theme = CurrentTheme();
-    [theme.FilePanelsListRegularEvenRowBackgroundColor() set];
+    const auto theme = CurrentTheme();
+    [theme->FilePanelsListRegularEvenRowBackgroundColor() set];
     NSRectFill(_clip);
     const double height = self.rowHeight;
     if( height <= 0 )
         return;
     // Odd rows, also below the last one, like PanelListViewTableView
-    [theme.FilePanelsListRegularOddRowBackgroundColor() set];
+    [theme->FilePanelsListRegularOddRowBackgroundColor() set];
     const auto first = static_cast<long>(std::floor(std::max(0., NSMinY(_clip)) / height));
     const auto last = static_cast<long>(std::ceil(NSMaxY(_clip) / height));
     for( long row = first; row <= last; ++row )
@@ -633,7 +634,7 @@ columns::ScrollPhase ToScrollPhase(NSEventPhase _phase)
 
 - (void)handleThemeChanges
 {
-    m_Scroll.backgroundColor = CurrentTheme().FilePanelsListRegularEvenRowBackgroundColor();
+    m_Scroll.backgroundColor = CurrentTheme()->FilePanelsListRegularEvenRowBackgroundColor();
     m_Document.needsDisplay = true;
     [self setupIconsPxSize];
     for( NCFolderColumn *column in m_Ancestors )

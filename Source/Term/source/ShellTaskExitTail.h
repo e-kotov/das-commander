@@ -18,6 +18,7 @@ namespace nc::term::detail {
 struct ExitDrainRetryHooks {
     static constexpr int64_t DefaultDelayNs = 2'000'000;
     std::atomic<int64_t> delay_ns{DefaultDelayNs};
+    std::atomic<unsigned> force_contention_attempts{0};
     std::atomic<bool> has_callback{false};
     std::mutex callback_mutex;
     std::function<void()> on_scheduled;
@@ -28,6 +29,17 @@ struct ExitDrainRetryHooks {
         return *hooks;
     }
 };
+
+[[nodiscard]] inline bool ConsumeForcedExitDrainContention() noexcept
+{
+    auto &attempts = ExitDrainRetryHooks::Instance().force_contention_attempts;
+    unsigned current = attempts.load(std::memory_order_relaxed);
+    while( current > 0 ) {
+        if( attempts.compare_exchange_weak(current, current - 1, std::memory_order_acq_rel, std::memory_order_relaxed) )
+            return true;
+    }
+    return false;
+}
 
 inline int64_t ExitDrainRetryDelayNs() noexcept
 {
@@ -51,9 +63,13 @@ inline void NotifyExitDrainRetryScheduled()
 class ScopedExitDrainRetryHooks
 {
 public:
-    ScopedExitDrainRetryHooks(std::chrono::nanoseconds _delay, std::function<void()> _on_scheduled)
+    ScopedExitDrainRetryHooks(std::chrono::nanoseconds _delay,
+                              std::function<void()> _on_scheduled,
+                              unsigned _force_contention_attempts = 0)
         : m_Hooks(ExitDrainRetryHooks::Instance()),
-          m_PrevDelayNs(m_Hooks.delay_ns.exchange(static_cast<int64_t>(_delay.count()), std::memory_order_relaxed))
+          m_PrevDelayNs(m_Hooks.delay_ns.exchange(static_cast<int64_t>(_delay.count()), std::memory_order_relaxed)),
+          m_PrevForceContention(
+              m_Hooks.force_contention_attempts.exchange(_force_contention_attempts, std::memory_order_acq_rel))
     {
         const std::lock_guard lock{m_Hooks.callback_mutex};
         m_Hooks.on_scheduled = std::move(_on_scheduled);
@@ -66,6 +82,7 @@ public:
     ~ScopedExitDrainRetryHooks()
     {
         m_Hooks.delay_ns.store(m_PrevDelayNs, std::memory_order_relaxed);
+        m_Hooks.force_contention_attempts.store(m_PrevForceContention, std::memory_order_release);
         {
             const std::lock_guard lock{m_Hooks.callback_mutex};
             m_Hooks.on_scheduled = {};
@@ -76,6 +93,7 @@ public:
 private:
     ExitDrainRetryHooks &m_Hooks;
     int64_t m_PrevDelayNs;
+    unsigned m_PrevForceContention;
 };
 
 template <class WriteLock>
@@ -83,6 +101,8 @@ std::optional<std::vector<char>> TryReadShellExitTail(int _fd, WriteLock &_write
 {
     if( _fd < 0 )
         return std::vector<char>{};
+    if( ConsumeForcedExitDrainContention() )
+        return std::nullopt;
 
     constexpr size_t limit = 256uz * 1024;
     constexpr size_t chunk = 8192;

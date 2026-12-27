@@ -157,6 +157,30 @@ TEST_CASE(PREFIX "Re-entrant RemoveWatchPathWithToken inside callback does not d
     CHECK(fire_count == 1);
 }
 
+TEST_CASE(PREFIX "Destroying watcher inside callback does not deadlock or crash")
+{
+    const TempTestDir tmp_dir;
+    auto file_update = std::make_unique<FSEventsFileUpdateImpl>();
+    const auto path = tmp_dir.directory / "destroy_in_cb.txt";
+    close(open(path.c_str(), O_CREAT | O_RDWR, S_IRWXU));
+
+    int fire_count = 0;
+    const auto token = file_update->AddWatchPath(path, [&] {
+        ++fire_count;
+        file_update.reset();
+    });
+    REQUIRE(token != FSEventsFileUpdateImpl::empty_token);
+
+    const int fd = open(path.c_str(), O_RDWR);
+    REQUIRE(fd >= 0);
+    REQUIRE(write(fd, "xyz", 3) == 3);
+    close(fd);
+
+    REQUIRE(run_until_timeout_or_predicate(5s, 10ms, [&] { return fire_count >= 1; }));
+    CHECK(fire_count == 1);
+    CHECK(file_update == nullptr);
+}
+
 TEST_CASE(PREFIX "OnVolumeWillUnmount tears down watches on matching mount prefix only")
 {
     const TempTestDir tmp_dir;
@@ -191,6 +215,52 @@ TEST_CASE(PREFIX "OnVolumeWillUnmount tears down watches on matching mount prefi
 
     REQUIRE(run_until_timeout_or_predicate(5s, 10ms, [&] { return fired_a2; }));
     CHECK_FALSE(fired_a);
+}
+
+TEST_CASE(PREFIX "MatchesWatchStream rejects stale streams and replaced watches")
+{
+    int dummy_a = 0;
+    int dummy_b = 0;
+    const auto stream_a = reinterpret_cast<ConstFSEventStreamRef>(&dummy_a);
+    const auto stream_b = reinterpret_cast<ConstFSEventStreamRef>(&dummy_b);
+    CHECK(FSEventsFileUpdateImpl::MatchesWatchStream(7, 7, stream_a, stream_a));
+    CHECK_FALSE(FSEventsFileUpdateImpl::MatchesWatchStream(7, 8, stream_a, stream_a));
+    CHECK_FALSE(FSEventsFileUpdateImpl::MatchesWatchStream(7, 7, stream_a, stream_b));
+    CHECK_FALSE(FSEventsFileUpdateImpl::MatchesWatchStream(0, 0, stream_a, stream_a));
+    CHECK_FALSE(FSEventsFileUpdateImpl::MatchesWatchStream(7, 7, nullptr, nullptr));
+}
+
+TEST_CASE(PREFIX "EvaluateWatchUpdate keeps older real changes when a newer no-change poll lands first")
+{
+    // Replaced watch is always ignored.
+    const auto replaced = FSEventsFileUpdateImpl::EvaluateWatchUpdate(7, 8, 10, 0, 0, true, true);
+    CHECK_FALSE(replaced.advance_snapshot);
+    CHECK_FALSE(replaced.notify);
+
+    // Newer no-change poll (gen 2) advances snapshot only, leaving last_notified_gen at 0.
+    const auto newer_poll = FSEventsFileUpdateImpl::EvaluateWatchUpdate(7, 7, 2, 0, 0, false, false);
+    CHECK(newer_poll.advance_snapshot);
+    CHECK_FALSE(newer_poll.notify);
+
+    // Older real poll change (gen 1) still notifies without regressing snapshot.
+    const auto older_change = FSEventsFileUpdateImpl::EvaluateWatchUpdate(7, 7, 1, 2, 0, true, false);
+    CHECK_FALSE(older_change.advance_snapshot);
+    CHECK(older_change.notify);
+
+    // Older FSEvents event (gen 1) still notifies without regressing snapshot even if stat matches.
+    const auto older_event = FSEventsFileUpdateImpl::EvaluateWatchUpdate(7, 7, 1, 2, 0, false, true);
+    CHECK_FALSE(older_event.advance_snapshot);
+    CHECK(older_event.notify);
+
+    // Once a newer notification (gen 2) has already fired, an older update (gen 1) does not duplicate it.
+    const auto after_newer_notify = FSEventsFileUpdateImpl::EvaluateWatchUpdate(7, 7, 1, 2, 2, true, true);
+    CHECK_FALSE(after_newer_notify.advance_snapshot);
+    CHECK_FALSE(after_newer_notify.notify);
+
+    // In-order FSEvents event advances snapshot and notifies even without stat diff.
+    const auto inorder_event = FSEventsFileUpdateImpl::EvaluateWatchUpdate(7, 7, 5, 2, 2, false, true);
+    CHECK(inorder_event.advance_snapshot);
+    CHECK(inorder_event.notify);
 }
 
 bool run_until_timeout_or_predicate(std::chrono::nanoseconds _timeout,

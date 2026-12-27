@@ -2,6 +2,7 @@
 #include "ProcessSheetController.h"
 #include <Base/dispatch_cpp.h>
 #include <Base/CommonPaths.h>
+#include <atomic>
 #include <filesystem>
 #include <cassert>
 
@@ -36,16 +37,22 @@ static NSBundle *Bundle() noexcept
 @end
 
 @implementation ProcessSheetController {
-    bool m_Running;
-    bool m_UserCancelled;
-    bool m_ClientClosed;
-    double m_Progress;
+    bool m_Running;       // main queue only
+    bool m_ShowScheduled; // main queue only
+    std::atomic_bool m_UserCancelled;
+    std::atomic_bool m_ClientClosed;
+    std::atomic<double> m_Progress;
+    std::atomic_bool m_ProgressDispatchPending;
 }
 
-@synthesize userCancelled = m_UserCancelled;
 @synthesize OnCancelOperation;
 @synthesize titleTextField;
 @synthesize progressIndicator;
+
+- (bool)userCancelled
+{
+    return m_UserCancelled.load(std::memory_order_acquire);
+}
 
 - (id)init
 {
@@ -65,10 +72,12 @@ static NSBundle *Bundle() noexcept
         self = me;
     }
     if( self ) {
-        m_Progress = 0.;
+        m_Progress.store(0., std::memory_order_relaxed);
+        m_ProgressDispatchPending.store(false, std::memory_order_relaxed);
         m_Running = false;
-        m_UserCancelled = false;
-        m_ClientClosed = false;
+        m_ShowScheduled = false;
+        m_UserCancelled.store(false, std::memory_order_relaxed);
+        m_ClientClosed.store(false, std::memory_order_relaxed);
     }
     return self;
 }
@@ -81,7 +90,7 @@ static NSBundle *Bundle() noexcept
 
 - (IBAction)OnCancel:(id) [[maybe_unused]] _sender
 {
-    m_UserCancelled = true;
+    m_UserCancelled.store(true, std::memory_order_release);
     if( self.OnCancelOperation )
         self.OnCancelOperation();
 
@@ -90,31 +99,44 @@ static NSBundle *Bundle() noexcept
 
 - (void)Show
 {
-    // consider using modal dialog here.
-
-    if( m_Running )
-        return;
-    dispatch_to_main_queue_after(g_ShowDelay, [=] {
-        if( m_ClientClosed )
+    dispatch_or_run_in_main_queue([self] {
+        if( self->m_Running || self->m_ShowScheduled || self->m_ClientClosed.load(std::memory_order_acquire) )
             return;
-        [self showWindow:self];
-        m_Running = true;
+        self->m_ShowScheduled = true;
+        __weak ProcessSheetController *const weak_self = self;
+        dispatch_to_main_queue_after(g_ShowDelay, [weak_self] {
+            ProcessSheetController *const me = weak_self;
+            if( me == nil )
+                return;
+            me->m_ShowScheduled = false;
+            if( me->m_ClientClosed.load(std::memory_order_acquire) || me->m_Running )
+                return;
+            [me showWindow:me];
+            me->m_Running = true;
+        });
     });
 }
 
 - (void)Close
 {
-    m_ClientClosed = true;
-    [self Discard];
+    m_ClientClosed.store(true, std::memory_order_release);
+    // Keep self alive until the main-queue close finishes even if a background caller immediately drops its ref.
+    dispatch_or_run_in_main_queue([self] {
+        if( !self->m_Running )
+            return;
+        [self.window close];
+        self->m_Running = false;
+    });
 }
 
 - (void)Discard
 {
-    if( !m_Running )
-        return;
-
-    dispatch_to_main_queue([=] { [self.window close]; });
-    m_Running = false;
+    dispatch_or_run_in_main_queue([self] {
+        if( !self->m_Running )
+            return;
+        [self.window close];
+        self->m_Running = false;
+    });
 }
 
 - (void)setTitle:(NSString *)title
@@ -141,20 +163,26 @@ static NSBundle *Bundle() noexcept
 
 - (void)setProgress:(double)progress
 {
-    if( progress == m_Progress )
+    const double prev = m_Progress.exchange(progress, std::memory_order_seq_cst);
+    if( prev == progress )
         return;
-    m_Progress = progress;
     if( nc::dispatch_is_main_queue() ) {
-        self.progressIndicator.doubleValue = m_Progress;
+        self.progressIndicator.doubleValue = progress;
     }
-    else {
-        dispatch_async(dispatch_get_main_queue(), [=] { self.progressIndicator.doubleValue = m_Progress; });
+    else if( !m_ProgressDispatchPending.exchange(true, std::memory_order_seq_cst) ) {
+        __weak ProcessSheetController *const weak_self = self;
+        dispatch_to_main_queue([weak_self] {
+            if( ProcessSheetController *const me = weak_self ) {
+                me->m_ProgressDispatchPending.store(false, std::memory_order_seq_cst);
+                me.progressIndicator.doubleValue = me->m_Progress.load(std::memory_order_seq_cst);
+            }
+        });
     }
 }
 
 - (double)progress
 {
-    return m_Progress;
+    return m_Progress.load(std::memory_order_acquire);
 }
 
 @end

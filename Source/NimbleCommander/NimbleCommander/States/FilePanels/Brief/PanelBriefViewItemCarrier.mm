@@ -173,8 +173,8 @@ static NSColor *Blend(NSColor *_front, NSColor *_back)
 - (NSColor *)deduceBackground:(NSRect)_bounds
 {
     const bool is_odd = int(self.frame.origin.y / _bounds.size.height) % 2;
-    auto c = is_odd ? nc::CurrentTheme().FilePanelsBriefRegularOddRowBackgroundColor()
-                    : nc::CurrentTheme().FilePanelsBriefRegularEvenRowBackgroundColor();
+    auto c = is_odd ? nc::CurrentTheme()->FilePanelsBriefRegularOddRowBackgroundColor()
+                    : nc::CurrentTheme()->FilePanelsBriefRegularEvenRowBackgroundColor();
 
     if( m_BackgroundColor ) {
         const auto alpha = m_BackgroundColor.alphaComponent;
@@ -196,7 +196,7 @@ static NSColor *Blend(NSColor *_front, NSColor *_back)
     CGContextSetFillColorWithColor(context, background.CGColor);
     CGContextFillRect(context, bounds);
 
-    const auto grid_color = nc::CurrentTheme().FilePanelsBriefGridColor();
+    const auto grid_color = nc::CurrentTheme()->FilePanelsBriefGridColor();
     CGContextSetFillColorWithColor(context, grid_color.CGColor);
     CGContextFillRect(context, NSMakeRect(bounds.size.width - 1, 0, 1, bounds.size.height));
 
@@ -438,7 +438,7 @@ static bool HasNoModifiers(NSEvent *_event)
 {
     const auto tm = GetCurrentFilenamesTrimmingMode();
     NSDictionary *attrs = @{
-        NSFontAttributeName: nc::CurrentTheme().FilePanelsBriefFont(),
+        NSFontAttributeName: nc::CurrentTheme()->FilePanelsBriefFont(),
         NSForegroundColorAttributeName: m_TextColor,
         NSParagraphStyleAttributeName: ParagraphStyle(tm)
     };
@@ -485,7 +485,7 @@ static bool HasNoModifiers(NSEvent *_event)
 
     const auto bounds = self.bounds;
     auto text_segment_rect = [self calculateTextSegmentFromBounds:bounds];
-    auto fi = nc::utility::FontGeometryInfo(nc::CurrentTheme().FilePanelsBriefFont());
+    auto fi = nc::utility::FontGeometryInfo(nc::CurrentTheme()->FilePanelsBriefFont());
 
     // let the editor occupy the entire text segment and ensure that it is vertically centered within our view
     text_segment_rect.origin.y = m_LayoutConstants.font_baseline - fi.Descent();
@@ -495,7 +495,7 @@ static bool HasNoModifiers(NSEvent *_event)
     _editor.frame = text_segment_rect;
 
     NSTextView *tv = _editor.documentView;
-    tv.font = nc::CurrentTheme().FilePanelsBriefFont();
+    tv.font = nc::CurrentTheme()->FilePanelsBriefFont();
     tv.textContainerInset = NSMakeSize(0, text_segment_rect.size.height - fi.LineHeight());
     tv.textContainer.lineFragmentPadding = line_padding;
 
@@ -601,7 +601,7 @@ static bool HasNoModifiers(NSEvent *_event)
 {
     if( m_IsDropTarget || m_Highlighted ) {
         self.layer.borderWidth = 1;
-        self.layer.borderColor = nc::CurrentTheme().FilePanelsGeneralDropBorderColor().CGColor;
+        self.layer.borderColor = nc::CurrentTheme()->FilePanelsGeneralDropBorderColor().CGColor;
     }
     else
         self.layer.borderWidth = 0;

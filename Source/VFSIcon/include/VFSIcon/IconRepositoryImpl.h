@@ -123,10 +123,37 @@ private:
         base::intrusive_ptr<WorkerContext> production;
     };
 
+    struct SharedState {
+        SharedState(std::shared_ptr<IconBuilder> _builder, std::shared_ptr<Executor> _executor)
+            : icon_builder(std::move(_builder)), client_executor(std::move(_executor))
+        {
+        }
+        std::atomic_bool alive{true};
+        std::atomic_int icon_px_size{32};
+        // Protects repo_alive, repo pointer, and client_executor so overlapping callbacks cannot dereference
+        // a destroyed IconRepositoryImpl or pin client_executor past teardown. Lock order: repo_lock -> in_flight_lock.
+        std::mutex repo_lock;
+        bool repo_alive = true;
+        IconRepositoryImpl *repo = nullptr;
+        std::mutex in_flight_lock;
+        std::vector<base::intrusive_ptr<WorkerContext>> in_flight_contexts;
+        std::shared_ptr<IconBuilder> icon_builder;
+        std::shared_ptr<Executor> client_executor; // guarded by repo_lock; cleared in ~IconRepositoryImpl
+    };
+
+    struct CommitNotification {
+        bool updated = false;
+        SlotKey key = InvalidKey;
+        NSImage *icon = nil;
+        std::shared_ptr<std::function<void(SlotKey, NSImage *)>> callback;
+    };
+
     [[nodiscard]] int NumberOfUsedSlots() const;
     int AllocateSlot();
-    void StartRealIconProduction(int _slot_index, const base::intrusive_ptr<WorkerContext> &_context);
-    void CommitProductionResult(int _slot_index, WorkerContext &_ctx);
+    static void StartRealIconProduction(const std::shared_ptr<SharedState> &_state,
+                                        int _slot_index,
+                                        const base::intrusive_ptr<WorkerContext> &_context);
+    CommitNotification CommitProductionResultLocked(int _slot_index, WorkerContext &_ctx);
     static bool RefreshImages(Slot &_slot, const WorkerContext &_ctx);
     static bool HasFileChanged(const Slot &_slot, const VFSListingItem &_item);
     static NSImage *BestImageFromSlot(const Slot &_slot);
@@ -135,15 +162,10 @@ private:
     static int ToIndex(SlotKey _key);
 
     std::vector<Slot> m_Slots;
-    std::shared_ptr<std::atomic_bool> m_Alive = std::make_shared<std::atomic_bool>(true);
-    std::mutex m_InFlightLock;
-    std::vector<base::intrusive_ptr<WorkerContext>> m_InFlightContexts;
+    std::shared_ptr<SharedState> m_State;
     std::stack<int> m_FreeSlotsIndices;
-    int m_IconPxSize = 32;
     const int m_Capacity;
     const int m_MaxQueueLength;
-    std::shared_ptr<IconBuilder> m_IconBuilder;
-    std::shared_ptr<Executor> m_ClientExecutor;
     std::unique_ptr<LimitedConcurrentQueue> m_ProductionQueue;
     std::shared_ptr<std::function<void(SlotKey, NSImage *)>> m_IconUpdatedCallback;
 };

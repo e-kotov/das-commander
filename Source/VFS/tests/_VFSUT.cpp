@@ -15,3 +15,4 @@
 #include "NetSFTP/OpenSSHSession_UT.cpp"
 #include "NetSFTP/Protocol_UT.cpp"
 #include "NetFTP_UT.cpp"
+#include "NetWebDAV_UT.cpp"
