@@ -67,9 +67,6 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     int m_BashCommandStartY;
     std::vector<char32_t> m_PromptLineTail;
     nc::panel::cmdline::TerminalPromptChDirState m_PromptSync;
-    // Like m_HasUserInputSincePrompt, for commands from the command line, which check it rather than isShellVirgin: it
-    // also keeps text typed before the first prompt of a new shell, and a command line that couldn't be written whole.
-    nc::panel::cmdline::TypedAtPrompt m_TypedAtPrompt;
     volatile bool m_RunningLongTask;
 }
 
@@ -125,14 +122,10 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             if( me == nil || !me->m_Task )
                 return;
             if( !_bytes.empty() ) {
-                const bool is_ctrl_c_at_prompt = _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
-                                                 me->m_Task->State() == ShellTask::TaskState::Shell;
-                [me recordUserInputWithHasText:!is_ctrl_c_at_prompt];
-                // Text typed at the prompt would become a part of a command from the command line.
-                me->m_TypedAtPrompt.Typed(
-                    std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                    me->m_Task->State() == ShellTask::TaskState::Shell,
-                    _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
+                const std::string_view sv(reinterpret_cast<const char *>(_bytes.data()), _bytes.size());
+                const bool shell_state = me->m_Task->State() == ShellTask::TaskState::Shell;
+                const bool idle_prompt = sv != "\x03" || me->m_Task->IsAtIdlePrompt();
+                me->m_PromptSync.RecordTyped(sv, shell_state, idle_prompt);
             }
             me->m_Task->WriteChildInput(std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
         });
@@ -192,14 +185,10 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
                 if( me == nil )
                     return;
                 if( !_bytes.empty() ) {
-                    const bool is_ctrl_c_at_prompt = _bytes.size() == 1 && _bytes[0] == std::byte{0x03} &&
-                                                     me->m_Task->State() == ShellTask::TaskState::Shell;
-                    [me recordUserInputWithHasText:!is_ctrl_c_at_prompt];
-                    // Text typed at the prompt would become a part of a command from the command line.
-                    me->m_TypedAtPrompt.Typed(
-                        std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()),
-                        me->m_Task->State() == ShellTask::TaskState::Shell,
-                        _bytes.size() != 1 || _bytes[0] != std::byte{0x03} || me->m_Task->IsAtIdlePrompt());
+                    const std::string_view sv(reinterpret_cast<const char *>(_bytes.data()), _bytes.size());
+                    const bool shell_state = me->m_Task->State() == ShellTask::TaskState::Shell;
+                    const bool idle_prompt = sv != "\x03" || me->m_Task->IsAtIdlePrompt();
+                    me->m_PromptSync.RecordTyped(sv, shell_state, idle_prompt);
                 }
                 me->m_Task->WriteChildInput(
                     std::string_view(reinterpret_cast<const char *>(_bytes.data()), _bytes.size()));
@@ -292,7 +281,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     if( m_GhosttyHost != nil ) {
         [m_GhosttyHost feedChildOutput:_data];
-        if( !m_PromptSync.HasUserInputSincePrompt() && m_Task->State() == ShellTask::TaskState::Shell ) {
+        if( !m_PromptSync.HasTypedAtPrompt() && m_Task->State() == ShellTask::TaskState::Shell ) {
             [m_GhosttyHost capturePromptSnapshot];
         }
         return;
@@ -310,7 +299,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
             return;
         if( const auto lock = me->m_TermScrollView.screen.AcquireLock() ) {
             me->m_Interpreter->Interpret(cmds);
-            if( !me->m_PromptSync.HasUserInputSincePrompt() && me->m_Task->State() == ShellTask::TaskState::Shell ) {
+            if( !me->m_PromptSync.HasTypedAtPrompt() && me->m_Task->State() == ShellTask::TaskState::Shell ) {
                 [me capturePromptPositionLocked];
             }
         }
@@ -319,21 +308,15 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     });
 }
 
-- (void)recordUserInputWithHasText:(bool)_has_text
-{
-    m_PromptSync.RecordUserInput(_has_text);
-}
-
 - (void)onBashPrompt:(std::string_view) [[maybe_unused]] _cwd cwdChanged:(bool)_changed
 {
     dispatch_assert_background_queue();
-    m_TypedAtPrompt.Prompt();
     const auto ev = m_PromptSync.OnPrompt();
 
     __weak FilePanelOverlappedTerminal *weak_self = self;
     dispatch_to_main_queue_after(g_BashPromptInputDelay, [weak_self] {
         if( FilePanelOverlappedTerminal *const me = weak_self ) {
-            if( !me->m_PromptSync.HasUserInputSincePrompt() )
+            if( !me->m_PromptSync.HasTypedAtPrompt() )
                 [me guessWhereCommandLineIs];
         }
     });
@@ -492,7 +475,6 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         const int cols = m_GhosttyHost != nil ? m_GhosttyHost.cols : m_TermScrollView.screen.Width();
         const int rows = m_GhosttyHost != nil ? m_GhosttyHost.rows : m_TermScrollView.screen.Height();
         m_Task->ResizeWindow(cols, rows);
-        m_TypedAtPrompt.Launched();
         return m_Task->Launch(m_InitalWD.c_str());
     }
     return true;
@@ -598,8 +580,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     auto esc = Task::EscapeShellFeed(_input);
     if( !esc.empty() ) {
         esc += ' ';
-        [self recordUserInputWithHasText:true];
-        m_TypedAtPrompt.Typed(esc, true);
+        m_PromptSync.RecordTyped(esc, true);
         m_Task->WriteChildInput(esc);
     }
 }
@@ -608,8 +589,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     if( self.state != ShellTask::TaskState::Shell )
         return;
-    [self recordUserInputWithHasText:true];
-    m_TypedAtPrompt.Typed("\n", true);
+    m_PromptSync.RecordTyped("\n", true);
     m_Task->WriteChildInput("\n");
 }
 
@@ -621,7 +601,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     // Any input since the prompt counts, also keys that leave the screen as it was, e.g. Escape switching a vi-mode
     // line editor to command mode, or the Ctrl+X prefix: the command would be taken as keys of the editor. Hence not
     // isShellVirgin, which compares the screen.
-    if( m_TypedAtPrompt.Any() )
+    if( m_PromptSync.HasTypedAtPrompt() )
         return RunResult::TextAtPrompt;
     return std::nullopt;
 }
@@ -643,7 +623,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         case ShellTask::CommandResult::Busy:
             return RunResult::Busy;
         case ShellTask::CommandResult::Failed:
-            m_TypedAtPrompt.WriteFailed();
+            m_PromptSync.RecordCommandLineWriteFailed();
             return RunResult::NotReady;
     }
     return RunResult::NotReady;
@@ -654,7 +634,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( self.state != ShellTask::TaskState::Shell )
         return false;
 
-    if( !m_PromptSync.HasUserInputSincePrompt() )
+    if( !m_PromptSync.HasTypedAtPrompt() )
         return true;
 
     if( m_GhosttyHost != nil )

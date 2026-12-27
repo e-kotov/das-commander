@@ -365,19 +365,21 @@ bool TypedAtPrompt::Any() const noexcept
 void TerminalPromptChDirState::ResetForLaunch() noexcept
 {
     const auto lock = std::lock_guard{m_Lock};
+    ++m_LaunchGen;
     m_PromptSeq = 0;
     ++m_CancelSeq;
-    m_HasUserInputSincePrompt = false;
     m_ActiveChDirId = 0;
     m_LaunchChDirIdBase = m_NextChDirId;
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
+    m_TypedAtPrompt.Launched();
 }
 
 void TerminalPromptChDirState::Terminate() noexcept
 {
     const auto lock = std::lock_guard{m_Lock};
+    ++m_LaunchGen;
     ++m_CancelSeq;
     m_ActiveChDirId = 0;
     m_PendingChDir.clear();
@@ -385,11 +387,13 @@ void TerminalPromptChDirState::Terminate() noexcept
     m_PendingChDirOwnerId = 0;
 }
 
-void TerminalPromptChDirState::RecordUserInput(bool _has_text) noexcept
+void TerminalPromptChDirState::RecordTyped(std::string_view _bytes, bool _shell_state, bool _idle_prompt) noexcept
 {
+    if( _bytes.empty() )
+        return;
     const auto lock = std::lock_guard{m_Lock};
     ++m_CancelSeq;
-    m_HasUserInputSincePrompt = _has_text;
+    m_TypedAtPrompt.Typed(_bytes, _shell_state, _idle_prompt);
     m_PendingChDir.clear();
     m_PendingChDirCancelSeq = 0;
     m_PendingChDirOwnerId = 0;
@@ -406,11 +410,21 @@ void TerminalPromptChDirState::RecordCommandLineSent() noexcept
     m_PendingChDirOwnerId = 0;
 }
 
+void TerminalPromptChDirState::RecordCommandLineWriteFailed() noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    ++m_CancelSeq;
+    m_TypedAtPrompt.WriteFailed();
+    m_PendingChDir.clear();
+    m_PendingChDirCancelSeq = 0;
+    m_PendingChDirOwnerId = 0;
+}
+
 TerminalPromptChDirState::ChDirRequest TerminalPromptChDirState::RequestChDir(std::string_view _dir, bool _shell_state)
 {
     const auto lock = std::lock_guard{m_Lock};
     if( m_ActiveChDirId != 0 ) {
-        if( !m_HasUserInputSincePrompt ) {
+        if( !m_TypedAtPrompt.Any() ) {
             m_PendingChDir.assign(_dir);
             m_PendingChDirCancelSeq = m_CancelSeq;
             m_PendingChDirOwnerId = m_ActiveChDirId;
@@ -420,7 +434,7 @@ TerminalPromptChDirState::ChDirRequest TerminalPromptChDirState::RequestChDir(st
     if( !_shell_state )
         return {};
     if( m_PromptSeq == 0 ) {
-        if( !m_HasUserInputSincePrompt ) {
+        if( !m_TypedAtPrompt.Any() ) {
             m_PendingChDir.assign(_dir);
             m_PendingChDirCancelSeq = m_CancelSeq;
             m_PendingChDirOwnerId = 0;
@@ -446,10 +460,11 @@ TerminalPromptChDirState::PromptEvent TerminalPromptChDirState::OnPrompt() noexc
 {
     const auto lock = std::lock_guard{m_Lock};
     PromptEvent ev;
+    ev.launch_gen = m_LaunchGen;
     ev.is_first_prompt = (m_PromptSeq == 0);
     ++m_PromptSeq;
-    ev.had_input = m_HasUserInputSincePrompt;
-    m_HasUserInputSincePrompt = false;
+    ev.had_input = m_TypedAtPrompt.Any();
+    m_TypedAtPrompt.Prompt();
     ev.cancel_seq = m_CancelSeq;
     if( !ev.is_first_prompt ) {
         ev.completed_chdir_id = m_ActiveChDirId;
@@ -462,6 +477,9 @@ TerminalPromptChDirState::ReplayAction TerminalPromptChDirState::ConsumePromptRe
                                                                                      bool _is_shell_virgin)
 {
     const auto lock = std::lock_guard{m_Lock};
+    if( _event.launch_gen != m_LaunchGen )
+        return {};
+
     ReplayAction action;
     if( _event.is_first_prompt ) {
         bool replayed = false;
@@ -506,10 +524,10 @@ bool TerminalPromptChDirState::IsChDirInProgress() const noexcept
     return m_ActiveChDirId != 0;
 }
 
-bool TerminalPromptChDirState::HasUserInputSincePrompt() const noexcept
+bool TerminalPromptChDirState::HasTypedAtPrompt() const noexcept
 {
     const auto lock = std::lock_guard{m_Lock};
-    return m_HasUserInputSincePrompt;
+    return m_TypedAtPrompt.Any();
 }
 
 } // namespace nc::panel::cmdline

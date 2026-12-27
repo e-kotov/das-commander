@@ -213,9 +213,9 @@ private:
     bool m_SubmittedLine = false;
 };
 
-// Synchronizes first-prompt readiness, user-input cancellation, and programmatic `cd` tracking/replay
-// between the main queue (UI folder changes, keystrokes, command line) and the shell prompt callback
-// on a background queue. Kept AppKit-free so prompt/chdir interleavings can be unit-tested directly.
+// Synchronizes first-prompt readiness, typed-at-prompt tracking, user-input cancellation, and
+// programmatic `cd` tracking/replay under a single mutex between the main queue and the background
+// prompt callback. Kept AppKit-free so prompt/input/chdir interleavings can be unit-tested directly.
 class TerminalPromptChDirState
 {
 public:
@@ -225,6 +225,7 @@ public:
     };
 
     struct PromptEvent {
+        uint64_t launch_gen = 0;
         bool is_first_prompt = false;
         bool had_input = false;
         uint64_t cancel_seq = 0;
@@ -238,28 +239,30 @@ public:
 
     void ResetForLaunch() noexcept;
     void Terminate() noexcept;
-    void RecordUserInput(bool _has_text) noexcept;
+    void RecordTyped(std::string_view _bytes, bool _shell_state, bool _idle_prompt = true) noexcept;
     void RecordCommandLineSent() noexcept;
+    void RecordCommandLineWriteFailed() noexcept;
 
     [[nodiscard]] ChDirRequest RequestChDir(std::string_view _dir, bool _shell_state);
     void CancelChDirStart(uint64_t _chdir_id) noexcept;
 
-    // Atomically publishes first-prompt readiness and settles active-chdir/input bookkeeping.
+    // Atomically settles typed-at-prompt state, active-chdir ownership, and first-prompt readiness.
     [[nodiscard]] PromptEvent OnPrompt() noexcept;
     [[nodiscard]] ReplayAction ConsumePromptReplay(const PromptEvent &_event, bool _is_shell_virgin);
 
     [[nodiscard]] bool HasSeenFirstPrompt() const noexcept;
     [[nodiscard]] bool IsChDirInProgress() const noexcept;
-    [[nodiscard]] bool HasUserInputSincePrompt() const noexcept;
+    [[nodiscard]] bool HasTypedAtPrompt() const noexcept;
 
 private:
     mutable std::mutex m_Lock;
+    TypedAtPrompt m_TypedAtPrompt;
+    uint64_t m_LaunchGen = 0;
     uint64_t m_PromptSeq = 0;
     uint64_t m_CancelSeq = 0;
     uint64_t m_NextChDirId = 1;
     uint64_t m_LaunchChDirIdBase = 1;
     uint64_t m_ActiveChDirId = 0;
-    bool m_HasUserInputSincePrompt = false;
     std::string m_PendingChDir;
     uint64_t m_PendingChDirCancelSeq = 0;
     uint64_t m_PendingChDirOwnerId = 0;
