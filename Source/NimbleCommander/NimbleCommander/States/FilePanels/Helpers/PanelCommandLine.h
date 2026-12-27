@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <mutex>
 #include <optional>
@@ -210,6 +211,58 @@ private:
     bool m_AwaitingFirstPrompt = false;
     bool m_InputMayBeQueued = false;
     bool m_SubmittedLine = false;
+};
+
+// Synchronizes first-prompt readiness, user-input cancellation, and programmatic `cd` tracking/replay
+// between the main queue (UI folder changes, keystrokes, command line) and the shell prompt callback
+// on a background queue. Kept AppKit-free so prompt/chdir interleavings can be unit-tested directly.
+class TerminalPromptChDirState
+{
+public:
+    struct ChDirRequest {
+        bool start_now = false;
+        uint64_t chdir_id = 0;
+    };
+
+    struct PromptEvent {
+        bool is_first_prompt = false;
+        bool had_input = false;
+        uint64_t cancel_seq = 0;
+        uint64_t completed_chdir_id = 0;
+    };
+
+    struct ReplayAction {
+        std::optional<std::string> replay_dir;
+        bool notify_first_prompt = false;
+    };
+
+    void ResetForLaunch() noexcept;
+    void Terminate() noexcept;
+    void RecordUserInput(bool _has_text) noexcept;
+    void RecordCommandLineSent() noexcept;
+
+    [[nodiscard]] ChDirRequest RequestChDir(std::string_view _dir, bool _shell_state);
+    void CancelChDirStart(uint64_t _chdir_id) noexcept;
+
+    // Atomically publishes first-prompt readiness and settles active-chdir/input bookkeeping.
+    [[nodiscard]] PromptEvent OnPrompt() noexcept;
+    [[nodiscard]] ReplayAction ConsumePromptReplay(const PromptEvent &_event, bool _is_shell_virgin);
+
+    [[nodiscard]] bool HasSeenFirstPrompt() const noexcept;
+    [[nodiscard]] bool IsChDirInProgress() const noexcept;
+    [[nodiscard]] bool HasUserInputSincePrompt() const noexcept;
+
+private:
+    mutable std::mutex m_Lock;
+    uint64_t m_PromptSeq = 0;
+    uint64_t m_CancelSeq = 0;
+    uint64_t m_NextChDirId = 1;
+    uint64_t m_LaunchChDirIdBase = 1;
+    uint64_t m_ActiveChDirId = 0;
+    bool m_HasUserInputSincePrompt = false;
+    std::string m_PendingChDir;
+    uint64_t m_PendingChDirCancelSeq = 0;
+    uint64_t m_PendingChDirOwnerId = 0;
 };
 
 } // namespace nc::panel::cmdline

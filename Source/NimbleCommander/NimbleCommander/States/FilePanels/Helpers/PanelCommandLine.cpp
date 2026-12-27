@@ -2,6 +2,7 @@
 #include "PanelCommandLine.h"
 #include <Utility/PathManip.h>
 #include <algorithm>
+#include <utility>
 
 namespace nc::panel::cmdline {
 
@@ -359,6 +360,156 @@ bool TypedAtPrompt::Any() const noexcept
 {
     const auto lock = std::lock_guard{m_InputLock};
     return m_Typed || m_InputMayBeQueued;
+}
+
+void TerminalPromptChDirState::ResetForLaunch() noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    m_PromptSeq = 0;
+    ++m_CancelSeq;
+    m_HasUserInputSincePrompt = false;
+    m_ActiveChDirId = 0;
+    m_LaunchChDirIdBase = m_NextChDirId;
+    m_PendingChDir.clear();
+    m_PendingChDirCancelSeq = 0;
+    m_PendingChDirOwnerId = 0;
+}
+
+void TerminalPromptChDirState::Terminate() noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    ++m_CancelSeq;
+    m_ActiveChDirId = 0;
+    m_PendingChDir.clear();
+    m_PendingChDirCancelSeq = 0;
+    m_PendingChDirOwnerId = 0;
+}
+
+void TerminalPromptChDirState::RecordUserInput(bool _has_text) noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    ++m_CancelSeq;
+    m_HasUserInputSincePrompt = _has_text;
+    m_PendingChDir.clear();
+    m_PendingChDirCancelSeq = 0;
+    m_PendingChDirOwnerId = 0;
+}
+
+void TerminalPromptChDirState::RecordCommandLineSent() noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    // Invalidate any deferred chdir or first-prompt sync without marking the next prompt as having
+    // unsubmitted text: the whole command was already written and a fast prompt may already have arrived.
+    ++m_CancelSeq;
+    m_PendingChDir.clear();
+    m_PendingChDirCancelSeq = 0;
+    m_PendingChDirOwnerId = 0;
+}
+
+TerminalPromptChDirState::ChDirRequest TerminalPromptChDirState::RequestChDir(std::string_view _dir, bool _shell_state)
+{
+    const auto lock = std::lock_guard{m_Lock};
+    if( m_ActiveChDirId != 0 ) {
+        if( !m_HasUserInputSincePrompt ) {
+            m_PendingChDir.assign(_dir);
+            m_PendingChDirCancelSeq = m_CancelSeq;
+            m_PendingChDirOwnerId = m_ActiveChDirId;
+        }
+        return {};
+    }
+    if( !_shell_state )
+        return {};
+    if( m_PromptSeq == 0 ) {
+        if( !m_HasUserInputSincePrompt ) {
+            m_PendingChDir.assign(_dir);
+            m_PendingChDirCancelSeq = m_CancelSeq;
+            m_PendingChDirOwnerId = 0;
+        }
+        return {};
+    }
+    m_PendingChDir.clear();
+    m_PendingChDirCancelSeq = 0;
+    m_PendingChDirOwnerId = 0;
+    const uint64_t chdir_id = m_NextChDirId++;
+    m_ActiveChDirId = chdir_id;
+    return {.start_now = true, .chdir_id = chdir_id};
+}
+
+void TerminalPromptChDirState::CancelChDirStart(uint64_t _chdir_id) noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    if( m_ActiveChDirId == _chdir_id )
+        m_ActiveChDirId = 0;
+}
+
+TerminalPromptChDirState::PromptEvent TerminalPromptChDirState::OnPrompt() noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    PromptEvent ev;
+    ev.is_first_prompt = (m_PromptSeq == 0);
+    ++m_PromptSeq;
+    ev.had_input = m_HasUserInputSincePrompt;
+    m_HasUserInputSincePrompt = false;
+    ev.cancel_seq = m_CancelSeq;
+    if( !ev.is_first_prompt ) {
+        ev.completed_chdir_id = m_ActiveChDirId;
+        m_ActiveChDirId = 0;
+    }
+    return ev;
+}
+
+TerminalPromptChDirState::ReplayAction TerminalPromptChDirState::ConsumePromptReplay(const PromptEvent &_event,
+                                                                                     bool _is_shell_virgin)
+{
+    const auto lock = std::lock_guard{m_Lock};
+    ReplayAction action;
+    if( _event.is_first_prompt ) {
+        bool replayed = false;
+        if( !m_PendingChDir.empty() && m_PendingChDirOwnerId == 0 ) {
+            std::string next = std::exchange(m_PendingChDir, {});
+            const uint64_t pending_seq = m_PendingChDirCancelSeq;
+            m_PendingChDirCancelSeq = 0;
+            m_PendingChDirOwnerId = 0;
+            if( !_event.had_input && pending_seq == _event.cancel_seq && m_CancelSeq == pending_seq &&
+                _is_shell_virgin ) {
+                action.replay_dir = std::move(next);
+                replayed = true;
+            }
+        }
+        if( !replayed && !_event.had_input && m_NextChDirId == m_LaunchChDirIdBase &&
+            m_CancelSeq == _event.cancel_seq ) {
+            action.notify_first_prompt = true;
+        }
+        return action;
+    }
+    if( _event.completed_chdir_id != 0 && !m_PendingChDir.empty() &&
+        m_PendingChDirOwnerId == _event.completed_chdir_id ) {
+        std::string next = std::exchange(m_PendingChDir, {});
+        const uint64_t pending_seq = m_PendingChDirCancelSeq;
+        m_PendingChDirCancelSeq = 0;
+        m_PendingChDirOwnerId = 0;
+        if( !_event.had_input && pending_seq == _event.cancel_seq && m_CancelSeq == pending_seq && _is_shell_virgin )
+            action.replay_dir = std::move(next);
+    }
+    return action;
+}
+
+bool TerminalPromptChDirState::HasSeenFirstPrompt() const noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    return m_PromptSeq != 0;
+}
+
+bool TerminalPromptChDirState::IsChDirInProgress() const noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    return m_ActiveChDirId != 0;
+}
+
+bool TerminalPromptChDirState::HasUserInputSincePrompt() const noexcept
+{
+    const auto lock = std::lock_guard{m_Lock};
+    return m_HasUserInputSincePrompt;
 }
 
 } // namespace nc::panel::cmdline
