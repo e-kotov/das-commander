@@ -339,8 +339,10 @@ TEST_CASE(PREFIX "Resizing preserves End but does not infer it from a whole file
         CHECK(viewer.view.verticalPositionInBytes == 64);
         CHECK([hex isAtTheEnd]);
     }
-    SECTION("When the whole file fits, top wins until End is requested")
+    SECTION("When the whole file fits, only an explicit End seek pins EOF")
     {
+        const auto target = GENERATE(0u, 8u, 64u);
+        CAPTURE(target);
         HexContext ctx{std::string(64, 'A')};
         ViewerFixture viewer{ViewerSizeForRows(2)};
         viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
@@ -350,15 +352,13 @@ TEST_CASE(PREFIX "Resizing preserves End but does not infer it from a whole file
         REQUIRE(hex != nil);
         REQUIRE([hex isAtTheBeginning]);
         REQUIRE([hex isAtTheEnd]);
-        viewer.Resize(ViewerSizeForRows(1));
-        CHECK(viewer.view.verticalPositionInBytes == 0);
-        CHECK_FALSE([hex isAtTheEnd]);
+        viewer.view.verticalPositionInBytes = target;
+        REQUIRE(viewer.view.verticalPositionInBytes == 0);
 
-        viewer.Resize(ViewerSizeForRows(2));
-        REQUIRE([hex scrollToGlobalBytesOffset:64]);
         viewer.Resize(ViewerSizeForRows(1));
-        CHECK(viewer.view.verticalPositionInBytes == 32);
-        CHECK([hex isAtTheEnd]);
+        const bool requested_end = target == 64u;
+        CHECK(viewer.view.verticalPositionInBytes == (requested_end ? 32u : 0u));
+        CHECK([hex isAtTheEnd] == requested_end);
     }
 }
 

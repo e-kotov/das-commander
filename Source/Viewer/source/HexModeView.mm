@@ -1135,8 +1135,9 @@ enum class HexSelectionOrigin : uint8_t {
     const auto old_frame = m_Frame;
     const bool restored = [self restoreByteAnchor:_offset smoothOffset:0.];
     if( restored ) {
-        // Home wins when the whole file fits, unless the caller asked for End.
-        m_PinnedToEnd = _offset > 0 && [self isAtTheEnd];
+        // A seek within a fully visible file does not express End intent.
+        const bool requested_end = _offset == static_cast<int64_t>(m_Backend->FileSize());
+        m_PinnedToEnd = _offset > 0 && [self isAtTheEnd] && (requested_end || ![self isAtTheBeginning]);
         m_HoverHit.reset();
     }
     if( restored || m_Frame != old_frame )

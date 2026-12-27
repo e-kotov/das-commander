@@ -286,7 +286,7 @@
       "Source/Viewer/tests/HexModeView_UT.mm"
     ],
     "regressions": [
-      "At 32 B per row with a 64-byte read window, growing from one row at byte 32 to two rows keeps byte 32 at the top and loads through byte 95. At End of a 97-byte file, shrinking from two rows to one keeps EOF pinned and shows byte 96. An initially whole 64-byte file stays at Home on shrink unless End was requested.",
+      "At 32 B per row with a 64-byte read window, growing from one row at byte 32 to two rows keeps byte 32 at the top and loads through byte 95. At End of a 97-byte file, shrinking from two rows to one keeps EOF pinned and shows byte 96. When an entire 64-byte file fits, shrinking to one row preserves Home after an ordinary seek to byte 8 but preserves EOF after a seek to byte 64.",
       "With [1,129) loaded in a 512-byte file, a two-row seek to 64 reuses the loaded page; a seek to 96 makes byte 159 hittable. The layout also covers a read window shorter than a row near the largest supported file offsets.",
       "In both panes of a two-row viewport, dragging straight below from byte 0 selects [0,64); from byte 32 with more rows loaded, it selects [32,96). Layout checks cover the top and bottom boundaries with an unaligned read window and a smooth-scrolling offset."
     ],
