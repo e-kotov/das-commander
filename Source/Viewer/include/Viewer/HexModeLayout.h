@@ -15,6 +15,8 @@ namespace nc::viewer {
 class HexModeLayout
 {
 public:
+    static constexpr double ScrollerThickness = 15.;
+
     struct ScrollOffset {
         int row = 0;
         double smooth = 0.;
@@ -22,9 +24,18 @@ public:
     };
     struct Source {
         std::shared_ptr<const HexModeFrame> frame;
-        CGSize view_size;
+        CGSize view_size; // full width and height above the inspector, before scroller strips
         ScrollOffset scroll_offset;
         long file_size;
+        double header_height = 0.;
+        double horizontal_offset = 0.;
+    };
+    struct HoverHit {
+        int local_byte_index = -1; // [0, WorkingSet().BytesLength())
+        int local_char_index = -1; // [0, WorkingSet().Length()) or -1
+        int row_index = -1;
+        bool in_snippet = false;
+        bool operator==(const HoverHit &) const noexcept = default;
     };
     struct ScrollerPosition {
         double position = 0.;
@@ -51,24 +62,50 @@ public:
     HexModeLayout(const Source &_source);
 
     [[nodiscard]] ScrollerPosition CalcScrollerPosition() const noexcept;
+    [[nodiscard]] ScrollerPosition CalcHorizontalScrollerPosition() const noexcept;
     [[nodiscard]] int64_t CalcGlobalOffset() const noexcept;
     [[nodiscard]] int64_t CalcGlobalOffsetForScrollerPosition(ScrollerPosition _scroller_position) const noexcept;
 
     [[nodiscard]] ScrollOffset GetOffset() const noexcept;
     void SetOffset(ScrollOffset _new_offset);
 
+    [[nodiscard]] double HeaderHeight() const noexcept;
+    void SetHeaderHeight(double _header_height);
+
+    [[nodiscard]] CGRect BodyRect() const noexcept;
+    [[nodiscard]] double RowOriginY() const noexcept;
+    [[nodiscard]] bool HasVerticalScroller() const noexcept { return m_HasVerticalScroller; }
+    [[nodiscard]] bool HasHorizontalScroller() const noexcept { return m_HasHorizontalScroller; }
+
+    [[nodiscard]] double HorizontalOffset() const noexcept;
+    void SetHorizontalOffset(double _offset);
+
+    [[nodiscard]] double ContentWidth() const noexcept;
+    [[nodiscard]] double MaxHorizontalOffset() const noexcept;
+
+    [[nodiscard]] static int ChooseColumnsForWidth(double _available_width,
+                                                   const nc::utility::FontGeometryInfo &_font_info,
+                                                   int _digits_in_address,
+                                                   int _bytes_per_column,
+                                                   const Gaps &_gaps) noexcept;
+
     /** Number of rows that can theoretically fit in the view without being clipped */
     [[nodiscard]] int RowsInView() const noexcept;
-    /** Number of bytes that can theoretically be presented in the view without being clipped */
-    [[nodiscard]] int BytesInView() const noexcept;
+    [[nodiscard]] int MaxTopRow() const noexcept;
+    void ClampVerticalOffset() noexcept;
 
     void SetFileSize(int64_t _file_size);
 
     void SetFrame(std::shared_ptr<const HexModeFrame> _new_frame);
 
     void SetViewSize(CGSize _new_view_size);
+    void SetViewport(std::shared_ptr<const HexModeFrame> _frame, CGSize _size, double _header_height);
 
     [[nodiscard]] std::optional<int> FindRowToScrollWithGlobalOffset(int64_t _global_offset) const noexcept;
+    [[nodiscard]] int64_t WindowPositionForGlobalOffset(int64_t _global_offset) const noexcept;
+
+    /** Frame row indices [first, end) intersecting the clipped body, including partially visible rows. */
+    [[nodiscard]] std::pair<int, int> VisibleRows() const noexcept;
 
     void SetGaps(Gaps _gaps);
     [[nodiscard]] Gaps GetGaps() const noexcept;
@@ -110,6 +147,12 @@ public:
     /** Returns a char offset inside a working set which corresponds to the position. */
     [[nodiscard]] int CharOffsetFromSnippetHit(CGPoint _position) const;
 
+    /**
+     * Exact byte/character hit-test for hover cross-highlight and double-click.
+     * Returns std::nullopt when hitting the header, address column, gaps, or outside content.
+     */
+    [[nodiscard]] std::optional<HoverHit> HitTestByte(CGPoint _position) const;
+
     static int FindEqualVerticalOffsetForRebuiltFrame(const HexModeFrame &old_frame,
                                                       const int old_vertical_offset,
                                                       const HexModeFrame &new_frame);
@@ -127,12 +170,31 @@ public:
                                               int _current_mouse_hit_index) noexcept;
 
 private:
+    [[nodiscard]] int64_t LastScrollGlobalOffset() const noexcept;
+    [[nodiscard]] int64_t RequiredPageEnd(int64_t _top) const noexcept;
+    [[nodiscard]] std::optional<int> VisibleBoundaryRowForY(double _y) const noexcept;
+    void UpdateViewport() noexcept;
+
     std::shared_ptr<const HexModeFrame> m_Frame;
     CGSize m_ViewSize;
     ScrollOffset m_ScrollOffset;
     long m_FileSize = 0;
+    double m_HeaderHeight = 0.;
+    double m_HorizontalOffset = 0.;
+    bool m_HasVerticalScroller = false;
+    bool m_HasHorizontalScroller = false;
     Gaps m_Gaps;
 };
+
+inline double HexModeLayout::HeaderHeight() const noexcept
+{
+    return m_HeaderHeight;
+}
+
+inline double HexModeLayout::HorizontalOffset() const noexcept
+{
+    return m_HorizontalOffset;
+}
 
 inline HexModeLayout::ScrollOffset HexModeLayout::GetOffset() const noexcept
 {

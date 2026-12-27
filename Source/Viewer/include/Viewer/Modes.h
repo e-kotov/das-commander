@@ -13,4 +13,11 @@ enum class ViewMode : uint8_t {
     Table = 3 // Das Commander: CSV and TSV files, see FileTypeMode.h and TableModeView.h
 };
 
+enum class HexBytesPerRowMode : uint8_t {
+    Auto = 0,
+    Bytes8 = 8,
+    Bytes16 = 16,
+    Bytes32 = 32
+};
+
 } // namespace nc::viewer

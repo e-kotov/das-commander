@@ -4,6 +4,7 @@
 #include "ViewerImplementationProtocol.h"
 #include "DataBackend.h"
 #include "HexModeViewDelegate.h"
+#include "Modes.h"
 #include "Theme.h"
 
 #include <Cocoa/Cocoa.h>
@@ -16,5 +17,11 @@
                         theme:(const nc::viewer::Theme &)_theme;
 
 @property(nonatomic) id<NCViewerHexModeViewDelegate> delegate;
+@property(nonatomic) nc::viewer::HexBytesPerRowMode bytesPerRowMode;
+@property(nonatomic) bool inspectorVisible;
+@property(nonatomic, readonly) int effectiveBytesPerRow;
+@property(nonatomic) bool inspectorBigEndian;
+
+- (void)copy:(id)_sender;
 
 @end

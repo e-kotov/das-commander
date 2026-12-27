@@ -30,6 +30,8 @@ static const auto g_ConfigAutoDetectEncoding = "viewer.autoDetectEncoding";
 static const auto g_ConfigStickToBottomOnRefresh = "viewer.stickToBottomOnRefresh";
 static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting";
 
+static constexpr CGFloat g_FooterHeight = 20.;
+
 static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mount) noexcept
 {
     if( _path.empty() || _mount.empty() )
@@ -53,6 +55,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
     // layout
     bool m_WrapWords;
+    nc::viewer::HexBytesPerRowMode m_HexBytesPerRowMode;
+    bool m_HexInspectorVisible;
 
     NSView<NCViewerImplementationProtocol> *m_View;
     NCViewerFooter *m_Footer;
@@ -111,6 +115,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     m_VerticalPositionPercentage = 0.;
     m_VerticalPositionInBytes = 0;
     m_WrapWords = true;
+    m_HexBytesPerRowMode = HexBytesPerRowMode::Auto;
+    m_HexInspectorVisible = true;
     m_SelectionInFile = CFRangeMake(-1, 0);
     m_SelectionInWindow = CFRangeMake(-1, 0);
     m_SelectionInWindowUnichars = CFRangeMake(-1, 0);
@@ -142,9 +148,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
                                                                  options:0
                                                                  metrics:nil
                                                                    views:views]];
-    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:[m_Footer(==20)]-(==0)-|"
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:[m_Footer(==height)]-(==0)-|"
                                                                  options:0
-                                                                 metrics:nil
+                                                                 metrics:@{@"height": @(g_FooterHeight)}
                                                                    views:views]];
     [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(>=20)-[m_SearchView]-(==34)-|"
                                                                  options:0
@@ -409,6 +415,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
 
     const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
+    const auto previous_offset = static_cast<int64_t>(m_VerticalPositionInBytes);
 
     [self willChangeValueForKey:@"mode"];
 
@@ -433,9 +440,13 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         m_View = view;
     }
     if( _mode == ViewMode::Hex ) {
-        auto view = [[NCViewerHexModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
-                                                       backend:m_Data
-                                                         theme:*m_Theme];
+        // Apply preferences before installing the delegate, but use the actual
+        // viewport so restoring the file position below doesn't seek for a placeholder size.
+        const auto size = self.bounds.size;
+        const auto frame = NSMakeRect(0., 0., size.width, std::max(0., size.height - g_FooterHeight));
+        auto view = [[NCViewerHexModeView alloc] initWithFrame:frame backend:m_Data theme:*m_Theme];
+        view.bytesPerRowMode = m_HexBytesPerRowMode;
+        view.inspectorVisible = m_HexInspectorVisible;
         view.delegate = self;
         [self addFillingSubview:view];
         m_View = view;
@@ -465,7 +476,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     }
 
     if( [m_View respondsToSelector:@selector(scrollToGlobalBytesOffset:)] )
-        [m_View scrollToGlobalBytesOffset:static_cast<int64_t>(m_VerticalPositionInBytes)];
+        [m_View scrollToGlobalBytesOffset:previous_offset];
+    if( [m_View isKindOfClass:NCViewerHexModeView.class] )
+        [m_View selectionHasChanged];
 
     if( [m_View respondsToSelector:@selector(setHighlightingLanguage:)] )
         [m_View setHighlightingLanguage:m_HighlightingLanguage];
@@ -477,6 +490,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
     [m_View setFocusRingType:self.focusRingType];
     m_Footer.mode = _mode;
+    m_Footer.hexBytesPerRowMode = m_HexBytesPerRowMode;
+    m_Footer.hexInspectorVisible = m_HexInspectorVisible;
 }
 
 - (void)addFillingSubview:(NSView *)_view
@@ -627,21 +642,15 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
     }
 
-    const uint32_t *offset = std::lower_bound(
-        m_Data->UniCharToByteIndeces(), m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize(), start - window_pos);
-    assert(offset < m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize());
-
-    const uint32_t *tail = std::lower_bound(
-        m_Data->UniCharToByteIndeces(), m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize(), end - window_pos);
-    assert(tail <= m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize());
-
-    int startindex = int(offset - m_Data->UniCharToByteIndeces());
-    int endindex = int(tail - m_Data->UniCharToByteIndeces());
-    assert(startindex >= 0 && startindex < static_cast<long>(m_Data->UniCharsSize()));
-    assert(endindex >= 0 && endindex <= static_cast<long>(m_Data->UniCharsSize()));
-
     m_SelectionInWindow = CFRangeMake(start - window_pos, end - start);
-    m_SelectionInWindowUnichars = CFRangeMake(startindex, endindex - startindex);
+
+    // A raw selection can contain only continuation bytes. Both endpoints may be at the
+    // end of the decoded indices, while the byte selection is still valid.
+    const auto *const first = m_Data->UniCharToByteIndeces();
+    const auto *const last = first + m_Data->UniCharsSize();
+    const auto *const offset = std::lower_bound(first, last, start - window_pos);
+    const auto *const tail = std::lower_bound(offset, last, end - window_pos);
+    m_SelectionInWindowUnichars = CFRangeMake(offset - first, tail - offset);
 }
 
 - (CFRange)SelectionWithinWindowUnichars
@@ -702,10 +711,15 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
 - (void)copy:(id) [[maybe_unused]] _sender
 {
+    if( auto *hex_view = nc::objc_cast<NCViewerHexModeView>(m_View) ) {
+        [hex_view copy:_sender];
+        return;
+    }
     if( !m_Data )
         return;
 
-    if( m_SelectionInWindow.location >= 0 && m_SelectionInWindow.length > 0 ) {
+    [self UpdateSelectionRange];
+    if( m_SelectionInWindowUnichars.location >= 0 && m_SelectionInWindowUnichars.length > 0 ) {
         NSString *str = [[NSString alloc] initWithCharacters:m_Data->UniChars() + m_SelectionInWindowUnichars.location
                                                       length:m_SelectionInWindowUnichars.length];
         NSPasteboard *pasteBoard = NSPasteboard.generalPasteboard;
@@ -804,6 +818,49 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 - (void)hexModeView:(NCViewerHexModeView *) [[maybe_unused]] _view setSelection:(CFRange)_selection
 {
     self.selectionInFile = _selection;
+}
+
+- (void)hexModeView:(NCViewerHexModeView *) [[maybe_unused]] _view
+    didChangeBytesPerRowMode:(nc::viewer::HexBytesPerRowMode)_mode
+{
+    m_HexBytesPerRowMode = _mode;
+    m_Footer.hexBytesPerRowMode = _mode;
+}
+
+- (void)hexModeView:(NCViewerHexModeView *) [[maybe_unused]] _view didChangeInspectorVisible:(bool)_visible
+{
+    m_HexInspectorVisible = _visible;
+    m_Footer.hexInspectorVisible = _visible;
+}
+
+- (nc::viewer::HexBytesPerRowMode)hexBytesPerRowMode
+{
+    return m_HexBytesPerRowMode;
+}
+
+- (void)setHexBytesPerRowMode:(nc::viewer::HexBytesPerRowMode)_mode
+{
+    if( m_HexBytesPerRowMode == _mode )
+        return;
+    m_HexBytesPerRowMode = _mode;
+    if( auto *hex_view = nc::objc_cast<NCViewerHexModeView>(m_View) )
+        hex_view.bytesPerRowMode = _mode;
+    m_Footer.hexBytesPerRowMode = _mode;
+}
+
+- (bool)hexInspectorVisible
+{
+    return m_HexInspectorVisible;
+}
+
+- (void)setHexInspectorVisible:(bool)_visible
+{
+    if( m_HexInspectorVisible == _visible )
+        return;
+    m_HexInspectorVisible = _visible;
+    if( auto *hex_view = nc::objc_cast<NCViewerHexModeView>(m_View) )
+        hex_view.inspectorVisible = _visible;
+    m_Footer.hexInspectorVisible = _visible;
 }
 
 - (bool)textModeViewProvideLineWrapping:(NCViewerTextModeView *) [[maybe_unused]] _view
