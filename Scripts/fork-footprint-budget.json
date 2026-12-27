@@ -459,7 +459,7 @@
   "Source/Viewer/resources/mul.lproj/NCViewerSheet.xcstrings": 16,
   "Source/Viewer/source/HexModeFrame.cpp": 288,
   "Source/Viewer/source/HexModeLayout.cpp": 148,
-  "Source/Viewer/source/HexModeView.mm": 1345,
+  "Source/Viewer/source/HexModeView.mm": 1347,
   "Source/Viewer/source/Highlighting/Client.cpp": 444,
   "Source/Viewer/source/Highlighting/Document.cpp": 107,
   "Source/Viewer/source/Highlighting/Service.cpp": 118,

@@ -848,7 +848,7 @@ enum class HexSelectionOrigin : uint8_t {
     [self scrollPositionDidChange];
 }
 
-- (void)onVerticalScroll:(id _Nullable)_sender
+- (void)onVerticalScroll:(id)_sender
 {
     switch( m_VerticalScroller.hitPart ) {
         case NSScrollerIncrementPage:
@@ -869,7 +869,7 @@ enum class HexSelectionOrigin : uint8_t {
     }
 }
 
-- (void)onHorizontalScroll:(id _Nullable) [[maybe_unused]] _sender
+- (void)onHorizontalScroll:(id) [[maybe_unused]] _sender
 {
     const double max_off = m_Layout->MaxHorizontalOffset();
     if( max_off <= 0. )
