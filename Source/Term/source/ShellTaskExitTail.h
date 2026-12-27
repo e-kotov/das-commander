@@ -35,8 +35,7 @@ struct ExitDrainRetryHooks {
     auto &attempts = ExitDrainRetryHooks::Instance().force_contention_attempts;
     unsigned current = attempts.load(std::memory_order_relaxed);
     while( current > 0 ) {
-        if( attempts.compare_exchange_weak(
-                current, current - 1, std::memory_order_acq_rel, std::memory_order_relaxed) )
+        if( attempts.compare_exchange_weak(current, current - 1, std::memory_order_acq_rel, std::memory_order_relaxed) )
             return true;
     }
     return false;
