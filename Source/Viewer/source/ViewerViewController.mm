@@ -390,6 +390,8 @@ struct BackgroundFileOpener {
     [m_View.footer removeObserver:self forKeyPath:@"encoding"];
     [m_View.footer removeObserver:self forKeyPath:@"wrapLines"];
     [m_View.footer removeObserver:self forKeyPath:@"highlightingLanguage"];
+    [m_View.footer removeObserver:self forKeyPath:@"hexBytesPerRowMode"];
+    [m_View.footer removeObserver:self forKeyPath:@"hexInspectorVisible"];
     [m_View.footer setShortcutsManager:nullptr];
     [self clear];
 }
@@ -624,6 +626,8 @@ struct BackgroundFileOpener {
     [m_View.footer addObserver:self forKeyPath:@"encoding" options:0 context:nullptr];
     [m_View.footer addObserver:self forKeyPath:@"wrapLines" options:0 context:nullptr];
     [m_View.footer addObserver:self forKeyPath:@"highlightingLanguage" options:0 context:nullptr];
+    [m_View.footer addObserver:self forKeyPath:@"hexBytesPerRowMode" options:0 context:nullptr];
+    [m_View.footer addObserver:self forKeyPath:@"hexInspectorVisible" options:0 context:nullptr];
     m_View.footer.filePositionClickTarget = self;
     m_View.footer.filePositionClickAction = @selector(onPositionButtonClicked:);
     [m_View.footer setShortcutsManager:m_Shortcuts];
@@ -1272,6 +1276,12 @@ struct BackgroundFileOpener {
         }
         if( [_key_path isEqualToString:@"highlightingLanguage"] ) {
             m_View.language = m_View.footer.highlightingLanguage;
+        }
+        if( [_key_path isEqualToString:@"hexBytesPerRowMode"] ) {
+            m_View.hexBytesPerRowMode = m_View.footer.hexBytesPerRowMode;
+        }
+        if( [_key_path isEqualToString:@"hexInspectorVisible"] ) {
+            m_View.hexInspectorVisible = m_View.footer.hexInspectorVisible;
         }
     }
     else if( _object == m_View ) {

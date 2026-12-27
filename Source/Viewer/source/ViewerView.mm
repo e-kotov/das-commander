@@ -53,6 +53,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
     // layout
     bool m_WrapWords;
+    nc::viewer::HexBytesPerRowMode m_HexBytesPerRowMode;
+    bool m_HexInspectorVisible;
 
     NSView<NCViewerImplementationProtocol> *m_View;
     NCViewerFooter *m_Footer;
@@ -111,6 +113,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     m_VerticalPositionPercentage = 0.;
     m_VerticalPositionInBytes = 0;
     m_WrapWords = true;
+    m_HexBytesPerRowMode = HexBytesPerRowMode::Auto;
+    m_HexInspectorVisible = true;
     m_SelectionInFile = CFRangeMake(-1, 0);
     m_SelectionInWindow = CFRangeMake(-1, 0);
     m_SelectionInWindowUnichars = CFRangeMake(-1, 0);
@@ -437,6 +441,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
                                                        backend:m_Data
                                                          theme:*m_Theme];
         view.delegate = self;
+        view.bytesPerRowMode = m_HexBytesPerRowMode;
+        view.inspectorVisible = m_HexInspectorVisible;
         [self addFillingSubview:view];
         m_View = view;
     }
@@ -477,6 +483,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
     [m_View setFocusRingType:self.focusRingType];
     m_Footer.mode = _mode;
+    m_Footer.hexBytesPerRowMode = m_HexBytesPerRowMode;
+    m_Footer.hexInspectorVisible = m_HexInspectorVisible;
 }
 
 - (void)addFillingSubview:(NSView *)_view
@@ -702,6 +710,10 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
 - (void)copy:(id) [[maybe_unused]] _sender
 {
+    if( auto *hex_view = nc::objc_cast<NCViewerHexModeView>(m_View) ) {
+        [hex_view copy:_sender];
+        return;
+    }
     if( !m_Data )
         return;
 
@@ -804,6 +816,49 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 - (void)hexModeView:(NCViewerHexModeView *) [[maybe_unused]] _view setSelection:(CFRange)_selection
 {
     self.selectionInFile = _selection;
+}
+
+- (void)hexModeView:(NCViewerHexModeView *) [[maybe_unused]] _view
+    didChangeBytesPerRowMode:(nc::viewer::HexBytesPerRowMode)_mode
+{
+    m_HexBytesPerRowMode = _mode;
+    m_Footer.hexBytesPerRowMode = _mode;
+}
+
+- (void)hexModeView:(NCViewerHexModeView *) [[maybe_unused]] _view didChangeInspectorVisible:(bool)_visible
+{
+    m_HexInspectorVisible = _visible;
+    m_Footer.hexInspectorVisible = _visible;
+}
+
+- (nc::viewer::HexBytesPerRowMode)hexBytesPerRowMode
+{
+    return m_HexBytesPerRowMode;
+}
+
+- (void)setHexBytesPerRowMode:(nc::viewer::HexBytesPerRowMode)_mode
+{
+    if( m_HexBytesPerRowMode == _mode )
+        return;
+    m_HexBytesPerRowMode = _mode;
+    if( auto *hex_view = nc::objc_cast<NCViewerHexModeView>(m_View) )
+        hex_view.bytesPerRowMode = _mode;
+    m_Footer.hexBytesPerRowMode = _mode;
+}
+
+- (bool)hexInspectorVisible
+{
+    return m_HexInspectorVisible;
+}
+
+- (void)setHexInspectorVisible:(bool)_visible
+{
+    if( m_HexInspectorVisible == _visible )
+        return;
+    m_HexInspectorVisible = _visible;
+    if( auto *hex_view = nc::objc_cast<NCViewerHexModeView>(m_View) )
+        hex_view.inspectorVisible = _visible;
+    m_Footer.hexInspectorVisible = _visible;
 }
 
 - (bool)textModeViewProvideLineWrapping:(NCViewerTextModeView *) [[maybe_unused]] _view

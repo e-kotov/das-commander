@@ -277,5 +277,12 @@
       "Source/NimbleCommander/NimbleCommander/Tests/ExternalReveal_UT.mm"
     ],
     "manual": "Install the signed build, turn on the macOS file viewer setting, then choose Show in Finder from a sandboxed app with Das Commander closed, running, and minimized. Verify the configured reveal target and focused item; a directory is selected in its parent. Turn the setting off and verify the previous viewer is restored."
+  },
+  "Modernized Hex Viewer": {
+    "tests": [
+      "Source/Viewer/tests/HexModeInspector_UT.cpp",
+      "Source/Viewer/tests/HexModeView_UT.mm"
+    ],
+    "manual": "Open a binary file in Hex mode (F3, then switch to Hex). Check semantic byte colors (null, control, printable ASCII, high bytes) and middle-dot replacement for non-printable bytes in the decoded column, the pinned top column ruler with active column highlight, hover cross-highlighting between hex and decoded columns, double-click byte/word selection, horizontal scrolling with standard NSScroller on narrow windows or 32 B mode (and vertical/horizontal scrollers not overlapping), the footer bytes-per-row selector (Auto, 8 B, 16 B, 32 B) and Data Inspector toggle, the Data Inspector LE/BE switch and collapse button, and context menu copy formats (Copy as Hex, Compact Hex, Text, C Byte Array, Copy Offset). Verify Text and Table modes (CSV/TSV) remain unaffected."
   }
 }
