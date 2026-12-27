@@ -292,8 +292,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
     if( m_GhosttyHost != nil ) {
         [m_GhosttyHost feedChildOutput:_data];
-        if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) &&
-            m_Task->State() == ShellTask::TaskState::Shell ) {
+        if( !m_PromptSync.HasUserInputSincePrompt() && m_Task->State() == ShellTask::TaskState::Shell ) {
             [m_GhosttyHost capturePromptSnapshot];
         }
         return;

@@ -202,7 +202,7 @@
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/FilePanelMainSplitView.h": 8,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/FilePanelMainSplitView.mm": 170,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/FilePanelOverlappedTerminal.h": 40,
-  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/FilePanelOverlappedTerminal.mm": 493,
+  "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/FilePanelOverlappedTerminal.mm": 492,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/NetworkShareSheetController.mm": 16,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/PanelTabBarThemeProviderImpl.mm": 20,
   "Source/NimbleCommander/NimbleCommander/States/FilePanels/Views/QuickLookOverlay.mm": 370,
