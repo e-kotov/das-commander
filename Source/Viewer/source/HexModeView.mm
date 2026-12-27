@@ -532,8 +532,8 @@ enum class HexSelectionOrigin : uint8_t {
         constraintEqualToConstant:m_InspectorVisible ? nc::viewer::g_HexInspectorHeight : 0.];
     m_VerticalScrollerTopConstraint = [m_VerticalScroller.topAnchor constraintEqualToAnchor:self.topAnchor
                                                                                    constant:[self headerHeight]];
-    m_VerticalScrollerBottomConstraint = [m_VerticalScroller.bottomAnchor constraintEqualToAnchor:m_InspectorView.topAnchor
-                                                                                         constant:0.];
+    m_VerticalScrollerBottomConstraint =
+        [m_VerticalScroller.bottomAnchor constraintEqualToAnchor:m_InspectorView.topAnchor constant:0.];
     m_HorizontalScrollerTrailingConstraint =
         [m_HorizontalScroller.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:0.];
 
@@ -813,7 +813,7 @@ enum class HexSelectionOrigin : uint8_t {
         return;
     }
 
-    [m_InspectorView updateValues:nc::viewer::HexInspectorValues{} globalOffset:-1 selectionLength:0];
+    [m_InspectorView updateValues:nc::viewer::HexInspectorValues {} globalOffset:-1 selectionLength:0];
 }
 
 - (void)moveUp:(id) [[maybe_unused]] _sender
