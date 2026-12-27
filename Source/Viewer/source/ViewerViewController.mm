@@ -393,6 +393,8 @@ struct BackgroundFileOpener {
     [m_View.footer removeObserver:self forKeyPath:@"hexBytesPerRowMode"];
     [m_View.footer removeObserver:self forKeyPath:@"hexInspectorVisible"];
     [m_View.footer setShortcutsManager:nullptr];
+    m_View.onArchiveStateChanged = nil;
+    m_View.searchView.onClose = nil;
     [self clear];
 }
 
@@ -641,6 +643,10 @@ struct BackgroundFileOpener {
       if( NCViewerViewController *const strong_self = weak_self )
           [strong_self dismissSearchViewIfVisible];
     };
+    m_View.onArchiveStateChanged = ^{
+      if( NCViewerViewController *const strong_self = weak_self )
+          [strong_self updateArchiveSearchStatus];
+    };
 }
 
 - (void)setSearchField:(NSSearchField *)searchField
@@ -671,20 +677,35 @@ struct BackgroundFileOpener {
                                  : nc::viewer::localizable::ViewControllerSearchInFilePlaceholder();
 }
 
-- (void)applyArchiveFilterFromSearchField
+- (void)updateArchiveSearchStatus
 {
-    NSString *const str = m_SearchField.stringValue ?: @"";
-    const size_t matches = [m_View setArchiveFilterQuery:str];
-    if( str.length == 0 ) {
+    if( m_View == nil || m_View.searchView == nil )
+        return;
+    if( m_View.mode != nc::viewer::ViewMode::Archive || m_View.searchView.hidden ) {
         m_View.searchView.statusLabel.stringValue = @"";
+        return;
     }
-    else if( matches == 0 ) {
+    NSString *const str = m_SearchField.stringValue ?: @"";
+    if( str.length == 0 || m_View.isArchiveLoading ||
+        m_View.archiveInspectionStatus != nc::vfs::ArchiveInspectionStatus::Ok ) {
+        m_View.searchView.statusLabel.stringValue = @"";
+        return;
+    }
+    const size_t matches = m_View.archiveFilteredMatchCount;
+    if( matches == 0 ) {
         m_View.searchView.statusLabel.stringValue = nc::viewer::localizable::ViewControllerSearchNotFoundStatus();
     }
     else {
         m_View.searchView.statusLabel.stringValue =
             [NSString stringWithFormat:nc::viewer::localizable::ArchiveFilterMatchesFormat(), matches];
     }
+}
+
+- (void)applyArchiveFilterFromSearchField
+{
+    NSString *const str = m_SearchField.stringValue ?: @"";
+    [m_View setArchiveFilterQuery:str];
+    [self updateArchiveSearchStatus];
 }
 
 - (bool)dismissSearchViewIfVisible
@@ -1143,6 +1164,13 @@ struct BackgroundFileOpener {
     m_WorkFile = std::move(_opener.work_file);
     m_ViewerFileWindow = std::move(_opener.viewer_file_window);
     m_DetectedXAttrEncoding = _opener.xattr_encoding;
+
+    if( m_View.mode == nc::viewer::ViewMode::Archive ) {
+        if( !m_View.searchView.hidden )
+            [self applyArchiveFilterFromSearchField];
+        else
+            [m_View setArchiveFilterQuery:@""];
+    }
 }
 
 - (void)onRefresh

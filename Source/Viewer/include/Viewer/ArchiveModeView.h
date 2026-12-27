@@ -20,8 +20,10 @@ class Theme;
                         theme:(const nc::viewer::Theme &)_theme;
 
 @property(nonatomic, copy) void (^onRequestModeSwitch)(nc::viewer::ViewMode _mode);
+@property(nonatomic, copy) void (^onInspectionStateChanged)(void);
 @property(nonatomic, readonly) NSResponder *keyboardResponder;
 @property(nonatomic, readonly) size_t filteredMatchCount;
+@property(nonatomic, readonly) bool isLoading;
 @property(nonatomic, readonly) nc::vfs::ArchiveInspectionStatus status;
 @property(nonatomic, readonly) size_t entryCount;
 @property(nonatomic, readonly) NSOutlineView *outlineView;

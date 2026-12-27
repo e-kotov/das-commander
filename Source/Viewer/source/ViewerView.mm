@@ -80,10 +80,12 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     std::array<nc::config::Token, 1> m_ConfigObservers;
     // While a file the table could not show is shown as Text instead: Table, the mode it has.
     std::optional<nc::viewer::ViewMode> m_ModeBeforeFallback;
+    void (^m_OnArchiveStateChanged)(void);
 }
 
 @synthesize verticalPositionPercentage = m_VerticalPositionPercentage;
 @synthesize hotkeyDelegate;
+@synthesize onArchiveStateChanged = m_OnArchiveStateChanged;
 
 - (id)initWithFrame:(NSRect)frame
              tempStorage:(nc::utility::TemporaryFileStorage &)_temp_storage
@@ -209,6 +211,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         [preview_view releasePreviewForUnmount];
     if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
         [archive_view cancelInspection];
+    m_OnArchiveStateChanged = nil;
     m_View = nil;
     if( m_NativeStoredFile ) {
         std::error_code ec;
@@ -499,6 +502,12 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         view.onRequestModeSwitch = ^(ViewMode _target_mode) {
           if( NCViewerView *const me = weak_self )
               me.mode = _target_mode;
+        };
+        view.onInspectionStateChanged = ^{
+          if( NCViewerView *const me = weak_self ) {
+              if( me->m_OnArchiveStateChanged )
+                  me->m_OnArchiveStateChanged();
+          }
         };
         [self addFillingSubview:view];
         m_View = view;
@@ -934,6 +943,27 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         [archive_view setFilterQuery:_query];
         return archive_view.filteredMatchCount;
     }
+    return 0;
+}
+
+- (bool)isArchiveLoading
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.isLoading;
+    return false;
+}
+
+- (nc::vfs::ArchiveInspectionStatus)archiveInspectionStatus
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.status;
+    return nc::vfs::ArchiveInspectionStatus::NotAnArchive;
+}
+
+- (size_t)archiveFilteredMatchCount
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.filteredMatchCount;
     return 0;
 }
 

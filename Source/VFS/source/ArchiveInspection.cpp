@@ -19,6 +19,7 @@
 #include <cstring>
 #include <libarchive/archive.h>
 #include <libarchive/archive_entry.h>
+#include <limits>
 #include <memory_resource>
 #include <optional>
 #include <sys/stat.h>
@@ -28,7 +29,37 @@ namespace {
 namespace archive_inspection_detail {
 
 constexpr std::chrono::seconds kRarHelperInspectTimeout{15};
-constexpr size_t kInspectionReadBufferSize = size_t{65536} * size_t{4};
+constexpr size_t kInspectionReadBufferSize = 32768;
+
+enum class NormalizePathStatus : uint8_t {
+    Ok = 0,
+    Empty,
+    LimitExceeded
+};
+
+struct NormalizedPathResult {
+    NormalizePathStatus status = NormalizePathStatus::Empty;
+    std::string path;
+};
+
+size_t MaxRawPathBytes(const size_t _max_path_bytes) noexcept
+{
+    if( _max_path_bytes == 0 )
+        return 0;
+    constexpr size_t kRawMultiplier = 4;
+    if( _max_path_bytes > std::numeric_limits<size_t>::max() / kRawMultiplier )
+        return std::numeric_limits<size_t>::max();
+    return _max_path_bytes * kRawMultiplier;
+}
+
+size_t MaxHeadersToScan(const size_t _max_entries) noexcept
+{
+    if( _max_entries == 0 )
+        return 0;
+    if( _max_entries > std::numeric_limits<size_t>::max() / 2 )
+        return std::numeric_limits<size_t>::max();
+    return std::max(_max_entries * 2, size_t{64});
+}
 
 std::string ASCIILower(std::string_view _sv)
 {
@@ -57,11 +88,12 @@ bool IsEncryptedErrorText(std::string_view _msg) noexcept
            ContainsCaseInsensitive(_msg, "password");
 }
 
-std::string NormalizeEntryPath(std::string_view _raw)
+NormalizedPathResult NormalizeEntryPath(const std::string_view _raw, const size_t _max_bytes, const size_t _max_depth)
 {
-    std::string normalized;
-    normalized.reserve(_raw.size());
+    NormalizedPathResult out;
+    out.path.reserve(_max_bytes > 0 ? std::min(_raw.size(), _max_bytes) : _raw.size());
 
+    size_t depth = 0;
     size_t pos = 0;
     while( pos < _raw.size() ) {
         while( pos < _raw.size() && _raw[pos] == '/' )
@@ -76,11 +108,25 @@ std::string NormalizeEntryPath(std::string_view _raw)
 
         if( component.empty() || component == "." || component == ".." )
             continue;
-        if( !normalized.empty() )
-            normalized.push_back('/');
-        normalized.append(component);
+        if( _max_depth > 0 && depth >= _max_depth ) {
+            out.status = NormalizePathStatus::LimitExceeded;
+            out.path.clear();
+            return out;
+        }
+        const size_t sep_len = out.path.empty() ? 0 : 1;
+        if( _max_bytes > 0 &&
+            (component.size() > _max_bytes || (out.path.size() + sep_len) > (_max_bytes - component.size())) ) {
+            out.status = NormalizePathStatus::LimitExceeded;
+            out.path.clear();
+            return out;
+        }
+        if( !out.path.empty() )
+            out.path.push_back('/');
+        out.path.append(component);
+        ++depth;
     }
-    return normalized;
+    out.status = out.path.empty() ? NormalizePathStatus::Empty : NormalizePathStatus::Ok;
+    return out;
 }
 
 void AppendDecodedUTF8(const std::span<const std::byte> _bytes, const CFStringEncoding _encoding, std::pmr::string &_to)
@@ -229,31 +275,62 @@ bool IsRecognizedContainerFormat(const int _format_code) noexcept
 struct InspectionMediator {
     VFSFilePtr file;
     VFSCancelChecker cancel_checker;
+    uint64_t max_decompressed_bytes = 0;
+    uint64_t max_read_bytes = 0;
+    uint64_t total_bytes_read = 0;
     bool cancelled = false;
+    bool budget_exceeded = false;
     std::unique_ptr<char[]> buf{new char[kInspectionReadBufferSize]};
 
-    static la_ssize_t ReadCallback(struct ::archive * /*_arc*/, void *_client_data, const void **_buff)
+    [[nodiscard]] bool CheckBudget(struct ::archive *_arc) noexcept
+    {
+        if( max_read_bytes > 0 && total_bytes_read > max_read_bytes ) {
+            budget_exceeded = true;
+            return false;
+        }
+        if( max_decompressed_bytes > 0 && _arc != nullptr ) {
+            const int filter_count = archive_filter_count(_arc);
+            const int filter_code = filter_count > 0 ? archive_filter_code(_arc, 0) : ARCHIVE_FILTER_NONE;
+            if( filter_code != ARCHIVE_FILTER_NONE ) {
+                const la_int64_t decompressed = archive_filter_bytes(_arc, 0);
+                if( decompressed > 0 && static_cast<uint64_t>(decompressed) > max_decompressed_bytes ) {
+                    budget_exceeded = true;
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static la_ssize_t ReadCallback(struct ::archive *_arc, void *_client_data, const void **_buff)
     {
         auto *self = static_cast<InspectionMediator *>(_client_data);
         if( self->cancel_checker && self->cancel_checker() ) {
             self->cancelled = true;
             return ARCHIVE_FATAL;
         }
+        if( !self->CheckBudget(_arc) )
+            return ARCHIVE_FATAL;
         *_buff = self->buf.get();
         const std::expected<size_t, Error> res = self->file->Read(self->buf.get(), kInspectionReadBufferSize);
         if( !res )
+            return ARCHIVE_FATAL;
+        self->total_bytes_read += *res;
+        if( !self->CheckBudget(_arc) )
             return ARCHIVE_FATAL;
         return static_cast<la_ssize_t>(*res);
     }
 
     static la_int64_t
-    SeekCallback(struct ::archive * /*_arc*/, void *_client_data, const la_int64_t _offset, const int _whence)
+    SeekCallback(struct ::archive *_arc, void *_client_data, const la_int64_t _offset, const int _whence)
     {
         auto *self = static_cast<InspectionMediator *>(_client_data);
         if( self->cancel_checker && self->cancel_checker() ) {
             self->cancelled = true;
             return ARCHIVE_FATAL;
         }
+        if( !self->CheckBudget(_arc) )
+            return ARCHIVE_FATAL;
         const std::expected<uint64_t, Error> res = self->file->Seek(static_cast<off_t>(_offset), _whence);
         if( !res )
             return ARCHIVE_FATAL;
@@ -379,14 +456,32 @@ std::optional<ArchiveInspectionResult> TryInspectWithRarHelper(const VFSHostPtr 
     result.status = ArchiveInspectionStatus::Ok;
     result.entries.reserve(std::min(listing->entries.size(), _options.max_entries));
 
+    const size_t max_raw_path_bytes = MaxRawPathBytes(_options.max_path_bytes);
+    const size_t max_headers = MaxHeadersToScan(_options.max_entries);
+    size_t headers_seen = 0;
+
     for( const rar::Entry &src : listing->entries ) {
         if( _cancel_checker && _cancel_checker() ) {
             result.status = ArchiveInspectionStatus::Cancelled;
             result.entries.clear();
             return result;
         }
-        std::string norm_path = NormalizeEntryPath(src.name);
-        if( norm_path.empty() )
+        if( max_headers > 0 && headers_seen >= max_headers ) {
+            result.truncated = true;
+            break;
+        }
+        ++headers_seen;
+
+        if( max_raw_path_bytes > 0 && src.name.size() > max_raw_path_bytes ) {
+            result.truncated = true;
+            continue;
+        }
+        NormalizedPathResult norm = NormalizeEntryPath(src.name, _options.max_path_bytes, _options.max_path_depth);
+        if( norm.status == NormalizePathStatus::LimitExceeded ) {
+            result.truncated = true;
+            continue;
+        }
+        if( norm.status != NormalizePathStatus::Ok )
             continue;
 
         if( src.encrypted )
@@ -398,13 +493,13 @@ std::optional<ArchiveInspectionResult> TryInspectWithRarHelper(const VFSHostPtr 
         }
 
         ArchiveInspectionEntry entry;
-        entry.path = std::move(norm_path);
+        entry.path = std::move(norm.path);
         entry.uncompressed_size = src.dir ? 0 : src.size;
         entry.mtime = src.mtime;
         entry.is_dir = src.dir;
         entry.is_symlink = src.IsLink();
         entry.is_encrypted = src.encrypted;
-        if( src.link_target )
+        if( src.link_target && (_options.max_path_bytes == 0 || src.link_target->size() <= _options.max_path_bytes) )
             entry.symlink_target = *src.link_target;
 
         if( entry.is_dir )
@@ -421,6 +516,7 @@ std::optional<ArchiveInspectionResult> TryInspectWithRarHelper(const VFSHostPtr 
 
 ArchiveInspectionResult InspectRawSingleStream(const VFSFilePtr &_file,
                                                const std::string_view _path_hint,
+                                               const ArchiveInspectionOptions &_options,
                                                const VFSCancelChecker &_cancel_checker,
                                                const uint64_t _compressed_size,
                                                const time_t _archive_mtime)
@@ -449,12 +545,19 @@ ArchiveInspectionResult InspectRawSingleStream(const VFSFilePtr &_file,
     InspectionMediator mediator;
     mediator.file = _file;
     mediator.cancel_checker = _cancel_checker;
+    mediator.max_decompressed_bytes = _options.max_decompressed_bytes;
+    mediator.max_read_bytes = _options.max_read_bytes;
     archive_read_set_callback_data(arc, &mediator);
     archive_read_set_read_callback(arc, InspectionMediator::ReadCallback);
 
     if( archive_read_open1(arc) != ARCHIVE_OK ) {
         if( mediator.cancelled || (_cancel_checker && _cancel_checker()) ) {
             result.status = ArchiveInspectionStatus::Cancelled;
+            return result;
+        }
+        if( mediator.budget_exceeded ) {
+            result.status = ArchiveInspectionStatus::Error;
+            result.error_detail = "Archive exceeded inspection decompression limit";
             return result;
         }
         result.status = ArchiveInspectionStatus::NotAnArchive;
@@ -465,6 +568,11 @@ ArchiveInspectionResult InspectRawSingleStream(const VFSFilePtr &_file,
     const int ret = archive_read_next_header(arc, &aentry);
     if( mediator.cancelled || (_cancel_checker && _cancel_checker()) ) {
         result.status = ArchiveInspectionStatus::Cancelled;
+        return result;
+    }
+    if( mediator.budget_exceeded ) {
+        result.status = ArchiveInspectionStatus::Error;
+        result.error_detail = "Archive exceeded inspection decompression limit";
         return result;
     }
 
@@ -514,6 +622,23 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         return result;
     }
 
+    const VFSHostPtr file_host = _file->Host();
+    const bool is_remote_host = file_host && !file_host->IsNativeFS() && file_host != VFSHost::DummyHost();
+    const auto should_defer = [&] {
+        if( _options.force_scan )
+            return false;
+        if( is_remote_host && result.compressed_size > _options.remote_auto_scan_limit )
+            return true;
+        if( result.is_streaming_format && result.compressed_size > _options.streaming_auto_scan_limit )
+            return true;
+        return false;
+    };
+
+    if( result.compressed_size > 0 && should_defer() ) {
+        result.status = ArchiveInspectionStatus::DeferredLargeArchive;
+        return result;
+    }
+
     bool opened_here = false;
     if( !_file->IsOpened() ) {
         const auto open_rc = _file->Open(VFSFlags::OF_Read, _cancel_checker);
@@ -538,8 +663,7 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         return result;
     }
 
-    if( !_options.force_scan && result.is_streaming_format &&
-        result.compressed_size > _options.streaming_auto_scan_limit ) {
+    if( should_defer() ) {
         result.status = ArchiveInspectionStatus::DeferredLargeArchive;
         return result;
     }
@@ -561,6 +685,8 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         InspectionMediator mediator;
         mediator.file = _file;
         mediator.cancel_checker = _cancel_checker;
+        mediator.max_decompressed_bytes = _options.max_decompressed_bytes;
+        mediator.max_read_bytes = _options.max_read_bytes;
         archive_read_set_callback_data(arc, &mediator);
         archive_read_set_read_callback(arc, InspectionMediator::ReadCallback);
         if( _file->GetReadParadigm() >= VFSFile::ReadParadigm::Random )
@@ -569,6 +695,11 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         const int open_res = archive_read_open1(arc);
         if( mediator.cancelled || (_cancel_checker && _cancel_checker()) ) {
             result.status = ArchiveInspectionStatus::Cancelled;
+            return result;
+        }
+        if( mediator.budget_exceeded ) {
+            result.status = ArchiveInspectionStatus::Error;
+            result.error_detail = "Archive exceeded inspection decompression limit";
             return result;
         }
 
@@ -595,6 +726,10 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
             std::pmr::string decoded_path{&alloc};
             std::pmr::string decoded_link{&alloc};
 
+            const size_t max_raw_path_bytes = MaxRawPathBytes(_options.max_path_bytes);
+            const size_t max_headers = MaxHeadersToScan(_options.max_entries);
+            size_t headers_seen = 0;
+
             struct ::archive_entry *aentry = nullptr;
             int ret = ARCHIVE_OK;
             while( (ret = archive_read_next_header(arc, &aentry)) == ARCHIVE_OK ) {
@@ -603,16 +738,71 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
                     result.entries.clear();
                     return result;
                 }
+                if( max_headers > 0 && headers_seen >= max_headers ) {
+                    result.truncated = true;
+                    break;
+                }
+                ++headers_seen;
 
                 const struct stat *st = archive_entry_stat(aentry);
-                const char *raw_path = archive_entry_pathname(aentry);
-                if( st == nullptr || raw_path == nullptr || raw_path[0] == '\0' )
-                    continue;
+                const bool is_dir = (st != nullptr) && ((st->st_mode & S_IFMT) == S_IFDIR);
+                const uint64_t entry_uncompressed_size =
+                    (st != nullptr && !is_dir && st->st_size > 0) ? static_cast<uint64_t>(st->st_size) : 0;
 
-                DecodeEntryPathname(raw_path, detected_encoding, decoded_path);
-                std::string norm_path = NormalizeEntryPath(decoded_path);
-                if( norm_path.empty() )
+                const auto exceeds_scan_budget = [&] {
+                    const int cur_flt_count = archive_filter_count(arc);
+                    const int cur_flt_code = cur_flt_count > 0 ? archive_filter_code(arc, 0) : ARCHIVE_FILTER_NONE;
+                    if( cur_flt_code != ARCHIVE_FILTER_NONE && _options.max_decompressed_bytes > 0 ) {
+                        const la_int64_t decompressed_raw = archive_filter_bytes(arc, 0);
+                        const uint64_t decompressed_so_far =
+                            decompressed_raw > 0 ? static_cast<uint64_t>(decompressed_raw) : 0;
+                        if( decompressed_so_far >= _options.max_decompressed_bytes ||
+                            entry_uncompressed_size > (_options.max_decompressed_bytes - decompressed_so_far) ) {
+                            return true;
+                        }
+                    }
+                    else if( _file->GetReadParadigm() < VFSFile::ReadParadigm::Random && _options.max_read_bytes > 0 ) {
+                        if( mediator.total_bytes_read >= _options.max_read_bytes ||
+                            entry_uncompressed_size > (_options.max_read_bytes - mediator.total_bytes_read) ) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
+                const char *raw_path = archive_entry_pathname(aentry);
+                if( st == nullptr || raw_path == nullptr || raw_path[0] == '\0' ) {
+                    if( exceeds_scan_budget() ) {
+                        result.truncated = true;
+                        break;
+                    }
                     continue;
+                }
+
+                const std::string_view raw_path_sv{raw_path};
+                if( max_raw_path_bytes > 0 && raw_path_sv.size() > max_raw_path_bytes ) {
+                    result.truncated = true;
+                    if( exceeds_scan_budget() )
+                        break;
+                    continue;
+                }
+
+                DecodeEntryPathname(raw_path_sv, detected_encoding, decoded_path);
+                NormalizedPathResult norm =
+                    NormalizeEntryPath(decoded_path, _options.max_path_bytes, _options.max_path_depth);
+                if( norm.status == NormalizePathStatus::LimitExceeded ) {
+                    result.truncated = true;
+                    if( exceeds_scan_budget() )
+                        break;
+                    continue;
+                }
+                if( norm.status != NormalizePathStatus::Ok ) {
+                    if( exceeds_scan_budget() ) {
+                        result.truncated = true;
+                        break;
+                    }
+                    continue;
+                }
 
                 const bool entry_encrypted =
                     archive_entry_is_data_encrypted(aentry) > 0 || archive_entry_is_metadata_encrypted(aentry) > 0;
@@ -624,15 +814,14 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
                     break;
                 }
 
-                const bool is_dir = (st->st_mode & S_IFMT) == S_IFDIR;
                 const bool is_symlink = (st->st_mode & S_IFMT) == S_IFLNK;
 
                 ArchiveInspectionEntry entry;
-                entry.path = std::move(norm_path);
+                entry.path = std::move(norm.path);
                 entry.is_dir = is_dir;
                 entry.is_symlink = is_symlink;
                 entry.is_encrypted = entry_encrypted;
-                entry.uncompressed_size = (!is_dir && st->st_size > 0) ? static_cast<uint64_t>(st->st_size) : 0;
+                entry.uncompressed_size = entry_uncompressed_size;
 
                 if( archive_entry_mtime_is_set(aentry) != 0 && st->st_mtimespec.tv_sec != 0 )
                     entry.mtime = st->st_mtimespec.tv_sec;
@@ -640,8 +829,12 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
                 if( is_symlink ) {
                     if( const char *raw_link = archive_entry_symlink(aentry);
                         raw_link != nullptr && raw_link[0] != '\0' ) {
-                        DecodeEntryPathname(raw_link, detected_encoding, decoded_link);
-                        entry.symlink_target.assign(decoded_link.data(), decoded_link.size());
+                        const std::string_view raw_link_sv{raw_link};
+                        if( max_raw_path_bytes == 0 || raw_link_sv.size() <= max_raw_path_bytes ) {
+                            DecodeEntryPathname(raw_link_sv, detected_encoding, decoded_link);
+                            if( _options.max_path_bytes == 0 || decoded_link.size() <= _options.max_path_bytes )
+                                entry.symlink_target.assign(decoded_link.data(), decoded_link.size());
+                        }
                     }
                 }
 
@@ -653,6 +846,13 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
                     result.uncompressed_size += entry.uncompressed_size;
                 }
                 result.entries.push_back(std::move(entry));
+
+                // Stop before calling archive_read_next_header again if skipping this entry's
+                // payload would exceed the decompression or sequential-read budget.
+                if( exceeds_scan_budget() ) {
+                    result.truncated = true;
+                    break;
+                }
             }
 
             if( mediator.cancelled || (_cancel_checker && _cancel_checker()) ) {
@@ -665,6 +865,17 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
             const int flt_count = archive_filter_count(arc);
             const int flt_code = flt_count > 0 ? archive_filter_code(arc, 0) : ARCHIVE_FILTER_NONE;
             result.format_name = FormatDisplayName(fmt_code, flt_code, _path_hint);
+
+            if( mediator.budget_exceeded ) {
+                if( !result.entries.empty() ) {
+                    result.truncated = true;
+                    result.status = ArchiveInspectionStatus::Ok;
+                    return result;
+                }
+                result.status = ArchiveInspectionStatus::Error;
+                result.error_detail = "Archive exceeded inspection decompression limit";
+                return result;
+            }
 
             const char *err_str = archive_error_string(arc);
             const bool err_indicates_encrypted = (err_str != nullptr && IsEncryptedErrorText(err_str));
@@ -709,7 +920,8 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
     }
 
     if( try_raw_fallback ) {
-        return InspectRawSingleStream(_file, _path_hint, _cancel_checker, result.compressed_size, result.archive_mtime);
+        return InspectRawSingleStream(
+            _file, _path_hint, _options, _cancel_checker, result.compressed_size, result.archive_mtime);
     }
 
     result.status = ArchiveInspectionStatus::NotAnArchive;

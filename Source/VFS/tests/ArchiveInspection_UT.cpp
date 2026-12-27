@@ -5,6 +5,7 @@
 #include <VFS/ArchiveInspection.h>
 #include <VFS/Native.h>
 #include <VFS/VFSGenericMemReadOnlyFile.h>
+#include <VFS/VFSSeqToRandomWrapper.h>
 #include <libarchive/archive.h>
 #include <libarchive/archive_entry.h>
 #include <cstdint>
@@ -123,6 +124,64 @@ static std::shared_ptr<GenericMemReadOnlyFile> MakeMemFile(const char *_path, co
     REQUIRE(file->Open(VFSFlags::OF_Read));
     return file;
 }
+
+class FakeRemoteHost final : public nc::vfs::Host
+{
+public:
+    FakeRemoteHost() : nc::vfs::Host("", nullptr, "fake-remote") {}
+    bool IsNativeFS() const noexcept override { return false; }
+};
+
+class SequentialMemFile final : public VFSFile
+{
+public:
+    SequentialMemFile(std::string_view _path, const VFSHostPtr &_host, std::vector<uint8_t> _data)
+        : VFSFile(_path, _host), m_Data(std::move(_data))
+    {
+    }
+
+    std::expected<void, nc::Error> Open(unsigned long /*_open_flags*/,
+                                        const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        m_Opened = true;
+        m_Pos = 0;
+        return {};
+    }
+
+    bool IsOpened() const override { return m_Opened; }
+
+    [[nodiscard]] std::expected<void, nc::Error> Close() override
+    {
+        m_Opened = false;
+        return {};
+    }
+
+    ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
+
+    std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
+
+    std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
+
+    bool Eof() const override { return m_Pos >= m_Data.size(); }
+
+    std::expected<size_t, nc::Error> Read(void *_buf, size_t _size) override
+    {
+        if( !m_Opened )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        const size_t avail = (m_Pos < m_Data.size()) ? (m_Data.size() - m_Pos) : 0;
+        const size_t to_read = std::min(_size, avail);
+        if( to_read > 0 ) {
+            std::memcpy(_buf, m_Data.data() + m_Pos, to_read);
+            m_Pos += to_read;
+        }
+        return to_read;
+    }
+
+private:
+    std::vector<uint8_t> m_Data;
+    size_t m_Pos = 0;
+    bool m_Opened = false;
+};
 
 TEST_CASE(PREFIX "Inspects ZIP entries, Unicode names, sizes, and timestamps")
 {
@@ -314,6 +373,98 @@ TEST_CASE(PREFIX "Helper predicates classify streaming paths and labels")
     CHECK(GuessArchiveFormatLabel("/a/b.tar.gz") == "TAR · GZIP");
     CHECK(GuessArchiveFormatLabel("/a/b.7z") == "7-Zip");
     CHECK(GuessArchiveFormatLabel("/a/b.zip") == "ZIP");
+}
+
+TEST_CASE(PREFIX "Enforces path depth and path length limits during inspection")
+{
+    std::string deep_path;
+    for( int i = 0; i < 16; ++i ) {
+        if( !deep_path.empty() )
+            deep_path.push_back('/');
+        deep_path += "d" + std::to_string(i);
+    }
+    deep_path += "/deep.txt";
+
+    const auto bytes = BuildArchiveBytes({
+        {.path = deep_path, .content = "too deep"},
+        {.path = std::string(120, 'x') + ".txt", .content = "too long"},
+        {.path = "ok.txt", .content = "valid"},
+    });
+    const auto file = MakeMemFile("/test/limits.zip", bytes);
+
+    ArchiveInspectionOptions opts;
+    opts.max_path_depth = 6;
+    opts.max_path_bytes = 64;
+    const auto res = InspectArchiveFile(file, "/test/limits.zip", opts);
+
+    CHECK(res.status == ArchiveInspectionStatus::Ok);
+    CHECK(res.truncated);
+    REQUIRE(res.entries.size() == 1);
+    CHECK(res.entries[0].path == "ok.txt");
+}
+
+TEST_CASE(PREFIX "Enforces remote auto-scan limit through VFSSeqToRandomROWrapperFile")
+{
+    const auto bytes = BuildArchiveBytes({
+        {.path = "remote/readme.txt", .content = std::string(2048, 'R')},
+    });
+    REQUIRE(bytes.size() > 64);
+
+    const auto remote_host = std::make_shared<FakeRemoteHost>();
+    const auto seq_file = std::make_shared<SequentialMemFile>("/remote/archive.zip", remote_host, bytes);
+    const auto wrapper = std::make_shared<VFSSeqToRandomROWrapperFile>(seq_file);
+    REQUIRE(wrapper->Open(VFSFlags::OF_Read, nullptr));
+
+    ArchiveInspectionOptions opts;
+    opts.remote_auto_scan_limit = 64;
+    opts.force_scan = false;
+
+    const auto deferred = InspectArchiveFile(wrapper->Share(), "/remote/archive.zip", opts);
+    CHECK(deferred.status == ArchiveInspectionStatus::DeferredLargeArchive);
+    CHECK(deferred.entries.empty());
+
+    opts.force_scan = true;
+    const auto forced = InspectArchiveFile(wrapper->Share(), "/remote/archive.zip", opts);
+    CHECK(forced.status == ArchiveInspectionStatus::Ok);
+    CHECK(forced.file_count == 1);
+    REQUIRE(forced.entries.size() == 1);
+    CHECK(forced.entries[0].path == "remote/readme.txt");
+}
+
+TEST_CASE(PREFIX "Bounds decompression work on streaming archives even when compressed size is tiny")
+{
+    const auto bytes = BuildArchiveBytes(
+        {
+            {.path = "first.txt", .content = "hi"},
+            {.path = "zeros.bin", .content = std::string(256ULL * 1024ULL, '\0')},
+            {.path = "after_zeros.txt", .content = "later"},
+        },
+        true);
+    // Compressed size is well below streaming_auto_scan_limit, proving compressed size alone does not bound work.
+    REQUIRE(bytes.size() < 4096);
+
+    const auto file = MakeMemFile("/test/bomb.tar.gz", bytes);
+
+    ArchiveInspectionOptions tight_opts;
+    tight_opts.streaming_auto_scan_limit = 50ULL * 1024ULL * 1024ULL;
+    tight_opts.max_decompressed_bytes = 64ULL * 1024ULL;
+    const auto bounded = InspectArchiveFile(file, "/test/bomb.tar.gz", tight_opts);
+
+    CHECK(bounded.status == ArchiveInspectionStatus::Ok);
+    CHECK(bounded.truncated);
+    REQUIRE(bounded.entries.size() == 2);
+    CHECK(bounded.entries[0].path == "first.txt");
+    CHECK(bounded.entries[1].path == "zeros.bin");
+
+    ArchiveInspectionOptions generous_opts;
+    generous_opts.streaming_auto_scan_limit = 50ULL * 1024ULL * 1024ULL;
+    generous_opts.max_decompressed_bytes = 1ULL * 1024ULL * 1024ULL;
+    const auto full = InspectArchiveFile(file, "/test/bomb.tar.gz", generous_opts);
+
+    CHECK(full.status == ArchiveInspectionStatus::Ok);
+    CHECK_FALSE(full.truncated);
+    REQUIRE(full.entries.size() == 3);
+    CHECK(full.entries[2].path == "after_zeros.txt");
 }
 
 } // namespace ArchiveInspectionTest

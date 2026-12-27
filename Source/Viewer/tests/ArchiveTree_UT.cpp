@@ -119,4 +119,66 @@ TEST_CASE(PREFIX "FilterArchiveTree matches case-insensitively and preserves anc
     CHECK(matched_dir.has_encrypted_entries);
 }
 
+TEST_CASE(PREFIX "Enforces max_depth, max_path_bytes, and max_nodes limits")
+{
+    using nc::viewer::ArchiveTreeLimits;
+
+    SECTION("Rejects entries exceeding max_depth while keeping valid entries")
+    {
+        std::string deep_path;
+        for( int i = 0; i < 20; ++i ) {
+            if( !deep_path.empty() )
+                deep_path.push_back('/');
+            deep_path += "d" + std::to_string(i);
+        }
+        deep_path += "/leaf.txt";
+
+        const std::vector<ArchiveInspectionEntry> entries{
+            {.path = deep_path, .uncompressed_size = 100},
+            {.path = "ok/sub/file.txt", .uncompressed_size = 25},
+        };
+        const ArchiveTreeLimits limits{.max_nodes = 100, .max_depth = 8, .max_path_bytes = 4096};
+        const auto tree = BuildArchiveTree(entries, limits);
+        CHECK(tree.truncated);
+        CHECK(tree.total_files == 1);
+        CHECK(tree.total_dirs == 2);
+        CHECK(tree.total_uncompressed_size == 25);
+
+        const auto filtered = FilterArchiveTree(tree, "file");
+        CHECK(filtered.truncated);
+        CHECK(filtered.total_files == 1);
+    }
+
+    SECTION("Rejects entries exceeding max_path_bytes")
+    {
+        const std::vector<ArchiveInspectionEntry> entries{
+            {.path = std::string(120, 'a') + ".txt", .uncompressed_size = 50},
+            {.path = "short.txt", .uncompressed_size = 10},
+        };
+        const ArchiveTreeLimits limits{.max_nodes = 100, .max_depth = 64, .max_path_bytes = 64};
+        const auto tree = BuildArchiveTree(entries, limits);
+        CHECK(tree.truncated);
+        CHECK(tree.total_files == 1);
+        CHECK(tree.total_dirs == 0);
+        CHECK(tree.total_uncompressed_size == 10);
+    }
+
+    SECTION("Bounds total allocated tree nodes across nested directories")
+    {
+        std::vector<ArchiveInspectionEntry> entries;
+        entries.reserve(20);
+        for( int i = 0; i < 20; ++i ) {
+            const std::string p = "branch" + std::to_string(i) + "/a/b/c/d/file.txt";
+            entries.push_back({.path = p, .uncompressed_size = 1});
+        }
+        // Each entry requires 6 new nodes (5 dirs + 1 file); max_nodes = 15 allows at most 2 full entries (12 nodes).
+        const ArchiveTreeLimits limits{.max_nodes = 15, .max_depth = 64, .max_path_bytes = 4096};
+        const auto tree = BuildArchiveTree(entries, limits);
+        CHECK(tree.truncated);
+        CHECK((tree.total_files + tree.total_dirs) <= limits.max_nodes);
+        CHECK(tree.total_files == 2);
+        CHECK(tree.total_dirs == 10);
+    }
+}
+
 #undef PREFIX

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Utility/Encodings.h>
+#include <VFS/ArchiveInspection.h>
 #include <VFS/FileWindow.h>
 #include "Modes.h"
 #include "TextModeViewDelegate.h"
@@ -129,6 +130,12 @@ class SettingsStorage;
 
 // Applies a live substring filter when in Archive mode and returns the number of matching items.
 - (size_t)setArchiveFilterQuery:(NSString *)_query;
+
+// Archive mode inspection state and notification callback for keeping search status synchronized.
+@property(nonatomic, copy) void (^onArchiveStateChanged)(void);
+@property(nonatomic, readonly) bool isArchiveLoading;
+@property(nonatomic, readonly) nc::vfs::ArchiveInspectionStatus archiveInspectionStatus;
+@property(nonatomic, readonly) size_t archiveFilteredMatchCount;
 
 /** If set, NCViewerView will try to redirect performKeyEquivalent: to this responder. */
 @property(nonatomic, weak) NSResponder *hotkeyDelegate;

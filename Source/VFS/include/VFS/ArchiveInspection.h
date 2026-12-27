@@ -49,8 +49,12 @@ struct ArchiveInspectionResult {
 
 struct ArchiveInspectionOptions {
     size_t max_entries = 10'000;
+    size_t max_path_bytes = 4'096;
+    size_t max_path_depth = 64;
     uint64_t streaming_auto_scan_limit = 50ULL * 1024ULL * 1024ULL;
     uint64_t remote_auto_scan_limit = 16ULL * 1024ULL * 1024ULL;
+    uint64_t max_decompressed_bytes = 256ULL * 1024ULL * 1024ULL;
+    uint64_t max_read_bytes = 256ULL * 1024ULL * 1024ULL;
     bool force_scan = false;
 };
 

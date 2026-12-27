@@ -231,6 +231,7 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     const nc::viewer::Theme *m_Theme;
     std::shared_ptr<nc::vfs::FileWindow> m_File;
     void (^m_OnRequestModeSwitch)(nc::viewer::ViewMode);
+    void (^m_OnInspectionStateChanged)(void);
 
     std::shared_ptr<std::atomic_ullong> m_Ticket;
     std::shared_ptr<std::atomic_bool> m_Cancelled;
@@ -239,7 +240,7 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     nc::vfs::ArchiveInspectionResult m_Result;
     bool m_IsLoading;
     nc::viewer::ArchiveTree m_FullTree;
-    nc::viewer::ArchiveTree m_ActiveTree;
+    nc::viewer::ArchiveTree m_FilteredTree;
     std::string m_FilterQuery;
     NCArchiveOutlineNode *m_RootOutlineNode;
     std::unordered_map<const nc::viewer::ArchiveTreeNode *, NCArchiveOutlineNode *> m_OutlineNodeMap;
@@ -289,6 +290,7 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 }
 
 @synthesize onRequestModeSwitch = m_OnRequestModeSwitch;
+@synthesize onInspectionStateChanged = m_OnInspectionStateChanged;
 
 - (instancetype)initWithFrame:(NSRect)_frame
                          file:(std::shared_ptr<nc::vfs::FileWindow>)_file
@@ -315,6 +317,8 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 - (void)dealloc
 {
     m_Deallocated = true;
+    m_OnRequestModeSwitch = nil;
+    m_OnInspectionStateChanged = nil;
     [self cancelInspection];
     m_OutlineView.dataSource = nil;
     m_OutlineView.delegate = nil;
@@ -633,9 +637,13 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 {
     using namespace nc::viewer;
     NSString *notice = nil;
-    if( !m_IsLoading && m_Result.status == nc::vfs::ArchiveInspectionStatus::Ok && !m_Result.entries.empty() ) {
+    if( !m_IsLoading && m_Result.status == nc::vfs::ArchiveInspectionStatus::Ok &&
+        (!m_Result.entries.empty() || m_Result.truncated) ) {
         if( m_Result.truncated ) {
-            notice = [NSString stringWithFormat:localizable::ArchiveNoticeTruncatedFormat(), m_Result.entries.size()];
+            const size_t shown = (m_FullTree.root && m_FullTree.truncated)
+                                     ? (m_FullTree.total_files + m_FullTree.total_dirs)
+                                     : m_Result.entries.size();
+            notice = [NSString stringWithFormat:localizable::ArchiveNoticeTruncatedFormat(), shown];
         }
         else if( m_Result.has_encrypted_entries ) {
             notice = localizable::ArchiveNoticeEncryptedEntries();
@@ -723,7 +731,6 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 {
     [self cancelInspection];
     m_File = std::move(_file);
-    m_FilterQuery.clear();
     [self startInspectionWithForceScan:false];
 }
 
@@ -756,6 +763,11 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     m_EncryptedBadge.hidden = !m_Result.has_encrypted_entries;
 }
 
+- (const nc::viewer::ArchiveTree &)activeTree
+{
+    return m_FilterQuery.empty() ? m_FullTree : m_FilteredTree;
+}
+
 - (void)startInspectionWithForceScan:(const bool)_force_scan
 {
     using namespace nc::viewer;
@@ -763,7 +775,7 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 
     m_Result = nc::vfs::ArchiveInspectionResult{};
     m_FullTree = ArchiveTree{};
-    m_ActiveTree = ArchiveTree{};
+    m_FilteredTree = ArchiveTree{};
     m_OutlineNodeMap.clear();
     m_RootOutlineNode = nil;
     [m_OutlineView reloadData];
@@ -772,6 +784,8 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
         m_IsLoading = false;
         [self updateHeaderForCurrentFile];
         [self updateUIForResult];
+        if( m_OnInspectionStateChanged )
+            m_OnInspectionStateChanged();
         return;
     }
 
@@ -789,6 +803,8 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     m_ScrollView.hidden = true;
     m_StateCardContainer.hidden = true;
     [self updateNoticeStripVisibility];
+    if( m_OnInspectionStateChanged )
+        m_OnInspectionStateChanged();
 
     const uint64_t ticket = m_Ticket->fetch_add(1, std::memory_order_acq_rel) + 1;
     const auto ticket_ref = m_Ticket;
@@ -797,10 +813,11 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 
     nc::vfs::ArchiveInspectionOptions options;
     options.force_scan = _force_scan;
+    const std::string initial_filter = m_FilterQuery;
 
     __weak NCViewerArchiveModeView *const weak_self = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
-                   [weak_self, ticket_ref, cancel_flag, ticket, vfs_file, host, path, options] {
+                   [weak_self, ticket_ref, cancel_flag, ticket, vfs_file, host, path, options, initial_filter] {
                        const auto is_cancelled = [cancel_flag, ticket_ref, ticket] {
                            return cancel_flag->load(std::memory_order_acquire) ||
                                   ticket != ticket_ref->load(std::memory_order_acquire);
@@ -808,7 +825,13 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 
                        nc::vfs::ArchiveInspectionResult res;
                        if( auto wrapper = std::dynamic_pointer_cast<VFSSeqToRandomROWrapperFile>(vfs_file) ) {
-                           res = nc::vfs::InspectArchiveFile(wrapper->Share(), path, options, is_cancelled);
+                           if( auto shared = wrapper->Share() ) {
+                               res = nc::vfs::InspectArchiveFile(shared, path, options, is_cancelled);
+                           }
+                           else {
+                               res.status = nc::vfs::ArchiveInspectionStatus::Error;
+                               res.error_detail = "Archive file handle is closed";
+                           }
                        }
                        else if( host && (host->IsNativeFS() || host != VFSHost::DummyHost()) ) {
                            res = nc::vfs::InspectArchive(host, path, options, is_cancelled);
@@ -820,30 +843,56 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
                        if( is_cancelled() )
                            return;
 
-                       dispatch_to_main_queue([weak_self, ticket_ref, ticket, res = std::move(res)]() mutable {
+                       // Build and pre-filter the archive tree off the main thread.
+                       ArchiveTree full_tree;
+                       if( res.status == nc::vfs::ArchiveInspectionStatus::Ok && !res.entries.empty() ) {
+                           full_tree = BuildArchiveTree(res.entries);
+                           if( full_tree.truncated )
+                               res.truncated = true;
+                       }
+                       if( is_cancelled() )
+                           return;
+
+                       ArchiveTree prefiltered_tree;
+                       if( !initial_filter.empty() && full_tree.root ) {
+                           prefiltered_tree = FilterArchiveTree(full_tree, initial_filter);
+                           if( is_cancelled() )
+                               return;
+                       }
+
+                       dispatch_to_main_queue([weak_self,
+                                               ticket_ref,
+                                               ticket,
+                                               res = std::move(res),
+                                               full_tree = std::move(full_tree),
+                                               initial_filter,
+                                               prefiltered_tree = std::move(prefiltered_tree)]() mutable {
                            NCViewerArchiveModeView *const me = weak_self;
                            if( me == nil || me->m_Deallocated || ticket != ticket_ref->load(std::memory_order_acquire) )
                                return;
                            me->m_IsLoading = false;
                            [me->m_Spinner stopAnimation:nil];
                            me->m_Result = std::move(res);
-                           [me rebuildTreeFromResult];
+                           me->m_FullTree = std::move(full_tree);
+                           if( me->m_FilterQuery.empty() ) {
+                               me->m_FilteredTree = ArchiveTree{};
+                           }
+                           else if( me->m_FilterQuery == initial_filter ) {
+                               me->m_FilteredTree = std::move(prefiltered_tree);
+                           }
+                           else if( me->m_FullTree.root ) {
+                               me->m_FilteredTree = FilterArchiveTree(me->m_FullTree, me->m_FilterQuery);
+                           }
+                           else {
+                               me->m_FilteredTree = ArchiveTree{};
+                           }
+                           [me rebuildOutlineFromActiveTree];
                            [me updateHeaderForCurrentFile];
                            [me updateUIForResult];
+                           if( me->m_OnInspectionStateChanged )
+                               me->m_OnInspectionStateChanged();
                        });
                    });
-}
-
-- (void)rebuildTreeFromResult
-{
-    using namespace nc::viewer;
-    if( m_Result.status == nc::vfs::ArchiveInspectionStatus::Ok && !m_Result.entries.empty() ) {
-        m_FullTree = BuildArchiveTree(m_Result.entries);
-    }
-    else {
-        m_FullTree = ArchiveTree{};
-    }
-    [self applyFilterAndReload];
 }
 
 - (NCArchiveOutlineNode *)buildOutlineWrapperForNode:(const nc::viewer::ArchiveTreeNode *)_node
@@ -860,29 +909,34 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     return wrapper;
 }
 
-- (void)applyFilterAndReload
+- (void)rebuildOutlineFromActiveTree
 {
-    using namespace nc::viewer;
     m_OutlineNodeMap.clear();
     m_RootOutlineNode = nil;
 
-    if( m_FullTree.root ) {
-        m_ActiveTree =
-            m_FilterQuery.empty() ? FilterArchiveTree(m_FullTree, {}) : FilterArchiveTree(m_FullTree, m_FilterQuery);
-        if( m_ActiveTree.root )
-            m_RootOutlineNode = [self buildOutlineWrapperForNode:m_ActiveTree.root.get()];
-    }
-    else {
-        m_ActiveTree = ArchiveTree{};
-    }
+    const nc::viewer::ArchiveTree &active = [self activeTree];
+    if( active.root )
+        m_RootOutlineNode = [self buildOutlineWrapperForNode:active.root.get()];
 
     [m_OutlineView reloadData];
     [self reExpandForCurrentState];
 }
 
+- (void)applyFilterAndReload
+{
+    using namespace nc::viewer;
+    if( m_FullTree.root && !m_FilterQuery.empty() )
+        m_FilteredTree = FilterArchiveTree(m_FullTree, m_FilterQuery);
+    else
+        m_FilteredTree = ArchiveTree{};
+
+    [self rebuildOutlineFromActiveTree];
+}
+
 - (void)reExpandForCurrentState
 {
-    if( m_RootOutlineNode == nil || !m_ActiveTree.root )
+    const nc::viewer::ArchiveTree &active = [self activeTree];
+    if( m_RootOutlineNode == nil || !active.root )
         return;
 
     if( !m_FilterQuery.empty() ) {
@@ -891,7 +945,7 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
         return;
     }
 
-    const auto auto_nodes = nc::viewer::ComputeAutoExpandNodes(m_ActiveTree, 2);
+    const auto auto_nodes = nc::viewer::ComputeAutoExpandNodes(active, 2);
     for( const nc::viewer::ArchiveTreeNode *node : auto_nodes ) {
         if( const auto it = m_OutlineNodeMap.find(node); it != m_OutlineNodeMap.end() )
             [m_OutlineView expandItem:it->second];
@@ -962,7 +1016,8 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
                 }
             }
 
-            if( m_Result.entries.empty() ) {
+            if( m_Result.entries.empty() ||
+                (m_FullTree.root && m_FullTree.total_files == 0 && m_FullTree.total_dirs == 0) ) {
                 show_state_card(
                     @"archivebox", localizable::ArchiveStatusEmptyTitle(), localizable::ArchiveStatusEmptyDetail());
                 m_HexButton.hidden = false;
@@ -1049,9 +1104,15 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 
 - (size_t)filteredMatchCount
 {
-    if( !m_ActiveTree.root )
+    const nc::viewer::ArchiveTree &active = [self activeTree];
+    if( !active.root )
         return 0;
-    return m_ActiveTree.total_files + m_ActiveTree.total_dirs;
+    return active.total_files + active.total_dirs;
+}
+
+- (bool)isLoading
+{
+    return m_IsLoading;
 }
 
 - (nc::vfs::ArchiveInspectionStatus)status
