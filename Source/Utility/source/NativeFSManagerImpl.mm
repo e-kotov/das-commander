@@ -729,11 +729,11 @@ bool NativeFSManagerImpl::MatchesDiskIdentity(std::optional<std::string_view> _e
                                               bool _require_uuid) noexcept
 {
     const bool bsd_ok = !_actual_bsd.empty() && (!_expected_bsd || *_expected_bsd == _actual_bsd);
-    const bool uuid_ok = _require_uuid
-                             ? (_expected_uuid.has_value() && !_expected_uuid->empty() && _actual_uuid.has_value() &&
-                                !_actual_uuid->empty() && *_expected_uuid == *_actual_uuid)
-                             : (!_expected_uuid || (!_expected_uuid->empty() && _actual_uuid.has_value() &&
-                                                    *_expected_uuid == *_actual_uuid));
+    const bool uuid_ok =
+        _require_uuid ? (_expected_uuid.has_value() && !_expected_uuid->empty() && _actual_uuid.has_value() &&
+                         !_actual_uuid->empty() && *_expected_uuid == *_actual_uuid)
+                      : (!_expected_uuid ||
+                         (!_expected_uuid->empty() && _actual_uuid.has_value() && *_expected_uuid == *_actual_uuid));
     return bsd_ok && uuid_ok;
 }
 
@@ -941,39 +941,35 @@ void NativeFSManagerImpl::PerformAPFSUnmounting(const Info &_volume,
 
     // Fetch APFS topology off the main thread while retaining the original DADiskRef and volume identity so a
     // replacement volume mounted at the same URL cannot receive the forced unmount.
-    dispatch_to_background([alive = _alive,
-                            unmount_state = _unmount_state,
-                            volume = _volume,
-                            disk,
-                            captured_bsd,
-                            captured_uuid] {
-        if( !alive->load(std::memory_order_acquire) )
-            return;
-        NSDictionary *const apfs_plist = nc::utility::DiskUtility::ListAPFSObjects();
-        if( apfs_plist == nil || !alive->load(std::memory_order_acquire) )
-            return;
-        auto tree = std::make_shared<nc::utility::APFSTree>(apfs_plist);
-        dispatch_to_main_queue(
-            [alive, unmount_state, volume, disk, captured_bsd, captured_uuid, tree = std::move(tree)] {
-                if( !alive->load(std::memory_order_acquire) )
-                    return;
-                const auto mount_url = (__bridge CFURLRef)volume->verbose.url;
-                if( mount_url == nullptr )
-                    return;
-                const auto current_disk = base::CFPtr<DADiskRef>::adopt(
-                    DADiskCreateFromVolumePath(kCFAllocatorDefault, DASessionForMainThread(), mount_url));
-                if( !current_disk )
-                    return;
-                const char *const current_bsd_cstr = DADiskGetBSDName(current_disk.get());
-                const std::string_view current_bsd = current_bsd_cstr != nullptr ? current_bsd_cstr : "";
-                const std::optional<std::string> current_uuid = CopyDiskVolumeUUID(current_disk.get());
-                if( !MatchesDiskIdentity(captured_bsd, current_bsd, captured_uuid, current_uuid, true) )
-                    return;
-                NotifyWillUnmountImpl(unmount_state, volume->mounted_at_path);
-                auto context = std::make_unique<APFSUnmountingContext>(std::move(*tree), volume);
-                DADiskUnmount(disk.get(), kDADiskUnmountOptionForce, APFSUnmountCallback, context.release());
-            });
-    });
+    dispatch_to_background(
+        [alive = _alive, unmount_state = _unmount_state, volume = _volume, disk, captured_bsd, captured_uuid] {
+            if( !alive->load(std::memory_order_acquire) )
+                return;
+            NSDictionary *const apfs_plist = nc::utility::DiskUtility::ListAPFSObjects();
+            if( apfs_plist == nil || !alive->load(std::memory_order_acquire) )
+                return;
+            auto tree = std::make_shared<nc::utility::APFSTree>(apfs_plist);
+            dispatch_to_main_queue(
+                [alive, unmount_state, volume, disk, captured_bsd, captured_uuid, tree = std::move(tree)] {
+                    if( !alive->load(std::memory_order_acquire) )
+                        return;
+                    const auto mount_url = (__bridge CFURLRef)volume->verbose.url;
+                    if( mount_url == nullptr )
+                        return;
+                    const auto current_disk = base::CFPtr<DADiskRef>::adopt(
+                        DADiskCreateFromVolumePath(kCFAllocatorDefault, DASessionForMainThread(), mount_url));
+                    if( !current_disk )
+                        return;
+                    const char *const current_bsd_cstr = DADiskGetBSDName(current_disk.get());
+                    const std::string_view current_bsd = current_bsd_cstr != nullptr ? current_bsd_cstr : "";
+                    const std::optional<std::string> current_uuid = CopyDiskVolumeUUID(current_disk.get());
+                    if( !MatchesDiskIdentity(captured_bsd, current_bsd, captured_uuid, current_uuid, true) )
+                        return;
+                    NotifyWillUnmountImpl(unmount_state, volume->mounted_at_path);
+                    auto context = std::make_unique<APFSUnmountingContext>(std::move(*tree), volume);
+                    DADiskUnmount(disk.get(), kDADiskUnmountOptionForce, APFSUnmountCallback, context.release());
+                });
+        });
 }
 
 static bool VolumeHasTrash(const std::string &_volume_path)

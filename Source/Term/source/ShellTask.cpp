@@ -1010,10 +1010,9 @@ void ShellTask::WriteChildInput(std::string_view _data)
         if( I->state == TaskState::Inactive || I->state == TaskState::Dead )
             return;
         res = I->WriteChildInputLocked(_data, pending_size);
-        const bool should_mark_busy =
-            (res.accepted && (_data.back() == '\n' || _data.back() == '\r')) ||
-            (!res.accepted && res.hard_error && res.written_now > 0 &&
-             ContainsLineEnd(_data.substr(0, res.written_now)));
+        const bool should_mark_busy = (res.accepted && (_data.back() == '\n' || _data.back() == '\r')) ||
+                                      (!res.accepted && res.hard_error && res.written_now > 0 &&
+                                       ContainsLineEnd(_data.substr(0, res.written_now)));
         if( should_mark_busy && I->state == TaskState::Shell ) {
             I->state = TaskState::ProgramInternal;
             state_changed = true;

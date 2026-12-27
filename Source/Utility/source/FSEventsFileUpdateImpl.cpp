@@ -247,8 +247,7 @@ void FSEventsFileUpdateImpl::OnVolumeWillUnmount(const std::string &_on_path)
         });
 }
 
-FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem::path &_path,
-                                                           uint64_t _watch_id) const
+FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem::path &_path, uint64_t _watch_id) const
 {
     dispatch_assert_queue(m_EventsQueue);
     auto cf_path = base::CFPtr<CFStringRef>::adopt(base::CFStringCreateWithUTF8StdString(_path.native()));

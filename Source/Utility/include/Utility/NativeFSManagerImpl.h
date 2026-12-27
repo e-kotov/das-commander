@@ -82,8 +82,7 @@ private:
         Info VolumeFromBSDName_Unlocked(std::string_view _bsd_name) const noexcept;
     };
     static Info VolumeFromPathInState(const std::shared_ptr<VolumeState> &_state, std::string_view _path) noexcept;
-    static void NotifyWillUnmountImpl(const std::shared_ptr<UnmountState> &_unmount_state,
-                                      const std::string &_on_path);
+    static void NotifyWillUnmountImpl(const std::shared_ptr<UnmountState> &_unmount_state, const std::string &_on_path);
     static void PerformUnmounting(const Info &_volume,
                                   const std::shared_ptr<std::atomic_bool> &_alive,
                                   const std::shared_ptr<UnmountState> &_unmount_state);
