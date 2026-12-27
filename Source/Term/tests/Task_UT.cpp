@@ -1,13 +1,18 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 
 #include "Tests.h"
+#include "SingleTask.h"
 #include "Task.h"
 #include <cerrno>
+#include <chrono>
+#include <condition_variable>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -111,6 +116,49 @@ TEST_CASE(PREFIX "WriteOrQueueAll preserves large bracketed pastes and rejects o
 
     close(fds[0]);
     close(fds[1]);
+}
+
+TEST_CASE(PREFIX "SingleTask Launch rejects empty paths and runs shebang-less scripts via /bin/sh")
+{
+    using namespace std::chrono_literals;
+    nc::term::SingleTask invalid_task;
+    CHECK_FALSE(invalid_task.Launch(nullptr, nullptr, 80, 24));
+    CHECK_FALSE(invalid_task.Launch("", nullptr, 80, 24));
+
+    const auto script_path =
+        std::filesystem::temp_directory_path() / ("das_singletask_noshebang_" + std::to_string(getpid()) + ".sh");
+    {
+        std::ofstream out(script_path);
+        REQUIRE(out.is_open());
+        out << "printf 'NO_SHEBANG:%s\\n' \"$1\"\n";
+    }
+    REQUIRE(chmod(script_path.c_str(), 0755) == 0);
+
+    std::mutex mtx;
+    std::condition_variable cv;
+    std::string output;
+    bool died = false;
+
+    nc::term::SingleTask task;
+    task.SetOnChildOutput([&](const void *_d, size_t _sz) {
+        const std::lock_guard lock{mtx};
+        output.append(static_cast<const char *>(_d), _sz);
+        cv.notify_all();
+    });
+    task.SetOnChildDied([&] {
+        const std::lock_guard lock{mtx};
+        died = true;
+        cv.notify_all();
+    });
+
+    const bool launched = task.Launch(script_path.c_str(), "hello", 80, 24);
+    if( launched ) {
+        std::unique_lock lock{mtx};
+        CHECK(cv.wait_for(lock, 5s, [&] { return died && output.contains("NO_SHEBANG:hello"); }));
+    }
+    task.Terminate();
+    std::filesystem::remove(script_path);
+    REQUIRE(launched);
 }
 
 } // namespace TaskTest

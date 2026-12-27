@@ -140,6 +140,7 @@ uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path
     // before AddWatchPath returns.
     bool added = false;
     const auto add_on_events_queue = [&] {
+        uint64_t watch_id = 0;
         {
             const auto lock = std::lock_guard{m_Lock};
             if( const auto existing = m_Watches.find(_path); existing != m_Watches.end() ) {
@@ -147,12 +148,14 @@ uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path
                 added = true;
                 return;
             }
+            watch_id = m_NextWatchId++;
         }
-        const auto stream = CreateEventStream(_path);
+        const auto stream = CreateEventStream(_path, watch_id);
         if( stream == nullptr )
             return;
         Watch watch;
         watch.stream = stream;
+        watch.watch_id = watch_id;
         watch.canonical_path = std::move(canonical_path);
         watch.handlers.emplace(token, std::move(entry));
         watch.stat = snapshot;
@@ -160,7 +163,6 @@ uint64_t FSEventsFileUpdateImpl::AddWatchPath(const std::filesystem::path &_path
 
         const auto lock = std::lock_guard{m_Lock};
         const auto was_empty = m_Watches.empty();
-        watch.watch_id = m_NextWatchId++;
         m_Watches.emplace(_path, std::move(watch));
         added = true;
         if( was_empty && !m_KickstartIsOnline )
@@ -245,7 +247,8 @@ void FSEventsFileUpdateImpl::OnVolumeWillUnmount(const std::string &_on_path)
         });
 }
 
-FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem::path &_path) const
+FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem::path &_path,
+                                                           uint64_t _watch_id) const
 {
     dispatch_assert_queue(m_EventsQueue);
     auto cf_path = base::CFPtr<CFStringRef>::adopt(base::CFStringCreateWithUTF8StdString(_path.native()));
@@ -258,12 +261,12 @@ FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem
         return nullptr;
 
     const auto flags = kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagFileEvents;
-    auto *const weak_holder = new std::weak_ptr<AsyncContext>(m_WeakAsyncContext);
+    auto *const stream_ctx = new StreamCallbackContext{.async_context = m_WeakAsyncContext, .watch_id = _watch_id};
     auto context = FSEventStreamContext{
         .version = 0,
-        .info = weak_holder,
+        .info = stream_ctx,
         .retain = nullptr,
-        .release = [](const void *info) { delete static_cast<const std::weak_ptr<AsyncContext> *>(info); },
+        .release = [](const void *info) { delete static_cast<const StreamCallbackContext *>(info); },
         .copyDescription = nullptr};
 
     FSEventStreamRef stream = FSEventStreamCreate(nullptr,
@@ -274,7 +277,7 @@ FSEventStreamRef FSEventsFileUpdateImpl::CreateEventStream(const std::filesystem
                                                   m_FSEventsLatency,
                                                   flags);
     if( stream == nullptr ) {
-        delete weak_holder;
+        delete stream_ctx;
         Log::Warn("Failed to create a stream for {}", _path);
         return nullptr;
     }
@@ -297,15 +300,32 @@ void FSEventsFileUpdateImpl::DeleteEventStream(FSEventStreamRef _stream)
     FSEventStreamRelease(_stream);
 }
 
-bool FSEventsFileUpdateImpl::ShouldApplyWatchUpdate(uint64_t _expected_watch_id,
-                                                    uint64_t _actual_watch_id,
-                                                    uint64_t _event_gen,
-                                                    uint64_t _last_applied_gen) noexcept
+bool FSEventsFileUpdateImpl::MatchesWatchStream(uint64_t _expected_watch_id,
+                                                uint64_t _actual_watch_id,
+                                                ConstFSEventStreamRef _expected_stream,
+                                                ConstFSEventStreamRef _actual_stream) noexcept
 {
-    return _expected_watch_id == _actual_watch_id && _event_gen > _last_applied_gen;
+    return _expected_watch_id != 0 && _expected_watch_id == _actual_watch_id && _expected_stream != nullptr &&
+           _expected_stream == _actual_stream;
 }
 
-void FSEventsFileUpdateImpl::Callback([[maybe_unused]] ConstFSEventStreamRef _stream_ref,
+FSEventsFileUpdateImpl::WatchUpdateDecision FSEventsFileUpdateImpl::EvaluateWatchUpdate(uint64_t _expected_watch_id,
+                                                                                        uint64_t _actual_watch_id,
+                                                                                        uint64_t _event_gen,
+                                                                                        uint64_t _last_applied_gen,
+                                                                                        uint64_t _last_notified_gen,
+                                                                                        bool _stat_changed,
+                                                                                        bool _always_notify) noexcept
+{
+    if( _expected_watch_id == 0 || _expected_watch_id != _actual_watch_id )
+        return {};
+    const bool advance_snapshot = _event_gen > _last_applied_gen;
+    const bool notify = (_always_notify || _stat_changed) && _event_gen > _last_notified_gen;
+    return {.advance_snapshot = advance_snapshot, .notify = notify};
+}
+
+void FSEventsFileUpdateImpl::Callback(ConstFSEventStreamRef _stream_ref,
+                                      uint64_t _watch_id,
                                       size_t _num,
                                       void *_paths,
                                       [[maybe_unused]] const FSEventStreamEventFlags _flags[],
@@ -325,7 +345,8 @@ void FSEventsFileUpdateImpl::Callback([[maybe_unused]] ConstFSEventStreamRef _st
         matched_watches.reserve(paths.size());
         for( const auto path : paths ) {
             const auto watches_it = m_Watches.find(path);
-            if( watches_it != m_Watches.end() ) {
+            if( watches_it != m_Watches.end() &&
+                MatchesWatchStream(_watch_id, watches_it->second.watch_id, _stream_ref, watches_it->second.stream) ) {
                 auto &watch = watches_it->second;
                 matched_watches.push_back(WatchSnapshot{
                     .path = watches_it->first,
@@ -355,19 +376,29 @@ void FSEventsFileUpdateImpl::Callback([[maybe_unused]] ConstFSEventStreamRef _st
             for( size_t i = 0; i < matched_watches.size(); ++i ) {
                 const auto &target = matched_watches[i];
                 const auto watches_it = ctx->me->m_Watches.find(target.path);
-                if( watches_it == ctx->me->m_Watches.end() ||
-                    !ShouldApplyWatchUpdate(target.watch_id,
-                                            watches_it->second.watch_id,
-                                            target.event_gen,
-                                            watches_it->second.last_applied_gen) )
+                if( watches_it == ctx->me->m_Watches.end() || watches_it->second.watch_id != target.watch_id )
                     continue;
-                Log::Debug("Callback fired for {}", target.path);
-                watches_it->second.last_applied_gen = target.event_gen;
-                watches_it->second.stat = fresh_stats[i];
-                watches_it->second.snapshot_time = now;
-                for( const auto &[_, entry] : watches_it->second.handlers ) {
-                    if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
-                        to_call.push_back(entry);
+                auto &watch = watches_it->second;
+                const bool stat_changed = DidChange(watch.stat, fresh_stats[i]);
+                const auto decision = EvaluateWatchUpdate(target.watch_id,
+                                                          watch.watch_id,
+                                                          target.event_gen,
+                                                          watch.last_applied_gen,
+                                                          watch.last_notified_gen,
+                                                          stat_changed,
+                                                          true);
+                if( decision.advance_snapshot ) {
+                    watch.last_applied_gen = target.event_gen;
+                    watch.stat = fresh_stats[i];
+                    watch.snapshot_time = now;
+                }
+                if( decision.notify ) {
+                    watch.last_notified_gen = target.event_gen;
+                    Log::Debug("Callback fired for {}", target.path);
+                    for( const auto &[_, entry] : watch.handlers ) {
+                        if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
+                            to_call.push_back(entry);
+                    }
                 }
             }
         }
@@ -389,9 +420,9 @@ void FSEventsFileUpdateImpl::CallbackFFI(ConstFSEventStreamRef _stream_ref,
                                          const FSEventStreamEventFlags _flags[],
                                          const FSEventStreamEventId _ids[])
 {
-    const auto &weak_ctx = *static_cast<const std::weak_ptr<AsyncContext> *>(_user_data);
-    if( const auto ctx = weak_ctx.lock() )
-        ctx->me->Callback(_stream_ref, _num, _paths, _flags, _ids);
+    const auto *const stream_ctx = static_cast<const StreamCallbackContext *>(_user_data);
+    if( const auto ctx = stream_ctx->async_context.lock() )
+        ctx->me->Callback(_stream_ref, stream_ctx->watch_id, _num, _paths, _flags, _ids);
 }
 
 void FSEventsFileUpdateImpl::ScheduleScannerKickstart()
@@ -449,19 +480,27 @@ void FSEventsFileUpdateImpl::AcceptScannedStats(const std::vector<WatchSnapshot>
         for( size_t i = 0; i != _targets.size(); ++i ) {
             const auto &target = _targets[i];
             const auto it = m_Watches.find(target.path);
-            if( it == m_Watches.end() ||
-                !ShouldApplyWatchUpdate(
-                    target.watch_id, it->second.watch_id, target.event_gen, it->second.last_applied_gen) )
-                continue; // removed, replaced, or superseded by a newer event/scan
+            if( it == m_Watches.end() || it->second.watch_id != target.watch_id )
+                continue; // removed or replaced
 
-            it->second.last_applied_gen = target.event_gen;
-            const auto changed = DidChange(it->second.stat, _stats[i]);
-            it->second.stat = _stats[i];
-            it->second.snapshot_time = now;
-
-            if( changed ) {
+            auto &watch = it->second;
+            const bool stat_changed = DidChange(watch.stat, _stats[i]);
+            const auto decision = EvaluateWatchUpdate(target.watch_id,
+                                                      watch.watch_id,
+                                                      target.event_gen,
+                                                      watch.last_applied_gen,
+                                                      watch.last_notified_gen,
+                                                      stat_changed,
+                                                      false);
+            if( decision.advance_snapshot ) {
+                watch.last_applied_gen = target.event_gen;
+                watch.stat = _stats[i];
+                watch.snapshot_time = now;
+            }
+            if( decision.notify ) {
+                watch.last_notified_gen = target.event_gen;
                 Log::Debug("Callback fired for {}", target.path);
-                for( const auto &[_, entry] : it->second.handlers ) {
+                for( const auto &[_, entry] : watch.handlers ) {
                     if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
                         to_call.push_back(entry);
                 }

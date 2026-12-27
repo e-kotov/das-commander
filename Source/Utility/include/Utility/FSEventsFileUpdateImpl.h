@@ -26,11 +26,24 @@ public:
 
     void OnVolumeWillUnmount(const std::string &_on_path) override;
 
-    // Exposed for unit testing stale/replaced watch delivery ordering.
-    [[nodiscard]] static bool ShouldApplyWatchUpdate(uint64_t _expected_watch_id,
-                                                     uint64_t _actual_watch_id,
-                                                     uint64_t _event_gen,
-                                                     uint64_t _last_applied_gen) noexcept;
+    struct WatchUpdateDecision {
+        bool advance_snapshot = false;
+        bool notify = false;
+    };
+
+    // Exposed for unit testing stream identity and stale/out-of-order watch delivery.
+    [[nodiscard]] static bool MatchesWatchStream(uint64_t _expected_watch_id,
+                                                 uint64_t _actual_watch_id,
+                                                 ConstFSEventStreamRef _expected_stream,
+                                                 ConstFSEventStreamRef _actual_stream) noexcept;
+
+    [[nodiscard]] static WatchUpdateDecision EvaluateWatchUpdate(uint64_t _expected_watch_id,
+                                                                 uint64_t _actual_watch_id,
+                                                                 uint64_t _event_gen,
+                                                                 uint64_t _last_applied_gen,
+                                                                 uint64_t _last_notified_gen,
+                                                                 bool _stat_changed,
+                                                                 bool _always_notify) noexcept;
 
     using FSEventsFileUpdate::empty_token;
 
@@ -44,6 +57,7 @@ private:
         uint64_t watch_id = 0;
         uint64_t next_event_gen = 1;
         uint64_t last_applied_gen = 0;
+        uint64_t last_notified_gen = 0;
         std::string canonical_path;
         std::optional<struct stat> stat;
         std::chrono::nanoseconds snapshot_time{};
@@ -109,9 +123,14 @@ private:
     static void BackgroundScanner(std::vector<WatchSnapshot> _targets, std::weak_ptr<AsyncContext> _context) noexcept;
     static bool DidChange(const std::optional<struct stat> &_was, const std::optional<struct stat> &_now) noexcept;
 
-    FSEventStreamRef CreateEventStream(const std::filesystem::path &_path) const;
+    struct StreamCallbackContext {
+        std::weak_ptr<AsyncContext> async_context;
+        uint64_t watch_id = 0;
+    };
+    FSEventStreamRef CreateEventStream(const std::filesystem::path &_path, uint64_t _watch_id) const;
     static void DeleteEventStream(FSEventStreamRef _stream);
     void Callback(ConstFSEventStreamRef _stream_ref,
+                  uint64_t _watch_id,
                   size_t _num,
                   void *_paths,
                   const FSEventStreamEventFlags _flags[],

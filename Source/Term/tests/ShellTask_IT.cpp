@@ -1559,6 +1559,60 @@ TEST_CASE(PREFIX "WriteChildInput does not mark shell busy when rejecting an ove
     shell.Terminate();
 }
 
+TEST_CASE(PREFIX "ChDir, Execute, and ExecuteWithFullPath do not wedge state when write queue is full")
+{
+    const TempTestDir dir;
+    const auto sub = dir.directory / "sub";
+    std::filesystem::create_directory(sub);
+
+    ShellTask shell;
+    IsolateShell(shell, dir);
+    shell.SetShellPath("/bin/bash");
+    std::atomic_int external_changes = 0;
+    shell.SetOnStateChange([&](TaskState _state) {
+        if( _state == TaskState::ProgramExternal )
+            ++external_changes;
+    });
+    REQUIRE(shell.Launch(dir.directory));
+    REQUIRE(WaitIdlePromptToSettle(shell));
+
+    const pid_t pid = shell.ShellPID();
+    REQUIRE(pid > 0);
+    REQUIRE(kill(pid, SIGSTOP) == 0);
+    {
+        const auto resume = at_scope_end([pid] { kill(pid, SIGCONT); });
+        REQUIRE(WaitFor(
+            [pid] {
+                proc_bsdinfo info{};
+                constexpr int size = static_cast<int>(sizeof(info));
+                return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size && info.pbi_status == SSTOP;
+            },
+            5s));
+        // Fill pending_write_buf to exactly the 16 MiB cap using newline-free bytes so the shell stays idle.
+        constexpr size_t cap = size_t{16} * 1024 * 1024;
+        shell.WriteChildInput(std::string(cap, 'x'));
+        for( size_t chunk = size_t{1024} * 1024; chunk > 0; chunk /= 2 )
+            shell.WriteChildInput(std::string(chunk, 'x'));
+        REQUIRE(shell.State() == TaskState::Shell);
+        REQUIRE(shell.IsAtIdlePrompt());
+
+        shell.ChDir(sub);
+        CHECK(shell.State() == TaskState::Shell);
+        CHECK(shell.IsAtIdlePrompt());
+
+        shell.Execute("true", nullptr, nullptr);
+        CHECK(shell.State() == TaskState::Shell);
+        CHECK(shell.IsAtIdlePrompt());
+
+        shell.ExecuteWithFullPath("/usr/bin/true", {});
+        CHECK(shell.State() == TaskState::Shell);
+        CHECK(shell.IsAtIdlePrompt());
+
+        CHECK(external_changes == 0);
+    }
+    shell.Terminate();
+}
+
 TEST_CASE(PREFIX "Terminate escalates to SIGKILL when shell ignores SIGTERM")
 {
     ShellTask shell;

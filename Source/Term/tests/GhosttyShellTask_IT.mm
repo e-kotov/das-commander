@@ -357,7 +357,7 @@ TEST_CASE(PREFIX "SingleTask external editor flow preserves output, title, input
             notify();
         });
 
-        task.Launch("/bin/sh", script_path.c_str(), 50, 10);
+        REQUIRE(task.Launch("/bin/sh", script_path.c_str(), 50, 10));
 
         REQUIRE(wait_until(
             10s, [&] { return observed_title == "editor-title" && adapter.ViewportText().contains("READY"); }));

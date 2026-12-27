@@ -152,8 +152,13 @@ void SingleTask::Terminate()
     m_PendingWrite.clear();
 }
 
-void SingleTask::Launch(const char *_full_binary_path, const char *_params, int _sx, int _sy)
+bool SingleTask::Launch(const char *_full_binary_path, const char *_params, int _sx, int _sy)
 {
+    if( _full_binary_path == nullptr || _full_binary_path[0] == '\0' ) {
+        std::cerr << "SingleTask::Launch called with an empty binary path\n";
+        return false;
+    }
+
     m_TermSX = _sx;
     m_TermSY = _sy;
     m_StopRequested.store(false, std::memory_order_release);
@@ -167,7 +172,8 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
     const char *img_name = ImgNameFromPath(_full_binary_path);
     m_TaskBinaryName = img_name;
 
-    // Pre-build argv, envp, and FD-list buffer before fork() so the child performs only async-signal-safe calls.
+    // Pre-build argv, /bin/sh ENOEXEC fallback argv, envp, and FD-list buffer before fork() so the child
+    // performs only async-signal-safe calls.
     const auto env = ChildEnv();
     auto child_env_entries = BuildChildEnvEntries(env, {}, false);
     std::vector<char *> child_envp;
@@ -184,6 +190,16 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
     for( auto &arg : args )
         argvs.push_back(arg.data());
     argvs.push_back(nullptr);
+
+    std::string sh_argv0{"/bin/sh"};
+    std::string sh_script_path{_full_binary_path};
+    std::vector<char *> sh_argvs;
+    sh_argvs.reserve(args.size() + 3);
+    sh_argvs.push_back(sh_argv0.data());
+    sh_argvs.push_back(sh_script_path.data());
+    for( auto &arg : args )
+        sh_argvs.push_back(arg.data());
+    sh_argvs.push_back(nullptr);
 
     const long max_fd = sysconf(_SC_OPEN_MAX);
     const int fd_list_bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nullptr, 0);
@@ -221,19 +237,19 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
     master_fd = posix_openpt(O_RDWR);
     assert(master_fd >= 0);
     if( master_fd < 0 )
-        return;
+        return false;
     if( const int fl = fcntl(master_fd, F_GETFL); fl >= 0 )
         fcntl(master_fd, F_SETFL, fl | O_NONBLOCK);
     fcntl(master_fd, F_SETFD, FD_CLOEXEC);
 
     if( grantpt(master_fd) != 0 || unlockpt(master_fd) != 0 )
-        return;
+        return false;
     const char *const slave_path = ptsname(master_fd);
     if( slave_path == nullptr )
-        return;
+        return false;
     slave_fd = open(slave_path, O_RDWR);
     if( slave_fd < 0 )
-        return;
+        return false;
 
     const bool has_work_dir = !work_dir.empty();
     const char *const work_dir_cstr = work_dir.c_str();
@@ -244,7 +260,7 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
     const pid_t rc = fork();
     if( rc < 0 ) {
         std::cerr << "SingleTask fork() failed with errno " << errno << '\n';
-        return;
+        return false;
     }
     if( rc > 0 ) { // master
         committed = true;
@@ -260,6 +276,7 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
         // TODO: consider using single shared thread here, not a queue (mind maximum running queues
         // issue)
         m_Reader.Run([this] { ReadChildOutput(); });
+        return true;
     }
     else { // slave/child - async-signal-safe calls only (no allocations, libc locks, or exit()).
         SetupTermios(slave_fd);
@@ -286,8 +303,10 @@ void SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
                 close(static_cast<int>(fd));
         }
 
-        // execution of the program
+        // execution of the program (with POSIX execvp-compatible /bin/sh fallback on ENOEXEC)
         execve(_full_binary_path, argvs.data(), child_envp.data());
+        if( errno == ENOEXEC )
+            execve(sh_argv0.c_str(), sh_argvs.data(), child_envp.data());
 
         // we never get here in normal condition
         _exit(1);

@@ -264,6 +264,8 @@ struct ShellTask::Impl {
     void OnCwdSourceCancellation();
     void OnShellDied();
     bool WriteOrQueueStartupBytes(std::string_view _data);
+    // Requires `lock` to be held; acquires `master_write_lock` in the canonical lock order (lock -> master_write_lock).
+    WriteQueueResult WriteChildInputLocked(std::string_view _data, size_t &_pending_size_out);
     void ProcessPwdPrompt(const void *_d, int _sz);
     void DoCalloutOnChildOutput(const void *_d, size_t _sz);
     void DoOnPwdPromptCallout(std::string_view _cwd, bool _changed) const;
@@ -343,6 +345,8 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
     int semaphore_pipe[2] = {-1, -1};
     std::string tcsh_cwd_path;
     std::string tcsh_semaphore_path;
+    bool tcsh_cwd_fifo_created = false;
+    bool tcsh_semaphore_fifo_created = false;
     bool committed = false;
     const auto close_fd = [](int &_fd) noexcept {
         if( _fd >= 0 ) {
@@ -359,9 +363,9 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
         close_fd(cwd_pipe[1]);
         close_fd(semaphore_pipe[0]);
         close_fd(semaphore_pipe[1]);
-        if( !tcsh_cwd_path.empty() )
+        if( tcsh_cwd_fifo_created && !tcsh_cwd_path.empty() )
             unlink(tcsh_cwd_path.c_str());
-        if( !tcsh_semaphore_path.empty() )
+        if( tcsh_semaphore_fifo_created && !tcsh_semaphore_path.empty() )
             unlink(tcsh_semaphore_path.c_str());
     });
 
@@ -437,6 +441,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
             Log::Warn("mkfifo(tcsh_cwd_path.c_str(), 0600) failed");
             throw std::runtime_error("mkfifo(tcsh_cwd_path.c_str(), 0600) failed");
         }
+        tcsh_cwd_fifo_created = true;
 
         const int cwd_open_rc = open(tcsh_cwd_path.c_str(), O_RDWR);
         if( cwd_open_rc < 0 ) {
@@ -454,6 +459,7 @@ bool ShellTask::Launch(const std::filesystem::path &_work_dir)
             Log::Warn("mkfifo(tcsh_semaphore_path.c_str(), 0600) failed");
             throw std::runtime_error("mkfifo(tcsh_semaphore_path.c_str(), 0600) failed");
         }
+        tcsh_semaphore_fifo_created = true;
 
         const int semaphore_open_rc = open(tcsh_semaphore_path.c_str(), O_RDWR);
         if( semaphore_open_rc < 0 ) {
@@ -960,6 +966,35 @@ void ShellTask::Impl::DoOnStateChangedCallout(TaskState _new_state) const
         (*callback)(_new_state);
 }
 
+Task::WriteQueueResult ShellTask::Impl::WriteChildInputLocked(std::string_view _data, size_t &_pending_size_out)
+{
+    const auto write_lock = std::lock_guard{master_write_lock};
+    if( master_fd < 0 ) {
+        _pending_size_out = 0;
+        return {.accepted = false, .written_now = 0, .hard_error = true};
+    }
+    const auto res = WriteOrQueueAll(master_fd, pending_write_buf, _data, kMaxPendingWriteBytes);
+    _pending_size_out = pending_write_buf.size();
+    if( res.accepted && !pending_write_buf.empty() && master_write_source != nullptr && !master_write_source_resumed ) {
+        dispatch_resume(master_write_source);
+        master_write_source_resumed = true;
+    }
+    return res;
+}
+
+static void LogRejectedWrite(size_t _data_size, size_t _pending_size, bool _hard_error)
+{
+    if( _hard_error ) {
+        std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) failed with errno " << errno << '\n';
+    }
+    else {
+        Log::Warn("Rejecting oversized PTY input write of {} bytes (pending: {}, cap: {})",
+                  _data_size,
+                  _pending_size,
+                  size_t{16} * 1024 * 1024);
+    }
+}
+
 void ShellTask::WriteChildInput(std::string_view _data)
 {
     if( I->state == TaskState::Inactive || I->state == TaskState::Dead )
@@ -969,40 +1004,26 @@ void ShellTask::WriteChildInput(std::string_view _data)
 
     WriteQueueResult res;
     size_t pending_size = 0;
+    bool state_changed = false;
     {
-        const auto lock = std::lock_guard{I->master_write_lock};
-        if( I->master_fd < 0 )
-            return;
-
-        res = WriteOrQueueAll(I->master_fd, I->pending_write_buf, _data, Impl::kMaxPendingWriteBytes);
-        pending_size = I->pending_write_buf.size();
-        if( res.accepted && !I->pending_write_buf.empty() && I->master_write_source != nullptr &&
-            !I->master_write_source_resumed ) {
-            dispatch_resume(I->master_write_source);
-            I->master_write_source_resumed = true;
-        }
-    }
-
-    if( !res.accepted ) {
-        if( res.hard_error ) {
-            std::cerr << "write( m_MasterFD, _data.data(), _data.size() ) failed with errno " << errno << '\n';
-        }
-        else {
-            Log::Warn("Rejecting oversized PTY input write of {} bytes (pending: {}, cap: {})",
-                      _data.size(),
-                      pending_size,
-                      Impl::kMaxPendingWriteBytes);
-        }
-    }
-
-    const bool should_mark_busy =
-        (res.accepted && (_data.back() == '\n' || _data.back() == '\r')) ||
-        (!res.accepted && res.hard_error && res.written_now > 0 && ContainsLineEnd(_data.substr(0, res.written_now)));
-    if( should_mark_busy ) {
         const auto lock = std::lock_guard{I->lock};
-        if( I->state == TaskState::Shell )
-            I->SetState(TaskState::ProgramInternal);
+        if( I->state == TaskState::Inactive || I->state == TaskState::Dead )
+            return;
+        res = I->WriteChildInputLocked(_data, pending_size);
+        const bool should_mark_busy =
+            (res.accepted && (_data.back() == '\n' || _data.back() == '\r')) ||
+            (!res.accepted && res.hard_error && res.written_now > 0 &&
+             ContainsLineEnd(_data.substr(0, res.written_now)));
+        if( should_mark_busy && I->state == TaskState::Shell ) {
+            I->state = TaskState::ProgramInternal;
+            state_changed = true;
+        }
     }
+
+    if( !res.accepted )
+        LogRejectedWrite(_data.size(), pending_size, res.hard_error);
+    if( state_changed )
+        I->DoOnStateChangedCallout(TaskState::ProgramInternal);
 }
 
 ShellTask::CommandResult ShellTask::WriteCommandAtIdlePrompt(std::string_view _line)
@@ -1242,13 +1263,6 @@ void ShellTask::ChDir(const std::filesystem::path &_new_cwd)
     if( !IsDirectoryAvailableForBrowsing(requested_cwd) )
         return;
 
-    {
-        const auto lock = std::lock_guard{I->lock};
-        I->temporary_suppressed = true; // will show no output of shell when changing a directory
-        I->suppressed_mismatches = 0;
-        I->requested_cwd = requested_cwd;
-    }
-
     // now compose a command to feed the shell with
     std::string child_feed;
     // pass ctrl+C to shell to ensure that no previous user input (if any) will stay
@@ -1258,8 +1272,23 @@ void ShellTask::ChDir(const std::filesystem::path &_new_cwd)
     child_feed += EscapeShellFeed(EnsureNoTrailingSlash(requested_cwd));
     child_feed += '\n';
 
-    // and send it
-    WriteChildInput(child_feed);
+    // Admit the write and update suppression/requested_cwd atomically under I->lock so a rejected
+    // write never wedges output suppression or requested_cwd waiting for a prompt that won't arrive.
+    WriteQueueResult res;
+    size_t pending_size = 0;
+    {
+        const auto lock = std::lock_guard{I->lock};
+        if( I->state != TaskState::Shell )
+            return;
+        res = I->WriteChildInputLocked(child_feed, pending_size);
+        if( res.accepted ) {
+            I->temporary_suppressed = true; // will show no output of shell when changing a directory
+            I->suppressed_mismatches = 0;
+            I->requested_cwd = requested_cwd;
+        }
+    }
+    if( !res.accepted )
+        LogRejectedWrite(child_feed.size(), pending_size, res.hard_error);
 }
 
 bool ShellTask::IsCurrentWD(const std::string_view _what) const
@@ -1319,8 +1348,24 @@ void ShellTask::Execute(const char *_short_fn, const char *_at, const char *_par
         input = fmt::format(
             "./{}{}{}\n", cmd, _parameters != nullptr ? " " : "", _parameters != nullptr ? _parameters : "");
 
-    I->SetState(TaskState::ProgramExternal);
-    WriteChildInput(input);
+    WriteQueueResult res;
+    size_t pending_size = 0;
+    bool state_changed = false;
+    {
+        const auto lock = std::lock_guard{I->lock};
+        if( I->state != TaskState::Shell )
+            return;
+        res = I->WriteChildInputLocked(input, pending_size);
+        if( res.accepted || (res.hard_error && res.written_now > 0 &&
+                             ContainsLineEnd(std::string_view{input}.substr(0, res.written_now))) ) {
+            I->state = TaskState::ProgramExternal;
+            state_changed = true;
+        }
+    }
+    if( !res.accepted )
+        LogRejectedWrite(input.size(), pending_size, res.hard_error);
+    if( state_changed )
+        I->DoOnStateChangedCallout(TaskState::ProgramExternal);
 }
 
 void ShellTask::ExecuteWithFullPath(const std::filesystem::path &_binary_path,
@@ -1361,8 +1406,24 @@ void ShellTask::ExecuteWithFullPath(const std::filesystem::path &_binary_path,
     }
     cmd += '\n';
 
-    I->SetState(TaskState::ProgramExternal);
-    WriteChildInput(cmd);
+    WriteQueueResult res;
+    size_t pending_size = 0;
+    bool state_changed = false;
+    {
+        const auto lock = std::lock_guard{I->lock};
+        if( I->state != TaskState::Shell )
+            return;
+        res = I->WriteChildInputLocked(cmd, pending_size);
+        if( res.accepted || (res.hard_error && res.written_now > 0 &&
+                             ContainsLineEnd(std::string_view{cmd}.substr(0, res.written_now))) ) {
+            I->state = TaskState::ProgramExternal;
+            state_changed = true;
+        }
+    }
+    if( !res.accepted )
+        LogRejectedWrite(cmd.size(), pending_size, res.hard_error);
+    if( state_changed )
+        I->DoOnStateChangedCallout(TaskState::ProgramExternal);
 }
 
 std::vector<std::string> ShellTask::ChildrenList() const

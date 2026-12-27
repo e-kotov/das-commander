@@ -227,6 +227,34 @@ TEST_CASE(PREFIX "Cache handles indexed lookup, directory rename, dirty normaliz
     CHECK(same_time == 1000);
     CHECK(same_mode == (S_IFREG | 0644));
 
+    // Same-dir overwrite with uncached source must mark the directory outdated rather than leaving a clean ENOENT.
+    auto dir_stale = std::make_shared<Directory>();
+    dir_stale->entries.emplace_back("b.txt");
+    dir_stale->entries.back().size = 11;
+    dir_stale->entries.back().mode = S_IFREG | 0644;
+    dir_stale->entries.emplace_back("c.txt");
+    dir_stale->entries.back().size = 22;
+    dir_stale->entries.back().mode = S_IFREG | 0644;
+    cache.InsertLISTDirectory("/stale", dir_stale);
+    cache.CommitRename("/stale/a.txt", "/stale/b.txt");
+    const auto found_stale = cache.FindDirectory("/stale/");
+    REQUIRE(found_stale != nullptr);
+    CHECK(found_stale->IsOutdated());
+    CHECK(found_stale->EntryByName("b.txt") == nullptr);
+    CHECK(found_stale->EntryByName("c.txt") != nullptr);
+
+    // Cross-dir move with uncached source must also mark destination outdated rather than leaving a clean ENOENT.
+    auto dir_dst = std::make_shared<Directory>();
+    dir_dst->entries.emplace_back("target.txt");
+    dir_dst->entries.back().size = 33;
+    dir_dst->entries.back().mode = S_IFREG | 0644;
+    cache.InsertLISTDirectory("/dst_only", dir_dst);
+    cache.CommitRename("/uncached_src/source.txt", "/dst_only/target.txt");
+    const auto found_dst = cache.FindDirectory("/dst_only/");
+    REQUIRE(found_dst != nullptr);
+    CHECK(found_dst->IsOutdated());
+    CHECK(found_dst->EntryByName("target.txt") == nullptr);
+
     // Cross-dir file move
     cache.CommitRename("/renamed.txt", "/dirA/moved.txt");
     auto found_a = cache.FindDirectory("/dirA/");
