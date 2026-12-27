@@ -73,8 +73,10 @@ NSString *ExtensionTitle(const std::string &_key)
 }
 
 // Table is offered only where it can apply: the table file type and its extension rules.
-NSPopUpButton *
-MakeModePopUp(bool _with_automatic, NSString *_automatic_title = nil, bool _with_table = false, bool _with_archive = false)
+NSPopUpButton *MakeModePopUp(bool _with_automatic,
+                             NSString *_automatic_title = nil,
+                             bool _with_table = false,
+                             bool _with_archive = false)
 {
     NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     if( _with_automatic ) {
