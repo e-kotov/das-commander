@@ -80,7 +80,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     std::array<nc::config::Token, 1> m_ConfigObservers;
     // While a file the table could not show is shown as Text instead: Table, the mode it has.
     std::optional<nc::viewer::ViewMode> m_ModeBeforeFallback;
-    void (^m_OnArchiveStateChanged)(void);
+    void (^m_OnArchiveStateChanged)();
 }
 
 @synthesize verticalPositionPercentage = m_VerticalPositionPercentage;

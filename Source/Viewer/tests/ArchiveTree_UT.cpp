@@ -129,7 +129,8 @@ TEST_CASE(PREFIX "Enforces max_depth, max_path_bytes, and max_nodes limits")
         for( int i = 0; i < 20; ++i ) {
             if( !deep_path.empty() )
                 deep_path.push_back('/');
-            deep_path += "d" + std::to_string(i);
+            deep_path.push_back('d');
+            deep_path.append(std::to_string(i));
         }
         deep_path += "/leaf.txt";
 

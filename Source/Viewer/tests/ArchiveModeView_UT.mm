@@ -219,7 +219,7 @@ public:
         return {};
     }
 
-    bool IsOpened() const override { return m_Opened; }
+    [[nodiscard]] bool IsOpened() const override { return m_Opened; }
 
     [[nodiscard]] std::expected<void, nc::Error> Close() override
     {
@@ -227,13 +227,13 @@ public:
         return {};
     }
 
-    ReadParadigm GetReadParadigm() const override { return ReadParadigm::Random; }
+    [[nodiscard]] ReadParadigm GetReadParadigm() const override { return ReadParadigm::Random; }
 
-    std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
 
-    std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
 
-    bool Eof() const override { return m_Pos >= m_Data.size(); }
+    [[nodiscard]] bool Eof() const override { return m_Pos >= m_Data.size(); }
 
     std::expected<size_t, nc::Error> Read(void *_buf, size_t _size) override
     {

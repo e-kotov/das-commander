@@ -42,6 +42,7 @@ static std::vector<uint8_t> BuildArchiveBytes(const std::vector<ArchiveSpecEntry
     if( _as_tar_gz ) {
         REQUIRE(archive_write_add_filter_gzip(arc) == ARCHIVE_OK);
         REQUIRE(archive_write_set_format_pax_restricted(arc) == ARCHIVE_OK);
+        archive_write_set_bytes_in_last_block(arc, 1);
     }
     else {
         REQUIRE(archive_write_set_format_zip(arc) == ARCHIVE_OK);
@@ -129,7 +130,7 @@ class FakeRemoteHost final : public nc::vfs::Host
 {
 public:
     FakeRemoteHost() : nc::vfs::Host("", nullptr, "fake-remote") {}
-    bool IsNativeFS() const noexcept override { return false; }
+    [[nodiscard]] bool IsNativeFS() const noexcept override { return false; }
 };
 
 class SequentialMemFile final : public VFSFile
@@ -148,7 +149,7 @@ public:
         return {};
     }
 
-    bool IsOpened() const override { return m_Opened; }
+    [[nodiscard]] bool IsOpened() const override { return m_Opened; }
 
     [[nodiscard]] std::expected<void, nc::Error> Close() override
     {
@@ -156,13 +157,13 @@ public:
         return {};
     }
 
-    ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
+    [[nodiscard]] ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
 
-    std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
 
-    std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
 
-    bool Eof() const override { return m_Pos >= m_Data.size(); }
+    [[nodiscard]] bool Eof() const override { return m_Pos >= m_Data.size(); }
 
     std::expected<size_t, nc::Error> Read(void *_buf, size_t _size) override
     {
@@ -381,7 +382,8 @@ TEST_CASE(PREFIX "Enforces path depth and path length limits during inspection")
     for( int i = 0; i < 16; ++i ) {
         if( !deep_path.empty() )
             deep_path.push_back('/');
-        deep_path += "d" + std::to_string(i);
+        deep_path.push_back('d');
+        deep_path.append(std::to_string(i));
     }
     deep_path += "/deep.txt";
 

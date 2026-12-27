@@ -231,7 +231,7 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     const nc::viewer::Theme *m_Theme;
     std::shared_ptr<nc::vfs::FileWindow> m_File;
     void (^m_OnRequestModeSwitch)(nc::viewer::ViewMode);
-    void (^m_OnInspectionStateChanged)(void);
+    void (^m_OnInspectionStateChanged)();
 
     std::shared_ptr<std::atomic_ullong> m_Ticket;
     std::shared_ptr<std::atomic_bool> m_Cancelled;
