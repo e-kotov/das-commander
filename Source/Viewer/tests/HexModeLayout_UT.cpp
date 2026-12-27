@@ -17,7 +17,7 @@ using Catch::Approx;
 static std::shared_ptr<const TextModeWorkingSet>
 ProduceWorkingSet(const char *_chars, int _chars_number, long _ws_offset = 0);
 static std::shared_ptr<const HexModeFrame>
-ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws, const char *_chars, int _chars_number);
+ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws, const char *_chars, int _chars_number, int _cols = 2);
 
 static std::unique_ptr<HexModeLayout> ProduceLayout(std::shared_ptr<const HexModeFrame> _frame);
 
@@ -133,10 +133,11 @@ TEST_CASE(PREFIX "Adaptive columns, header height, and horizontal scroll")
     const double lh = fi.LineHeight();
 
     layout->SetHeaderHeight(24.);
-    CHECK(layout->RowsInView() == static_cast<int>(std::floor((1000. - 24.) / lh)));
+    CHECK(layout->RowsInView() == static_cast<int>(std::floor((1000. - 26.) / lh)));
     CHECK(layout->RowIndexFromYCoordinate(10.) == -1);
-    CHECK(layout->RowIndexFromYCoordinate(25.) == 0);
-    CHECK(layout->RowIndexFromYCoordinate(24. + lh + 1.) == 1);
+    CHECK(layout->RowIndexFromYCoordinate(25.) == -1);
+    CHECK(layout->RowIndexFromYCoordinate(26. + lh - 0.5) == 0);
+    CHECK(layout->RowIndexFromYCoordinate(26. + lh + 0.5) == 1);
 
     const auto unshifted = layout->CalcHorizontalOffsets();
     const double content_w = layout->ContentWidth();
@@ -202,6 +203,99 @@ TEST_CASE(PREFIX "HitTestByte maps hex columns, snippet, and multi-byte UTF-8")
     CHECK_FALSE(layout->HitTestByte({.x = offsets.snippet + 200., .y = y_row0}));
 }
 
+TEST_CASE(PREFIX "Continuation-only row has raw bytes and no snippet")
+{
+    const std::string bytes = "1234567\xC3\xA9";
+    const auto ws = ProduceWorkingSet(bytes.data(), static_cast<int>(bytes.size()));
+    const auto frame = ProduceFrame(ws, bytes.data(), static_cast<int>(bytes.size()), 1);
+    REQUIRE(frame->NumberOfRows() == 2);
+    CHECK(frame->RowAtIndex(0).CharsNum() == 8);
+    const auto &last = frame->RowAtIndex(1);
+    CHECK(CFEqual(last.ColumnString(0), CFSTR("A9")));
+    CHECK(CFStringGetLength(last.SnippetString()) == 0);
+    CHECK(last.BytesStart() == 8);
+    CHECK(last.BytesEnd() == 9);
+
+    const auto layout = ProduceLayout(frame);
+    layout->SetHeaderHeight(24.);
+    const auto offsets = layout->CalcHorizontalOffsets();
+    const double x = offsets.columns.front() + 1.;
+    const double boundary = 26. + frame->FontInfo().LineHeight();
+    const auto above = layout->HitTestByte({x, boundary - 0.5});
+    const auto below = layout->HitTestByte({x, boundary + 0.5});
+    REQUIRE(above);
+    REQUIRE(below);
+    CHECK(above->local_byte_index == 0);
+    CHECK(below->local_byte_index == 8);
+    CHECK(below->local_char_index == 7);
+    CHECK_FALSE(layout->HitTestByte({offsets.snippet + 1., boundary + 0.5}));
+    CHECK(layout->CharOffsetFromSnippetHit({offsets.snippet + 1., boundary + 0.5}) == 8);
+}
+
+TEST_CASE(PREFIX "Vertical thumb endpoints use unobscured complete rows")
+{
+    const std::string bytes(97, 'X'); // 32 B rows, one byte on the final row
+    const auto ws = ProduceWorkingSet(bytes.data(), 97);
+    const auto frame = ProduceFrame(ws, bytes.data(), 97, 4);
+    const auto layout = ProduceLayout(frame);
+    const double lh = frame->FontInfo().LineHeight();
+    const double height = 26. + 2. * lh + 15.5;
+    layout->SetHeaderHeight(24.);
+    layout->SetViewSize({420., height});
+    CHECK(layout->HasHorizontalScroller());
+    CHECK(layout->HasVerticalScroller());
+    CHECK(layout->RowsInView() == 2);
+    CHECK(layout->CalcGlobalOffsetForScrollerPosition({.position = 0.}) == 0);
+    const auto bottom = layout->CalcGlobalOffsetForScrollerPosition({.position = 1.});
+    CHECK(bottom == 64);
+    const auto top_row = layout->FindRowToScrollWithGlobalOffset(bottom);
+    REQUIRE(top_row);
+    layout->SetOffset({.row = *top_row});
+    CHECK(layout->CalcScrollerPosition().position == 1.);
+    const double x = layout->CalcHorizontalOffsets().columns.front() + 1.;
+    const auto final_byte = layout->HitTestByte({x, 26. + lh + 0.5});
+    REQUIRE(final_byte);
+    CHECK(final_byte->local_byte_index == 96);
+    CHECK_FALSE(layout->HitTestByte({x, height - 1.}));
+
+    // Both scrollers come and go without retaining a circular dependency after resize.
+    const double content_w = layout->ContentWidth();
+    layout->SetHorizontalOffset(42.);
+    layout->SetViewSize({content_w + 1., height});
+    CHECK(layout->HasVerticalScroller());
+    CHECK(layout->HasHorizontalScroller()); // vertical strip alone makes the content too wide
+    layout->SetViewSize({content_w + 1., 26. + 4. * lh + 0.5});
+    layout->ClampVerticalOffset();
+    CHECK_FALSE(layout->HasVerticalScroller());
+    CHECK_FALSE(layout->HasHorizontalScroller());
+    CHECK(layout->HorizontalOffset() == 0.);
+    CHECK(layout->CalcGlobalOffset() == 0);
+}
+
+TEST_CASE(PREFIX "Vertical thumb ignores partial-window row alignment at file endpoints")
+{
+    const std::string bytes(33, 'X');
+    auto frame = ProduceFrame(ProduceWorkingSet(bytes.data(), 33, 64), bytes.data(), 33, 4);
+    const auto layout = ProduceLayout(frame);
+    layout->SetFileSize(97);
+    CHECK(layout->CalcGlobalOffsetForScrollerPosition({.position = 1.}) == 64);
+    CHECK(layout->CalcScrollerPosition().position == 1.);
+    CHECK(layout->CalcGlobalOffsetForScrollerPosition({.position = 0.}) == 0);
+
+    // An unaligned beginning of a read window is the real top offset on that row.
+    frame = ProduceFrame(ProduceWorkingSet(bytes.data(), 33, 11), bytes.data(), 33, 4);
+    layout->SetFrame(frame);
+    CHECK(layout->CalcGlobalOffset() == 11);
+    CHECK(layout->CalcScrollerPosition().position == Approx(11. / 64.));
+
+    const int64_t large_file_size = (int64_t{1} << 40) + 7;
+    const auto eof_window_start = large_file_size - 33;
+    layout->SetFileSize(large_file_size);
+    layout->SetFrame(ProduceFrame(ProduceWorkingSet(bytes.data(), 33, eof_window_start), bytes.data(), 33, 4));
+    CHECK(layout->CalcGlobalOffsetForScrollerPosition({.position = 1.}) == eof_window_start);
+    CHECK(layout->CalcScrollerPosition().position == 1.);
+}
+
 static std::shared_ptr<const TextModeWorkingSet>
 ProduceWorkingSet(const char *_chars, const int _chars_number, long _ws_offset)
 {
@@ -224,7 +318,7 @@ ProduceWorkingSet(const char *_chars, const int _chars_number, long _ws_offset)
 }
 
 static std::shared_ptr<const HexModeFrame>
-ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws, const char *_chars, const int _chars_number)
+ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws, const char *_chars, const int _chars_number, int _cols)
 {
     const auto font = CTFontCreateWithName(CFSTR("Menlo-Regular"), 13., nullptr);
     const auto release_font = at_scope_end([&] { CFRelease(font); });
@@ -237,7 +331,7 @@ ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws, const char *_c
     source.foreground_color = CGColorGetConstantColor(kCGColorBlack);
     source.digits_in_address = 10;
     source.bytes_per_column = 8;
-    source.number_of_columns = 2;
+    source.number_of_columns = _cols;
     return std::make_shared<HexModeFrame>(source);
 }
 

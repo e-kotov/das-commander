@@ -413,6 +413,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
 
     const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
+    const auto previous_offset = static_cast<int64_t>(m_VerticalPositionInBytes);
 
     [self willChangeValueForKey:@"mode"];
 
@@ -440,9 +441,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         auto view = [[NCViewerHexModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
                                                        backend:m_Data
                                                          theme:*m_Theme];
-        view.delegate = self;
         view.bytesPerRowMode = m_HexBytesPerRowMode;
         view.inspectorVisible = m_HexInspectorVisible;
+        view.delegate = self;
         [self addFillingSubview:view];
         m_View = view;
     }
@@ -471,7 +472,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     }
 
     if( [m_View respondsToSelector:@selector(scrollToGlobalBytesOffset:)] )
-        [m_View scrollToGlobalBytesOffset:static_cast<int64_t>(m_VerticalPositionInBytes)];
+        [m_View scrollToGlobalBytesOffset:previous_offset];
+    if( [m_View isKindOfClass:NCViewerHexModeView.class] )
+        [m_View selectionHasChanged];
 
     if( [m_View respondsToSelector:@selector(setHighlightingLanguage:)] )
         [m_View setHighlightingLanguage:m_HighlightingLanguage];
@@ -635,21 +638,15 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
     }
 
-    const uint32_t *offset = std::lower_bound(
-        m_Data->UniCharToByteIndeces(), m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize(), start - window_pos);
-    assert(offset < m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize());
-
-    const uint32_t *tail = std::lower_bound(
-        m_Data->UniCharToByteIndeces(), m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize(), end - window_pos);
-    assert(tail <= m_Data->UniCharToByteIndeces() + m_Data->UniCharsSize());
-
-    int startindex = int(offset - m_Data->UniCharToByteIndeces());
-    int endindex = int(tail - m_Data->UniCharToByteIndeces());
-    assert(startindex >= 0 && startindex < static_cast<long>(m_Data->UniCharsSize()));
-    assert(endindex >= 0 && endindex <= static_cast<long>(m_Data->UniCharsSize()));
-
     m_SelectionInWindow = CFRangeMake(start - window_pos, end - start);
-    m_SelectionInWindowUnichars = CFRangeMake(startindex, endindex - startindex);
+
+    // A raw selection can contain only continuation bytes. Both endpoints may be at the
+    // end of the decoded indices, while the byte selection is still valid.
+    const auto *const first = m_Data->UniCharToByteIndeces();
+    const auto *const last = first + m_Data->UniCharsSize();
+    const auto *const offset = std::lower_bound(first, last, start - window_pos);
+    const auto *const tail = std::lower_bound(offset, last, end - window_pos);
+    m_SelectionInWindowUnichars = CFRangeMake(offset - first, tail - offset);
 }
 
 - (CFRange)SelectionWithinWindowUnichars
@@ -717,7 +714,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     if( !m_Data )
         return;
 
-    if( m_SelectionInWindow.location >= 0 && m_SelectionInWindow.length > 0 ) {
+    [self UpdateSelectionRange];
+    if( m_SelectionInWindowUnichars.location >= 0 && m_SelectionInWindowUnichars.length > 0 ) {
         NSString *str = [[NSString alloc] initWithCharacters:m_Data->UniChars() + m_SelectionInWindowUnichars.location
                                                       length:m_SelectionInWindowUnichars.length];
         NSPasteboard *pasteBoard = NSPasteboard.generalPasteboard;

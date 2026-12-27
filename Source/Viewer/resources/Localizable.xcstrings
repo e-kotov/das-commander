@@ -29,6 +29,10 @@
       "comment" : "Hex viewer context menu submenu title",
       "extractionState" : "manual"
     },
+    "Cannot copy: the entire selection is not loaded" : {
+      "comment" : "Hex viewer copy restriction",
+      "extractionState" : "manual"
+    },
     "Case-sensitive search" : {
       "comment" : "Menu item option in internal viewer search",
       "extractionState" : "manual"
@@ -51,6 +55,10 @@
     },
     "Copy as Text" : {
       "comment" : "Hex viewer context menu item",
+      "extractionState" : "manual"
+    },
+    "Copy Clicked Byte" : {
+      "comment" : "Hex viewer context menu submenu title",
       "extractionState" : "manual"
     },
     "Copy Offset" : {

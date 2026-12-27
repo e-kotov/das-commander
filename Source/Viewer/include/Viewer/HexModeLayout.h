@@ -15,6 +15,8 @@ namespace nc::viewer {
 class HexModeLayout
 {
 public:
+    static constexpr double ScrollerThickness = 15.;
+
     struct ScrollOffset {
         int row = 0;
         double smooth = 0.;
@@ -22,7 +24,7 @@ public:
     };
     struct Source {
         std::shared_ptr<const HexModeFrame> frame;
-        CGSize view_size;
+        CGSize view_size; // full width and height above the inspector, before scroller strips
         ScrollOffset scroll_offset;
         long file_size;
         double header_height = 0.;
@@ -70,6 +72,11 @@ public:
     [[nodiscard]] double HeaderHeight() const noexcept;
     void SetHeaderHeight(double _header_height);
 
+    [[nodiscard]] CGRect BodyRect() const noexcept;
+    [[nodiscard]] double RowOriginY() const noexcept;
+    [[nodiscard]] bool HasVerticalScroller() const noexcept { return m_HasVerticalScroller; }
+    [[nodiscard]] bool HasHorizontalScroller() const noexcept { return m_HasHorizontalScroller; }
+
     [[nodiscard]] double HorizontalOffset() const noexcept;
     void SetHorizontalOffset(double _offset);
 
@@ -84,8 +91,8 @@ public:
 
     /** Number of rows that can theoretically fit in the view without being clipped */
     [[nodiscard]] int RowsInView() const noexcept;
-    /** Number of bytes that can theoretically be presented in the view without being clipped */
-    [[nodiscard]] int BytesInView() const noexcept;
+    [[nodiscard]] int MaxTopRow() const noexcept;
+    void ClampVerticalOffset() noexcept;
 
     void SetFileSize(int64_t _file_size);
 
@@ -158,12 +165,17 @@ public:
                                               int _current_mouse_hit_index) noexcept;
 
 private:
+    [[nodiscard]] int64_t LastScrollGlobalOffset() const noexcept;
+    void UpdateViewport() noexcept;
+
     std::shared_ptr<const HexModeFrame> m_Frame;
     CGSize m_ViewSize;
     ScrollOffset m_ScrollOffset;
     long m_FileSize = 0;
     double m_HeaderHeight = 0.;
     double m_HorizontalOffset = 0.;
+    bool m_HasVerticalScroller = false;
+    bool m_HasHorizontalScroller = false;
     Gaps m_Gaps;
 };
 

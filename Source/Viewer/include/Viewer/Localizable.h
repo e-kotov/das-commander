@@ -36,6 +36,8 @@ NSString *HexMenuCopyCompactHexTitle();
 NSString *HexMenuCopyTextTitle();
 NSString *HexMenuCopyCArrayTitle();
 NSString *HexMenuCopyOffsetTitle();
+NSString *HexMenuSelectionNotLoadedTitle();
+NSString *HexMenuCopyClickedByteTitle();
 NSString *HexMenuBytesPerRowTitle();
 NSString *HexMenuBytes8Title();
 NSString *HexMenuBytes16Title();

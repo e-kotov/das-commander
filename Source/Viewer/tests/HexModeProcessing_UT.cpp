@@ -243,6 +243,44 @@ TEST_CASE(PREFIX "Verify a layout of a utf8 encoded string with mixed lengths")
     }
 }
 
+TEST_CASE(PREFIX "Shifted rows keep surrogate pairs together and retain undecoded bytes")
+{
+    SECTION("A four-byte character starts on the last byte of a partial first row")
+    {
+        const std::string bytes = "\xF0\x9F\x98\x80Z";
+        const auto ws = ProduceWorkingSet(bytes.data(), static_cast<int>(bytes.size()), 7);
+        const auto lines = HexModeSplitter::Split({.working_set = ws.get(), .bytes_per_row = 8});
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[0].row_bytes_start == 0);
+        CHECK(lines[0].row_bytes_num == 1);
+        CHECK(lines[0].chars_start == 0);
+        CHECK(lines[0].chars_num == 2);
+        CHECK(lines[0].string_bytes_num == 4);
+        CHECK(lines[1].row_bytes_start == 1);
+        CHECK(lines[1].row_bytes_num == 4);
+        CHECK(lines[1].chars_start == 2);
+        CHECK(lines[1].chars_num == 1);
+        CHECK(lines[1].string_bytes_start == 4);
+    }
+    SECTION("A raw byte window has no decoded characters")
+    {
+        const char16_t empty_chars[1] = {};
+        const int empty_offsets[1] = {};
+        const TextModeWorkingSet ws{{.unprocessed_characters = empty_chars,
+                                     .mapping_to_byte_offsets = empty_offsets,
+                                     .characters_number = 0,
+                                     .bytes_offset = 7,
+                                     .bytes_length = 2}};
+        const auto lines = HexModeSplitter::Split({.working_set = &ws, .bytes_per_row = 8});
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[0].row_bytes_num == 1);
+        CHECK(lines[0].chars_num == 0);
+        CHECK(lines[1].row_bytes_start == 1);
+        CHECK(lines[1].row_bytes_num == 1);
+        CHECK(lines[1].chars_num == 0);
+    }
+}
+
 TEST_CASE(PREFIX "Check address conversion: no offsets")
 {
     const int row_bytes_start = 0;

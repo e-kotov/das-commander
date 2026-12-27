@@ -9,6 +9,7 @@ namespace nc::viewer {
 namespace {
 
 constexpr double g_ContentRightInset = 16.;
+constexpr double g_RowTopInset = 2.;
 
 double ComputeTotalContentWidth(const nc::utility::FontGeometryInfo &_font_info,
                                 int _digits_in_address,
@@ -35,63 +36,106 @@ HexModeLayout::HexModeLayout(const Source &_source)
     m_ScrollOffset = _source.scroll_offset;
     m_FileSize = _source.file_size;
     m_HeaderHeight = std::max(0., _source.header_height);
-    m_HorizontalOffset = std::clamp(_source.horizontal_offset, 0., MaxHorizontalOffset());
+    m_HorizontalOffset = _source.horizontal_offset;
+    UpdateViewport();
+}
+
+int64_t HexModeLayout::LastScrollGlobalOffset() const noexcept
+{
+    if( m_FileSize <= 0 )
+        return 0;
+    const int64_t bytes_per_row = m_Frame->BytesPerRow();
+    const int64_t final_row = (m_FileSize - 1) / bytes_per_row;
+    const int64_t last_top_row = std::max<int64_t>(0, final_row - std::max(1, RowsInView()) + 1);
+    // If the read window is shorter than the body, even the first byte of the EOF window
+    // can be later than the ideal top row. A partially aligned first row starts there.
+    const int64_t eof_window_start = m_FileSize - m_Frame->WorkingSet().BytesLength();
+    return std::max(last_top_row * bytes_per_row, eof_window_start);
 }
 
 HexModeLayout::ScrollerPosition HexModeLayout::CalcScrollerPosition() const noexcept
 {
-    const int bytes_in_view = BytesInView();
-    if( m_FileSize > bytes_in_view ) {
-        const auto &working_set = m_Frame->WorkingSet();
-        ScrollerPosition position;
-        position.position = double(working_set.GlobalOffset() + (static_cast<long>(m_ScrollOffset.row) *
-                                                                 static_cast<long>(m_Frame->BytesPerRow()))) /
-                            double(m_FileSize - bytes_in_view);
-        position.proportion = double(bytes_in_view) / double(m_FileSize);
-        return position;
-    }
-    else {
-        ScrollerPosition position;
-        position.position = 0.;
-        position.proportion = 1.;
-        return position;
-    }
+    const int64_t last_offset = LastScrollGlobalOffset();
+    if( last_offset == 0 )
+        return {};
+    const int64_t capacity = static_cast<int64_t>(RowsInView()) * m_Frame->BytesPerRow();
+    const int64_t visible_bytes = std::min<int64_t>(capacity, m_Frame->WorkingSet().BytesLength());
+    return {.position = std::clamp(double(CalcGlobalOffset()) / double(last_offset), 0., 1.),
+            .proportion = double(visible_bytes) / double(m_FileSize)};
 }
 
 HexModeLayout::ScrollerPosition HexModeLayout::CalcHorizontalScrollerPosition() const noexcept
 {
     const double content_w = ContentWidth();
-    if( content_w > m_ViewSize.width && m_ViewSize.width > 0. ) {
-        const double max_off = content_w - m_ViewSize.width;
-        return ScrollerPosition{.position = std::clamp(m_HorizontalOffset / max_off, 0., 1.),
-                                .proportion = std::clamp(m_ViewSize.width / content_w, 0., 1.)};
-    }
-    return ScrollerPosition{.position = 0., .proportion = 1.};
+    const double body_w = BodyRect().size.width;
+    if( content_w > body_w && body_w > 0. )
+        return {.position = m_HorizontalOffset / (content_w - body_w), .proportion = body_w / content_w};
+    return {};
+}
+
+CGRect HexModeLayout::BodyRect() const noexcept
+{
+    const double width = m_ViewSize.width - (m_HasVerticalScroller ? ScrollerThickness : 0.);
+    const double bottom = std::max(0., m_ViewSize.height - (m_HasHorizontalScroller ? ScrollerThickness : 0.));
+    const double top = std::min(m_HeaderHeight, bottom);
+    return CGRectMake(0., top, std::max(0., width), bottom - top);
+}
+
+double HexModeLayout::RowOriginY() const noexcept
+{
+    return m_HeaderHeight + g_RowTopInset;
 }
 
 int HexModeLayout::RowsInView() const noexcept
 {
-    const double body_height = std::max(0., m_ViewSize.height - m_HeaderHeight);
-    return std::max(0, static_cast<int>(std::floor(body_height / m_Frame->FontInfo().LineHeight())));
+    const double height = std::max(0., CGRectGetMaxY(BodyRect()) - RowOriginY());
+    return static_cast<int>(std::floor(height / m_Frame->FontInfo().LineHeight()));
 }
 
-int HexModeLayout::BytesInView() const noexcept
+int HexModeLayout::MaxTopRow() const noexcept
 {
-    const int rows_in_view = RowsInView();
-    return rows_in_view * m_Frame->BytesPerRow();
+    return std::max(0, m_Frame->NumberOfRows() - std::max(1, RowsInView()));
+}
+
+void HexModeLayout::ClampVerticalOffset() noexcept
+{
+    const int row = std::clamp(m_ScrollOffset.row, 0, MaxTopRow());
+    if( row != m_ScrollOffset.row )
+        m_ScrollOffset = {.row = row};
+    const auto &ws = m_Frame->WorkingSet();
+    if( (row == 0 && ws.GlobalOffset() == 0 && m_ScrollOffset.smooth < 0.) ||
+        (row == MaxTopRow() && ws.GlobalOffset() + ws.BytesLength() == m_FileSize && m_ScrollOffset.smooth > 0.) )
+        m_ScrollOffset.smooth = 0.;
+}
+
+void HexModeLayout::UpdateViewport() noexcept
+{
+    // Start unobstructed each time. Adding either scroller can require the other, but not
+    // remove it; the least fixed point avoids keeping stale scrollers after a resize.
+    m_HasVerticalScroller = false;
+    m_HasHorizontalScroller = false;
+    for( ;; ) {
+        if( !m_HasHorizontalScroller && BodyRect().size.width > 0. && MaxHorizontalOffset() > 0. )
+            m_HasHorizontalScroller = true;
+        else if( !m_HasVerticalScroller && LastScrollGlobalOffset() > 0 )
+            m_HasVerticalScroller = true;
+        else
+            break;
+    }
+    m_HorizontalOffset = std::clamp(m_HorizontalOffset, 0., MaxHorizontalOffset());
 }
 
 void HexModeLayout::SetFrame(std::shared_ptr<const HexModeFrame> _new_frame)
 {
     assert(_new_frame);
     m_Frame = std::move(_new_frame);
-    m_HorizontalOffset = std::clamp(m_HorizontalOffset, 0., MaxHorizontalOffset());
+    UpdateViewport();
 }
 
 void HexModeLayout::SetViewSize(CGSize _new_view_size)
 {
     m_ViewSize = _new_view_size;
-    m_HorizontalOffset = std::clamp(m_HorizontalOffset, 0., MaxHorizontalOffset());
+    UpdateViewport();
 }
 
 void HexModeLayout::SetOffset(ScrollOffset _new_offset)
@@ -102,6 +146,7 @@ void HexModeLayout::SetOffset(ScrollOffset _new_offset)
 void HexModeLayout::SetHeaderHeight(double _header_height)
 {
     m_HeaderHeight = std::max(0., _header_height);
+    UpdateViewport();
 }
 
 void HexModeLayout::SetHorizontalOffset(double _offset)
@@ -117,7 +162,7 @@ double HexModeLayout::ContentWidth() const noexcept
 
 double HexModeLayout::MaxHorizontalOffset() const noexcept
 {
-    return std::max(0., ContentWidth() - m_ViewSize.width);
+    return std::max(0., ContentWidth() - BodyRect().size.width);
 }
 
 int HexModeLayout::ChooseColumnsForWidth(double _available_width,
@@ -139,11 +184,15 @@ std::optional<int> HexModeLayout::FindRowToScrollWithGlobalOffset(int64_t _globa
         // let's pretend that an empty frame should always yeild a zero row position
         return 0;
     }
-    const auto rows_in_view = RowsInView();
     const auto working_set_pos = m_Frame->WorkingSet().GlobalOffset();
     const auto working_set_len = static_cast<int64_t>(m_Frame->WorkingSet().BytesLength());
     const auto file_size = m_FileSize;
     const auto number_of_rows = m_Frame->NumberOfRows();
+    const bool reaches_eof = working_set_pos + working_set_len == file_size;
+
+    // The last page must contain the actual end of the file, not just the start of its last row.
+    if( !reaches_eof && _global_offset >= LastScrollGlobalOffset() )
+        return std::nullopt;
 
     if( _global_offset >= working_set_pos && _global_offset < working_set_pos + working_set_len ) {
         // seems that we can satisfy this request immediately, without I/O
@@ -151,27 +200,25 @@ std::optional<int> HexModeLayout::FindRowToScrollWithGlobalOffset(int64_t _globa
         const auto first_row = m_Frame->Rows().data();
         const auto last_row = first_row + number_of_rows;
         const int closest = HexModeFrame::FindFloorClosest(first_row, last_row, local_offset);
-        if( closest + rows_in_view < number_of_rows ) {
-            // check that we will fill the whole screen after the scrolling
+        if( closest <= MaxTopRow() )
             return closest;
-        }
-        else if( working_set_pos + working_set_len == file_size ) {
-            // special case if we're already at the bottom of the screen
-            return std::clamp(number_of_rows - rows_in_view, 0, number_of_rows - 1);
-        }
+        if( reaches_eof )
+            return MaxTopRow();
     }
-    else if( _global_offset == file_size && working_set_pos + working_set_len == file_size ) {
-        // special case if we're already at the bottom of the screen
-        return std::clamp(number_of_rows - rows_in_view, 0, number_of_rows - 1);
+    else if( _global_offset == file_size && reaches_eof ) {
+        return MaxTopRow();
     }
     return std::nullopt;
 }
 
 int64_t HexModeLayout::CalcGlobalOffsetForScrollerPosition(ScrollerPosition _scroller_position) const noexcept
 {
-    const int64_t bytes_total = m_FileSize;
-    const int64_t bytes_in_view = BytesInView();
-    return static_cast<int64_t>(_scroller_position.position * double(bytes_total - bytes_in_view));
+    const int64_t last_offset = LastScrollGlobalOffset();
+    if( _scroller_position.position <= 0. )
+        return 0;
+    if( _scroller_position.position >= 1. )
+        return last_offset;
+    return static_cast<int64_t>(std::round(_scroller_position.position * double(last_offset)));
 }
 
 int64_t HexModeLayout::CalcGlobalOffset() const noexcept
@@ -250,7 +297,7 @@ int HexModeLayout::FindEqualVerticalOffsetForRebuiltFrame(const HexModeFrame &ol
 void HexModeLayout::SetGaps(Gaps _gaps)
 {
     m_Gaps = _gaps;
-    m_HorizontalOffset = std::clamp(m_HorizontalOffset, 0., MaxHorizontalOffset());
+    UpdateViewport();
 }
 
 HexModeLayout::HorizontalOffsets HexModeLayout::CalcHorizontalOffsets() const noexcept
@@ -294,9 +341,12 @@ HexModeLayout::HitPart HexModeLayout::HitTest(double _x) const
 
 int HexModeLayout::RowIndexFromYCoordinate(const double _y) const
 {
-    const auto body_y = _y - m_HeaderHeight;
-    const auto scrolled = body_y + (m_ScrollOffset.row * m_Frame->FontInfo().LineHeight()) + m_ScrollOffset.smooth;
-    const auto index = static_cast<int>(std::floor(scrolled / m_Frame->FontInfo().LineHeight()));
+    if( _y < m_HeaderHeight )
+        return -1;
+    if( _y >= CGRectGetMaxY(BodyRect()) )
+        return m_Frame->NumberOfRows();
+    const double relative_y = _y - RowOriginY() + m_ScrollOffset.smooth;
+    const auto index = m_ScrollOffset.row + static_cast<int>(std::floor(relative_y / m_Frame->FontInfo().LineHeight()));
     if( index < 0 )
         return -1;
     if( index >= m_Frame->NumberOfRows() )
@@ -355,7 +405,7 @@ int HexModeLayout::CharOffsetFromSnippetHit(CGPoint _position) const
     const auto x = _position.x;
     const auto &row = m_Frame->RowAtIndex(row_index);
     const auto x_offsets = CalcHorizontalOffsets();
-    if( x <= x_offsets.snippet )
+    if( x <= x_offsets.snippet || row.CharsNum() == 0 )
         return row.CharsStart();
 
     const auto ht = CTLineGetStringIndexForPosition(row.SnippetLine(), CGPointMake(x - x_offsets.snippet, 0.));
@@ -366,7 +416,7 @@ int HexModeLayout::CharOffsetFromSnippetHit(CGPoint _position) const
 
 std::optional<HexModeLayout::HoverHit> HexModeLayout::HitTestByte(CGPoint _position) const
 {
-    if( m_Frame->Empty() || _position.y < m_HeaderHeight || _position.y >= m_ViewSize.height )
+    if( m_Frame->Empty() || !CGRectContainsPoint(BodyRect(), _position) )
         return std::nullopt;
 
     const int row_index = RowIndexFromYCoordinate(_position.y);
@@ -519,6 +569,7 @@ std::pair<int, int> HexModeLayout::MergeSelection(const CFRange _existing_select
 void HexModeLayout::SetFileSize(int64_t _file_size)
 {
     m_FileSize = _file_size;
+    UpdateViewport();
 }
 
 } // namespace nc::viewer

@@ -24,9 +24,8 @@ namespace nc::viewer {
 
 namespace {
 
-constexpr double g_HexModeViewTopInset = 2.;
 constexpr double g_HexInspectorHeight = 68.;
-constexpr double g_ScrollerThickness = 15.;
+constexpr double g_ScrollerThickness = HexModeLayout::ScrollerThickness;
 constexpr int g_BytesPerColumn = 8;
 
 constexpr HexModeLayout::Gaps g_ModernGaps{
@@ -531,7 +530,7 @@ enum class HexSelectionOrigin : uint8_t {
     m_InspectorHeightConstraint = [m_InspectorView.heightAnchor
         constraintEqualToConstant:m_InspectorVisible ? nc::viewer::g_HexInspectorHeight : 0.];
     m_VerticalScrollerTopConstraint = [m_VerticalScroller.topAnchor constraintEqualToAnchor:self.topAnchor
-                                                                                   constant:[self headerHeight]];
+                                                                                   constant:m_Layout->BodyRect().origin.y];
     m_VerticalScrollerBottomConstraint =
         [m_VerticalScroller.bottomAnchor constraintEqualToAnchor:m_InspectorView.topAnchor constant:0.];
     m_HorizontalScrollerTrailingConstraint =
@@ -557,10 +556,13 @@ enum class HexSelectionOrigin : uint8_t {
 
 - (void)updateScrollerInsets
 {
+    const double top_inset = m_Layout->BodyRect().origin.y;
     const double bottom_inset = m_HorizontalScroller.hidden ? 0. : -nc::viewer::g_ScrollerThickness;
     const double trailing_inset = m_VerticalScroller.hidden ? 0. : -nc::viewer::g_ScrollerThickness;
-    if( m_VerticalScrollerBottomConstraint.constant != bottom_inset ||
+    if( m_VerticalScrollerTopConstraint.constant != top_inset ||
+        m_VerticalScrollerBottomConstraint.constant != bottom_inset ||
         m_HorizontalScrollerTrailingConstraint.constant != trailing_inset ) {
+        m_VerticalScrollerTopConstraint.constant = top_inset;
         m_VerticalScrollerBottomConstraint.constant = bottom_inset;
         m_HorizontalScrollerTrailingConstraint.constant = trailing_inset;
         [self.window invalidateCursorRectsForView:self];
@@ -577,7 +579,7 @@ enum class HexSelectionOrigin : uint8_t {
     return m_InspectorVisible ? nc::viewer::g_HexInspectorHeight : 0.;
 }
 
-- (double)bodyHeight
+- (double)heightAboveInspector
 {
     return std::max(0., self.bounds.size.height - [self inspectorHeight]);
 }
@@ -626,7 +628,8 @@ enum class HexSelectionOrigin : uint8_t {
     m_InspectorVisible = _visible;
     m_InspectorView.hidden = !m_InspectorVisible;
     m_InspectorHeightConstraint.constant = [self inspectorHeight];
-    m_Layout->SetViewSize(CGSizeMake(self.bounds.size.width, [self bodyHeight]));
+    m_Layout->SetViewSize(CGSizeMake(self.bounds.size.width, [self heightAboveInspector]));
+    m_HoverHit.reset();
     [self scrollPositionDidChange];
     [self updateInspector];
     [self.window invalidateCursorRectsForView:self];
@@ -705,16 +708,14 @@ enum class HexSelectionOrigin : uint8_t {
 {
     [super resetCursorRects];
     const double hdr_h = [self headerHeight];
-    const double body_h = [self bodyHeight];
     const double w = self.bounds.size.width;
-    const double body_w = std::max(0., w - (m_VerticalScroller.hidden ? 0. : nc::viewer::g_ScrollerThickness));
-    const double scroller_h = m_HorizontalScroller.hidden ? 0. : nc::viewer::g_ScrollerThickness;
-    if( hdr_h > 0. )
-        [self addCursorRect:NSMakeRect(0., 0., w, hdr_h) cursor:NSCursor.arrowCursor];
-    if( body_h - scroller_h > hdr_h )
-        [self addCursorRect:NSMakeRect(0., hdr_h, body_w, body_h - scroller_h - hdr_h) cursor:NSCursor.IBeamCursor];
+    [self addCursorRect:NSMakeRect(0., 0., w, hdr_h) cursor:NSCursor.arrowCursor];
+    const auto body = m_Layout->BodyRect();
+    if( !CGRectIsEmpty(body) )
+        [self addCursorRect:NSRectFromCGRect(body) cursor:NSCursor.IBeamCursor];
     if( m_InspectorVisible )
-        [self addCursorRect:NSMakeRect(0., body_h, w, [self inspectorHeight]) cursor:NSCursor.arrowCursor];
+        [self addCursorRect:NSMakeRect(0., [self heightAboveInspector], w, [self inspectorHeight])
+                     cursor:NSCursor.arrowCursor];
 }
 
 - (void)backendContentHasChanged
@@ -769,8 +770,7 @@ enum class HexSelectionOrigin : uint8_t {
     const auto scroll_pos = m_Layout->CalcScrollerPosition();
     m_VerticalScroller.doubleValue = scroll_pos.position;
     m_VerticalScroller.knobProportion = scroll_pos.proportion;
-    m_VerticalScroller.hidden = scroll_pos.proportion >= 1.0 - 1e-4;
-    [self updateScrollerInsets];
+    m_VerticalScroller.hidden = !m_Layout->HasVerticalScroller();
 }
 
 - (void)syncHorizontalScrollerPosition
@@ -778,8 +778,7 @@ enum class HexSelectionOrigin : uint8_t {
     const auto h_pos = m_Layout->CalcHorizontalScrollerPosition();
     m_HorizontalScroller.doubleValue = h_pos.position;
     m_HorizontalScroller.knobProportion = h_pos.proportion;
-    m_HorizontalScroller.hidden = h_pos.proportion >= 1.0 - 1e-4;
-    [self updateScrollerInsets];
+    m_HorizontalScroller.hidden = !m_Layout->HasHorizontalScroller();
 }
 
 - (void)updateInspector
@@ -790,15 +789,15 @@ enum class HexSelectionOrigin : uint8_t {
     const auto raw_begin = reinterpret_cast<const std::byte *>(m_Backend->Raw());
     const auto raw_size = static_cast<size_t>(m_Backend->RawSize());
 
-    const auto local_sel = [self localBytesSelection];
-    if( local_sel.location >= 0 && local_sel.length > 0 && static_cast<size_t>(local_sel.location) < raw_size ) {
-        const auto start = static_cast<size_t>(local_sel.location);
+    const auto selection = [self globalBytesSelection];
+    const auto window_start = m_WorkingSet->GlobalOffset();
+    if( selection.length > 0 && selection.location >= window_start &&
+        static_cast<size_t>(selection.location - window_start) < raw_size ) {
+        const auto start = static_cast<size_t>(selection.location - window_start);
         const auto avail = std::min<size_t>(8, raw_size - start);
         const auto values =
             nc::viewer::DecodeHexInspectorValues(std::span{raw_begin + start, avail}, m_InspectorBigEndian);
-        const auto global_sel = self.delegate ? [self.delegate hexModeViewProvideSelection:self] : CFRangeMake(-1, 0);
-        const int64_t global_off = global_sel.location >= 0 ? global_sel.location : -1;
-        [m_InspectorView updateValues:values globalOffset:global_off selectionLength:global_sel.length];
+        [m_InspectorView updateValues:values globalOffset:selection.location selectionLength:selection.length];
         return;
     }
 
@@ -891,13 +890,13 @@ enum class HexSelectionOrigin : uint8_t {
     }
     m_HoverHit.reset();
     [self syncHorizontalScrollerPosition];
+    [self updateInspector];
     [self setNeedsDisplay:true];
 }
 
 - (CGPoint)textOrigin
 {
-    const auto origin =
-        CGPointMake(m_Layout->GetGaps().left_inset, [self headerHeight] + nc::viewer::g_HexModeViewTopInset);
+    const auto origin = CGPointMake(m_Layout->GetGaps().left_inset, m_Layout->RowOriginY());
     const auto offset = m_Layout->GetOffset();
     const auto vertical_shift = (offset.row * m_FontInfo.LineHeight()) + offset.smooth;
     return CGPointMake(origin.x, origin.y - vertical_shift);
@@ -972,9 +971,8 @@ enum class HexSelectionOrigin : uint8_t {
 - (void)drawRect:(NSRect) [[maybe_unused]] dirtyRect
 {
     const auto context = NSGraphicsContext.currentContext.CGContext;
-    const double view_w = self.bounds.size.width;
-    const double hdr_h = [self headerHeight];
-    const double body_h = [self bodyHeight];
+    const auto body = m_Layout->BodyRect();
+    const double body_top = CGRectGetMinY(body);
 
     CGContextSetFillColorWithColor(context, m_Palette.background.CGColor);
     CGContextFillRect(context, NSRectToCGRect(self.bounds));
@@ -996,16 +994,14 @@ enum class HexSelectionOrigin : uint8_t {
     const auto bytes_selection = [self localBytesSelection];
     const auto chars_selection = [self localCharsSelection];
 
-    // Draw subtle vertical column dividers across the scrollable body
-    if( body_h > hdr_h ) {
-        CGContextSaveGState(context);
-        CGContextSetFillColorWithColor(context, m_Palette.divider.CGColor);
-        const double div1_x = std::floor(offsets.columns.front() - (gaps.address_columns_gap / 2.));
-        const double div2_x = std::floor(offsets.snippet - (gaps.columns_snippet_gap / 2.));
-        CGContextFillRect(context, CGRectMake(div1_x, hdr_h, 1., body_h - hdr_h));
-        CGContextFillRect(context, CGRectMake(div2_x, hdr_h, 1., body_h - hdr_h));
-        CGContextRestoreGState(context);
-    }
+    // Clip both dividers and rows to the same body used for scroll capacity and hit-testing.
+    CGContextSaveGState(context);
+    CGContextClipToRect(context, body);
+    CGContextSetFillColorWithColor(context, m_Palette.divider.CGColor);
+    const double div1_x = std::floor(offsets.columns.front() - (gaps.address_columns_gap / 2.));
+    const double div2_x = std::floor(offsets.snippet - (gaps.columns_snippet_gap / 2.));
+    CGContextFillRect(context, CGRectMake(div1_x, body_top, 1., body.size.height));
+    CGContextFillRect(context, CGRectMake(div2_x, body_top, 1., body.size.height));
 
     // Hover byte/char ranges for dual-pane cross-highlighting
     CFRange hover_bytes = CFRangeMake(-1, 0);
@@ -1025,15 +1021,10 @@ enum class HexSelectionOrigin : uint8_t {
         }
     }
 
-    // Clip body rows strictly below pinned ruler and above bottom inspector
-    CGContextSaveGState(context);
-    CGContextClipToRect(context, CGRectMake(0., hdr_h, view_w, std::max(0., body_h - hdr_h)));
-
     const auto origin = [self textOrigin];
     const auto line_height = m_Frame->FontInfo().LineHeight();
-    const auto lines_per_screen = static_cast<int>(std::ceil(std::max(0., body_h - hdr_h) / line_height));
-    const int lines_start = static_cast<int>(std::floor((hdr_h - origin.y) / line_height));
-    const int lines_end = lines_start + lines_per_screen + 2;
+    const int lines_start = static_cast<int>(std::floor((body_top - origin.y) / line_height));
+    const int lines_end = static_cast<int>(std::ceil((CGRectGetMaxY(body) - origin.y) / line_height));
 
     auto line_pos = CGPointMake(origin.x, origin.y + (lines_start * line_height));
     for( int row_index = lines_start; row_index < lines_end; ++row_index, line_pos.y += line_height ) {
@@ -1084,8 +1075,10 @@ enum class HexSelectionOrigin : uint8_t {
             [self fillHighlightRect:CGRectMake(sel_bg.first, line_pos.y, sel_bg.second - sel_bg.first, line_height)
                           withColor:m_Palette.selection_bg.CGColor];
         }
-        CGContextSetTextPosition(context, offsets.snippet, text_origin.y);
-        CTLineDraw(row.SnippetLine(), context);
+        if( row.CharsNum() > 0 ) {
+            CGContextSetTextPosition(context, offsets.snippet, text_origin.y);
+            CTLineDraw(row.SnippetLine(), context);
+        }
     }
 
     CGContextRestoreGState(context);
@@ -1118,12 +1111,13 @@ enum class HexSelectionOrigin : uint8_t {
 
 - (void)frameDidChange
 {
-    m_Layout->SetViewSize(CGSizeMake(self.bounds.size.width, [self bodyHeight]));
+    m_Layout->SetViewSize(CGSizeMake(self.bounds.size.width, [self heightAboveInspector]));
     [self updateColumnsIfNeeded];
     m_HoverHit.reset();
     [self.window invalidateCursorRectsForView:self];
     [self scrollPositionDidChange];
     [self updateInspector];
+    [self setNeedsDisplay:true];
 }
 
 - (bool)scrollToGlobalBytesOffset:(int64_t)_offset
@@ -1140,8 +1134,15 @@ enum class HexSelectionOrigin : uint8_t {
         const int64_t max_wnd_pos = (m_Backend->FileSize() > m_Backend->RawSize())
                                         ? static_cast<int64_t>(m_Backend->FileSize() - m_Backend->RawSize())
                                         : int64_t{0};
-        const auto desired_wnd_pos = std::clamp(
-            _offset - (static_cast<int64_t>(m_Backend->RawSize()) / 2), static_cast<int64_t>(0), max_wnd_pos);
+        const auto window_size = static_cast<int64_t>(m_Backend->RawSize());
+        const auto file_size = static_cast<int64_t>(m_Backend->FileSize());
+        const int64_t bytes_per_row = m_Frame->BytesPerRow();
+        const auto row_start = _offset - (_offset % bytes_per_row);
+        const auto visible_bytes = static_cast<int64_t>(std::max(1, m_Layout->RowsInView())) * bytes_per_row;
+        const auto required_end = row_start + std::clamp(file_size - row_start, int64_t{0}, visible_bytes);
+        const auto min_for_page = std::min(_offset, required_end - window_size);
+        const auto desired_wnd_pos =
+            std::clamp(std::max(_offset - window_size / 2, min_for_page), int64_t{0}, max_wnd_pos);
 
         const auto rc = [self.delegate hexModeView:self requestsSyncBackendWindowMovementAt:desired_wnd_pos];
         if( !rc )
@@ -1162,8 +1163,10 @@ enum class HexSelectionOrigin : uint8_t {
 
 - (void)scrollPositionDidChange
 {
+    m_Layout->ClampVerticalOffset();
     [self syncVerticalScrollerPosition];
     [self syncHorizontalScrollerPosition];
+    [self updateScrollerInsets];
 
     if( self.delegate ) {
         const auto bytes_position = m_Layout->CalcGlobalOffset();
@@ -1186,8 +1189,7 @@ enum class HexSelectionOrigin : uint8_t {
 
 - (bool)canScrollDown
 {
-    return (m_Backend->FilePos() + m_Backend->RawSize() < m_Backend->FileSize()) ||
-           (m_Layout->GetOffset().row + m_Layout->RowsInView() < m_Frame->NumberOfRows());
+    return [self canMoveFileWindowDown] || m_Layout->GetOffset().row < m_Layout->MaxTopRow();
 }
 
 - (bool)isAtTheEnd
@@ -1250,7 +1252,7 @@ enum class HexSelectionOrigin : uint8_t {
 - (bool)doMoveDownByOneLine
 {
     auto scroll_offset = m_Layout->GetOffset();
-    if( scroll_offset.row + m_Layout->RowsInView() < m_Frame->NumberOfRows() ) {
+    if( scroll_offset.row < m_Layout->MaxTopRow() ) {
         scroll_offset.row++;
         m_Layout->SetOffset(scroll_offset);
         [self setNeedsDisplay:true];
@@ -1281,7 +1283,7 @@ enum class HexSelectionOrigin : uint8_t {
 
         auto new_offset =
             nc::viewer::HexModeLayout::FindEqualVerticalOffsetForRebuiltFrame(*old_frame, scroll_offset.row, *m_Frame);
-        if( new_offset + m_Layout->RowsInView() < m_Frame->NumberOfRows() )
+        if( new_offset < m_Layout->MaxTopRow() )
             new_offset++;
 
         m_Layout->SetOffset({.row = new_offset, .smooth = scroll_offset.smooth});
@@ -1400,7 +1402,7 @@ enum class HexSelectionOrigin : uint8_t {
 - (void)mouseDown:(NSEvent *)_event
 {
     const auto coords = [self convertPoint:_event.locationInWindow fromView:nil];
-    if( coords.y < [self headerHeight] || coords.y >= [self bodyHeight] )
+    if( !CGRectContainsPoint(m_Layout->BodyRect(), coords) )
         return;
 
     if( _event.clickCount == 2 ) {
@@ -1471,14 +1473,19 @@ enum class HexSelectionOrigin : uint8_t {
     const auto event_mask = NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
     const auto modifying_existing_selection = bool(_event.modifierFlags & NSEventModifierFlagShift);
     const auto first_down_view_coords = [self convertPoint:_event.locationInWindow fromView:nil];
+    const auto body = m_Layout->BodyRect();
+    const auto drag_coords = [&](NSEvent *event) {
+        auto point = [self convertPoint:event.locationInWindow fromView:nil];
+        point.y = std::clamp(point.y, CGRectGetMinY(body), std::nextafter(CGRectGetMaxY(body), CGRectGetMinY(body)));
+        return point;
+    };
     if( [self shouldDoDraggingSelectionInColumns:_event] ) {
         m_SelectionOrigin = nc::viewer::HexSelectionOrigin::Hex;
         const auto first_ind = m_Layout->ByteOffsetFromColumnHit(first_down_view_coords);
         const auto original_selection = [self localBytesSelection];
         for( auto event = _event; event && event.type != NSEventTypeLeftMouseUp;
              event = [self.window nextEventMatchingMask:event_mask] ) {
-            const auto curr_view_coords = [self convertPoint:event.locationInWindow fromView:nil];
-            const auto curr_ind = m_Layout->ByteOffsetFromColumnHit(curr_view_coords);
+            const auto curr_ind = m_Layout->ByteOffsetFromColumnHit(drag_coords(event));
             const auto selection = nc::viewer::HexModeLayout::MergeSelection(
                 original_selection, modifying_existing_selection, first_ind, curr_ind);
             if( selection.first != selection.second ) {
@@ -1496,8 +1503,7 @@ enum class HexSelectionOrigin : uint8_t {
         const auto original_selection = [self localCharsSelection];
         for( auto event = _event; event && event.type != NSEventTypeLeftMouseUp;
              event = [self.window nextEventMatchingMask:event_mask] ) {
-            const auto curr_view_coords = [self convertPoint:event.locationInWindow fromView:nil];
-            const auto curr_ind = m_Layout->CharOffsetFromSnippetHit(curr_view_coords);
+            const auto curr_ind = m_Layout->CharOffsetFromSnippetHit(drag_coords(event));
             const auto selection = nc::viewer::HexModeLayout::MergeSelection(
                 original_selection, modifying_existing_selection, first_ind, curr_ind);
             if( selection.first != selection.second ) {
@@ -1512,13 +1518,14 @@ enum class HexSelectionOrigin : uint8_t {
     }
 }
 
+- (CFRange)globalBytesSelection
+{
+    return self.delegate ? [self.delegate hexModeViewProvideSelection:self] : CFRangeMake(kCFNotFound, 0);
+}
+
 - (CFRange)localBytesSelection
 {
-    if( self.delegate == nil )
-        return CFRangeMake(kCFNotFound, 0);
-    const auto global_byte_selection = [self.delegate hexModeViewProvideSelection:self];
-    const auto &ws = m_Frame->WorkingSet();
-    return ws.ToLocalBytesRange(global_byte_selection);
+    return m_WorkingSet->ToLocalBytesRange([self globalBytesSelection]);
 }
 
 - (CFRange)localCharsSelection
@@ -1532,102 +1539,119 @@ enum class HexSelectionOrigin : uint8_t {
     return CFRangeMake(first, last - first);
 }
 
+- (CFRange)residentLocalRangeForGlobalRange:(CFRange)_range
+{
+    const auto window_start = m_WorkingSet->GlobalOffset();
+    if( _range.location < window_start || _range.length <= 0 )
+        return CFRangeMake(kCFNotFound, 0);
+    const auto start = _range.location - window_start;
+    const auto size = m_WorkingSet->BytesLength();
+    if( start >= size || _range.length > size - start )
+        return CFRangeMake(kCFNotFound, 0);
+    return CFRangeMake(start, _range.length);
+}
+
 - (std::span<const std::byte>)bytesSpanForLocalRange:(CFRange)_local_range
 {
-    if( !m_Backend || _local_range.location < 0 || _local_range.length <= 0 )
+    if( _local_range.length == 0 )
         return {};
-    const auto raw_begin = reinterpret_cast<const std::byte *>(m_Backend->Raw());
-    const auto raw_size = static_cast<size_t>(m_Backend->RawSize());
-    const auto start = static_cast<size_t>(_local_range.location);
-    if( start >= raw_size )
-        return {};
-    const auto len = std::min(static_cast<size_t>(_local_range.length), raw_size - start);
-    return std::span{raw_begin + start, len};
+    return {reinterpret_cast<const std::byte *>(m_Backend->Raw()) + _local_range.location,
+            static_cast<size_t>(_local_range.length)};
+}
+
+- (void)copyDecodedTextInLocalRange:(CFRange)_range
+{
+    if( _range.length == 0 )
+        return;
+    const int first = m_WorkingSet->ToLocalCharIndex(static_cast<int>(_range.location));
+    const int last = m_WorkingSet->ToLocalCharIndex(static_cast<int>(_range.location + _range.length));
+    if( last > first ) {
+        NSString *const str = [[NSString alloc] initWithCharacters:m_Backend->UniChars() + first
+                                                            length:static_cast<NSUInteger>(last - first)];
+        nc::viewer::CopyStringToPasteboard(str);
+    }
 }
 
 - (void)copy:(id) [[maybe_unused]] _sender
 {
-    if( !m_Backend )
+    const auto selection = [self globalBytesSelection];
+    const auto local_bytes = [self residentLocalRangeForGlobalRange:selection];
+    if( local_bytes.length == 0 ) {
+        if( selection.length > 0 )
+            NSBeep();
         return;
-    const auto local_bytes = [self localBytesSelection];
-    if( local_bytes.location < 0 || local_bytes.length <= 0 )
-        return;
+    }
 
     if( m_SelectionOrigin == nc::viewer::HexSelectionOrigin::Hex ) {
         const auto bytes = [self bytesSpanForLocalRange:local_bytes];
         nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsHex(bytes)]);
     }
     else {
-        const auto local_chars = [self localCharsSelection];
-        if( local_chars.location >= 0 && local_chars.length > 0 &&
-            local_chars.location + local_chars.length <= static_cast<CFIndex>(m_Backend->UniCharsSize()) ) {
-            NSString *const str = [[NSString alloc] initWithCharacters:m_Backend->UniChars() + local_chars.location
-                                                                length:static_cast<NSUInteger>(local_chars.length)];
-            nc::viewer::CopyStringToPasteboard(str);
-        }
+        [self copyDecodedTextInLocalRange:local_bytes];
     }
 }
 
 - (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)_item
 {
-    if( _item.action == @selector(copy:) ) {
-        const auto local_bytes = [self localBytesSelection];
-        return local_bytes.location >= 0 && local_bytes.length > 0;
-    }
+    if( _item.action == @selector(copy:) )
+        return [self residentLocalRangeForGlobalRange:[self globalBytesSelection]].length > 0;
     return [self respondsToSelector:_item.action];
 }
 
-- (CFRange)contextTargetLocalRange:(NSEvent *)_event
+- (void)addCopyItemsToMenu:(NSMenu *)_menu forGlobalRange:(CFRange)_range
 {
-    const auto local_sel = [self localBytesSelection];
-    if( local_sel.location >= 0 && local_sel.length > 0 )
-        return local_sel;
-    if( _event != nil ) {
-        const auto coords = [self convertPoint:_event.locationInWindow fromView:nil];
-        if( const auto hit = m_Layout->HitTestByte(coords) )
-            return CFRangeMake(hit->local_byte_index, 1);
-    }
-    return CFRangeMake(-1, 0);
+    const bool enabled = [self residentLocalRangeForGlobalRange:_range].length > 0;
+    // Store global offsets so actions can recheck residency even if the read window moves.
+    NSValue *const range_val = enabled ? [NSValue valueWithRange:NSMakeRange(_range.location, _range.length)] : nil;
+    const auto add_item = [&](NSString *title, SEL action) {
+        NSMenuItem *const item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:@""];
+        item.target = self;
+        item.enabled = enabled;
+        item.representedObject = range_val;
+        [_menu addItem:item];
+    };
+
+    using namespace nc::viewer::localizable;
+    add_item(HexMenuCopyHexTitle(), @selector(onContextCopyHex:));
+    add_item(HexMenuCopyCompactHexTitle(), @selector(onContextCopyCompactHex:));
+    add_item(HexMenuCopyTextTitle(), @selector(onContextCopyText:));
+    add_item(HexMenuCopyCArrayTitle(), @selector(onContextCopyCArray:));
+    add_item(HexMenuCopyOffsetTitle(), @selector(onContextCopyOffset:));
 }
 
 - (NSMenu *)menuForEvent:(NSEvent *)_event
 {
     const auto coords = [self convertPoint:_event.locationInWindow fromView:nil];
-    if( coords.y >= [self bodyHeight] )
+    if( coords.y >= CGRectGetMaxY(m_Layout->BodyRect()) )
         return nil;
 
-    const auto target_range = [self contextTargetLocalRange:_event];
-    const bool has_bytes = target_range.location >= 0 && target_range.length > 0;
-    const int64_t global_offset = has_bytes ? (m_WorkingSet->GlobalOffset() + target_range.location) : -1;
-
-    NSValue *const range_val =
-        [NSValue valueWithRange:NSMakeRange(has_bytes ? static_cast<NSUInteger>(target_range.location) : 0,
-                                            has_bytes ? static_cast<NSUInteger>(target_range.length) : 0)];
-
+    const auto selection = [self globalBytesSelection];
+    const auto hit = m_Layout->HitTestByte(coords);
+    const auto clicked_range = hit ? CFRangeMake(m_WorkingSet->GlobalOffset() + hit->local_byte_index, 1)
+                                   : CFRangeMake(kCFNotFound, 0);
     NSMenu *const menu = [[NSMenu alloc] init];
     menu.autoenablesItems = false;
+    [self addCopyItemsToMenu:menu forGlobalRange:selection.length > 0 ? selection : clicked_range];
 
-    const auto add_copy_item = [&](NSString *title, SEL action, bool enabled) {
-        NSMenuItem *const item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:@""];
-        item.target = self;
-        item.enabled = enabled;
-        item.representedObject = range_val;
-        [menu addItem:item];
-    };
-
-    add_copy_item(nc::viewer::localizable::HexMenuCopyHexTitle(), @selector(onContextCopyHex:), has_bytes);
-    add_copy_item(
-        nc::viewer::localizable::HexMenuCopyCompactHexTitle(), @selector(onContextCopyCompactHex:), has_bytes);
-    add_copy_item(nc::viewer::localizable::HexMenuCopyTextTitle(), @selector(onContextCopyText:), has_bytes);
-    add_copy_item(nc::viewer::localizable::HexMenuCopyCArrayTitle(), @selector(onContextCopyCArray:), has_bytes);
-
-    NSMenuItem *const copy_off = [[NSMenuItem alloc] initWithTitle:nc::viewer::localizable::HexMenuCopyOffsetTitle()
-                                                            action:@selector(onContextCopyOffset:)
-                                                     keyEquivalent:@""];
-    copy_off.target = self;
-    copy_off.enabled = global_offset >= 0;
-    copy_off.representedObject = @(global_offset);
-    [menu addItem:copy_off];
+    if( selection.length > 0 && [self residentLocalRangeForGlobalRange:selection].length == 0 ) {
+        NSMenuItem *const reason = [[NSMenuItem alloc]
+            initWithTitle:nc::viewer::localizable::HexMenuSelectionNotLoadedTitle()
+                   action:nullptr
+            keyEquivalent:@""];
+        reason.enabled = false;
+        [menu addItem:reason];
+        if( hit ) {
+            NSMenuItem *const clicked = [[NSMenuItem alloc]
+                initWithTitle:nc::viewer::localizable::HexMenuCopyClickedByteTitle()
+                       action:nullptr
+                keyEquivalent:@""];
+            NSMenu *const submenu = [[NSMenu alloc] init];
+            submenu.autoenablesItems = false;
+            [self addCopyItemsToMenu:submenu forGlobalRange:clicked_range];
+            clicked.submenu = submenu;
+            [menu addItem:clicked];
+        }
+    }
 
     [menu addItem:NSMenuItem.separatorItem];
 
@@ -1667,54 +1691,44 @@ enum class HexSelectionOrigin : uint8_t {
     if( auto *item = nc::objc_cast<NSMenuItem>(_sender) ) {
         if( auto *val = nc::objc_cast<NSValue>(item.representedObject) ) {
             const NSRange r = val.rangeValue;
-            if( r.length > 0 )
-                return CFRangeMake(static_cast<CFIndex>(r.location), static_cast<CFIndex>(r.length));
+            return [self residentLocalRangeForGlobalRange:CFRangeMake(r.location, r.length)];
         }
     }
-    return CFRangeMake(-1, 0);
+    return CFRangeMake(kCFNotFound, 0);
 }
 
 - (void)onContextCopyHex:(id)_sender
 {
     const auto bytes = [self bytesSpanForLocalRange:[self localRangeFromSender:_sender]];
-    nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsHex(bytes)]);
+    if( !bytes.empty() )
+        nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsHex(bytes)]);
 }
 
 - (void)onContextCopyCompactHex:(id)_sender
 {
     const auto bytes = [self bytesSpanForLocalRange:[self localRangeFromSender:_sender]];
-    nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsCompactHex(bytes)]);
+    if( !bytes.empty() )
+        nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsCompactHex(bytes)]);
 }
 
 - (void)onContextCopyText:(id)_sender
 {
-    const auto range = [self localRangeFromSender:_sender];
-    if( range.location < 0 || range.length <= 0 || !m_Backend )
-        return;
-    const int first = m_WorkingSet->ToLocalCharIndex(static_cast<int>(range.location));
-    const int last = m_WorkingSet->ToLocalCharIndex(static_cast<int>(range.location + range.length));
-    if( first >= 0 && last > first && last <= static_cast<int>(m_Backend->UniCharsSize()) ) {
-        NSString *const str = [[NSString alloc] initWithCharacters:m_Backend->UniChars() + first
-                                                            length:static_cast<NSUInteger>(last - first)];
-        nc::viewer::CopyStringToPasteboard(str);
-    }
+    [self copyDecodedTextInLocalRange:[self localRangeFromSender:_sender]];
 }
 
 - (void)onContextCopyCArray:(id)_sender
 {
     const auto bytes = [self bytesSpanForLocalRange:[self localRangeFromSender:_sender]];
-    nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsCArray(bytes)]);
+    if( !bytes.empty() )
+        nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsCArray(bytes)]);
 }
 
 - (void)onContextCopyOffset:(id)_sender
 {
-    if( auto *item = nc::objc_cast<NSMenuItem>(_sender) ) {
-        if( auto *num = nc::objc_cast<NSNumber>(item.representedObject) ) {
-            const int64_t off = num.longLongValue;
-            if( off >= 0 ) {
-                nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatOffsetHex(off)]);
-            }
-        }
+    const auto local = [self localRangeFromSender:_sender];
+    if( local.length > 0 ) {
+        const auto offset = m_WorkingSet->GlobalOffset() + local.location;
+        nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatOffsetHex(offset)]);
     }
 }
 
@@ -1748,9 +1762,7 @@ enum class HexSelectionOrigin : uint8_t {
     m_Palette = nc::viewer::BuildHexPalette(*m_Theme);
     [m_InspectorView updatePalette:m_Palette];
 
-    const double hdr_h = [self headerHeight];
-    m_Layout->SetHeaderHeight(hdr_h);
-    m_VerticalScrollerTopConstraint.constant = hdr_h;
+    m_Layout->SetHeaderHeight([self headerHeight]);
 
     const auto scroll_offset = m_Layout->GetOffset();
     const auto old_frame = m_Frame;

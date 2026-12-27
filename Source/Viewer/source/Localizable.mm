@@ -162,6 +162,16 @@ NSString *HexMenuCopyOffsetTitle()
     return NSLocalizedString(@"Copy Offset", "Hex viewer context menu item");
 }
 
+NSString *HexMenuSelectionNotLoadedTitle()
+{
+    return NSLocalizedString(@"Cannot copy: the entire selection is not loaded", "Hex viewer copy restriction");
+}
+
+NSString *HexMenuCopyClickedByteTitle()
+{
+    return NSLocalizedString(@"Copy Clicked Byte", "Hex viewer context menu submenu title");
+}
+
 NSString *HexMenuBytesPerRowTitle()
 {
     return NSLocalizedString(@"Bytes per Row", "Hex viewer context menu submenu title");
