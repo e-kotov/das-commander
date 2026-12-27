@@ -9,7 +9,6 @@
 #include <optional>
 #include <sys/select.h>
 #include <sys/stat.h>
-#include <thread>
 #include <unistd.h>
 
 TEST_CASE(PREFIX "drains remaining PTY output before reporting shell death")
@@ -176,28 +175,28 @@ TEST_CASE(PREFIX "teardown during pending exit-drain retry does not fire Dead or
     std::promise<void> retry_scheduled;
     auto retry_scheduled_future = retry_scheduled.get_future();
     std::atomic_int prompts{0};
-    std::atomic_bool writer_finished{false};
     std::atomic_bool teardown_started{false};
     std::atomic_bool saw_dead{false};
     std::atomic_bool saw_output_during_teardown{false};
 
+    // With O_NONBLOCK PTY writes, WriteChildInput no longer blocks holding master_write_lock;
+    // inject one contended try-lock attempt to exercise the pending exit-drain retry teardown path.
     nc::term::detail::ScopedExitDrainRetryHooks retry_hooks{
-        200ms, [&] {
+        200ms,
+        [&] {
             if( !retry_signalled.exchange(true, std::memory_order_acq_rel) )
                 retry_scheduled.set_value();
-        }};
+        },
+        1};
 
     std::optional<ShellTask> shell;
     shell.emplace();
-    std::thread writer_thread;
 
     const auto cleanup = at_scope_end([&] {
         constexpr std::string_view go = "go\n";
         (void)write(hold_fd, go.data(), go.size());
         if( shell )
             shell->Terminate();
-        if( writer_thread.joinable() )
-            writer_thread.join();
     });
 
     IsolateShell(*shell, dir);
@@ -237,26 +236,14 @@ TEST_CASE(PREFIX "teardown during pending exit-drain retry does not fire Dead or
     REQUIRE(WaitFor([&] { return prompts == 1; }, 5s));
 
     // Close the CWD prompt pipe (fd 20) while keeping the PTY slave open so OnShellDied() runs
-    // while a concurrent WriteChildInput() holds master_write_lock and forces exit-drain retries.
+    // and schedules an exit-drain retry via the injected contention hook.
     const auto cmd = fmt::format("stty -echo; printf '%s%s\\n' 'NC_READY_' 'MARKER'; exec >/dev/null 2>&1; "
-                                 "read -r _; exec 20>&-; read -r _ < '{}'; exit\n",
+                                 "exec 20>&-; read -r _ < '{}'; exit\n",
                                  hold_fifo.native());
     shell->WriteChildInput(cmd);
     REQUIRE(ready_future.wait_for(5s) == std::future_status::ready);
 
-    // Include newlines so BSD/macOS canonical-mode PTY fills its input queue and blocks write()
-    // rather than discarding bytes past MAX_CANON under IMAXBEL.
-    writer_thread = std::thread([&] {
-        shell->WriteChildInput(std::string(size_t{256} * 1024, '\n'));
-        writer_finished.store(true, std::memory_order_release);
-    });
-
     REQUIRE(retry_scheduled_future.wait_for(5s) == std::future_status::ready);
-    REQUIRE_FALSE(writer_finished.load(std::memory_order_acquire));
-
-    constexpr std::string_view go = "go\n";
-    REQUIRE(write(hold_fd, go.data(), go.size()) == static_cast<ssize_t>(go.size()));
-    writer_thread.join();
 
     teardown_started.store(true, std::memory_order_release);
     if( destroy_shell )
@@ -265,6 +252,9 @@ TEST_CASE(PREFIX "teardown during pending exit-drain retry does not fire Dead or
         shell->Terminate();
         CHECK(shell->State() == TaskState::Inactive);
     }
+
+    constexpr std::string_view go = "go\n";
+    (void)write(hold_fd, go.data(), go.size());
 
     CHECK_FALSE(saw_dead.load(std::memory_order_acquire));
     CHECK_FALSE(saw_output_during_teardown.load(std::memory_order_acquire));
