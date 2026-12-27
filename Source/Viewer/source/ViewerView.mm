@@ -150,7 +150,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
                                                                    views:views]];
     [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:[m_Footer(==height)]-(==0)-|"
                                                                  options:0
-                                                                 metrics:@{@"height" : @(g_FooterHeight)}
+                                                                 metrics:@{@"height": @(g_FooterHeight)}
                                                                    views:views]];
     [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(>=20)-[m_SearchView]-(==34)-|"
                                                                  options:0

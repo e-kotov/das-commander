@@ -405,8 +405,10 @@ TEST_CASE(PREFIX "Dragging straight below either pane selects to the visible row
     const double x = std::floor(snippet ? snippet_x : raw_x) + 1.;
     const double y = std::ceil(font.LineHeight()) + 8. + 2. + 0.5 * font.LineHeight();
     const auto below = NSMakePoint(x, hex.bounds.size.height + 4.);
-    viewer.window.hexDragEvents = @[HexMouseEventAt(hex, NSEventTypeLeftMouseDragged, below),
-                                    HexMouseEventAt(hex, NSEventTypeLeftMouseUp, below)];
+    viewer.window.hexDragEvents = @[
+        HexMouseEventAt(hex, NSEventTypeLeftMouseDragged, below),
+        HexMouseEventAt(hex, NSEventTypeLeftMouseUp, below)
+    ];
     [hex mouseDown:HexMouseEventAt(hex, NSEventTypeLeftMouseDown, NSMakePoint(x, y))];
     CHECK(viewer.window.hexDragEvents.count == 0);
     CHECK(viewer.view.selectionInFile.location == top);
