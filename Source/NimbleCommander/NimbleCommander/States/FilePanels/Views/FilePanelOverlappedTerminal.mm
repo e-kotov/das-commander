@@ -73,6 +73,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     std::atomic_bool m_ExpectingChDirPrompt;
     std::atomic_uint64_t m_PromptSeq;
     std::atomic_uint64_t m_UserInputSeq;
+    std::atomic_uint64_t m_ChDirCancelSeq;
     // Like m_HasUserInputSincePrompt, for commands from the command line, which check it rather than isShellVirgin: it
     // also keeps text typed before the first prompt of a new shell, and a command line that couldn't be written whole.
     nc::panel::cmdline::TypedAtPrompt m_TypedAtPrompt;
@@ -95,6 +96,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         m_ExpectingChDirPrompt = false;
         m_PromptSeq = 0;
         m_UserInputSeq = 0;
+        m_ChDirCancelSeq = 0;
         m_RunningLongTask = false;
         m_InitalWD = nc::base::CommonPaths::Home();
         __weak FilePanelOverlappedTerminal *weak_self = self;
@@ -334,13 +336,13 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (void)recordUserInputWithHasText:(bool)_has_text
 {
+    m_ChDirCancelSeq.fetch_add(1, std::memory_order_acq_rel);
     if( _has_text ) {
         m_UserInputSeq.fetch_add(1, std::memory_order_acq_rel);
         m_HasUserInputSincePrompt.store(true, std::memory_order_release);
     }
     else {
         m_HasUserInputSincePrompt.store(false, std::memory_order_release);
-        m_UserInputSeq.fetch_add(1, std::memory_order_acq_rel);
     }
     if( dispatch_is_main_queue() ) {
         m_PendingChDir.clear();
@@ -361,6 +363,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 {
     dispatch_assert_background_queue();
     const bool is_first_prompt = (m_PromptSeq.fetch_add(1, std::memory_order_acq_rel) == 0);
+    const uint64_t cancel_seq_at_prompt = m_ChDirCancelSeq.load(std::memory_order_acquire);
     const uint64_t input_seq_at_prompt = m_UserInputSeq.load(std::memory_order_acquire);
     const bool had_input_before_prompt = m_HasUserInputSincePrompt.exchange(false, std::memory_order_acq_rel);
     const uint64_t input_seq_after_exchange = m_UserInputSeq.load(std::memory_order_acquire);
@@ -381,7 +384,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     });
 
     if( is_first_prompt ) {
-        dispatch_to_main_queue([weak_self, had_input_before_first_prompt, input_seq_at_prompt] {
+        dispatch_to_main_queue([weak_self, had_input_before_first_prompt, cancel_seq_at_prompt] {
             if( FilePanelOverlappedTerminal *const me = weak_self ) {
                 bool replayed = false;
                 if( !me->m_PendingChDir.empty() ) {
@@ -389,14 +392,14 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
                     const uint64_t pending_seq = me->m_PendingChDirInputSeq;
                     me->m_PendingChDir.clear();
                     me->m_PendingChDirInputSeq = 0;
-                    if( !had_input_before_first_prompt && pending_seq == input_seq_at_prompt &&
-                        me->m_UserInputSeq.load(std::memory_order_acquire) == pending_seq && me.isShellVirgin ) {
+                    if( !had_input_before_first_prompt && pending_seq == cancel_seq_at_prompt &&
+                        me->m_ChDirCancelSeq.load(std::memory_order_acquire) == pending_seq && me.isShellVirgin ) {
                         [me changeWorkingDirectory:next];
                         replayed = true;
                     }
                 }
                 if( !replayed && !had_input_before_first_prompt &&
-                    me->m_UserInputSeq.load(std::memory_order_acquire) == input_seq_at_prompt &&
+                    me->m_ChDirCancelSeq.load(std::memory_order_acquire) == cancel_seq_at_prompt &&
                     me->m_OnShellFirstPrompt ) {
                     me->m_OnShellFirstPrompt();
                 }
@@ -404,15 +407,15 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
         });
     }
     else if( was_chdir ) {
-        dispatch_to_main_queue([weak_self, had_input_before_this_prompt, input_seq_at_prompt] {
+        dispatch_to_main_queue([weak_self, had_input_before_this_prompt, cancel_seq_at_prompt] {
             if( FilePanelOverlappedTerminal *const me = weak_self ) {
                 if( !me->m_PendingChDir.empty() ) {
                     auto next = std::move(me->m_PendingChDir);
                     const uint64_t pending_seq = me->m_PendingChDirInputSeq;
                     me->m_PendingChDir.clear();
                     me->m_PendingChDirInputSeq = 0;
-                    if( !had_input_before_this_prompt && pending_seq == input_seq_at_prompt &&
-                        me->m_UserInputSeq.load(std::memory_order_acquire) == pending_seq && me.isShellVirgin ) {
+                    if( !had_input_before_this_prompt && pending_seq == cancel_seq_at_prompt &&
+                        me->m_ChDirCancelSeq.load(std::memory_order_acquire) == pending_seq && me.isShellVirgin ) {
                         [me changeWorkingDirectory:next];
                     }
                 }
@@ -556,6 +559,7 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     if( s == ShellTask::TaskState::Inactive || s == ShellTask::TaskState::Dead ) {
         m_PromptSeq.store(0, std::memory_order_release);
         m_UserInputSeq.store(0, std::memory_order_release);
+        m_ChDirCancelSeq.store(0, std::memory_order_release);
         m_HasUserInputSincePrompt.store(false, std::memory_order_release);
         m_ExpectingChDirPrompt.store(false, std::memory_order_release);
         m_PendingChDir.clear();
@@ -579,28 +583,28 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
 
 - (void)changeWorkingDirectory:(const std::string &)_new_dir
 {
+    if( m_ExpectingChDirPrompt.load(std::memory_order_acquire) ) {
+        if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) ) {
+            m_PendingChDir = _new_dir;
+            m_PendingChDirInputSeq = m_ChDirCancelSeq.load(std::memory_order_acquire);
+        }
+        return;
+    }
     if( m_Task->State() == ShellTask::TaskState::Shell ) {
         const auto seq = m_PromptSeq.load(std::memory_order_acquire);
         if( seq == 0 ) {
             // Defer programmatic chdir until the first prompt arrives; keep only the latest target folder.
             if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) ) {
                 m_PendingChDir = _new_dir;
-                m_PendingChDirInputSeq = m_UserInputSeq.load(std::memory_order_acquire);
+                m_PendingChDirInputSeq = m_ChDirCancelSeq.load(std::memory_order_acquire);
             }
             return;
         }
         m_PendingChDir.clear();
         m_PendingChDirInputSeq = 0;
         m_ExpectingChDirPrompt.store(true, std::memory_order_release);
-        m_Task->ChDir(_new_dir.c_str());
-        if( m_Task->State() == ShellTask::TaskState::Shell && m_PromptSeq.load(std::memory_order_acquire) == seq )
+        if( !m_Task->ChDir(_new_dir.c_str()) )
             m_ExpectingChDirPrompt.store(false, std::memory_order_release);
-    }
-    else if( m_ExpectingChDirPrompt.load(std::memory_order_acquire) ) {
-        if( !m_HasUserInputSincePrompt.load(std::memory_order_acquire) ) {
-            m_PendingChDir = _new_dir;
-            m_PendingChDirInputSeq = m_UserInputSeq.load(std::memory_order_acquire);
-        }
     }
 }
 
@@ -731,7 +735,11 @@ static nc::panel::cmdline::ShellKind ShellKindOf(ShellTask::ShellType _type) noe
     // Checked once more together with writing, so that nothing can change in between.
     switch( m_Task->WriteCommandAtIdlePrompt(*input) ) {
         case ShellTask::CommandResult::Sent:
-            [self recordUserInputWithHasText:true];
+            // Invalidate any deferred chdir without marking the next prompt as having unsubmitted user text:
+            // the whole command was already written and a fast command's prompt callback may already have run.
+            m_ChDirCancelSeq.fetch_add(1, std::memory_order_acq_rel);
+            m_PendingChDir.clear();
+            m_PendingChDirInputSeq = 0;
             return RunResult::Sent;
         case ShellTask::CommandResult::Busy:
             return RunResult::Busy;

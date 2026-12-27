@@ -235,7 +235,6 @@ bool SingleTask::Launch(const char *_full_binary_path, const char *_params, int 
     }
 
     master_fd = posix_openpt(O_RDWR);
-    assert(master_fd >= 0);
     if( master_fd < 0 )
         return false;
     if( const int fl = fcntl(master_fd, F_GETFL); fl >= 0 )

@@ -73,23 +73,8 @@ private:
         std::mutex gate_mutex;
         std::condition_variable gate_cv;
         bool alive = true;
-        size_t active_bg = 0;
         size_t active_main = 0;
 
-        bool TryEnterBg() noexcept
-        {
-            const std::lock_guard lock{gate_mutex};
-            if( !alive )
-                return false;
-            ++active_bg;
-            return true;
-        }
-        void LeaveBg() noexcept
-        {
-            const std::lock_guard lock{gate_mutex};
-            if( --active_bg == 0 && !alive )
-                gate_cv.notify_all();
-        }
         bool TryEnterMain() noexcept
         {
             const std::lock_guard lock{gate_mutex};
@@ -118,8 +103,10 @@ private:
 
     void ScheduleScannerKickstart();
     void KickstartBackgroundScanner();
-    void AcceptScannedStats(const std::vector<WatchSnapshot> &_targets,
-                            const std::vector<std::optional<struct stat>> &_stats);
+    void ApplyWatchStats(const std::vector<WatchSnapshot> &_targets,
+                         const std::vector<std::optional<struct stat>> &_stats,
+                         bool _always_notify,
+                         bool _reschedule_scanner);
     static void BackgroundScanner(std::vector<WatchSnapshot> _targets, std::weak_ptr<AsyncContext> _context) noexcept;
     static bool DidChange(const std::optional<struct stat> &_was, const std::optional<struct stat> &_now) noexcept;
 

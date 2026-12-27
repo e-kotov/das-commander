@@ -1239,14 +1239,14 @@ void ShellTask::Impl::SetState(TaskState _new_state)
         (*callback)(_new_state);
 }
 
-void ShellTask::ChDir(const std::filesystem::path &_new_cwd)
+bool ShellTask::ChDir(const std::filesystem::path &_new_cwd)
 {
     if( I->state != TaskState::Shell )
-        return;
+        return false;
 
     const auto requested_cwd = EnsureTrailingSlash(_new_cwd.generic_string());
     if( !IsSafeForShellFeed(requested_cwd) )
-        return;
+        return false;
 
     std::string current_cwd;
     {
@@ -1254,11 +1254,11 @@ void ShellTask::ChDir(const std::filesystem::path &_new_cwd)
         current_cwd = I->cwd;
     }
     if( PathsEquivalent(current_cwd, requested_cwd) )
-        return; // do nothing if current working directory is the same as requested
+        return false; // do nothing if current working directory is the same as requested
 
     // file I/O here
     if( !IsDirectoryAvailableForBrowsing(requested_cwd) )
-        return;
+        return false;
 
     // now compose a command to feed the shell with
     std::string child_feed;
@@ -1269,23 +1269,37 @@ void ShellTask::ChDir(const std::filesystem::path &_new_cwd)
     child_feed += EscapeShellFeed(EnsureNoTrailingSlash(requested_cwd));
     child_feed += '\n';
 
-    // Admit the write and update suppression/requested_cwd atomically under I->lock so a rejected
-    // write never wedges output suppression or requested_cwd waiting for a prompt that won't arrive.
+    // Admit the write and update suppression/requested_cwd/state atomically under I->lock so a rejected
+    // write never wedges output suppression or requested_cwd waiting for a prompt that won't arrive, while
+    // an accepted write immediately marks the shell busy.
     WriteQueueResult res;
     size_t pending_size = 0;
+    bool admitted = false;
+    bool state_changed = false;
     {
         const auto lock = std::lock_guard{I->lock};
-        if( I->state != TaskState::Shell )
-            return;
+        if( I->state != TaskState::Shell || !I->requested_cwd.empty() )
+            return false;
         res = I->WriteChildInputLocked(child_feed, pending_size);
         if( res.accepted ) {
             I->temporary_suppressed = true; // will show no output of shell when changing a directory
             I->suppressed_mismatches = 0;
             I->requested_cwd = requested_cwd;
+            I->state = TaskState::ProgramInternal;
+            state_changed = true;
+            admitted = true;
+        }
+        else if( res.hard_error && res.written_now > 0 &&
+                 ContainsLineEnd(std::string_view{child_feed}.substr(0, res.written_now)) ) {
+            I->state = TaskState::ProgramInternal;
+            state_changed = true;
         }
     }
     if( !res.accepted )
         LogRejectedWrite(child_feed.size(), pending_size, res.hard_error);
+    if( state_changed )
+        I->DoOnStateChangedCallout(TaskState::ProgramInternal);
+    return admitted;
 }
 
 bool ShellTask::IsCurrentWD(const std::string_view _what) const

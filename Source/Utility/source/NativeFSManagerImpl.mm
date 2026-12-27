@@ -928,6 +928,10 @@ void NativeFSManagerImpl::PerformAPFSUnmounting(const Info &_volume,
     if( !MatchesDiskIdentity(expected_bsd, initial_bsd, std::nullopt, std::nullopt) )
         return;
 
+    const std::optional<std::string> captured_uuid = CopyDiskVolumeUUID(disk.get());
+    if( !captured_uuid || captured_uuid->empty() )
+        return;
+
     if( !_volume->mount_flags.ejectable ) {
         NotifyWillUnmountImpl(_unmount_state, _volume->mounted_at_path);
         DADiskUnmount(disk.get(), kDADiskUnmountOptionForce, nullptr, nullptr);
@@ -935,9 +939,6 @@ void NativeFSManagerImpl::PerformAPFSUnmounting(const Info &_volume,
     }
 
     const std::string captured_bsd{initial_bsd};
-    const std::optional<std::string> captured_uuid = CopyDiskVolumeUUID(disk.get());
-    if( !captured_uuid || captured_uuid->empty() )
-        return;
 
     // Fetch APFS topology off the main thread while retaining the original DADiskRef and volume identity so a
     // replacement volume mounted at the same URL cannot receive the forced unmount.

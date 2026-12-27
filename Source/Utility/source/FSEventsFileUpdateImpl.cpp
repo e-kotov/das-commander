@@ -99,7 +99,7 @@ FSEventsFileUpdateImpl::~FSEventsFileUpdateImpl()
     if( ctx ) {
         const bool on_main = dispatch_is_main_queue();
         std::unique_lock lock{ctx->gate_mutex};
-        ctx->gate_cv.wait(lock, [&] { return ctx->active_bg == 0 && (on_main || ctx->active_main == 0); });
+        ctx->gate_cv.wait(lock, [&] { return on_main || ctx->active_main == 0; });
     }
     Log::Trace("FSEventsFileUpdateImpl destroyed");
     if( m_EventsQueue != nullptr ) {
@@ -364,51 +364,14 @@ void FSEventsFileUpdateImpl::Callback(ConstFSEventStreamRef _stream_ref,
         for( const auto &target : matched_watches )
             fresh_stats.emplace_back(GetStat(target.path));
 
-        const auto ctx = context.lock();
-        if( !ctx || !ctx->TryEnterBg() )
-            return;
-        std::vector<HandlerEntry> to_call;
-        {
-            const auto leave = at_scope_end([&ctx] { ctx->LeaveBg(); });
-            const auto lock = std::lock_guard{ctx->me->m_Lock};
-            const auto now = base::machtime();
-            for( size_t i = 0; i < matched_watches.size(); ++i ) {
-                const auto &target = matched_watches[i];
-                const auto watches_it = ctx->me->m_Watches.find(target.path);
-                if( watches_it == ctx->me->m_Watches.end() || watches_it->second.watch_id != target.watch_id )
-                    continue;
-                auto &watch = watches_it->second;
-                const bool stat_changed = DidChange(watch.stat, fresh_stats[i]);
-                const auto decision = EvaluateWatchUpdate(target.watch_id,
-                                                          watch.watch_id,
-                                                          target.event_gen,
-                                                          watch.last_applied_gen,
-                                                          watch.last_notified_gen,
-                                                          stat_changed,
-                                                          true);
-                if( decision.advance_snapshot ) {
-                    watch.last_applied_gen = target.event_gen;
-                    watch.stat = fresh_stats[i];
-                    watch.snapshot_time = now;
-                }
-                if( decision.notify ) {
-                    watch.last_notified_gen = target.event_gen;
-                    Log::Debug("Callback fired for {}", target.path);
-                    for( const auto &[_, entry] : watch.handlers ) {
-                        if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
-                            to_call.push_back(entry);
-                    }
-                }
+        // Apply event completions on the same serial main queue as poll completions so snapshot/notification
+        // selection and handler delivery stay strictly serialized.
+        dispatch_to_main_queue([targets = std::move(matched_watches), stats = std::move(fresh_stats), context] {
+            if( const auto instance = context.lock(); instance && instance->TryEnterMain() ) {
+                const auto leave = at_scope_end([&instance] { instance->LeaveMain(); });
+                instance->me->ApplyWatchStats(targets, stats, true, false);
             }
-        }
-        if( !to_call.empty() ) {
-            dispatch_to_main_queue([to_call = std::move(to_call)] {
-                for( const auto &entry : to_call ) {
-                    if( entry.alive && entry.alive->load(std::memory_order_acquire) && entry.fn )
-                        entry.fn();
-                }
-            });
-        }
+        });
     });
 }
 
@@ -465,14 +428,17 @@ void FSEventsFileUpdateImpl::KickstartBackgroundScanner()
     });
 }
 
-void FSEventsFileUpdateImpl::AcceptScannedStats(const std::vector<WatchSnapshot> &_targets,
-                                                const std::vector<std::optional<struct stat>> &_stats)
+void FSEventsFileUpdateImpl::ApplyWatchStats(const std::vector<WatchSnapshot> &_targets,
+                                             const std::vector<std::optional<struct stat>> &_stats,
+                                             bool _always_notify,
+                                             bool _reschedule_scanner)
 {
     dispatch_assert_main_queue();
     std::vector<HandlerEntry> to_call;
     {
         const auto lock = std::lock_guard{m_Lock};
-        ScheduleScannerKickstart();
+        if( _reschedule_scanner )
+            ScheduleScannerKickstart();
 
         assert(_targets.size() == _stats.size());
         const auto now = base::machtime();
@@ -490,7 +456,7 @@ void FSEventsFileUpdateImpl::AcceptScannedStats(const std::vector<WatchSnapshot>
                                                       watch.last_applied_gen,
                                                       watch.last_notified_gen,
                                                       stat_changed,
-                                                      false);
+                                                      _always_notify);
             if( decision.advance_snapshot ) {
                 watch.last_applied_gen = target.event_gen;
                 watch.stat = _stats[i];
@@ -551,7 +517,7 @@ void FSEventsFileUpdateImpl::BackgroundScanner(std::vector<WatchSnapshot> _targe
     dispatch_to_main_queue([targets = std::move(_targets), stats = std::move(stats), _context] {
         if( const auto instance = _context.lock(); instance && instance->TryEnterMain() ) {
             const auto leave = at_scope_end([&instance] { instance->LeaveMain(); });
-            instance->me->AcceptScannedStats(targets, stats);
+            instance->me->ApplyWatchStats(targets, stats, false, true);
         }
     });
 }
