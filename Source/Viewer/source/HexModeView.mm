@@ -446,6 +446,7 @@ enum class HexSelectionOrigin : uint8_t {
     nc::viewer::HexSelectionOrigin m_SelectionOrigin;
     bool m_InspectorVisible;
     bool m_InspectorBigEndian;
+    bool m_PinnedToEnd;
     int m_NumColumns;
 }
 
@@ -467,6 +468,7 @@ enum class HexSelectionOrigin : uint8_t {
         m_SelectionOrigin = nc::viewer::HexSelectionOrigin::Hex;
         m_InspectorVisible = true;
         m_InspectorBigEndian = false;
+        m_PinnedToEnd = false;
         m_WorkingSet = [self makeEmptyTextModeWorkingSet];
         m_NumColumns = [self desiredColumnCountForWidth:_frame.size.width];
         m_Frame = [self buildFrame];
@@ -529,8 +531,8 @@ enum class HexSelectionOrigin : uint8_t {
 
     m_InspectorHeightConstraint = [m_InspectorView.heightAnchor
         constraintEqualToConstant:m_InspectorVisible ? nc::viewer::g_HexInspectorHeight : 0.];
-    m_VerticalScrollerTopConstraint = [m_VerticalScroller.topAnchor constraintEqualToAnchor:self.topAnchor
-                                                                                   constant:m_Layout->BodyRect().origin.y];
+    m_VerticalScrollerTopConstraint =
+        [m_VerticalScroller.topAnchor constraintEqualToAnchor:self.topAnchor constant:m_Layout->BodyRect().origin.y];
     m_VerticalScrollerBottomConstraint =
         [m_VerticalScroller.bottomAnchor constraintEqualToAnchor:m_InspectorView.topAnchor constant:0.];
     m_HorizontalScrollerTrailingConstraint =
@@ -612,8 +614,7 @@ enum class HexSelectionOrigin : uint8_t {
     if( m_BytesPerRowMode == _mode )
         return;
     m_BytesPerRowMode = _mode;
-    [self updateColumnsIfNeeded];
-    [self setNeedsDisplay:true];
+    [self relayoutRebuildingFrame:false];
 }
 
 - (bool)inspectorVisible
@@ -628,12 +629,7 @@ enum class HexSelectionOrigin : uint8_t {
     m_InspectorVisible = _visible;
     m_InspectorView.hidden = !m_InspectorVisible;
     m_InspectorHeightConstraint.constant = [self inspectorHeight];
-    m_Layout->SetViewSize(CGSizeMake(self.bounds.size.width, [self heightAboveInspector]));
-    m_HoverHit.reset();
-    [self scrollPositionDidChange];
-    [self updateInspector];
-    [self.window invalidateCursorRectsForView:self];
-    [self setNeedsDisplay:true];
+    [self relayoutRebuildingFrame:false];
 }
 
 - (int)effectiveBytesPerRow
@@ -653,25 +649,6 @@ enum class HexSelectionOrigin : uint8_t {
     m_InspectorBigEndian = _big_endian;
     m_InspectorView.bigEndian = m_InspectorBigEndian;
     [self updateInspector];
-}
-
-- (void)updateColumnsIfNeeded
-{
-    const int desired = [self desiredColumnCountForWidth:self.bounds.size.width];
-    if( desired == m_NumColumns )
-        return;
-    const auto old_frame = m_Frame;
-    const auto scroll_offset = m_Layout->GetOffset();
-    m_NumColumns = desired;
-    m_Frame = [self buildFrame];
-    m_Layout->SetFrame(m_Frame);
-    const int new_row =
-        nc::viewer::HexModeLayout::FindEqualVerticalOffsetForRebuiltFrame(*old_frame, scroll_offset.row, *m_Frame);
-    m_Layout->SetOffset({.row = std::max(0, new_row), .smooth = scroll_offset.smooth});
-    m_HoverHit.reset();
-    [self scrollPositionDidChange];
-    [self updateInspector];
-    [self setNeedsDisplay:true];
 }
 
 - (BOOL)isFlipped
@@ -721,12 +698,14 @@ enum class HexSelectionOrigin : uint8_t {
 - (void)backendContentHasChanged
 {
     [self rebuildWorkingSetAndFrame];
+    [self scrollPositionDidChange];
 }
 
 - (void)attachToNewBackend:(std::shared_ptr<const nc::viewer::DataBackend>)_backend
 {
     m_Backend = _backend;
-    [self rebuildWorkingSetAndFrame];
+    m_PinnedToEnd = false;
+    [self backendContentHasChanged];
 }
 
 - (void)rebuildWorkingSetAndFrame
@@ -738,9 +717,6 @@ enum class HexSelectionOrigin : uint8_t {
 
     m_Layout->SetFileSize(m_Backend->FileSize());
     m_Layout->SetFrame(m_Frame);
-    [self updateInspector];
-    [self setNeedsDisplay:true];
-    [self scrollPositionDidChange];
 }
 
 - (std::shared_ptr<const nc::viewer::HexModeFrame>)buildFrame
@@ -819,14 +795,14 @@ enum class HexSelectionOrigin : uint8_t {
 {
     m_Layout->SetOffset(m_Layout->GetOffset().WithoutSmoothOffset());
     [self doMoveUpByOneLine];
-    [self scrollPositionDidChange];
+    [self verticalScrollDidChange];
 }
 
 - (void)moveDown:(id) [[maybe_unused]] _sender
 {
     m_Layout->SetOffset(m_Layout->GetOffset().WithoutSmoothOffset());
     [self doMoveDownByOneLine];
-    [self scrollPositionDidChange];
+    [self verticalScrollDidChange];
 }
 
 - (void)pageDown:(id) [[maybe_unused]] _sender
@@ -835,7 +811,7 @@ enum class HexSelectionOrigin : uint8_t {
     int lines_to_scroll = std::max(1, m_Layout->RowsInView());
     while( lines_to_scroll-- > 0 )
         [self doMoveDownByOneLine];
-    [self scrollPositionDidChange];
+    [self verticalScrollDidChange];
 }
 
 - (void)pageUp:(id) [[maybe_unused]] _sender
@@ -844,7 +820,7 @@ enum class HexSelectionOrigin : uint8_t {
     int lines_to_scroll = std::max(1, m_Layout->RowsInView());
     while( lines_to_scroll-- > 0 )
         [self doMoveUpByOneLine];
-    [self scrollPositionDidChange];
+    [self verticalScrollDidChange];
 }
 
 - (void)onVerticalScroll:(id)_sender
@@ -892,14 +868,6 @@ enum class HexSelectionOrigin : uint8_t {
     [self syncHorizontalScrollerPosition];
     [self updateInspector];
     [self setNeedsDisplay:true];
-}
-
-- (CGPoint)textOrigin
-{
-    const auto origin = CGPointMake(m_Layout->GetGaps().left_inset, m_Layout->RowOriginY());
-    const auto offset = m_Layout->GetOffset();
-    const auto vertical_shift = (offset.row * m_FontInfo.LineHeight()) + offset.smooth;
-    return CGPointMake(origin.x, origin.y - vertical_shift);
 }
 
 - (std::optional<int>)activeRulerColumnIndex:(CFRange)_local_bytes_selection
@@ -1021,16 +989,12 @@ enum class HexSelectionOrigin : uint8_t {
         }
     }
 
-    const auto origin = [self textOrigin];
+    const auto [lines_start, lines_end] = m_Layout->VisibleRows();
+    const auto offset = m_Layout->GetOffset();
     const auto line_height = m_Frame->FontInfo().LineHeight();
-    const int lines_start = static_cast<int>(std::floor((body_top - origin.y) / line_height));
-    const int lines_end = static_cast<int>(std::ceil((CGRectGetMaxY(body) - origin.y) / line_height));
-
-    auto line_pos = CGPointMake(origin.x, origin.y + (lines_start * line_height));
+    auto line_pos =
+        CGPointMake(gaps.left_inset, m_Layout->RowOriginY() - offset.smooth + (lines_start - offset.row) * line_height);
     for( int row_index = lines_start; row_index < lines_end; ++row_index, line_pos.y += line_height ) {
-        if( row_index < 0 || row_index >= m_Frame->NumberOfRows() )
-            continue;
-
         const auto text_origin = CGPointMake(line_pos.x, line_pos.y + line_height - m_Frame->FontInfo().Descent());
         auto &row = m_Frame->RowAtIndex(row_index);
 
@@ -1111,54 +1075,84 @@ enum class HexSelectionOrigin : uint8_t {
 
 - (void)frameDidChange
 {
-    m_Layout->SetViewSize(CGSizeMake(self.bounds.size.width, [self heightAboveInspector]));
-    [self updateColumnsIfNeeded];
+    [self relayoutRebuildingFrame:false];
+}
+
+- (void)relayoutRebuildingFrame:(bool)_rebuild
+{
+    // Capture the anchor and EOF intent before changing any viewport geometry.
+    const auto old_frame = m_Frame;
+    const auto old_offset = m_Layout->GetOffset();
+    const bool pin_end = m_PinnedToEnd && [self isAtTheEnd];
+    const auto anchor = pin_end ? static_cast<int64_t>(m_Backend->FileSize()) : m_Layout->CalcGlobalOffset();
+    const int columns = [self desiredColumnCountForWidth:self.bounds.size.width];
+    if( _rebuild || columns != m_NumColumns ) {
+        m_NumColumns = columns;
+        m_Frame = [self buildFrame];
+    }
+    m_Layout->SetViewport(
+        m_Frame, CGSizeMake(self.bounds.size.width, [self heightAboveInspector]), [self headerHeight]);
+
+    const double lh = m_FontInfo.LineHeight();
+    const auto smooth = pin_end ? 0. : std::clamp(old_offset.smooth, -lh, lh);
+    if( ![self restoreByteAnchor:anchor smoothOffset:smooth] ) {
+        // If a standalone view has no delegate, or the read fails, stay as close
+        // to the old anchor as the current window permits.
+        const int row =
+            nc::viewer::HexModeLayout::FindEqualVerticalOffsetForRebuiltFrame(*old_frame, old_offset.row, *m_Frame);
+        m_Layout->SetOffset({.row = row, .smooth = smooth});
+    }
     m_HoverHit.reset();
     [self.window invalidateCursorRectsForView:self];
     [self scrollPositionDidChange];
-    [self updateInspector];
-    [self setNeedsDisplay:true];
+}
+
+- (bool)restoreByteAnchor:(int64_t)_offset smoothOffset:(double)_smooth
+{
+    if( _offset < 0 || _offset > static_cast<int64_t>(m_Backend->FileSize()) )
+        return false;
+
+    auto row = m_Layout->FindRowToScrollWithGlobalOffset(_offset);
+    if( !row ) {
+        const auto delegate_for_read = self.delegate;
+        if( !delegate_for_read )
+            return false;
+        const auto desired = m_Layout->WindowPositionForGlobalOffset(_offset);
+        if( desired == m_WorkingSet->GlobalOffset() || ![delegate_for_read hexModeView:self
+                                                           requestsSyncBackendWindowMovementAt:desired] )
+            return false;
+        [self rebuildWorkingSetAndFrame];
+        row = m_Layout->FindRowToScrollWithGlobalOffset(_offset);
+    }
+    if( !row )
+        return false;
+    m_Layout->SetOffset({.row = *row, .smooth = _smooth});
+    return true;
 }
 
 - (bool)scrollToGlobalBytesOffset:(int64_t)_offset
 {
-    auto probe_instant = m_Layout->FindRowToScrollWithGlobalOffset(_offset);
-
-    if( probe_instant != std::nullopt ) {
-        m_Layout->SetOffset({.row = *probe_instant, .smooth = 0.});
-        [self setNeedsDisplay:true];
+    const auto old_frame = m_Frame;
+    const bool restored = [self restoreByteAnchor:_offset smoothOffset:0.];
+    if( restored ) {
+        // Home wins when the whole file fits, unless the caller asked for End.
+        m_PinnedToEnd = _offset > 0 && [self isAtTheEnd];
+        m_HoverHit.reset();
+    }
+    if( restored || m_Frame != old_frame )
         [self scrollPositionDidChange];
-        return true;
-    }
-    else {
-        const int64_t max_wnd_pos = (m_Backend->FileSize() > m_Backend->RawSize())
-                                        ? static_cast<int64_t>(m_Backend->FileSize() - m_Backend->RawSize())
-                                        : int64_t{0};
-        const auto window_size = static_cast<int64_t>(m_Backend->RawSize());
-        const auto file_size = static_cast<int64_t>(m_Backend->FileSize());
-        const int64_t bytes_per_row = m_Frame->BytesPerRow();
-        const auto row_start = _offset - (_offset % bytes_per_row);
-        const auto visible_bytes = static_cast<int64_t>(std::max(1, m_Layout->RowsInView())) * bytes_per_row;
-        const auto required_end = row_start + std::clamp(file_size - row_start, int64_t{0}, visible_bytes);
-        const auto min_for_page = std::min(_offset, required_end - window_size);
-        const auto desired_wnd_pos =
-            std::clamp(std::max(_offset - window_size / 2, min_for_page), int64_t{0}, max_wnd_pos);
+    return restored;
+}
 
-        const auto rc = [self.delegate hexModeView:self requestsSyncBackendWindowMovementAt:desired_wnd_pos];
-        if( !rc )
-            return false;
-
-        [self rebuildWorkingSetAndFrame];
-
-        auto second_probe = m_Layout->FindRowToScrollWithGlobalOffset(_offset);
-        if( second_probe != std::nullopt ) {
-            m_Layout->SetOffset({.row = *second_probe, .smooth = 0.});
-            [self setNeedsDisplay:true];
-            [self scrollPositionDidChange];
-            return true;
-        }
-        return false;
-    }
+- (void)verticalScrollDidChange
+{
+    // A scrollable EOF is sticky; a file that happens to fit is not. Preserve
+    // an explicit End across no-op scrolls when the view is both top and bottom.
+    if( ![self isAtTheEnd] )
+        m_PinnedToEnd = false;
+    else if( ![self isAtTheBeginning] )
+        m_PinnedToEnd = true;
+    [self scrollPositionDidChange];
 }
 
 - (void)scrollPositionDidChange
@@ -1167,6 +1161,8 @@ enum class HexSelectionOrigin : uint8_t {
     [self syncVerticalScrollerPosition];
     [self syncHorizontalScrollerPosition];
     [self updateScrollerInsets];
+    [self updateInspector];
+    [self setNeedsDisplay:true];
 
     if( self.delegate ) {
         const auto bytes_position = m_Layout->CalcGlobalOffset();
@@ -1351,13 +1347,14 @@ enum class HexSelectionOrigin : uint8_t {
         return;
 
     m_HoverHit.reset();
-    if( std::abs(delta_y) >= std::abs(delta_x) )
+    if( std::abs(delta_y) >= std::abs(delta_x) ) {
         [self scrollWheelVertical:delta_y];
-    else
+        [self verticalScrollDidChange];
+    }
+    else {
         [self scrollWheelHorizontal:delta_x];
-
-    [self scrollPositionDidChange];
-    [self updateInspector];
+        [self scrollPositionDidChange];
+    }
 }
 
 - (void)mouseMoved:(NSEvent *)_event
@@ -1473,12 +1470,7 @@ enum class HexSelectionOrigin : uint8_t {
     const auto event_mask = NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
     const auto modifying_existing_selection = bool(_event.modifierFlags & NSEventModifierFlagShift);
     const auto first_down_view_coords = [self convertPoint:_event.locationInWindow fromView:nil];
-    const auto body = m_Layout->BodyRect();
-    const auto drag_coords = [&](NSEvent *event) {
-        auto point = [self convertPoint:event.locationInWindow fromView:nil];
-        point.y = std::clamp(point.y, CGRectGetMinY(body), std::nextafter(CGRectGetMaxY(body), CGRectGetMinY(body)));
-        return point;
-    };
+    const auto drag_coords = [&](NSEvent *event) { return [self convertPoint:event.locationInWindow fromView:nil]; };
     if( [self shouldDoDraggingSelectionInColumns:_event] ) {
         m_SelectionOrigin = nc::viewer::HexSelectionOrigin::Hex;
         const auto first_ind = m_Layout->ByteOffsetFromColumnHit(first_down_view_coords);
@@ -1627,24 +1619,24 @@ enum class HexSelectionOrigin : uint8_t {
 
     const auto selection = [self globalBytesSelection];
     const auto hit = m_Layout->HitTestByte(coords);
-    const auto clicked_range = hit ? CFRangeMake(m_WorkingSet->GlobalOffset() + hit->local_byte_index, 1)
-                                   : CFRangeMake(kCFNotFound, 0);
+    const auto clicked_range =
+        hit ? CFRangeMake(m_WorkingSet->GlobalOffset() + hit->local_byte_index, 1) : CFRangeMake(kCFNotFound, 0);
     NSMenu *const menu = [[NSMenu alloc] init];
     menu.autoenablesItems = false;
     [self addCopyItemsToMenu:menu forGlobalRange:selection.length > 0 ? selection : clicked_range];
 
     if( selection.length > 0 && [self residentLocalRangeForGlobalRange:selection].length == 0 ) {
-        NSMenuItem *const reason = [[NSMenuItem alloc]
-            initWithTitle:nc::viewer::localizable::HexMenuSelectionNotLoadedTitle()
-                   action:nullptr
-            keyEquivalent:@""];
+        NSMenuItem *const reason =
+            [[NSMenuItem alloc] initWithTitle:nc::viewer::localizable::HexMenuSelectionNotLoadedTitle()
+                                       action:nullptr
+                                keyEquivalent:@""];
         reason.enabled = false;
         [menu addItem:reason];
         if( hit ) {
-            NSMenuItem *const clicked = [[NSMenuItem alloc]
-                initWithTitle:nc::viewer::localizable::HexMenuCopyClickedByteTitle()
-                       action:nullptr
-                keyEquivalent:@""];
+            NSMenuItem *const clicked =
+                [[NSMenuItem alloc] initWithTitle:nc::viewer::localizable::HexMenuCopyClickedByteTitle()
+                                           action:nullptr
+                                    keyEquivalent:@""];
             NSMenu *const submenu = [[NSMenu alloc] init];
             submenu.autoenablesItems = false;
             [self addCopyItemsToMenu:submenu forGlobalRange:clicked_range];
@@ -1708,7 +1700,8 @@ enum class HexSelectionOrigin : uint8_t {
 {
     const auto bytes = [self bytesSpanForLocalRange:[self localRangeFromSender:_sender]];
     if( !bytes.empty() )
-        nc::viewer::CopyStringToPasteboard([NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsCompactHex(bytes)]);
+        nc::viewer::CopyStringToPasteboard(
+            [NSString stringWithUTF8StdString:nc::viewer::FormatBytesAsCompactHex(bytes)]);
 }
 
 - (void)onContextCopyText:(id)_sender
@@ -1762,21 +1755,7 @@ enum class HexSelectionOrigin : uint8_t {
     m_Palette = nc::viewer::BuildHexPalette(*m_Theme);
     [m_InspectorView updatePalette:m_Palette];
 
-    m_Layout->SetHeaderHeight([self headerHeight]);
-
-    const auto scroll_offset = m_Layout->GetOffset();
-    const auto old_frame = m_Frame;
-    m_NumColumns = [self desiredColumnCountForWidth:self.bounds.size.width];
-    m_Frame = [self buildFrame];
-    m_Layout->SetFrame(m_Frame);
-    auto new_offset =
-        nc::viewer::HexModeLayout::FindEqualVerticalOffsetForRebuiltFrame(*old_frame, scroll_offset.row, *m_Frame);
-    m_Layout->SetOffset({.row = std::max(0, new_offset), .smooth = scroll_offset.smooth});
-    m_HoverHit.reset();
-    [self scrollPositionDidChange];
-    [self updateInspector];
-    [self.window invalidateCursorRectsForView:self];
-    [self setNeedsDisplay:true];
+    [self relayoutRebuildingFrame:true];
 }
 
 - (std::shared_ptr<const nc::viewer::TextModeWorkingSet>)makeEmptyTextModeWorkingSet

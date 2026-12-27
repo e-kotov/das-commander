@@ -26,6 +26,23 @@
 - (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)_item;
 @end
 
+@interface HexTestWindow : NSWindow
+@property(nonatomic, copy) NSArray<NSEvent *> *hexDragEvents;
+@end
+
+@implementation HexTestWindow
+- (NSEvent *)nextEventMatchingMask:(NSEventMask)_mask
+{
+    if( _mask != (NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp) )
+        return [super nextEventMatchingMask:_mask];
+    // Feed the real mouseDown: tracking loop without posting app-wide events or blocking.
+    NSEvent *const event = self.hexDragEvents.firstObject;
+    if( event )
+        self.hexDragEvents = [self.hexDragEvents subarrayWithRange:NSMakeRange(1, self.hexDragEvents.count - 1)];
+    return event;
+}
+@end
+
 using namespace nc::viewer;
 
 namespace {
@@ -78,10 +95,10 @@ struct ViewerFixture {
             R"({"viewer":{"enableHighlighting":false,"ultraViewer":{"keptPreviews":0,"inLowPowerMode":false}}})",
             std::make_shared<nc::config::NonPersistentOverwritesStorage>("{}")};
         const auto rect = NSMakeRect(0., 0., _size.width, _size.height);
-        window = [[NSWindow alloc] initWithContentRect:rect
-                                             styleMask:NSWindowStyleMaskBorderless
-                                               backing:NSBackingStoreBuffered
-                                                 defer:false];
+        window = [[HexTestWindow alloc] initWithContentRect:rect
+                                                  styleMask:NSWindowStyleMaskBorderless
+                                                    backing:NSBackingStoreBuffered
+                                                      defer:false];
         window.releasedWhenClosed = false;
         view = [[NCViewerView alloc] initWithFrame:rect
                                        tempStorage:temp
@@ -103,6 +120,12 @@ struct ViewerFixture {
         [view layoutSubtreeIfNeeded];
     }
 
+    void Resize(NSSize _size)
+    {
+        [window setContentSize:_size];
+        [view layoutSubtreeIfNeeded];
+    }
+
     NCViewerHexModeView *Hex() const
     {
         for( NSView *subview in view.subviews )
@@ -114,18 +137,20 @@ struct ViewerFixture {
     nc::utility::TemporaryFileStorageImpl temp{NSTemporaryDirectory().fileSystemRepresentation, "viewer-ut"};
     hl::DummySettingsStorage highlighting;
     NCViewerView *view = nil;
-    NSWindow *window = nil;
+    HexTestWindow *window = nil;
 };
 
-NSEvent *HexMouseEvent(NCViewerHexModeView *_hex, NSEventType _type, int _byte_slot, int _visible_row, int _clicks = 1)
+NSSize ViewerSizeForRows(int _rows)
 {
-    const nc::utility::FontGeometryInfo font{g_Theme.Font()};
-    const double width = font.PreciseMonospaceWidth();
-    const double first_column_x = std::floor(8. + 8. * width + 24.);
-    const double x = first_column_x + _byte_slot * (3. * width) + 1.;
-    const double y = std::ceil(font.LineHeight()) + 8. + 2. + (_visible_row + 0.5) * font.LineHeight();
+    const double lh = nc::utility::FontGeometryInfo{g_Theme.Font()}.LineHeight();
+    // Wide enough for 32 B without a horizontal scroller, inspector hidden.
+    return NSMakeSize(1400., 20. + std::ceil(lh) + 8. + 2. + _rows * lh);
+}
+
+NSEvent *HexMouseEventAt(NCViewerHexModeView *_hex, NSEventType _type, NSPoint _point, int _clicks = 1)
+{
     return [NSEvent mouseEventWithType:_type
-                              location:[_hex convertPoint:NSMakePoint(x, y) toView:nil]
+                              location:[_hex convertPoint:_point toView:nil]
                          modifierFlags:0
                              timestamp:0.
                           windowNumber:_hex.window.windowNumber
@@ -133,6 +158,16 @@ NSEvent *HexMouseEvent(NCViewerHexModeView *_hex, NSEventType _type, int _byte_s
                            eventNumber:0
                             clickCount:_clicks
                               pressure:0.];
+}
+
+NSEvent *HexMouseEvent(NCViewerHexModeView *_hex, NSEventType _type, int _byte_slot, int _visible_row, int _clicks = 1)
+{
+    const nc::utility::FontGeometryInfo font{g_Theme.Font()};
+    const double width = font.PreciseMonospaceWidth();
+    const double column_x = std::floor(8. + 8. * width + 24. + (_byte_slot / 8) * (23. * width + 14.));
+    const double x = column_x + (_byte_slot % 8) * (3. * width) + 1.;
+    const double y = std::ceil(font.LineHeight()) + 8. + 2. + (_visible_row + 0.5) * font.LineHeight();
+    return HexMouseEventAt(_hex, _type, NSMakePoint(x, y), _clicks);
 }
 
 } // namespace
@@ -255,6 +290,129 @@ TEST_CASE(PREFIX "A narrow viewport can scroll to and select the one-byte final 
     CHECK(viewer.view.selectionInFile.length == 1);
 }
 
+TEST_CASE(PREFIX "Growing a viewport moves the read window rather than losing the top byte")
+{
+    HexContext ctx{std::string(512, 'A'), 64};
+    ViewerFixture viewer{ViewerSizeForRows(1)};
+    viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
+    viewer.view.hexInspectorVisible = false;
+    viewer.Attach(ctx);
+    NCViewerHexModeView *const hex = viewer.Hex();
+    REQUIRE(hex != nil);
+    REQUIRE([hex scrollToGlobalBytesOffset:32]);
+    REQUIRE(viewer.view.verticalPositionInBytes == 32);
+    REQUIRE(ctx.window->WindowPos() == 0);
+
+    viewer.Resize(ViewerSizeForRows(2));
+    CHECK(viewer.view.verticalPositionInBytes == 32);
+    CHECK(ctx.window->WindowPos() == 32);
+    [hex mouseDown:HexMouseEvent(hex, NSEventTypeLeftMouseDown, 31, 1, 2)];
+    CHECK(viewer.view.selectionInFile.location == 95);
+}
+
+TEST_CASE(PREFIX "Resizing preserves End but does not infer it from a whole file fitting")
+{
+    SECTION("Explicit End with a partial final row stays pinned on shrink and growth")
+    {
+        HexContext ctx{std::string(97, 'Z'), 64};
+        ViewerFixture viewer{ViewerSizeForRows(2)};
+        viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
+        viewer.view.hexInspectorVisible = false;
+        viewer.Attach(ctx);
+        NCViewerHexModeView *const hex = viewer.Hex();
+        REQUIRE(hex != nil);
+        REQUIRE([hex scrollToGlobalBytesOffset:97]);
+        REQUIRE(viewer.view.verticalPositionInBytes == 64);
+
+        viewer.Resize(ViewerSizeForRows(1));
+        CHECK(viewer.view.verticalPositionInBytes == 96);
+        CHECK(viewer.view.verticalPositionPercentage == 1.);
+        CHECK([hex isAtTheEnd]);
+        [hex mouseDown:HexMouseEvent(hex, NSEventTypeLeftMouseDown, 0, 0, 2)];
+        CHECK(viewer.view.selectionInFile.location == 96);
+        CHECK(viewer.view.selectionInFile.length == 1);
+
+        viewer.Resize(ViewerSizeForRows(2));
+        CHECK(viewer.view.verticalPositionInBytes == 64);
+        CHECK([hex isAtTheEnd]);
+    }
+    SECTION("When the whole file fits, top wins until End is requested")
+    {
+        HexContext ctx{std::string(64, 'A')};
+        ViewerFixture viewer{ViewerSizeForRows(2)};
+        viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
+        viewer.view.hexInspectorVisible = false;
+        viewer.Attach(ctx);
+        NCViewerHexModeView *const hex = viewer.Hex();
+        REQUIRE(hex != nil);
+        REQUIRE([hex isAtTheBeginning]);
+        REQUIRE([hex isAtTheEnd]);
+        viewer.Resize(ViewerSizeForRows(1));
+        CHECK(viewer.view.verticalPositionInBytes == 0);
+        CHECK_FALSE([hex isAtTheEnd]);
+
+        viewer.Resize(ViewerSizeForRows(2));
+        REQUIRE([hex scrollToGlobalBytesOffset:64]);
+        viewer.Resize(ViewerSizeForRows(1));
+        CHECK(viewer.view.verticalPositionInBytes == 32);
+        CHECK([hex isAtTheEnd]);
+    }
+}
+
+TEST_CASE(PREFIX "A seek rejects a truncated window row but reuses an already resident page")
+{
+    HexContext ctx{std::string(512, 'A'), 128};
+    ViewerFixture viewer{ViewerSizeForRows(2)};
+    viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
+    viewer.view.hexInspectorVisible = false;
+    viewer.Attach(ctx);
+    NCViewerHexModeView *const hex = viewer.Hex();
+    REQUIRE(hex != nil);
+    REQUIRE([hex.delegate hexModeView:hex requestsSyncBackendWindowMovementAt:1]);
+    [hex backendContentHasChanged];
+    REQUIRE(ctx.window->WindowPos() == 1);
+
+    REQUIRE([hex scrollToGlobalBytesOffset:64]);
+    CHECK(ctx.window->WindowPos() == 1); // [64,128) is already loaded.
+    REQUIRE([hex scrollToGlobalBytesOffset:96]);
+    CHECK(viewer.view.verticalPositionInBytes == 96);
+    CHECK(ctx.window->WindowPos() + ctx.window->WindowSize() >= 160);
+    [hex mouseDown:HexMouseEvent(hex, NSEventTypeLeftMouseDown, 31, 1, 2)];
+    CHECK(viewer.view.selectionInFile.location == 159);
+    CHECK(viewer.view.selectionInFile.length == 1);
+}
+
+TEST_CASE(PREFIX "Dragging straight below either pane selects to the visible row boundary")
+{
+    const bool snippet = GENERATE(false, true);
+    const bool clipped = GENERATE(false, true);
+    const int top = clipped ? 32 : 0;
+    HexContext ctx{std::string(clipped ? 160 : 64, 'A')};
+    ViewerFixture viewer{ViewerSizeForRows(2)};
+    viewer.view.hexBytesPerRowMode = HexBytesPerRowMode::Bytes32;
+    viewer.view.hexInspectorVisible = false;
+    viewer.Attach(ctx);
+    NCViewerHexModeView *const hex = viewer.Hex();
+    REQUIRE(hex != nil);
+    REQUIRE(hex.bounds.size.height == ViewerSizeForRows(2).height - 20.);
+    REQUIRE([hex scrollToGlobalBytesOffset:top]);
+    REQUIRE(viewer.view.verticalPositionInBytes == static_cast<uint64_t>(top));
+
+    const nc::utility::FontGeometryInfo font{g_Theme.Font()};
+    const double width = font.PreciseMonospaceWidth();
+    const double raw_x = 8. + 8. * width + 24.;
+    const double snippet_x = raw_x + 4. * 23. * width + 3. * 14. + 24.;
+    const double x = std::floor(snippet ? snippet_x : raw_x) + 1.;
+    const double y = std::ceil(font.LineHeight()) + 8. + 2. + 0.5 * font.LineHeight();
+    const auto below = NSMakePoint(x, hex.bounds.size.height + 4.);
+    viewer.window.hexDragEvents = @[HexMouseEventAt(hex, NSEventTypeLeftMouseDragged, below),
+                                    HexMouseEventAt(hex, NSEventTypeLeftMouseUp, below)];
+    [hex mouseDown:HexMouseEventAt(hex, NSEventTypeLeftMouseDown, NSMakePoint(x, y))];
+    CHECK(viewer.window.hexDragEvents.count == 0);
+    CHECK(viewer.view.selectionInFile.location == top);
+    CHECK(viewer.view.selectionInFile.length == 64);
+}
+
 TEST_CASE(PREFIX "Inspector does not label a clipped selection with its original offset")
 {
     std::string bytes(160, 'Z');
@@ -310,7 +468,7 @@ TEST_CASE(PREFIX "Copy requires the full selection but can still copy a clicked 
 
     [viewer.view selectAll:nil];
     REQUIRE(viewer.view.selectionInFile.length == static_cast<CFIndex>(bytes.size()));
-    [viewer.view copy:nil];
+    REQUIRE([viewer.view tryToPerform:@selector(copy:) with:nil]);
     CHECK(pb.changeCount == change_count);
     NSMenu *const blocked = [hex menuForEvent:event];
     REQUIRE(blocked != nil);
@@ -332,7 +490,7 @@ TEST_CASE(PREFIX "Copy requires the full selection but can still copy a clicked 
 
     viewer.view.selectionInFile = CFRangeMake(1, 2);
     CHECK([hex validateUserInterfaceItem:edit_copy]);
-    [viewer.view copy:nil];
+    REQUIRE([viewer.view tryToPerform:@selector(copy:) with:nil]);
     CHECK([[pb stringForType:NSPasteboardTypeString] isEqualToString:@"42 43"]);
     NSMenu *const allowed = [hex menuForEvent:event];
     NSArray<NSString *> *const expected = @[@"42 43", @"4243", @"BC", @"0x42, 0x43", @"0x00000001"];
@@ -353,14 +511,14 @@ TEST_CASE(PREFIX "Copy requires the full selection but can still copy a clicked 
 
     viewer.view.mode = ViewMode::Text;
     viewer.view.selectionInFile = CFRangeMake(36, 2);
-    [viewer.view copy:nil];
+    REQUIRE([viewer.view tryToPerform:@selector(copy:) with:nil]);
     CHECK([[pb stringForType:NSPasteboardTypeString] isEqualToString:@"kl"]);
 
     const HexContext utf8{"\xC3\xA9"};
     viewer.Attach(utf8, ViewMode::Text);
     viewer.view.selectionInFile = CFRangeMake(1, 1);
     const auto text_change_count = pb.changeCount;
-    [viewer.view copy:nil];
+    REQUIRE([viewer.view tryToPerform:@selector(copy:) with:nil]);
     CHECK(pb.changeCount == text_change_count);
 }
 

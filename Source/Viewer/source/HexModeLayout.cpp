@@ -138,6 +138,14 @@ void HexModeLayout::SetViewSize(CGSize _new_view_size)
     UpdateViewport();
 }
 
+void HexModeLayout::SetViewport(std::shared_ptr<const HexModeFrame> _frame, CGSize _size, double _header_height)
+{
+    m_Frame = std::move(_frame);
+    m_ViewSize = _size;
+    m_HeaderHeight = std::max(0., _header_height);
+    UpdateViewport();
+}
+
 void HexModeLayout::SetOffset(ScrollOffset _new_offset)
 {
     m_ScrollOffset = _new_offset;
@@ -178,37 +186,55 @@ int HexModeLayout::ChooseColumnsForWidth(double _available_width,
     return 1;
 }
 
+int64_t HexModeLayout::RequiredPageEnd(int64_t _top) const noexcept
+{
+    const int64_t stride = m_Frame->BytesPerRow();
+    // The first row can start partway through an aligned row. Fill the remaining
+    // rows, limited by EOF and by what can fit in one read window. Subtract before
+    // adding so the exclusive end is representable even near INT64_MAX.
+    const int64_t page_bytes = std::max(1, RowsInView()) * stride - _top % stride;
+    return _top + std::min({page_bytes, int64_t{m_Frame->WorkingSet().BytesLength()}, m_FileSize - _top});
+}
+
 std::optional<int> HexModeLayout::FindRowToScrollWithGlobalOffset(int64_t _global_offset) const noexcept
 {
-    if( m_Frame->Empty() ) {
-        // let's pretend that an empty frame should always yeild a zero row position
-        return 0;
-    }
-    const auto working_set_pos = m_Frame->WorkingSet().GlobalOffset();
-    const auto working_set_len = static_cast<int64_t>(m_Frame->WorkingSet().BytesLength());
-    const auto file_size = m_FileSize;
-    const auto number_of_rows = m_Frame->NumberOfRows();
-    const bool reaches_eof = working_set_pos + working_set_len == file_size;
+    if( _global_offset < 0 || _global_offset > m_FileSize )
+        return std::nullopt;
+    if( m_Frame->Empty() )
+        return m_FileSize == 0 ? std::optional{0} : std::nullopt;
 
-    // The last page must contain the actual end of the file, not just the start of its last row.
-    if( !reaches_eof && _global_offset >= LastScrollGlobalOffset() )
+    const auto &ws = m_Frame->WorkingSet();
+    const auto window_start = ws.GlobalOffset();
+    const auto window_end = window_start + ws.BytesLength();
+    if( _global_offset >= LastScrollGlobalOffset() )
+        return window_end == m_FileSize ? std::optional{MaxTopRow()} : std::nullopt;
+    if( _global_offset < window_start || _global_offset >= window_end )
         return std::nullopt;
 
-    if( _global_offset >= working_set_pos && _global_offset < working_set_pos + working_set_len ) {
-        // seems that we can satisfy this request immediately, without I/O
-        const auto local_offset = static_cast<int>(_global_offset - working_set_pos);
-        const auto first_row = m_Frame->Rows().data();
-        const auto last_row = first_row + number_of_rows;
-        const int closest = HexModeFrame::FindFloorClosest(first_row, last_row, local_offset);
-        if( closest <= MaxTopRow() )
-            return closest;
-        if( reaches_eof )
-            return MaxTopRow();
-    }
-    else if( _global_offset == file_size && reaches_eof ) {
-        return MaxTopRow();
-    }
+    const auto rows = m_Frame->Rows();
+    const int row = HexModeFrame::FindFloorClosest(
+        rows.data(), rows.data() + rows.size(), static_cast<int>(_global_offset - window_start));
+    const auto top = window_start + rows[row].BytesStart();
+    if( row <= MaxTopRow() && RequiredPageEnd(top) <= window_end )
+        return row;
     return std::nullopt;
+}
+
+int64_t HexModeLayout::WindowPositionForGlobalOffset(int64_t _global_offset) const noexcept
+{
+    assert(_global_offset >= 0 && _global_offset <= m_FileSize);
+    const int64_t window_size = m_Frame->WorkingSet().BytesLength();
+    const int64_t max_pos = m_FileSize - window_size;
+    if( _global_offset >= LastScrollGlobalOffset() )
+        return max_pos;
+
+    const auto in_row = _global_offset % m_Frame->BytesPerRow();
+    // A window smaller than a row may not even contain the target if aligned.
+    if( in_row >= window_size )
+        return std::min(_global_offset, max_pos);
+    const auto top = _global_offset - in_row;
+    const auto centered = std::min<int64_t>(_global_offset - window_size / 2, top);
+    return std::clamp(std::max(centered, RequiredPageEnd(top) - window_size), int64_t{0}, max_pos);
 }
 
 int64_t HexModeLayout::CalcGlobalOffsetForScrollerPosition(ScrollerPosition _scroller_position) const noexcept
@@ -354,16 +380,46 @@ int HexModeLayout::RowIndexFromYCoordinate(const double _y) const
     return index;
 }
 
+std::pair<int, int> HexModeLayout::VisibleRows() const noexcept
+{
+    const auto body = BodyRect();
+    const auto relative_row = [&](double y) {
+        return (y - RowOriginY() + m_ScrollOffset.smooth) / m_Frame->FontInfo().LineHeight();
+    };
+    const int count = m_Frame->NumberOfRows();
+    const auto clamp_row = [&](double relative) {
+        return static_cast<int>(std::clamp(m_ScrollOffset.row + relative, 0., double(count)));
+    };
+    const auto first = clamp_row(std::floor(relative_row(CGRectGetMinY(body))));
+    const auto end = CGRectIsEmpty(body) ? first : clamp_row(std::ceil(relative_row(CGRectGetMaxY(body))));
+    return {first, end};
+}
+
+std::optional<int> HexModeLayout::VisibleBoundaryRowForY(double _y) const noexcept
+{
+    const auto body = BodyRect();
+    // A drag above or below the body goes to the first or past-the-last
+    // visible row boundary, independent of x. Inside the body, use the actual hit.
+    if( _y < CGRectGetMinY(body) )
+        return VisibleRows().first;
+    if( _y >= CGRectGetMaxY(body) )
+        return VisibleRows().second;
+    return std::nullopt;
+}
+
 int HexModeLayout::ByteOffsetFromColumnHit(CGPoint _position) const
 {
-    const auto row_index = RowIndexFromYCoordinate(_position.y);
+    const auto boundary = VisibleBoundaryRowForY(_position.y);
+    const auto row_index = boundary ? *boundary : RowIndexFromYCoordinate(_position.y);
     if( row_index < 0 )
         return 0;
     if( row_index >= m_Frame->NumberOfRows() )
         return m_Frame->WorkingSet().BytesLength();
 
-    const auto x = _position.x;
     const auto &row = m_Frame->RowAtIndex(row_index);
+    if( boundary )
+        return row.BytesStart();
+    const auto x = _position.x;
     const auto x_offsets = CalcHorizontalOffsets();
     if( x < x_offsets.columns.front() )
         return row.BytesStart();
@@ -396,14 +452,17 @@ int HexModeLayout::ByteOffsetFromColumnHit(CGPoint _position) const
 
 int HexModeLayout::CharOffsetFromSnippetHit(CGPoint _position) const
 {
-    const auto row_index = RowIndexFromYCoordinate(_position.y);
+    const auto boundary = VisibleBoundaryRowForY(_position.y);
+    const auto row_index = boundary ? *boundary : RowIndexFromYCoordinate(_position.y);
     if( row_index < 0 )
         return 0;
     if( row_index >= m_Frame->NumberOfRows() )
         return m_Frame->WorkingSet().Length();
 
-    const auto x = _position.x;
     const auto &row = m_Frame->RowAtIndex(row_index);
+    if( boundary )
+        return row.CharsStart();
+    const auto x = _position.x;
     const auto x_offsets = CalcHorizontalOffsets();
     if( x <= x_offsets.snippet || row.CharsNum() == 0 )
         return row.CharsStart();

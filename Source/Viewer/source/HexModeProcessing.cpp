@@ -22,7 +22,8 @@ std::vector<HexModeSplitter::Line> HexModeSplitter::Split(const Source &_source)
     for( int byte_index = 0; byte_index < window_bytes_size; ) {
         Line line;
         line.row_bytes_start = byte_index;
-        const int row_capacity = byte_index == 0 ? bytes_per_row - int(window_bytes_pos % bytes_per_row) : bytes_per_row;
+        const int row_capacity =
+            byte_index == 0 ? bytes_per_row - int(window_bytes_pos % bytes_per_row) : bytes_per_row;
         line.row_bytes_num = std::min(row_capacity, window_bytes_size - byte_index);
         const int row_end = byte_index + line.row_bytes_num;
 

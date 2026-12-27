@@ -6,6 +6,7 @@
 #include "HexModeLayout.h"
 #include <Utility/Encodings.h>
 #include <Base/algo.h>
+#include <limits>
 
 #define PREFIX "HexModeLayout "
 
@@ -296,6 +297,47 @@ TEST_CASE(PREFIX "Vertical thumb ignores partial-window row alignment at file en
     CHECK(layout->CalcScrollerPosition().position == 1.);
 }
 
+TEST_CASE(PREFIX "A read window shorter than a row can seek near the largest byte offsets")
+{
+    const std::string bytes(16, 'X');
+    const int64_t file_size = std::numeric_limits<int64_t>::max();
+    // Offset 23 in an aligned row: a 16-byte read at the aligned start misses it.
+    const int64_t requested = file_size - 72;
+    auto frame = ProduceFrame(ProduceWorkingSet(bytes.data(), 16, requested - 23), bytes.data(), 16, 4);
+    const auto layout = ProduceLayout(frame);
+    layout->SetFileSize(file_size);
+    CHECK_FALSE(layout->FindRowToScrollWithGlobalOffset(requested));
+    const auto start = layout->WindowPositionForGlobalOffset(requested);
+    CHECK(start == requested);
+    frame = ProduceFrame(ProduceWorkingSet(bytes.data(), 16, start), bytes.data(), 16, 4);
+    layout->SetFrame(frame);
+    const auto row = layout->FindRowToScrollWithGlobalOffset(requested);
+    REQUIRE(row);
+    layout->SetOffset({.row = *row});
+    CHECK(layout->CalcGlobalOffset() == requested);
+    CHECK(layout->WindowPositionForGlobalOffset(file_size) == file_size - 16);
+}
+
+TEST_CASE(PREFIX "Drag boundaries include the clipped rows visible with a smooth offset")
+{
+    const std::string bytes(128, 'X');
+    const auto frame = ProduceFrame(ProduceWorkingSet(bytes.data(), 128, 11), bytes.data(), 128, 4);
+    const auto layout = ProduceLayout(frame);
+    const double lh = frame->FontInfo().LineHeight();
+    layout->SetFileSize(512);
+    layout->SetHeaderHeight(24.);
+    layout->SetViewSize({1400., 26. + 2. * lh});
+    layout->SetOffset({.row = 1, .smooth = 3.});
+    const auto [first, end] = layout->VisibleRows();
+    CHECK(first == 1);
+    CHECK(end == 4);
+    const auto offsets = layout->CalcHorizontalOffsets();
+    CHECK(layout->ByteOffsetFromColumnHit({offsets.columns.front() + 40., 22.}) == 21);
+    CHECK(layout->CharOffsetFromSnippetHit({offsets.snippet + 40., 22.}) == 21);
+    CHECK(layout->ByteOffsetFromColumnHit({offsets.columns.front(), 27. + 2. * lh}) == 117);
+    CHECK(layout->CharOffsetFromSnippetHit({offsets.snippet, 27. + 2. * lh}) == 117);
+}
+
 static std::shared_ptr<const TextModeWorkingSet>
 ProduceWorkingSet(const char *_chars, const int _chars_number, long _ws_offset)
 {
@@ -317,8 +359,10 @@ ProduceWorkingSet(const char *_chars, const int _chars_number, long _ws_offset)
     return std::make_shared<TextModeWorkingSet>(source);
 }
 
-static std::shared_ptr<const HexModeFrame>
-ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws, const char *_chars, const int _chars_number, int _cols)
+static std::shared_ptr<const HexModeFrame> ProduceFrame(const std::shared_ptr<const TextModeWorkingSet> &ws,
+                                                        const char *_chars,
+                                                        const int _chars_number,
+                                                        int _cols)
 {
     const auto font = CTFontCreateWithName(CFSTR("Menlo-Regular"), 13., nullptr);
     const auto release_font = at_scope_end([&] { CFRelease(font); });

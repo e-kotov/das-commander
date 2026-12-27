@@ -22,4 +22,6 @@
 @property(nonatomic, readonly) int effectiveBytesPerRow;
 @property(nonatomic) bool inspectorBigEndian;
 
+- (void)copy:(id)_sender;
+
 @end

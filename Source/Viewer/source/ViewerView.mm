@@ -30,6 +30,8 @@ static const auto g_ConfigAutoDetectEncoding = "viewer.autoDetectEncoding";
 static const auto g_ConfigStickToBottomOnRefresh = "viewer.stickToBottomOnRefresh";
 static const auto g_ConfigEnableSyntaxHighlighting = "viewer.enableHighlighting";
 
+static constexpr CGFloat g_FooterHeight = 20.;
+
 static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mount) noexcept
 {
     if( _path.empty() || _mount.empty() )
@@ -146,9 +148,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
                                                                  options:0
                                                                  metrics:nil
                                                                    views:views]];
-    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:[m_Footer(==20)]-(==0)-|"
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:[m_Footer(==height)]-(==0)-|"
                                                                  options:0
-                                                                 metrics:nil
+                                                                 metrics:@{@"height" : @(g_FooterHeight)}
                                                                    views:views]];
     [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(>=20)-[m_SearchView]-(==34)-|"
                                                                  options:0
@@ -438,9 +440,11 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         m_View = view;
     }
     if( _mode == ViewMode::Hex ) {
-        auto view = [[NCViewerHexModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
-                                                       backend:m_Data
-                                                         theme:*m_Theme];
+        // Apply preferences before installing the delegate, but use the actual
+        // viewport so restoring the file position below doesn't seek for a placeholder size.
+        const auto size = self.bounds.size;
+        const auto frame = NSMakeRect(0., 0., size.width, std::max(0., size.height - g_FooterHeight));
+        auto view = [[NCViewerHexModeView alloc] initWithFrame:frame backend:m_Data theme:*m_Theme];
         view.bytesPerRowMode = m_HexBytesPerRowMode;
         view.inspectorVisible = m_HexInspectorVisible;
         view.delegate = self;

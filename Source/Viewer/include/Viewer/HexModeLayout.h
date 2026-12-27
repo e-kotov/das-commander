@@ -99,8 +99,13 @@ public:
     void SetFrame(std::shared_ptr<const HexModeFrame> _new_frame);
 
     void SetViewSize(CGSize _new_view_size);
+    void SetViewport(std::shared_ptr<const HexModeFrame> _frame, CGSize _size, double _header_height);
 
     [[nodiscard]] std::optional<int> FindRowToScrollWithGlobalOffset(int64_t _global_offset) const noexcept;
+    [[nodiscard]] int64_t WindowPositionForGlobalOffset(int64_t _global_offset) const noexcept;
+
+    /** Frame row indices [first, end) intersecting the clipped body, including partially visible rows. */
+    [[nodiscard]] std::pair<int, int> VisibleRows() const noexcept;
 
     void SetGaps(Gaps _gaps);
     [[nodiscard]] Gaps GetGaps() const noexcept;
@@ -166,6 +171,8 @@ public:
 
 private:
     [[nodiscard]] int64_t LastScrollGlobalOffset() const noexcept;
+    [[nodiscard]] int64_t RequiredPageEnd(int64_t _top) const noexcept;
+    [[nodiscard]] std::optional<int> VisibleBoundaryRowForY(double _y) const noexcept;
     void UpdateViewport() noexcept;
 
     std::shared_ptr<const HexModeFrame> m_Frame;
