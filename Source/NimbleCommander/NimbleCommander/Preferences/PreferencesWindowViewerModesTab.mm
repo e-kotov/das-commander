@@ -37,6 +37,8 @@ NSString *GroupTitle(FileTypeGroup _group)
             return NSLocalizedString(@"Documents and media", "Viewer file type group");
         case FileTypeGroup::Table:
             return NSLocalizedString(@"Tables", "Viewer file type group");
+        case FileTypeGroup::Archive:
+            return NSLocalizedString(@"Archives", "Viewer file type group");
         case FileTypeGroup::Other:
             return NSLocalizedString(@"Everything else", "Viewer file type group");
     }
@@ -54,6 +56,8 @@ NSString *GroupExamples(FileTypeGroup _group)
             return @"docx, xlsx, pptx, pages, mp3, mp4…";
         case FileTypeGroup::Table:
             return @"csv, tsv, tab";
+        case FileTypeGroup::Archive:
+            return @"zip, tar, 7z, rar, gz, xz, iso…";
         case FileTypeGroup::Other:
             return NSLocalizedString(@"unknown and binary files", "Viewer file type group examples");
     }
@@ -69,7 +73,8 @@ NSString *ExtensionTitle(const std::string &_key)
 }
 
 // Table is offered only where it can apply: the table file type and its extension rules.
-NSPopUpButton *MakeModePopUp(bool _with_automatic, NSString *_automatic_title = nil, bool _with_table = false)
+NSPopUpButton *
+MakeModePopUp(bool _with_automatic, NSString *_automatic_title = nil, bool _with_table = false, bool _with_archive = false)
 {
     NSPopUpButton *const popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:false];
     if( _with_automatic ) {
@@ -85,6 +90,10 @@ NSPopUpButton *MakeModePopUp(bool _with_automatic, NSString *_automatic_title = 
     if( _with_table ) {
         [popup addItemWithTitle:nc::viewer::localizable::FooterModeTableTitle()];
         popup.lastItem.tag = std::to_underlying(ViewMode::Table);
+    }
+    if( _with_archive ) {
+        [popup addItemWithTitle:nc::viewer::localizable::FooterModeArchiveTitle()];
+        popup.lastItem.tag = std::to_underlying(ViewMode::Archive);
     }
     return popup;
 }
@@ -213,7 +222,7 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
     [m_NewExtension.widthAnchor constraintGreaterThanOrEqualToConstant:110.].active = true;
     [m_NewExtension setContentHuggingPriority:NSLayoutPriorityDefaultLow
                                forOrientation:NSLayoutConstraintOrientationHorizontal];
-    m_NewExtensionMode = MakeModePopUp(false);
+    m_NewExtensionMode = MakeModePopUp(false, nil, false, true);
     [m_NewExtensionMode selectItemWithTag:std::to_underlying(ViewMode::Text)];
     m_NewExtensionMode.translatesAutoresizingMaskIntoConstraints = false;
     NSButton *const add = [NSButton buttonWithTitle:NSLocalizedString(@"Add Rule", "Viewer Modes button")
@@ -401,12 +410,12 @@ NSView *Cell(NSView *_content, CGFloat _leading = 2)
 
     NSPopUpButton *popup = nil;
     if( const auto group = std::get_if<FileTypeGroup>(&row) ) {
-        popup = MakeModePopUp(true, nil, *group == FileTypeGroup::Table);
+        popup = MakeModePopUp(true, nil, *group == FileTypeGroup::Table, *group == FileTypeGroup::Archive);
         [popup selectItemWithTag:FileTypeDefaultMode(GlobalConfig(), *group)];
     }
     else {
         const auto &rule = std::get<ExtensionMode>(row);
-        popup = MakeModePopUp(false, nil, IsTableFile("x." + rule.key));
+        popup = MakeModePopUp(false, nil, IsTableFile("x." + rule.key), true);
         [popup selectItemWithTag:std::to_underlying(rule.mode)];
     }
     popup.controlSize = NSControlSizeSmall;

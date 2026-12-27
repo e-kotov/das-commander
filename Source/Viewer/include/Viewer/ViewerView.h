@@ -81,7 +81,7 @@ class SettingsStorage;
 @property(nonatomic) bool wordWrap;
 
 /**
- * Visual presentation mode. Currently supports three: Text, Hex and Preview.
+ * Visual presentation mode. Currently supports Text, Hex, Preview, Table and Archive.
  * KVO-compatible.
  */
 @property(nonatomic) nc::viewer::ViewMode mode;
@@ -126,6 +126,9 @@ class SettingsStorage;
 
 // In Table mode, puts the keyboard focus into the table's filter field.
 - (void)focusTableFilter;
+
+// Applies a live substring filter when in Archive mode and returns the number of matching items.
+- (size_t)setArchiveFilterQuery:(NSString *)_query;
 
 /** If set, NCViewerView will try to redirect performKeyEquivalent: to this responder. */
 @property(nonatomic, weak) NSResponder *hotkeyDelegate;

@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%zu folders, %zu files" : {
+      "comment" : "Archive viewer summary counts",
+      "extractionState" : "manual"
+    },
+    "%zu items" : {
+      "comment" : "Archive viewer filter match count",
+      "extractionState" : "manual"
+    },
+    "%zu+ folders, %zu+ files" : {
+      "comment" : "Archive viewer truncated summary counts",
+      "extractionState" : "manual"
+    },
     "8 Bytes" : {
       "comment" : "Hex viewer context menu item",
       "extractionState" : "manual"
@@ -11,6 +23,10 @@
     },
     "32 Bytes" : {
       "comment" : "Hex viewer context menu item",
+      "extractionState" : "manual"
+    },
+    "Archive" : {
+      "comment" : "Menu item title for archive contents viewer mode",
       "extractionState" : "manual"
     },
     "Auto" : {
@@ -41,6 +57,18 @@
       "comment" : "Menu item title in internal viewer search",
       "extractionState" : "manual"
     },
+    "Collapse All" : {
+      "comment" : "Archive viewer context menu item",
+      "extractionState" : "manual"
+    },
+    "Compressed size is %@. Listing contents requires reading the archive stream." : {
+      "comment" : "Archive viewer deferred scan detail",
+      "extractionState" : "manual"
+    },
+    "Contains encrypted entries. Press Enter in the panel to extract with a password." : {
+      "comment" : "Archive viewer encrypted entries notice",
+      "extractionState" : "manual"
+    },
     "Copy as C Byte Array" : {
       "comment" : "Hex viewer context menu item",
       "extractionState" : "manual"
@@ -61,8 +89,16 @@
       "comment" : "Hex viewer context menu submenu title",
       "extractionState" : "manual"
     },
+    "Copy Name" : {
+      "comment" : "Archive viewer context menu item",
+      "extractionState" : "manual"
+    },
     "Copy Offset" : {
       "comment" : "Hex viewer context menu item",
+      "extractionState" : "manual"
+    },
+    "Copy Path" : {
+      "comment" : "Archive viewer context menu item",
       "extractionState" : "manual"
     },
     "Data Inspector" : {
@@ -71,6 +107,22 @@
     },
     "Decoded" : {
       "comment" : "Column ruler title for decoded text column in hex viewer",
+      "extractionState" : "manual"
+    },
+    "Empty archive" : {
+      "comment" : "Archive viewer empty state title",
+      "extractionState" : "manual"
+    },
+    "Encrypted" : {
+      "comment" : "Archive viewer encrypted badge",
+      "extractionState" : "manual"
+    },
+    "Encrypted Archive" : {
+      "comment" : "Archive viewer encrypted headers state title",
+      "extractionState" : "manual"
+    },
+    "Expand All" : {
+      "comment" : "Archive viewer context menu item",
       "extractionState" : "manual"
     },
     "File encoding" : {
@@ -89,8 +141,16 @@
       "comment" : "Window title for internal file viewer",
       "extractionState" : "manual"
     },
+    "Filter archive entries" : {
+      "comment" : "Placeholder for search text field in internal viewer archive mode",
+      "extractionState" : "manual"
+    },
     "Find whole phrase" : {
       "comment" : "Menu item option in internal viewer search",
+      "extractionState" : "manual"
+    },
+    "Headers are password-protected. Press Enter in the panel to enter the password and browse." : {
+      "comment" : "Archive viewer encrypted headers state detail",
       "extractionState" : "manual"
     },
     "Hex" : {
@@ -101,8 +161,28 @@
       "comment" : "Tooltip for hex viewer data inspector collapse button",
       "extractionState" : "manual"
     },
+    "Inspecting archive…" : {
+      "comment" : "Archive viewer loading state",
+      "extractionState" : "manual"
+    },
     "Language highlighting" : {
       "comment" : "Tooltip for the footer element",
+      "extractionState" : "manual"
+    },
+    "Large streaming archive" : {
+      "comment" : "Archive viewer deferred large streaming title",
+      "extractionState" : "manual"
+    },
+    "Modified" : {
+      "comment" : "Archive viewer column header",
+      "extractionState" : "manual"
+    },
+    "Name" : {
+      "comment" : "Archive viewer column header",
+      "extractionState" : "manual"
+    },
+    "Not found" : {
+      "comment" : "Status label when internal viewer search or filter has no matches",
       "extractionState" : "manual"
     },
     "Offset" : {
@@ -121,6 +201,10 @@
       "comment" : "Tooltip for menu element",
       "extractionState" : "manual"
     },
+    "Quick Look" : {
+      "comment" : "Archive viewer action button",
+      "extractionState" : "manual"
+    },
     "Recent Searches" : {
       "comment" : "Menu item title in internal viewer search",
       "extractionState" : "manual"
@@ -129,16 +213,48 @@
       "comment" : "Menu item title in internal viewer search",
       "extractionState" : "manual"
     },
+    "Remote archive" : {
+      "comment" : "Archive viewer deferred remote archive title",
+      "extractionState" : "manual"
+    },
+    "Scan Contents" : {
+      "comment" : "Archive viewer action button",
+      "extractionState" : "manual"
+    },
     "Search in file" : {
       "comment" : "Placeholder for search text field in internal viewer",
+      "extractionState" : "manual"
+    },
+    "Showing first %zu entries. Press Enter in the panel to browse the full archive." : {
+      "comment" : "Archive viewer truncation notice",
+      "extractionState" : "manual"
+    },
+    "Size" : {
+      "comment" : "Archive viewer column header",
       "extractionState" : "manual"
     },
     "Text" : {
       "comment" : "Tooltip for menu element",
       "extractionState" : "manual"
     },
+    "This archive contains no files or folders." : {
+      "comment" : "Archive viewer empty state detail",
+      "extractionState" : "manual"
+    },
+    "This file is not a valid or supported archive format." : {
+      "comment" : "Archive viewer unsupported or corrupt archive detail",
+      "extractionState" : "manual"
+    },
     "Toggle Data Inspector" : {
       "comment" : "Tooltip for hex viewer data inspector toggle button",
+      "extractionState" : "manual"
+    },
+    "Unable to inspect archive" : {
+      "comment" : "Archive viewer unsupported or corrupt archive title",
+      "extractionState" : "manual"
+    },
+    "View as Hex" : {
+      "comment" : "Archive viewer action button",
       "extractionState" : "manual"
     },
     "View mode" : {

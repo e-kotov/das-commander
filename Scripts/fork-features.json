@@ -291,5 +291,14 @@
       "In both panes of a two-row viewport, dragging straight below from byte 0 selects [0,64); from byte 32 with more rows loaded, it selects [32,96). Layout checks cover the top and bottom boundaries with an unaligned read window and a smooth-scrolling offset."
     ],
     "manual": "Open a binary file in Hex mode (F3, then switch to Hex). Check semantic byte colors (null, control, printable ASCII, high bytes) and middle-dot replacement for non-printable bytes in the decoded column, the pinned top column ruler with active column highlight, hover cross-highlighting between hex and decoded columns, double-click byte/word selection, horizontal scrolling with standard NSScroller on narrow windows or 32 B mode (and vertical/horizontal scrollers not overlapping), the footer bytes-per-row selector (Auto, 8 B, 16 B, 32 B) and Data Inspector toggle, the Data Inspector LE/BE switch and collapse button, and context menu copy formats (Copy as Hex, Compact Hex, Text, C Byte Array, Copy Offset). To check native thumb tracking, open a 97-byte file ending in 5A, select 32 B, and narrow the viewport so the horizontal scrollbar appears with two full rows above it. Drag the vertical thumb to the bottom: rows 0x40 and 0x60 should be visible, and double-clicking 5A should select byte 96. Drag to the top and check offset zero. In a wider 32 B viewport with more loaded rows below it, start a native drag in each pane and release below the body (over the Inspector or outside the window): verify selection stops at the last visible row, independent of x, and does not continue into fully hidden rows. Verify Text and Table modes (CSV/TSV) remain unaffected."
+  },
+  "Archive Contents View": {
+    "tests": [
+      "Source/VFS/tests/ArchiveInspection_UT.cpp",
+      "Source/Viewer/tests/ArchiveTree_UT.cpp",
+      "Source/Viewer/tests/ArchiveModeView_UT.mm",
+      "Source/Viewer/tests/FileTypeMode_UT.cpp"
+    ],
+    "manual": "Open a .zip, .tar.gz, .7z, or .gz archive in the Internal Viewer (F3 or Space): confirm it opens in Archive mode by default with header summary, format badge, tree hierarchy, responsive Modified column, and standard NSScrollView scrolling. Press Cmd-F to filter entries live, Esc or the close button to clear the filter, right-click to Copy Path / Copy Name / Expand All / Collapse All, and switch modes with Opt-Cmd-1/2/3/5 or Shift-F3. Confirm Office ZIP containers (.docx, .xlsx, .pptx, .epub) still open in Quick Look Preview, and CSV/TSV files still open in Table mode. Open an invalid or encrypted-header archive and verify the state card with View as Hex and Quick Look buttons. Open a large streaming archive (>50 MB .tar.gz) and verify the deferred Scan Contents state card."
   }
 }

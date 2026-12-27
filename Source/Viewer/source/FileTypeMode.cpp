@@ -67,6 +67,8 @@ std::optional<ViewMode> DecodeMode(int _raw)
             return ViewMode::Preview;
         case std::to_underlying(ViewMode::Table):
             return ViewMode::Table;
+        case std::to_underlying(ViewMode::Archive):
+            return ViewMode::Archive;
         default:
             return std::nullopt;
     }
@@ -86,6 +88,17 @@ bool IsTableFile(std::string_view _path)
 {
     constexpr std::array<std::string_view, 3> extensions{"csv", "tsv", "tab"};
     return std::ranges::find(extensions, FileTypeExtension(_path)) != extensions.end();
+}
+
+bool IsArchiveFile(std::string_view _path)
+{
+    static constexpr std::array<std::string_view, 38> extensions{
+        "7z",   "apk", "ar",  "bz2", "bzip2", "cab",  "cpgz", "cpio",  "deb", "ear", "gz",  "gzip", "ipa",
+        "iso",  "jar", "lha", "lz",  "lz4",   "lzma", "lzo",  "mtree", "pax", "rar", "rpm", "tar",  "tbz",
+        "tbz2", "tgz", "tlz", "txz", "tzst",  "war",  "whl",  "xar",   "xz",  "z",   "zip", "zst",
+    };
+    static_assert(std::ranges::is_sorted(extensions));
+    return std::ranges::binary_search(extensions, FileTypeExtension(_path));
 }
 
 FileTypeGroup ClassifyViewerFileType(std::string_view _path)
@@ -111,6 +124,9 @@ FileTypeGroup ClassifyViewerFileType(std::string_view _path)
     if( std::ranges::find(documents, extension) != documents.end() || conforms("public.audiovisual-content") )
         return FileTypeGroup::DocumentAndMedia;
 
+    if( IsArchiveFile(_path) )
+        return FileTypeGroup::Archive;
+
     constexpr std::array<std::string_view, 23> text_extensions{
         "txt", "md",  "markdown", "rst", "log", "json",  "yaml", "yml", "toml", "ini", "sh", "py",
         "r",   "qmd", "c",        "h",   "cpp", "swift", "js",   "ts",  "html", "xml", "sql"};
@@ -133,7 +149,7 @@ std::optional<ViewMode> ForcedViewerMode(const config::Config &_config)
 {
     const auto value = _config.Get(ForcedViewerModeKey);
     const auto mode = value.IsInt() ? DecodeMode(value.GetInt()) : std::nullopt;
-    return mode == ViewMode::Table ? std::nullopt : mode;
+    return (mode == ViewMode::Table || mode == ViewMode::Archive) ? std::nullopt : mode;
 }
 
 std::optional<ViewMode>
@@ -177,8 +193,13 @@ ViewMode NextViewMode(ViewMode _mode, std::string_view _path)
         case ViewMode::Hex:
             return ViewMode::Preview;
         case ViewMode::Preview:
-            return IsTableFile(_path) ? ViewMode::Table : ViewMode::Text;
+            if( IsTableFile(_path) )
+                return ViewMode::Table;
+            if( IsArchiveFile(_path) )
+                return ViewMode::Archive;
+            return ViewMode::Text;
         case ViewMode::Table:
+        case ViewMode::Archive:
             return ViewMode::Text;
     }
     return ViewMode::Text;
@@ -187,14 +208,18 @@ ViewMode NextViewMode(ViewMode _mode, std::string_view _path)
 HistoryModeFields EncodeHistoryMode(ViewMode _mode) noexcept
 {
     if( _mode == ViewMode::Table )
-        return {.mode = std::to_underlying(ViewMode::Text), .table = true};
-    return {.mode = std::to_underlying(_mode), .table = false};
+        return {.mode = std::to_underlying(ViewMode::Text), .table = true, .archive = false};
+    if( _mode == ViewMode::Archive )
+        return {.mode = std::to_underlying(ViewMode::Text), .table = false, .archive = true};
+    return {.mode = std::to_underlying(_mode), .table = false, .archive = false};
 }
 
-ViewMode DecodeHistoryMode(std::optional<int> _mode, bool _table) noexcept
+ViewMode DecodeHistoryMode(std::optional<int> _mode, bool _table, bool _archive) noexcept
 {
     if( _table )
         return ViewMode::Table;
+    if( _archive )
+        return ViewMode::Archive;
     // Builds before this kept Table in the "mode" field itself.
     return _mode ? DecodeMode(*_mode).value_or(ViewMode::Text) : ViewMode::Text;
 }

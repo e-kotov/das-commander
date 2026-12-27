@@ -26,6 +26,8 @@ static nc::config::Value HistoryEntryToJSONObject(const History::Entry &_entry)
     o.AddMember("mode", Value(mode.mode), g_CrtAllocator);
     if( mode.table )
         o.AddMember(rapidjson::StringRef(HistoryTableModeKey), Value(true), g_CrtAllocator);
+    if( mode.archive )
+        o.AddMember(rapidjson::StringRef(HistoryArchiveModeKey), Value(true), g_CrtAllocator);
     o.AddMember("encoding", MakeStandaloneString(utility::NameFromEncoding(_entry.encoding)), g_CrtAllocator);
     o.AddMember("selection_loc", Value(static_cast<int64_t>(_entry.selection.location)), g_CrtAllocator);
     o.AddMember("selection_len", Value(static_cast<int64_t>(_entry.selection.length)), g_CrtAllocator);
@@ -59,7 +61,8 @@ static std::optional<History::Entry> JSONObjectToHistoryEntry(const nc::config::
         e.wrapping = _object["wrapping"].GetBool();
 
     e.view_mode = DecodeHistoryMode(has_number("mode") ? std::optional{_object["mode"].GetInt()} : std::nullopt,
-                                    has_bool(HistoryTableModeKey) && _object[HistoryTableModeKey].GetBool());
+                                    has_bool(HistoryTableModeKey) && _object[HistoryTableModeKey].GetBool(),
+                                    has_bool(HistoryArchiveModeKey) && _object[HistoryArchiveModeKey].GetBool());
 
     if( has_string("encoding") )
         e.encoding = utility::EncodingFromName(_object["encoding"].GetString());

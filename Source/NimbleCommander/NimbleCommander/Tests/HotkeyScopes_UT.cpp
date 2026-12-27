@@ -20,6 +20,7 @@ TEST_CASE(PREFIX "classifies actions into the four runtime scopes")
     CHECK(ScopeForAction("viewer.toggle_hex") == HotkeyScope::ViewerVisible);
     CHECK(ScopeForAction("viewer.toggle_preview") == HotkeyScope::ViewerVisible);
     CHECK(ScopeForAction("viewer.toggle_table") == HotkeyScope::ViewerVisible);
+    CHECK(ScopeForAction("viewer.toggle_archive") == HotkeyScope::ViewerVisible);
     CHECK(ScopeForAction("menu.command.next_viewer_mode") == HotkeyScope::ViewerVisible);
 
     CHECK(ScopeForAction("viewer.show_goto") == HotkeyScope::ViewerFocused);
@@ -188,6 +189,7 @@ TEST_CASE(PREFIX "shipped default action shortcuts have zero overlapping-scope c
     CHECK(by_action["viewer.toggle_hex"] == std::vector<ActionShortcut>{ActionShortcut{"⌥⌘2"}});
     CHECK(by_action["viewer.toggle_preview"] == std::vector<ActionShortcut>{ActionShortcut{"⌥⌘3"}});
     CHECK(by_action["viewer.toggle_table"] == std::vector<ActionShortcut>{ActionShortcut{"⌥⌘4"}});
+    CHECK(by_action["viewer.toggle_archive"] == std::vector<ActionShortcut>{ActionShortcut{"⌥⌘5"}});
 
     for( const auto &entry : entries ) {
         // Legacy intentional menu duplicates already present in upstream (Shift-Cmd-P on Page Setup +

@@ -435,6 +435,7 @@ struct BackgroundFileOpener {
 
     [m_View detachFromFile];
     m_View.searchView.hidden = true;
+    m_View.searchView.statusLabel.stringValue = @"";
     m_SearchInFile.reset();
     m_ViewerFileWindow.reset();
     m_SearchFileWindow.reset();
@@ -552,6 +553,7 @@ struct BackgroundFileOpener {
     }
     const auto language = info && options.language ? info->language : std::nullopt;
     [m_View setFile:m_ViewerFileWindow encoding:encoding mode:mode language:language];
+    [self updateSearchPlaceholder];
 
     if( info ) {
         if( options.wrapping )
@@ -634,6 +636,11 @@ struct BackgroundFileOpener {
 
     [self setSearchField:m_View.searchView.searchField];
     [self setSearchProgressIndicator:m_View.searchView.progressIndicator];
+    __weak NCViewerViewController *const weak_self = self;
+    m_View.searchView.onClose = ^{
+      if( NCViewerViewController *const strong_self = weak_self )
+          [strong_self dismissSearchViewIfVisible];
+    };
 }
 
 - (void)setSearchField:(NSSearchField *)searchField
@@ -654,6 +661,32 @@ struct BackgroundFileOpener {
     cell.searchMenuTemplate = self.searchFieldMenu;
 }
 
+- (void)updateSearchPlaceholder
+{
+    if( m_SearchField == nil || m_View == nil )
+        return;
+    auto *const cell = static_cast<NSSearchFieldCell *>(m_SearchField.cell);
+    cell.placeholderString = (m_View.mode == nc::viewer::ViewMode::Archive)
+                                 ? nc::viewer::localizable::ViewControllerSearchInArchivePlaceholder()
+                                 : nc::viewer::localizable::ViewControllerSearchInFilePlaceholder();
+}
+
+- (void)applyArchiveFilterFromSearchField
+{
+    NSString *const str = m_SearchField.stringValue ?: @"";
+    const size_t matches = [m_View setArchiveFilterQuery:str];
+    if( str.length == 0 ) {
+        m_View.searchView.statusLabel.stringValue = @"";
+    }
+    else if( matches == 0 ) {
+        m_View.searchView.statusLabel.stringValue = nc::viewer::localizable::ViewControllerSearchNotFoundStatus();
+    }
+    else {
+        m_View.searchView.statusLabel.stringValue =
+            [NSString stringWithFormat:nc::viewer::localizable::ArchiveFilterMatchesFormat(), matches];
+    }
+}
+
 - (bool)dismissSearchViewIfVisible
 {
     if( m_View == nil || m_View.searchView == nil || m_View.searchView.hidden )
@@ -662,6 +695,8 @@ struct BackgroundFileOpener {
     if( m_SearchCancelled )
         m_SearchCancelled->store(true, std::memory_order_release);
     m_SearchInFileQueue.Stop();
+    [m_View setArchiveFilterQuery:@""];
+    m_View.searchView.statusLabel.stringValue = @"";
     m_View.searchView.hidden = true;
     if( m_View.window != nil && m_View.keyboardResponder != nil )
         [m_View.window makeFirstResponder:m_View.keyboardResponder];
@@ -676,7 +711,18 @@ struct BackgroundFileOpener {
         [self dismissSearchViewIfVisible];
         return true;
     }
+    if( control == m_SearchField && commandSelector == @selector(insertNewline:) &&
+        m_View.mode == nc::viewer::ViewMode::Archive ) {
+        [self applyArchiveFilterFromSearchField];
+        return true;
+    }
     return false;
+}
+
+- (void)controlTextDidChange:(NSNotification *)_notification
+{
+    if( _notification.object == m_SearchField && m_View.mode == nc::viewer::ViewMode::Archive )
+        [self applyArchiveFilterFromSearchField];
 }
 
 - (NSMenu *)searchFieldMenu
@@ -741,8 +787,11 @@ struct BackgroundFileOpener {
         [m_View focusTableFilter]; // the table's own filter replaces the byte search
         return;
     }
+    [self updateSearchPlaceholder];
     self.view.searchView.hidden = false;
     [self.view.window makeFirstResponder:m_SearchField];
+    if( m_View.mode == nc::viewer::ViewMode::Archive )
+        [self applyArchiveFilterFromSearchField];
 }
 
 - (IBAction)onMainMenuPerformFindNextAction:(id) [[maybe_unused]] _sender
@@ -753,7 +802,12 @@ struct BackgroundFileOpener {
         [m_View focusTableFilter];
         return;
     }
+    [self updateSearchPlaceholder];
     self.view.searchView.hidden = false;
+    if( m_View.mode == nc::viewer::ViewMode::Archive ) {
+        [self applyArchiveFilterFromSearchField];
+        return;
+    }
     [self onSearchFieldAction:self];
 }
 
@@ -762,6 +816,11 @@ struct BackgroundFileOpener {
     using namespace nc::viewer;
     using nc::vfs::SearchInFile;
     using Options = SearchInFile::Options;
+
+    if( m_View.mode == ViewMode::Archive ) {
+        [self applyArchiveFilterFromSearchField];
+        return;
+    }
 
     NSString *str = m_SearchField.stringValue;
     if( str.length == 0 ) {
@@ -1160,8 +1219,17 @@ struct BackgroundFileOpener {
         return;
     if( _mode == nc::viewer::ViewMode::Preview )
         [self dismissSearchViewIfVisible];
+    else if( _mode != nc::viewer::ViewMode::Archive ) {
+        [m_View setArchiveFilterQuery:@""];
+        m_View.searchView.statusLabel.stringValue = @"";
+    }
     m_ModeBeforeMatch.reset(); // a choice of the user's own
     m_View.mode = _mode;
+    [self updateSearchPlaceholder];
+    if( _mode == nc::viewer::ViewMode::Archive && !m_View.searchView.hidden ) {
+        m_SearchInFileQueue.Stop();
+        [self applyArchiveFilterFromSearchField];
+    }
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
 
@@ -1194,27 +1262,37 @@ struct BackgroundFileOpener {
         return false;
 
     struct Tags {
-        int toggle_text;
-        int toggle_hex;
-        int toggle_preview;
-        int toggle_table;
-        int show_goto;
-        int refresh;
+        int toggle_text = -1;
+        int toggle_hex = -1;
+        int toggle_preview = -1;
+        int toggle_table = -1;
+        int toggle_archive = -1;
+        int show_goto = -1;
+        int refresh = -1;
     };
-    static const Tags tags = [&] {
-        Tags t;
-        t.toggle_text = m_Shortcuts->TagFromAction("viewer.toggle_text").value();
-        t.toggle_hex = m_Shortcuts->TagFromAction("viewer.toggle_hex").value();
-        t.toggle_preview = m_Shortcuts->TagFromAction("viewer.toggle_preview").value();
-        t.toggle_table = m_Shortcuts->TagFromAction("viewer.toggle_table").value();
-        t.show_goto = m_Shortcuts->TagFromAction("viewer.show_goto").value();
-        t.refresh = m_Shortcuts->TagFromAction("viewer.refresh").value();
-        return t;
-    }();
+    Tags tags;
+    tags.toggle_text = m_Shortcuts->TagFromAction("viewer.toggle_text").value();
+    tags.toggle_hex = m_Shortcuts->TagFromAction("viewer.toggle_hex").value();
+    tags.toggle_preview = m_Shortcuts->TagFromAction("viewer.toggle_preview").value();
+    tags.toggle_table = m_Shortcuts->TagFromAction("viewer.toggle_table").value();
+    tags.toggle_archive = m_Shortcuts->TagFromAction("viewer.toggle_archive").value_or(-1);
+    tags.show_goto = m_Shortcuts->TagFromAction("viewer.show_goto").value();
+    tags.refresh = m_Shortcuts->TagFromAction("viewer.refresh").value();
+
+    int active_tags[7];
+    size_t active_count = 0;
+    active_tags[active_count++] = tags.toggle_text;
+    active_tags[active_count++] = tags.toggle_hex;
+    active_tags[active_count++] = tags.toggle_preview;
+    active_tags[active_count++] = tags.toggle_table;
+    if( tags.toggle_archive >= 0 )
+        active_tags[active_count++] = tags.toggle_archive;
+    active_tags[active_count++] = tags.show_goto;
+    active_tags[active_count++] = tags.refresh;
 
     const auto event_shortcut = nc::utility::ActionShortcut(nc::utility::ActionShortcut::EventData(_event));
-    const std::optional<int> event_action_tag = m_Shortcuts->FirstOfActionTagsFromShortcut(
-        {reinterpret_cast<const int *>(&tags), sizeof(tags) / sizeof(int)}, event_shortcut, "viewer.");
+    const std::optional<int> event_action_tag =
+        m_Shortcuts->FirstOfActionTagsFromShortcut({active_tags, active_count}, event_shortcut, "viewer.");
 
     if( event_action_tag == tags.toggle_text ) {
         [self selectViewerMode:ViewMode::Text];
@@ -1233,11 +1311,15 @@ struct BackgroundFileOpener {
         [self selectViewerMode:ViewMode::Table];
         return true;
     }
+    if( tags.toggle_archive >= 0 && event_action_tag == tags.toggle_archive ) {
+        [self selectViewerMode:ViewMode::Archive];
+        return true;
+    }
     // Focus-scoped viewer shortcuts (Cmd-L, Cmd-R) must not steal panel shortcuts while an
     // opposite-panel Viewer is open and keyboard focus remains in the file panel.
     if( [self viewerHasKeyboardFocus] ) {
         if( event_action_tag == tags.show_goto ) {
-            if( m_View.mode == ViewMode::Preview ) {
+            if( m_View.mode == ViewMode::Preview || m_View.mode == ViewMode::Archive ) {
                 NSBeep();
                 return true;
             }
@@ -1262,11 +1344,22 @@ struct BackgroundFileOpener {
         // The view also updates the footer when opening a file. Only a mismatch is a user choice.
         if( [_key_path isEqualToString:@"mode"] && m_View.mode != m_View.footer.mode )
             [self selectViewerMode:m_View.footer.mode];
-        // However Table was entered (a menu, a key, the forced mode turned off): the table has its own
-        // filter, so the byte search is closed and stopped.
-        if( [_key_path isEqualToString:@"mode"] && m_View.mode == nc::viewer::ViewMode::Table ) {
-            m_SearchInFileQueue.Stop();
-            m_View.searchView.hidden = true;
+        if( [_key_path isEqualToString:@"mode"] ) {
+            if( m_View.mode != nc::viewer::ViewMode::Archive ) {
+                [m_View setArchiveFilterQuery:@""];
+                m_View.searchView.statusLabel.stringValue = @"";
+            }
+            // However Table or Preview was entered (a menu, a key, state card button, or forced mode):
+            // close and stop the search bar.
+            if( m_View.mode == nc::viewer::ViewMode::Table || m_View.mode == nc::viewer::ViewMode::Preview ) {
+                m_SearchInFileQueue.Stop();
+                m_View.searchView.hidden = true;
+            }
+            [self updateSearchPlaceholder];
+            if( m_View.mode == nc::viewer::ViewMode::Archive && !m_View.searchView.hidden ) {
+                m_SearchInFileQueue.Stop();
+                [self applyArchiveFilterFromSearchField];
+            }
         }
         if( [_key_path isEqualToString:@"encoding"] ) {
             m_View.encoding = m_View.footer.encoding;

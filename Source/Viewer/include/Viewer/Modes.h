@@ -10,7 +10,8 @@ enum class ViewMode : uint8_t {
     Text = 0,
     Hex = 1,
     Preview = 2,
-    Table = 3 // Das Commander: CSV and TSV files, see FileTypeMode.h and TableModeView.h
+    Table = 3,  // Das Commander: CSV and TSV files, see FileTypeMode.h and TableModeView.h
+    Archive = 4 // Built-in Archive Contents Mode, see ArchiveModeView.h
 };
 
 enum class HexBytesPerRowMode : uint8_t {

@@ -10,7 +10,7 @@ using nc::config::ConfigImpl;
 using nc::config::NonPersistentOverwritesStorage;
 
 constexpr auto g_Defaults = R"({"viewer":{
-    "typeDefaults":{"text":0,"pdfAndImage":2,"documentAndMedia":2,"table":3,"other":-1},
+    "typeDefaults":{"text":0,"pdfAndImage":2,"documentAndMedia":2,"table":3,"archive":4,"other":-1},
     "rememberTypeModes":true,"rememberedTypeModes":{}
 }})";
 
@@ -139,5 +139,46 @@ TEST_CASE("Next Viewer Mode cycles Text, Hex and Preview")
     for( int i = 0; i < 3; ++i )
         mode = NextViewMode(mode, "/in/report.pdf");
     CHECK(mode == ViewMode::Preview);
+
+    CHECK(NextViewMode(ViewMode::Preview, "/in/bundle.zip") == ViewMode::Archive);
+    CHECK(NextViewMode(ViewMode::Archive, "/in/bundle.zip") == ViewMode::Text);
+    CHECK(NextViewMode(ViewMode::Archive, "/in/report.pdf") == ViewMode::Text);
+}
+
+TEST_CASE("Viewer routes archive formats to Archive mode while keeping Office ZIPs in Preview")
+{
+    ConfigImpl config(g_Defaults, std::make_shared<NonPersistentOverwritesStorage>("{}"));
+    CHECK(ClassifyViewerFileType("/tmp/bundle.zip") == FileTypeGroup::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/bundle.zip", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/backup.tar", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/src.tar.gz", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/src.tgz", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/pack.7z", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/pack.rar", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/data.xz", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/data.bz2", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/data.zst", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/disk.iso", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/app.jar", {}) == ViewMode::Archive);
+    CHECK(InitialFileTypeMode(config, "/tmp/setup.cab", {}) == ViewMode::Archive);
+
+    // ZIP-based Office/book containers must stay in Quick Look Preview mode.
+    CHECK(InitialFileTypeMode(config, "/tmp/report.docx", {}) == ViewMode::Preview);
+    CHECK(InitialFileTypeMode(config, "/tmp/sheet.xlsx", {}) == ViewMode::Preview);
+    CHECK(InitialFileTypeMode(config, "/tmp/slides.pptx", {}) == ViewMode::Preview);
+    CHECK(InitialFileTypeMode(config, "/tmp/book.epub", {}) == ViewMode::Preview);
+    CHECK(InitialFileTypeMode(config, "/tmp/doc.pages", {}) == ViewMode::Preview);
+
+    // History encoding keeps older builds readable while preserving Archive mode.
+    const auto encoded = EncodeHistoryMode(ViewMode::Archive);
+    CHECK(encoded.mode == static_cast<int>(ViewMode::Text));
+    CHECK_FALSE(encoded.table);
+    CHECK(encoded.archive);
+    CHECK(DecodeHistoryMode(encoded.mode, encoded.table, encoded.archive) == ViewMode::Archive);
+    CHECK(DecodeHistoryMode(static_cast<int>(ViewMode::Archive), false, false) == ViewMode::Archive);
+
+    // Forced mode rejects Archive as a global override.
+    config.Set(ForcedViewerModeKey, static_cast<int>(ViewMode::Archive));
+    CHECK(ForcedViewerMode(config) == std::nullopt);
 }
 } // namespace ViewerFileTypeModeTests
