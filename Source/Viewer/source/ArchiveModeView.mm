@@ -874,17 +874,14 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
                            [me->m_Spinner stopAnimation:nil];
                            me->m_Result = std::move(res);
                            me->m_FullTree = std::move(full_tree);
-                           if( me->m_FilterQuery.empty() ) {
+                           if( me->m_FilterQuery.empty() || !me->m_FullTree.root ) {
                                me->m_FilteredTree = ArchiveTree{};
                            }
                            else if( me->m_FilterQuery == initial_filter ) {
                                me->m_FilteredTree = std::move(prefiltered_tree);
                            }
-                           else if( me->m_FullTree.root ) {
-                               me->m_FilteredTree = FilterArchiveTree(me->m_FullTree, me->m_FilterQuery);
-                           }
                            else {
-                               me->m_FilteredTree = ArchiveTree{};
+                               me->m_FilteredTree = FilterArchiveTree(me->m_FullTree, me->m_FilterQuery);
                            }
                            [me rebuildOutlineFromActiveTree];
                            [me updateHeaderForCurrentFile];

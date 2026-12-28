@@ -112,13 +112,13 @@ struct ArchiveTestShortcuts final : nc::utility::ActionsShortcutsManager {
         Shortcut sc;
     };
     std::vector<Entry> actions{
-        {"viewer.toggle_text", 1, Shortcut{"⌥⌘1"}},
-        {"viewer.toggle_hex", 2, Shortcut{"⌥⌘2"}},
-        {"viewer.toggle_preview", 3, Shortcut{"⌥⌘3"}},
-        {"viewer.toggle_table", 4, Shortcut{"⌥⌘4"}},
-        {"viewer.toggle_archive", 5, Shortcut{"⌥⌘5"}},
-        {"viewer.show_goto", 6, Shortcut{"⌘l"}},
-        {"viewer.refresh", 7, Shortcut{"⌘r"}},
+        {.name = "viewer.toggle_text", .tag = 1, .sc = Shortcut{"⌥⌘1"}},
+        {.name = "viewer.toggle_hex", .tag = 2, .sc = Shortcut{"⌥⌘2"}},
+        {.name = "viewer.toggle_preview", .tag = 3, .sc = Shortcut{"⌥⌘3"}},
+        {.name = "viewer.toggle_table", .tag = 4, .sc = Shortcut{"⌥⌘4"}},
+        {.name = "viewer.toggle_archive", .tag = 5, .sc = Shortcut{"⌥⌘5"}},
+        {.name = "viewer.show_goto", .tag = 6, .sc = Shortcut{"⌘l"}},
+        {.name = "viewer.refresh", .tag = 7, .sc = Shortcut{"⌘r"}},
     };
 
     [[nodiscard]] std::optional<int> TagFromAction(std::string_view _action) const noexcept override
