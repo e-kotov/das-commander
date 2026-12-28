@@ -8,6 +8,8 @@
 #include <VFS/VFSSeqToRandomWrapper.h>
 #include <libarchive/archive.h>
 #include <libarchive/archive_entry.h>
+#include <array>
+#include <bzlib.h>
 #include <csignal>
 #include <cstdint>
 #include <cstring>
@@ -183,6 +185,61 @@ public:
 
 private:
     std::vector<uint8_t> m_Data;
+    size_t m_Pos = 0;
+    bool m_Opened = false;
+};
+
+class ShortReadMemFile final : public VFSFile
+{
+public:
+    ShortReadMemFile(std::string_view _path,
+                     const VFSHostPtr &_host,
+                     std::vector<uint8_t> _data,
+                     const size_t _max_chunk)
+        : VFSFile(_path, _host), m_Data(std::move(_data)), m_MaxChunk(std::max<size_t>(_max_chunk, 1))
+    {
+    }
+
+    std::expected<void, nc::Error> Open(unsigned long /*_open_flags*/,
+                                        const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        m_Opened = true;
+        m_Pos = 0;
+        return {};
+    }
+
+    [[nodiscard]] bool IsOpened() const override { return m_Opened; }
+
+    [[nodiscard]] std::expected<void, nc::Error> Close() override
+    {
+        m_Opened = false;
+        return {};
+    }
+
+    [[nodiscard]] ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
+
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
+
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
+
+    [[nodiscard]] bool Eof() const override { return m_Pos >= m_Data.size(); }
+
+    std::expected<size_t, nc::Error> Read(void *_buf, size_t _size) override
+    {
+        if( !m_Opened )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        const size_t avail = (m_Pos < m_Data.size()) ? (m_Data.size() - m_Pos) : 0;
+        const size_t to_read = std::min({_size, avail, m_MaxChunk});
+        if( to_read > 0 ) {
+            std::memcpy(_buf, m_Data.data() + m_Pos, to_read);
+            m_Pos += to_read;
+        }
+        return to_read;
+    }
+
+private:
+    std::vector<uint8_t> m_Data;
+    size_t m_MaxChunk = 1;
     size_t m_Pos = 0;
     bool m_Opened = false;
 };
@@ -611,6 +668,280 @@ TEST_CASE(PREFIX "Rejects XAR and 7-Zip archives whose compressed headers exceed
         opts.max_decompressed_bytes = 64ULL * 1024ULL;
         const auto res = InspectArchiveFile(MakeMemFile("/test/bomb.7z", buf), "/test/bomb.7z", opts);
         CHECK(res.status == ArchiveInspectionStatus::Error);
+    }
+
+    SECTION("Rejects outer-compressed XAR without entering XAR decoder")
+    {
+        std::vector<uint8_t> raw_toc(256ULL * 1024ULL, 0);
+        z_stream z{};
+        REQUIRE(deflateInit_(&z, Z_BEST_COMPRESSION, ZLIB_VERSION, static_cast<int>(sizeof(z_stream))) == Z_OK);
+        const auto end_z = at_scope_end([&] { deflateEnd(&z); });
+        std::vector<uint8_t> comp_toc(4096);
+        z.next_in = raw_toc.data();
+        z.avail_in = static_cast<uInt>(raw_toc.size());
+        z.next_out = comp_toc.data();
+        z.avail_out = static_cast<uInt>(comp_toc.size());
+        REQUIRE(deflate(&z, Z_FINISH) == Z_STREAM_END);
+        comp_toc.resize(comp_toc.size() - z.avail_out);
+
+        std::vector<uint8_t> xar_bytes(28, 0);
+        xar_bytes[0] = 'x';
+        xar_bytes[1] = 'a';
+        xar_bytes[2] = 'r';
+        xar_bytes[3] = '!';
+        xar_bytes[5] = 28;
+        const uint64_t comp_len = comp_toc.size();
+        const uint64_t uncomp_len = raw_toc.size();
+        for( size_t i = 0; i < 8; ++i ) {
+            xar_bytes[8 + i] = static_cast<uint8_t>((comp_len >> (56U - (8U * i))) & 0xFFU);
+            xar_bytes[16 + i] = static_cast<uint8_t>((uncomp_len >> (56U - (8U * i))) & 0xFFU);
+        }
+        xar_bytes.insert(xar_bytes.end(), comp_toc.begin(), comp_toc.end());
+
+        const auto gz_xar =
+            BuildRawGzipBytes(std::string_view{reinterpret_cast<const char *>(xar_bytes.data()), xar_bytes.size()});
+
+        ArchiveInspectionOptions opts;
+        opts.max_decompressed_bytes = 32ULL * 1024ULL;
+        const auto res = InspectArchiveFile(MakeMemFile("/test/wrapped.tar.gz", gz_xar), "/test/wrapped.tar.gz", opts);
+        CHECK(res.status == ArchiveInspectionStatus::NotAnArchive);
+        CHECK(res.format_name != "XAR");
+    }
+
+    SECTION("Rejects incomplete 7-Zip kEncodedHeader and oversized LZMA2 dictionary")
+    {
+        const auto make_7z = [](const std::vector<uint8_t> &_hdr) {
+            std::vector<uint8_t> buf(32, 0);
+            buf[0] = 0x37;
+            buf[1] = 0x7A;
+            buf[2] = 0xBC;
+            buf[3] = 0xAF;
+            buf[4] = 0x27;
+            buf[5] = 0x1C;
+            buf[6] = 0x00;
+            buf[7] = 0x04;
+            const uint64_t hdr_size = _hdr.size();
+            for( size_t i = 0; i < 8; ++i )
+                buf[20 + i] = static_cast<uint8_t>((hdr_size >> (8U * i)) & 0xFFU);
+            buf.insert(buf.end(), _hdr.begin(), _hdr.end());
+            return buf;
+        };
+
+        // Incomplete kEncodedHeader missing kCodersUnpackSize and kEnd must not fall through to libarchive.
+        const auto incomplete = make_7z({0x17, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00});
+        const auto incomplete_res =
+            InspectArchiveFile(MakeMemFile("/test/incomplete.7z", incomplete), "/test/incomplete.7z");
+        CHECK(incomplete_res.status == ArchiveInspectionStatus::NotAnArchive);
+
+        // LZMA2 dictionary prop = 36 => 512 MiB dictionary (> 64 MiB cap) even with small declared unpack size.
+        const auto big_dict = make_7z({
+            0x17,                               // kEncodedHeader
+            0x06, 0x00, 0x01, 0x09, 0x10, 0x00, // kPackInfo
+            0x07,                               // kUnpackInfo
+            0x0B, 0x01, 0x00, 0x01,             // kFolder: 1 folder, 1 coder
+            0x21, 0x21,                         // flags: id_size=1, has_attrs(0x20); id=0x21 (LZMA2)
+            0x01, 36,                           // props_size=1, prop=36 (512 MiB dict)
+            0x0C, 0x40,                         // kCodersUnpackSize = 64 bytes
+            0x00,                               // kEnd (UnpackInfo)
+            0x00,                               // kEnd (EncodedHeader)
+        });
+        const auto big_dict_res = InspectArchiveFile(MakeMemFile("/test/bigdict.7z", big_dict), "/test/bigdict.7z");
+        CHECK(big_dict_res.status == ArchiveInspectionStatus::Error);
+    }
+}
+
+TEST_CASE(PREFIX "Inspects valid sequential XAR with compressed TOC larger than 64 KiB replay window")
+{
+    std::vector<uint8_t> xar_bytes;
+    struct archive *arc = archive_write_new();
+    REQUIRE(arc != nullptr);
+    REQUIRE(archive_write_set_format_xar(arc) == ARCHIVE_OK);
+    const auto write_cb = [](struct archive *, void *_client, const void *_buf, size_t _len) -> la_ssize_t {
+        auto *out = static_cast<std::vector<uint8_t> *>(_client);
+        const auto *src = static_cast<const uint8_t *>(_buf);
+        out->insert(out->end(), src, src + _len);
+        return static_cast<la_ssize_t>(_len);
+    };
+    REQUIRE(archive_write_open(arc, &xar_bytes, nullptr, write_cb, nullptr) == ARCHIVE_OK);
+
+    // Generate enough entries with high-entropy hex names so the zlib-compressed XAR TOC exceeds 64 KiB.
+    constexpr size_t kEntryCount = 2600;
+    uint64_t rng = 0x9E3779B97F4A7C15ULL;
+    const auto next_hex = [&] {
+        static constexpr char kHex[] = "0123456789abcdef";
+        std::string s;
+        s.reserve(48);
+        for( int j = 0; j < 3; ++j ) {
+            rng ^= rng >> 12U;
+            rng ^= rng << 25U;
+            rng ^= rng >> 27U;
+            const uint64_t v = rng * 0x2545F4914F6CDD1DULL;
+            for( int k = 0; k < 16; ++k )
+                s.push_back(kHex[(v >> (static_cast<unsigned>(k) * 4U)) & 0xFU]);
+        }
+        return s;
+    };
+
+    for( size_t i = 0; i < kEntryCount; ++i ) {
+        std::string name = "d/";
+        name.append(next_hex());
+        name.append(".txt");
+        struct archive_entry *e = archive_entry_new();
+        REQUIRE(e != nullptr);
+        archive_entry_set_pathname(e, name.c_str());
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0644);
+        archive_entry_set_size(e, 1);
+        REQUIRE(archive_write_header(arc, e) == ARCHIVE_OK);
+        REQUIRE(archive_write_data(arc, "x", 1) == 1);
+        archive_entry_free(e);
+    }
+    REQUIRE(archive_write_close(arc) == ARCHIVE_OK);
+    REQUIRE(archive_write_free(arc) == ARCHIVE_OK);
+
+    REQUIRE(xar_bytes.size() > 28);
+    uint64_t toc_comp = 0;
+    for( size_t i = 0; i < 8; ++i )
+        toc_comp = (toc_comp << 8U) | static_cast<uint64_t>(xar_bytes[8 + i]);
+    REQUIRE(toc_comp > 65536ULL);
+
+    const auto seq_file = std::make_shared<SequentialMemFile>("/test/large_toc.xar", VFSHost::DummyHost(), xar_bytes);
+    REQUIRE(seq_file->Open(VFSFlags::OF_Read, nullptr));
+
+    const auto res = InspectArchiveFile(seq_file, "/test/large_toc.xar");
+    CHECK(res.status == ArchiveInspectionStatus::Ok);
+    CHECK(res.format_name == "XAR");
+    CHECK(res.entries.size() == kEntryCount);
+}
+
+TEST_CASE(PREFIX "Decodes concatenated GZIP and BZIP2 streams across 1-byte short reads")
+{
+    // Build an uncompressed PAX tar archive containing two entries, then split it across two members.
+    std::vector<uint8_t> raw_tar;
+    {
+        struct archive *arc = archive_write_new();
+        REQUIRE(arc != nullptr);
+        REQUIRE(archive_write_set_format_pax_restricted(arc) == ARCHIVE_OK);
+        archive_write_set_bytes_in_last_block(arc, 1);
+        const auto write_cb = [](struct archive *, void *_client, const void *_buf, size_t _len) -> la_ssize_t {
+            auto *out = static_cast<std::vector<uint8_t> *>(_client);
+            const auto *src = static_cast<const uint8_t *>(_buf);
+            out->insert(out->end(), src, src + _len);
+            return static_cast<la_ssize_t>(_len);
+        };
+        REQUIRE(archive_write_open(arc, &raw_tar, nullptr, write_cb, nullptr) == ARCHIVE_OK);
+        for( const char *name : {"part1.txt", "part2.txt"} ) {
+            struct archive_entry *e = archive_entry_new();
+            archive_entry_set_pathname(e, name);
+            archive_entry_set_filetype(e, AE_IFREG);
+            archive_entry_set_perm(e, 0644);
+            archive_entry_set_size(e, 5);
+            REQUIRE(archive_write_header(arc, e) == ARCHIVE_OK);
+            REQUIRE(archive_write_data(arc, "hello", 5) == 5);
+            archive_entry_free(e);
+        }
+        REQUIRE(archive_write_close(arc) == ARCHIVE_OK);
+        REQUIRE(archive_write_free(arc) == ARCHIVE_OK);
+    }
+
+    const size_t mid = raw_tar.size() / 2;
+    const std::string_view first_half{reinterpret_cast<const char *>(raw_tar.data()), mid};
+    const std::string_view second_half{reinterpret_cast<const char *>(raw_tar.data() + mid), raw_tar.size() - mid};
+
+    SECTION("Concatenated GZIP with 1-byte reads")
+    {
+        auto concat_gz = BuildRawGzipBytes(first_half);
+        const auto part2_gz = BuildRawGzipBytes(second_half);
+        concat_gz.insert(concat_gz.end(), part2_gz.begin(), part2_gz.end());
+
+        const auto short_file =
+            std::make_shared<ShortReadMemFile>("/test/concat.tar.gz", VFSHost::DummyHost(), concat_gz, 1);
+        REQUIRE(short_file->Open(VFSFlags::OF_Read, nullptr));
+        const auto res = InspectArchiveFile(short_file, "/test/concat.tar.gz");
+        CHECK(res.status == ArchiveInspectionStatus::Ok);
+        CHECK(res.format_name == "TAR · GZIP");
+        REQUIRE(res.entries.size() == 2);
+        CHECK(res.entries[0].path == "part1.txt");
+        CHECK(res.entries[1].path == "part2.txt");
+    }
+
+    SECTION("Concatenated BZIP2 with 1-byte reads")
+    {
+        const auto compress_bz2 = [](const std::string_view _in) {
+            std::vector<char> src(_in.begin(), _in.end());
+            unsigned int out_len = static_cast<unsigned int>(_in.size() + (_in.size() / 100) + 1024);
+            std::vector<uint8_t> out(out_len);
+            REQUIRE(BZ2_bzBuffToBuffCompress(reinterpret_cast<char *>(out.data()),
+                                             &out_len,
+                                             src.data(),
+                                             static_cast<unsigned int>(src.size()),
+                                             1,
+                                             0,
+                                             0) == BZ_OK);
+            out.resize(out_len);
+            return out;
+        };
+        auto concat_bz2 = compress_bz2(first_half);
+        const auto part2_bz2 = compress_bz2(second_half);
+        concat_bz2.insert(concat_bz2.end(), part2_bz2.begin(), part2_bz2.end());
+
+        const auto short_file =
+            std::make_shared<ShortReadMemFile>("/test/concat.tar.bz2", VFSHost::DummyHost(), concat_bz2, 1);
+        REQUIRE(short_file->Open(VFSFlags::OF_Read, nullptr));
+        const auto res = InspectArchiveFile(short_file, "/test/concat.tar.bz2");
+        CHECK(res.status == ArchiveInspectionStatus::Ok);
+        CHECK(res.format_name == "TAR · BZIP2");
+        REQUIRE(res.entries.size() == 2);
+        CHECK(res.entries[0].path == "part1.txt");
+        CHECK(res.entries[1].path == "part2.txt");
+    }
+}
+
+TEST_CASE(PREFIX "Inspects real TAR.BZ2, TAR.XZ, TAR.ZSTD, and TAR.LZ4 archives")
+{
+    struct FilterCase {
+        const char *path;
+        const char *expected_label;
+        int (*add_filter)(struct archive *);
+    };
+    const std::array<FilterCase, 4> cases{{
+        {.path = "/test/a.tar.bz2", .expected_label = "TAR · BZIP2", .add_filter = archive_write_add_filter_bzip2},
+        {.path = "/test/a.tar.xz", .expected_label = "TAR · XZ", .add_filter = archive_write_add_filter_xz},
+        {.path = "/test/a.tar.zst", .expected_label = "TAR · ZSTD", .add_filter = archive_write_add_filter_zstd},
+        {.path = "/test/a.tar.lz4", .expected_label = "TAR · LZ4", .add_filter = archive_write_add_filter_lz4},
+    }};
+
+    for( const auto &tc : cases ) {
+        std::vector<uint8_t> bytes;
+        struct archive *arc = archive_write_new();
+        REQUIRE(arc != nullptr);
+        REQUIRE(tc.add_filter(arc) == ARCHIVE_OK);
+        REQUIRE(archive_write_set_format_pax_restricted(arc) == ARCHIVE_OK);
+        archive_write_set_bytes_in_last_block(arc, 1);
+        const auto write_cb = [](struct archive *, void *_client, const void *_buf, size_t _len) -> la_ssize_t {
+            auto *out = static_cast<std::vector<uint8_t> *>(_client);
+            const auto *src = static_cast<const uint8_t *>(_buf);
+            out->insert(out->end(), src, src + _len);
+            return static_cast<la_ssize_t>(_len);
+        };
+        REQUIRE(archive_write_open(arc, &bytes, nullptr, write_cb, nullptr) == ARCHIVE_OK);
+        struct archive_entry *e = archive_entry_new();
+        archive_entry_set_pathname(e, "dir/item.txt");
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0644);
+        archive_entry_set_size(e, 4);
+        REQUIRE(archive_write_header(arc, e) == ARCHIVE_OK);
+        REQUIRE(archive_write_data(arc, "data", 4) == 4);
+        archive_entry_free(e);
+        REQUIRE(archive_write_close(arc) == ARCHIVE_OK);
+        REQUIRE(archive_write_free(arc) == ARCHIVE_OK);
+
+        const auto file = MakeMemFile(tc.path, bytes);
+        const auto res = InspectArchiveFile(file, tc.path);
+        CHECK(res.status == ArchiveInspectionStatus::Ok);
+        CHECK(res.format_name == tc.expected_label);
+        REQUIRE(res.entries.size() == 1);
+        CHECK(res.entries[0].path == "dir/item.txt");
     }
 }
 

@@ -310,8 +310,8 @@ public:
 
     std::expected<size_t, Error> ReadAt(off_t _pos, void *_buf, size_t _size) override
     {
-        if( !m_Opened || _pos < 0 )
-            return std::unexpected(Error{Error::POSIX, EINVAL});
+        if( !m_Opened || _pos != 0 || _size > 1 )
+            return std::unexpected(Error{Error::POSIX, EIO});
         if( _size > 0 )
             std::memset(_buf, 0, _size);
         return _size;
@@ -625,8 +625,12 @@ struct BackgroundFileOpener {
             encoding = m_DetectedXAttrEncoding;
     }
     const auto language = info && options.language ? info->language : std::nullopt;
-    [m_View setFile:m_ViewerFileWindow encoding:encoding mode:mode language:language];
+    const bool deferred_needs_materialization = m_DeferredRemoteArchive && mode != ViewMode::Archive;
+    const auto initial_view_mode = deferred_needs_materialization ? std::optional{ViewMode::Archive} : mode;
+    [m_View setFile:m_ViewerFileWindow encoding:encoding mode:initial_view_mode language:language];
     [self syncSearchUIForCurrentMode];
+    if( deferred_needs_materialization )
+        [self materializeDeferredRemoteAndSelectMode:mode.value_or(ViewMode::Hex) remember:false];
 
     if( info ) {
         if( options.wrapping )
@@ -652,6 +656,7 @@ struct BackgroundFileOpener {
     if( const auto forced = nc::viewer::ForcedViewerMode(*m_Config) ) {
         if( !m_UnforcedMode )
             m_UnforcedMode = m_View.modeToRemember; // Table also while a file is shown as Text instead
+        ++m_RefreshGeneration;
         if( m_DeferredRemoteArchive && *forced != nc::viewer::ViewMode::Archive ) {
             [self materializeDeferredRemoteAndSelectMode:*forced remember:false];
             return;
@@ -662,6 +667,7 @@ struct BackgroundFileOpener {
     else if( m_UnforcedMode ) {
         const auto restore_mode = *m_UnforcedMode;
         m_UnforcedMode.reset();
+        ++m_RefreshGeneration;
         if( m_DeferredRemoteArchive && restore_mode != nc::viewer::ViewMode::Archive ) {
             [self materializeDeferredRemoteAndSelectMode:restore_mode remember:false];
             return;
@@ -1299,6 +1305,10 @@ struct BackgroundFileOpener {
 {
     dispatch_assert_main_queue();
 
+    // Never install a metadata-only remote placeholder into a non-Archive byte/preview/table view.
+    if( _opener.deferred_remote_archive && m_View != nil && m_View.mode != nc::viewer::ViewMode::Archive )
+        return;
+
     ++m_RefreshGeneration;
     ++m_SearchGeneration;
     if( m_SearchCancelled )
@@ -1438,6 +1448,9 @@ struct BackgroundFileOpener {
                 if( !strong_self || lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
                     strong_self->m_RefreshGeneration != expected_refresh_gen )
                     return;
+                if( opener->deferred_remote_archive && strong_self->m_View != nil &&
+                    strong_self->m_View.mode != ViewMode::Archive )
+                    return;
                 [strong_self commitRefresh:*opener];
             });
     });
@@ -1467,6 +1480,8 @@ struct BackgroundFileOpener {
 {
     if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
+    // Invalidate any in-flight refresh or deferred-remote materialization targeting an earlier mode.
+    ++m_RefreshGeneration;
     if( m_DeferredRemoteArchive && _mode != nc::viewer::ViewMode::Archive ) {
         [self materializeDeferredRemoteAndSelectMode:_mode remember:true];
         return;

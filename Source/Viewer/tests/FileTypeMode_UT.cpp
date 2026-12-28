@@ -162,6 +162,13 @@ TEST_CASE("Viewer routes archive formats to Archive mode while keeping Office ZI
     CHECK(InitialFileTypeMode(config, "/tmp/app.jar", {}) == ViewMode::Archive);
     CHECK(InitialFileTypeMode(config, "/tmp/setup.cab", {}) == ViewMode::Archive);
 
+    // Unsupported legacy formats must not route to Archive mode.
+    CHECK_FALSE(IsArchiveFile("/tmp/pkg.rpm"));
+    CHECK_FALSE(IsArchiveFile("/tmp/old.lz"));
+    CHECK_FALSE(IsArchiveFile("/tmp/old.tlz"));
+    CHECK_FALSE(IsArchiveFile("/tmp/old.lzo"));
+    CHECK_FALSE(IsArchiveFile("/tmp/old.z"));
+
     // ZIP-based Office/book containers must stay in Quick Look Preview mode.
     CHECK(InitialFileTypeMode(config, "/tmp/report.docx", {}) == ViewMode::Preview);
     CHECK(InitialFileTypeMode(config, "/tmp/sheet.xlsx", {}) == ViewMode::Preview);

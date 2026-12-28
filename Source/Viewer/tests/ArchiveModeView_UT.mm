@@ -581,6 +581,115 @@ private:
     std::shared_ptr<std::atomic_bool> m_Armed;
 };
 
+class RacingRemoteHost final : public nc::vfs::Host
+{
+public:
+    RacingRemoteHost(std::vector<uint8_t> _initial_data,
+                     const uint64_t _deferred_size,
+                     std::shared_ptr<InspectionGate> _stat_gate,
+                     std::shared_ptr<std::atomic_bool> _switch_to_deferred_seq)
+        : nc::vfs::Host("/racing-remote", nullptr, "racing-remote"), m_InitialData(std::move(_initial_data)),
+          m_DeferredSize(_deferred_size), m_StatGate(std::move(_stat_gate)),
+          m_SwitchToDeferredSeq(std::move(_switch_to_deferred_seq))
+    {
+    }
+
+    [[nodiscard]] bool IsNativeFS() const noexcept override { return false; }
+
+    std::expected<VFSStat, nc::Error>
+    Stat(std::string_view /*_path*/, unsigned long /*_flags*/, const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        if( m_SwitchToDeferredSeq->load(std::memory_order_acquire) ) {
+            if( m_StatGate )
+                m_StatGate->WaitIfLocked();
+            m_StatCompleted->store(true, std::memory_order_release);
+            VFSStat st;
+            st.size = m_DeferredSize;
+            st.mode = S_IFREG | 0644;
+            st.mtime.tv_sec = 1700000000;
+            return st;
+        }
+        VFSStat st;
+        st.size = m_InitialData.size();
+        st.mode = S_IFREG | 0644;
+        st.mtime.tv_sec = 1700000000;
+        return st;
+    }
+
+    [[nodiscard]] bool StatCompleted() const noexcept { return m_StatCompleted->load(std::memory_order_acquire); }
+
+    std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view _path,
+                                                                  const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        if( m_SwitchToDeferredSeq->load(std::memory_order_acquire) ) {
+            return std::make_shared<CountingSequentialRemoteFile>(
+                _path, shared_from_this(), m_DeferredSize, m_SeqOpenCount, m_SeqBytesRead);
+        }
+        return std::make_shared<GatedRandomRemoteFile>(_path, shared_from_this(), m_InitialData, nullptr, nullptr);
+    }
+
+private:
+    std::vector<uint8_t> m_InitialData;
+    uint64_t m_DeferredSize = 0;
+    std::shared_ptr<InspectionGate> m_StatGate;
+    std::shared_ptr<std::atomic_bool> m_SwitchToDeferredSeq;
+    std::shared_ptr<std::atomic_size_t> m_SeqOpenCount = std::make_shared<std::atomic_size_t>(0);
+    std::shared_ptr<std::atomic_uint64_t> m_SeqBytesRead = std::make_shared<std::atomic_uint64_t>(0);
+    std::shared_ptr<std::atomic_bool> m_StatCompleted = std::make_shared<std::atomic_bool>(false);
+};
+
+class GatedCreateRemoteHost final : public nc::vfs::Host
+{
+public:
+    GatedCreateRemoteHost(const uint64_t _deferred_size,
+                          std::vector<uint8_t> _materialized_data,
+                          std::shared_ptr<InspectionGate> _create_gate,
+                          std::shared_ptr<std::atomic_bool> _gate_create)
+        : nc::vfs::Host("/gated-create-remote", nullptr, "gated-create-remote"), m_DeferredSize(_deferred_size),
+          m_MaterializedData(std::move(_materialized_data)), m_CreateGate(std::move(_create_gate)),
+          m_GateCreate(std::move(_gate_create))
+    {
+    }
+
+    [[nodiscard]] bool IsNativeFS() const noexcept override { return false; }
+
+    std::expected<VFSStat, nc::Error>
+    Stat(std::string_view /*_path*/, unsigned long /*_flags*/, const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        VFSStat st;
+        st.size = m_DeferredSize;
+        st.mode = S_IFREG | 0644;
+        st.mtime.tv_sec = 1700000000;
+        return st;
+    }
+
+    std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view _path,
+                                                                  const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        if( m_GateCreate->load(std::memory_order_acquire) ) {
+            if( m_CreateGate )
+                m_CreateGate->WaitIfLocked();
+            m_CreateCompleted->store(true, std::memory_order_release);
+            // Return random-access real bytes so materialization completes cleanly without ProcessSheetController.
+            return std::make_shared<GatedRandomRemoteFile>(
+                _path, shared_from_this(), m_MaterializedData, nullptr, nullptr);
+        }
+        return std::make_shared<CountingSequentialRemoteFile>(
+            _path, shared_from_this(), m_DeferredSize, m_SeqOpenCount, m_SeqBytesRead);
+    }
+
+    [[nodiscard]] bool CreateCompleted() const noexcept { return m_CreateCompleted->load(std::memory_order_acquire); }
+
+private:
+    uint64_t m_DeferredSize = 0;
+    std::vector<uint8_t> m_MaterializedData;
+    std::shared_ptr<InspectionGate> m_CreateGate;
+    std::shared_ptr<std::atomic_bool> m_GateCreate;
+    std::shared_ptr<std::atomic_size_t> m_SeqOpenCount = std::make_shared<std::atomic_size_t>(0);
+    std::shared_ptr<std::atomic_uint64_t> m_SeqBytesRead = std::make_shared<std::atomic_uint64_t>(0);
+    std::shared_ptr<std::atomic_bool> m_CreateCompleted = std::make_shared<std::atomic_bool>(false);
+};
+
 bool MenuHasAction(NSMenu *_menu, const SEL _action)
 {
     if( _menu == nil )
@@ -1077,6 +1186,159 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
                        [view.searchView.statusLabel.stringValue isEqualToString:@"Not in listed items"];
             }));
             CHECK([view.searchView.statusLabel.stringValue isEqualToString:@"Not in listed items"]);
+        }
+    }
+
+    SECTION("Stale Archive refresh does not replace active Hex bytes with zeros and latest mode wins")
+    {
+        @autoreleasepool {
+            const std::string payload = "NONZERO-HEX-PAYLOAD-42";
+            const std::vector<uint8_t> payload_bytes(payload.begin(), payload.end());
+            const auto stat_gate = std::make_shared<InspectionGate>();
+            const auto switch_to_deferred = std::make_shared<std::atomic_bool>(false);
+            const auto release_stat = at_scope_end([&] { stat_gate->Release(); });
+
+            constexpr uint64_t kLargeRemoteSize = 18ULL * 1024ULL * 1024ULL;
+            const auto racing_host =
+                std::make_shared<RacingRemoteHost>(payload_bytes, kLargeRemoteSize, stat_gate, switch_to_deferred);
+
+            NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
+                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                backing:NSBackingStoreBuffered
+                                                                  defer:false];
+            win.releasedWhenClosed = false;
+
+            NCViewerView *const view = [[NCViewerView alloc] initWithFrame:NSMakeRect(0., 0., 640., 420.)
+                                                               tempStorage:temp
+                                                                    config:config
+                                                                     theme:std::make_unique<DummyArchiveTheme>()
+                                                      highlightingSettings:highlighting];
+            win.contentView = view;
+
+            NCViewerViewController *const controller = [[NCViewerViewController alloc] initWithHistory:history
+                                                                                                config:config
+                                                                                             shortcuts:shortcuts];
+            [controller setFile:"/racing-remote/data.zip" at:racing_host];
+
+            const auto cleanup_ui = at_scope_end([&] {
+                stat_gate->Release();
+                [controller clear];
+                [view detachFromFile];
+                [win close];
+            });
+
+            const auto opened = std::make_shared<std::optional<bool>>();
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+              const bool ok = [controller performBackgroundOpening];
+              dispatch_async(dispatch_get_main_queue(), ^{
+                *opened = ok;
+              });
+            });
+            REQUIRE(RunLoopUntil([&] { return opened->has_value(); }));
+            REQUIRE(**opened);
+
+            controller.view = view;
+            [controller show];
+            REQUIRE(view.mode == ViewMode::Archive);
+
+            // Start an Archive refresh that will resolve to a DeferredRemoteArchiveFile, paused on stat_gate.
+            switch_to_deferred->store(true, std::memory_order_release);
+            [controller onRefresh];
+            REQUIRE(RunLoopUntil([&] {
+                const std::lock_guard lock{stat_gate->mutex};
+                return stat_gate->entered;
+            }));
+
+            // While that Archive refresh is in flight, switch to Hex (which has real nonzero bytes).
+            [controller selectViewerMode:ViewMode::Hex];
+            REQUIRE(view.mode == ViewMode::Hex);
+            CHECK(view.footer.fileSize == payload_bytes.size());
+
+            // Release the stale Archive refresh, wait for the worker to finish, and drain the main queue.
+            stat_gate->Release();
+            REQUIRE(RunLoopUntil([&] { return racing_host->StatCompleted(); }));
+            [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode
+                                   beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+            CHECK(view.mode == ViewMode::Hex);
+            CHECK(view.footer.fileSize == payload_bytes.size());
+
+            // Verify byte search still finds the real nonzero bytes in Hex mode (not zero-filled placeholder bytes).
+            switch_to_deferred->store(false, std::memory_order_release);
+            view.searchView.searchField.stringValue = @"NONZERO";
+            [controller onSearchFieldAction:nil];
+            REQUIRE(RunLoopUntil([&] { return view.selectionInFile.length == 7; }));
+            CHECK(view.selectionInFile.location == 0);
+            CHECK(view.selectionInFile.length == 7);
+        }
+
+        @autoreleasepool {
+            // Reselecting Archive while deferred Hex materialization is in flight must win (latest mode wins).
+            const auto create_gate = std::make_shared<InspectionGate>();
+            const auto gate_create = std::make_shared<std::atomic_bool>(false);
+            const auto release_create = at_scope_end([&] { create_gate->Release(); });
+
+            constexpr uint64_t kLargeRemoteSize = 18ULL * 1024ULL * 1024ULL;
+            const auto host =
+                std::make_shared<GatedCreateRemoteHost>(kLargeRemoteSize, BuildSampleZip(), create_gate, gate_create);
+
+            NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
+                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                backing:NSBackingStoreBuffered
+                                                                  defer:false];
+            win.releasedWhenClosed = false;
+
+            NCViewerView *const view = [[NCViewerView alloc] initWithFrame:NSMakeRect(0., 0., 640., 420.)
+                                                               tempStorage:temp
+                                                                    config:config
+                                                                     theme:std::make_unique<DummyArchiveTheme>()
+                                                      highlightingSettings:highlighting];
+            win.contentView = view;
+
+            NCViewerViewController *const controller = [[NCViewerViewController alloc] initWithHistory:history
+                                                                                                config:config
+                                                                                             shortcuts:shortcuts];
+            [controller setFile:"/gated-create-remote/big.zip" at:host];
+
+            const auto cleanup_ui = at_scope_end([&] {
+                create_gate->Release();
+                [controller clear];
+                [view detachFromFile];
+                [win close];
+            });
+
+            const auto opened = std::make_shared<std::optional<bool>>();
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+              const bool ok = [controller performBackgroundOpening];
+              dispatch_async(dispatch_get_main_queue(), ^{
+                *opened = ok;
+              });
+            });
+            REQUIRE(RunLoopUntil([&] { return opened->has_value(); }));
+            REQUIRE(**opened);
+
+            controller.view = view;
+            [controller show];
+            REQUIRE(view.mode == ViewMode::Archive);
+            REQUIRE(RunLoopUntil([&] {
+                return !view.isArchiveLoading &&
+                       view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::DeferredLargeArchive;
+            }));
+
+            // Request switch to Hex (triggers async materialization), block inside CreateFile, then reselect Archive.
+            gate_create->store(true, std::memory_order_release);
+            [controller selectViewerMode:ViewMode::Hex];
+            REQUIRE(RunLoopUntil([&] {
+                const std::lock_guard lock{create_gate->mutex};
+                return create_gate->entered;
+            }));
+
+            [controller selectViewerMode:ViewMode::Archive];
+            create_gate->Release();
+            REQUIRE(RunLoopUntil([&] { return host->CreateCompleted(); }));
+            [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode
+                                   beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+            CHECK(view.mode == ViewMode::Archive);
+            CHECK(view.footer.mode == ViewMode::Archive);
         }
     }
 }
