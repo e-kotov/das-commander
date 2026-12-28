@@ -345,6 +345,7 @@ std::shared_ptr<nc::vfs::FileWindow> MakeWindow(const char *_path, const std::ve
     REQUIRE(file->Open(nc::vfs::Flags::OF_Read));
     return std::make_shared<nc::vfs::FileWindow>(file);
 }
+std::shared_ptr<nc::vfs::FileWindow> MakeWindow(const char *, std::vector<uint8_t> &&) = delete;
 
 bool WaitUntilInspected(NCViewerArchiveModeView *_view, const nc::vfs::ArchiveInspectionStatus _expected)
 {
@@ -631,7 +632,8 @@ TEST_CASE(PREFIX "Materializes collapsed outline nodes lazily and coalesces off-
         entries.emplace_back("alpha/sub" + std::to_string(i) + "/deep/leaf.txt", "a");
         entries.emplace_back("beta/sub" + std::to_string(i) + "/deep/leaf.txt", "b");
     }
-    const auto window = MakeWindow("/sample/multi-root.zip", BuildZipWithEntries(entries));
+    const auto multi_bytes = BuildZipWithEntries(entries);
+    const auto window = MakeWindow("/sample/multi-root.zip", multi_bytes);
     auto *const view = [[NCViewerArchiveModeView alloc] initWithFrame:NSMakeRect(0., 0., 560., 400.)
                                                                  file:window
                                                                 theme:g_ArchiveTheme];
@@ -1018,8 +1020,8 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             deep_path += "/leaf.txt";
 
             // 1. All-omitted truncated archive must not claim "Empty archive" and must omit savings.
-            const auto all_omitted_win =
-                MakeWindow("/sample/all-omitted.zip", BuildZipWithEntries({{deep_path, "too deep"}}));
+            const auto all_omitted_bytes = BuildZipWithEntries({{deep_path, "too deep"}});
+            const auto all_omitted_win = MakeWindow("/sample/all-omitted.zip", all_omitted_bytes);
             auto *const omitted_view = [[NCViewerArchiveModeView alloc] initWithFrame:NSMakeRect(0., 0., 560., 400.)
                                                                                  file:all_omitted_win
                                                                                 theme:g_ArchiveTheme];
@@ -1029,11 +1031,11 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             CHECK([omitted_view.summaryText rangeOfString:@"→"].location == NSNotFound);
 
             // 2. Partial truncated archive must qualify zero filter matches as "Not in listed items".
-            const auto partial_win = MakeWindow("/sample/partial.zip",
-                                                BuildZipWithEntries({
-                                                    {deep_path, "too deep"},
-                                                    {"visible.txt", "kept"},
-                                                }));
+            const auto partial_bytes = BuildZipWithEntries({
+                {deep_path, "too deep"},
+                {"visible.txt", "kept"},
+            });
+            const auto partial_win = MakeWindow("/sample/partial.zip", partial_bytes);
 
             NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
                                                               styleMask:NSWindowStyleMaskBorderless
