@@ -496,13 +496,6 @@ public:
     [[nodiscard]] bool Cancelled() const noexcept { return m_Input.Cancelled(); }
     [[nodiscard]] bool HasDecodeError() const noexcept { return m_DecodeError; }
 
-    void ExpandReplayCapacity(const size_t _cap) noexcept
-    {
-        const size_t bounded = static_cast<size_t>(std::min<uint64_t>(_cap, kMaxCompressedHeaderBytes));
-        if( bounded > m_ReplayCapacity )
-            m_ReplayCapacity = bounded;
-    }
-
     [[nodiscard]] std::optional<size_t> Read(void *_dst, const size_t _cap)
     {
         if( !m_CodecReady || m_DecodeError )
