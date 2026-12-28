@@ -876,13 +876,13 @@ HeaderPrevalidationStatus PrevalidateCompressedContainerHeader(BoundedInputStrea
             // Actually inflate the TOC stream under the same budget so a lying toc_uncomp cannot
             // cause libarchive to inflate unbounded XML.
             if( toc_comp > 0 && _input.RewindToStart() ) {
-                std::array<uint8_t, 4096> skip_buf{};
-                if( _input.ReadExact(skip_buf.data(), header_size) ) {
+                std::vector<uint8_t> skip_buf(header_size);
+                if( _input.ReadExact(skip_buf.data(), skip_buf.size()) ) {
                     z_stream z{};
                     if( inflateInit_(&z, ZLIB_VERSION, static_cast<int>(sizeof(z_stream))) == Z_OK ) {
                         const auto end_z = at_scope_end([&] { inflateEnd(&z); });
-                        std::array<uint8_t, kInspectionReadChunkSize> in_buf{};
-                        std::array<uint8_t, kInspectionReadChunkSize> out_buf{};
+                        std::vector<uint8_t> in_buf(kInspectionReadChunkSize);
+                        std::vector<uint8_t> out_buf(kInspectionReadChunkSize);
                         uint64_t comp_rem = toc_comp;
                         uint64_t total_out = 0;
                         bool done = false;
@@ -1140,15 +1140,15 @@ HeaderPrevalidationStatus PrevalidateCompressedContainerHeader(BoundedInputStrea
 struct ContainerMediator {
     BoundedInputStream *input = nullptr;
     BoundedDecompressingStream *decompressor = nullptr;
-    std::array<uint8_t, kInspectionReadChunkSize> buf{};
+    std::unique_ptr<uint8_t[]> buf = std::make_unique<uint8_t[]>(kInspectionReadChunkSize);
 
     static la_ssize_t ReadCallback(struct ::archive * /*_arc*/, void *_client_data, const void **_buff)
     {
         auto *self = static_cast<ContainerMediator *>(_client_data);
-        *_buff = self->buf.data();
+        *_buff = self->buf.get();
         const std::optional<size_t> got = (self->decompressor != nullptr)
-                                              ? self->decompressor->Read(self->buf.data(), self->buf.size())
-                                              : self->input->Read(self->buf.data(), self->buf.size());
+                                              ? self->decompressor->Read(self->buf.get(), kInspectionReadChunkSize)
+                                              : self->input->Read(self->buf.get(), kInspectionReadChunkSize);
         if( !got )
             return ARCHIVE_FATAL;
         return static_cast<la_ssize_t>(*got);
@@ -1351,7 +1351,7 @@ std::optional<ArchiveInspectionResult> StreamInspectRarHelperCommand(const std::
     };
 
     std::string line_buf;
-    std::array<char, kInspectionReadChunkSize> chunk{};
+    std::vector<char> chunk(kInspectionReadChunkSize);
     const auto deadline = std::chrono::steady_clock::now() + kRarHelperInspectTimeout;
 
     while( !stopped_at_limit && !parse_failed ) {
