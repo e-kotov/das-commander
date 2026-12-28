@@ -81,11 +81,13 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     // While a file the table could not show is shown as Text instead: Table, the mode it has.
     std::optional<nc::viewer::ViewMode> m_ModeBeforeFallback;
     void (^m_OnArchiveStateChanged)();
+    void (^m_OnRequestModeSwitch)(nc::viewer::ViewMode);
 }
 
 @synthesize verticalPositionPercentage = m_VerticalPositionPercentage;
 @synthesize hotkeyDelegate;
 @synthesize onArchiveStateChanged = m_OnArchiveStateChanged;
+@synthesize onRequestModeSwitch = m_OnRequestModeSwitch;
 
 - (id)initWithFrame:(NSRect)frame
              tempStorage:(nc::utility::TemporaryFileStorage &)_temp_storage
@@ -212,6 +214,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
         [archive_view cancelInspection];
     m_OnArchiveStateChanged = nil;
+    m_OnRequestModeSwitch = nil;
     m_View = nil;
     if( m_NativeStoredFile ) {
         std::error_code ec;
@@ -500,8 +503,12 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
                                                              theme:*m_Theme];
         __weak NCViewerView *const weak_self = self;
         view.onRequestModeSwitch = ^(ViewMode _target_mode) {
-          if( NCViewerView *const me = weak_self )
-              me.mode = _target_mode;
+          if( NCViewerView *const me = weak_self ) {
+              if( me->m_OnRequestModeSwitch )
+                  me->m_OnRequestModeSwitch(_target_mode);
+              else
+                  me.mode = _target_mode;
+          }
         };
         view.onInspectionStateChanged = ^{
           if( NCViewerView *const me = weak_self ) {
@@ -950,6 +957,20 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 {
     if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
         return archive_view.isLoading;
+    return false;
+}
+
+- (bool)isArchiveFiltering
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.isFiltering;
+    return false;
+}
+
+- (bool)isArchiveTruncated
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.isTruncated;
     return false;
 }
 

@@ -133,7 +133,10 @@ class SettingsStorage;
 
 // Archive mode inspection state and notification callback for keeping search status synchronized.
 @property(nonatomic, copy) void (^onArchiveStateChanged)();
+@property(nonatomic, copy) void (^onRequestModeSwitch)(nc::viewer::ViewMode _mode);
 @property(nonatomic, readonly) bool isArchiveLoading;
+@property(nonatomic, readonly) bool isArchiveFiltering;
+@property(nonatomic, readonly) bool isArchiveTruncated;
 @property(nonatomic, readonly) nc::vfs::ArchiveInspectionStatus archiveInspectionStatus;
 @property(nonatomic, readonly) size_t archiveFilteredMatchCount;
 

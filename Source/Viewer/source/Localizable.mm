@@ -248,6 +248,17 @@ NSString *ArchiveStatusEmptyDetail()
     return NSLocalizedString(@"This archive contains no files or folders.", "Archive viewer empty state detail");
 }
 
+NSString *ArchiveStatusTruncatedTitle()
+{
+    return NSLocalizedString(@"Listing truncated", "Archive viewer all-omitted truncated state title");
+}
+
+NSString *ArchiveStatusTruncatedDetail()
+{
+    return NSLocalizedString(@"No entries could be shown within inspection safety limits.",
+                             "Archive viewer all-omitted truncated state detail");
+}
+
 NSString *ArchiveStatusDeferredStreamingTitle()
 {
     return NSLocalizedString(@"Large streaming archive", "Archive viewer deferred large streaming title");
@@ -352,6 +363,11 @@ NSString *ArchiveSummaryCountsTruncatedFormat()
 NSString *ArchiveFilterMatchesFormat()
 {
     return NSLocalizedString(@"%zu items", "Archive viewer filter match count");
+}
+
+NSString *ArchiveFilterNotFoundInPartialStatus()
+{
+    return NSLocalizedString(@"Not in listed items", "Archive viewer filter zero matches on truncated listing");
 }
 
 } // namespace nc::viewer::localizable

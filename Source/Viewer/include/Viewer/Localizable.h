@@ -53,6 +53,8 @@ NSString *ArchiveBadgeEncryptedTitle();
 NSString *ArchiveStatusInspecting();
 NSString *ArchiveStatusEmptyTitle();
 NSString *ArchiveStatusEmptyDetail();
+NSString *ArchiveStatusTruncatedTitle();
+NSString *ArchiveStatusTruncatedDetail();
 NSString *ArchiveStatusDeferredStreamingTitle();
 NSString *ArchiveStatusDeferredRemoteTitle();
 NSString *ArchiveStatusDeferredDetailFormat();
@@ -73,5 +75,6 @@ NSString *ArchiveNoticeEncryptedEntries();
 NSString *ArchiveSummaryCountsFormat();
 NSString *ArchiveSummaryCountsTruncatedFormat();
 NSString *ArchiveFilterMatchesFormat();
+NSString *ArchiveFilterNotFoundInPartialStatus();
 
 } // namespace nc::viewer::localizable

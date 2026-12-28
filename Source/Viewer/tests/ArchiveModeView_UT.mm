@@ -41,7 +41,13 @@
 
 @interface NCViewerViewController (ArchiveModeViewTests)
 - (IBAction)onMainMenuPerformFindAction:(id)_sender;
+- (void)onSearchFieldAction:(id)_sender;
+- (void)selectViewerMode:(nc::viewer::ViewMode)_mode;
 - (void)onRefresh;
+@end
+
+@interface NCViewerArchiveModeView (ArchiveModeViewTests)
+- (void)onScanContentsClicked:(id)_sender;
 @end
 
 using namespace nc::viewer;
@@ -341,13 +347,11 @@ bool WaitUntilInspected(NCViewerArchiveModeView *_view, const nc::vfs::ArchiveIn
 {
     NSDate *const deadline = [NSDate dateWithTimeIntervalSinceNow:5.0];
     while( [deadline timeIntervalSinceNow] > 0 ) {
-        if( _view.status == _expected && !_view.scrollView.hidden )
-            return true;
-        if( _view.status == _expected && _expected != nc::vfs::ArchiveInspectionStatus::Ok )
+        if( !_view.isLoading && _view.status == _expected )
             return true;
         [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
     }
-    return _view.status == _expected;
+    return !_view.isLoading && _view.status == _expected;
 }
 
 void RenderArchiveOffscreen(NCViewerArchiveModeView *_view)
@@ -356,6 +360,232 @@ void RenderArchiveOffscreen(NCViewerArchiveModeView *_view)
     NSBitmapImageRep *const rep = [_view bitmapImageRepForCachingDisplayInRect:_view.bounds];
     REQUIRE(rep != nil);
     [_view cacheDisplayInRect:_view.bounds toBitmapImageRep:rep];
+}
+
+class CountingSequentialRemoteFile final : public VFSFile
+{
+public:
+    CountingSequentialRemoteFile(std::string_view _path,
+                                 const VFSHostPtr &_host,
+                                 const uint64_t _size,
+                                 std::shared_ptr<std::atomic_size_t> _open_count,
+                                 std::shared_ptr<std::atomic_uint64_t> _bytes_read)
+        : VFSFile(_path, _host), m_Size(_size), m_OpenCount(std::move(_open_count)), m_BytesRead(std::move(_bytes_read))
+    {
+    }
+
+    std::expected<void, nc::Error> Open(unsigned long /*_open_flags*/,
+                                        const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        m_OpenCount->fetch_add(1, std::memory_order_acq_rel);
+        m_Opened = true;
+        m_Pos = 0;
+        return {};
+    }
+
+    [[nodiscard]] bool IsOpened() const override { return m_Opened; }
+
+    [[nodiscard]] std::expected<void, nc::Error> Close() override
+    {
+        m_Opened = false;
+        return {};
+    }
+
+    [[nodiscard]] ReadParadigm GetReadParadigm() const override { return ReadParadigm::Sequential; }
+
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Size() const override { return m_Size; }
+
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
+
+    [[nodiscard]] bool Eof() const override { return m_Pos >= m_Size; }
+
+    std::expected<size_t, nc::Error> Read(void *_buf, size_t _size) override
+    {
+        if( !m_Opened )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        const uint64_t avail = (m_Pos < m_Size) ? (m_Size - m_Pos) : 0;
+        const size_t to_read = static_cast<size_t>(std::min<uint64_t>(_size, avail));
+        if( to_read > 0 ) {
+            std::memset(_buf, 0, to_read);
+            m_Pos += to_read;
+            m_BytesRead->fetch_add(to_read, std::memory_order_acq_rel);
+        }
+        return to_read;
+    }
+
+private:
+    uint64_t m_Size = 0;
+    uint64_t m_Pos = 0;
+    bool m_Opened = false;
+    std::shared_ptr<std::atomic_size_t> m_OpenCount;
+    std::shared_ptr<std::atomic_uint64_t> m_BytesRead;
+};
+
+class CountingSequentialRemoteHost final : public nc::vfs::Host
+{
+public:
+    explicit CountingSequentialRemoteHost(const uint64_t _file_size)
+        : nc::vfs::Host("/remote", nullptr, "counting-remote"), m_FileSize(_file_size)
+    {
+    }
+
+    [[nodiscard]] bool IsNativeFS() const noexcept override { return false; }
+
+    std::expected<VFSStat, nc::Error>
+    Stat(std::string_view /*_path*/, unsigned long /*_flags*/, const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        VFSStat st;
+        st.size = m_FileSize;
+        st.mode = S_IFREG | 0644;
+        st.mtime.tv_sec = 1700000000;
+        return st;
+    }
+
+    std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view _path,
+                                                                  const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        return std::make_shared<CountingSequentialRemoteFile>(
+            _path, shared_from_this(), m_FileSize, m_OpenCount, m_BytesRead);
+    }
+
+    [[nodiscard]] size_t OpenCount() const noexcept { return m_OpenCount->load(std::memory_order_acquire); }
+    [[nodiscard]] uint64_t BytesRead() const noexcept { return m_BytesRead->load(std::memory_order_acquire); }
+
+private:
+    uint64_t m_FileSize = 0;
+    std::shared_ptr<std::atomic_size_t> m_OpenCount = std::make_shared<std::atomic_size_t>(0);
+    std::shared_ptr<std::atomic_uint64_t> m_BytesRead = std::make_shared<std::atomic_uint64_t>(0);
+};
+
+class GatedRandomRemoteFile final : public VFSFile
+{
+public:
+    GatedRandomRemoteFile(std::string_view _path,
+                          const VFSHostPtr &_host,
+                          std::vector<uint8_t> _data,
+                          std::shared_ptr<InspectionGate> _gate,
+                          std::shared_ptr<std::atomic_bool> _armed)
+        : VFSFile(_path, _host), m_Data(std::move(_data)), m_Gate(std::move(_gate)), m_Armed(std::move(_armed))
+    {
+    }
+
+    std::expected<void, nc::Error> Open(unsigned long /*_open_flags*/,
+                                        const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        m_Opened = true;
+        m_Pos = 0;
+        return {};
+    }
+
+    [[nodiscard]] bool IsOpened() const override { return m_Opened; }
+
+    [[nodiscard]] std::expected<void, nc::Error> Close() override
+    {
+        m_Opened = false;
+        return {};
+    }
+
+    [[nodiscard]] ReadParadigm GetReadParadigm() const override { return ReadParadigm::Random; }
+
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Size() const override { return m_Data.size(); }
+
+    [[nodiscard]] std::expected<uint64_t, nc::Error> Pos() const override { return m_Pos; }
+
+    [[nodiscard]] bool Eof() const override { return m_Pos >= m_Data.size(); }
+
+    std::expected<size_t, nc::Error> Read(void *_buf, size_t _size) override
+    {
+        const auto res = ReadAt(static_cast<off_t>(m_Pos), _buf, _size);
+        if( res )
+            m_Pos += *res;
+        return res;
+    }
+
+    std::expected<size_t, nc::Error> ReadAt(off_t _pos, void *_buf, size_t _size) override
+    {
+        if( !m_Opened || _pos < 0 )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        if( m_Armed && m_Armed->load(std::memory_order_acquire) && m_Gate )
+            m_Gate->WaitIfLocked();
+        const auto offset = static_cast<size_t>(_pos);
+        const size_t avail = (offset < m_Data.size()) ? (m_Data.size() - offset) : 0;
+        const size_t to_read = std::min(_size, avail);
+        if( to_read > 0 )
+            std::memcpy(_buf, m_Data.data() + offset, to_read);
+        return to_read;
+    }
+
+    std::expected<uint64_t, nc::Error> Seek(off_t _off, int _basis) override
+    {
+        if( !m_Opened )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        int64_t next = 0;
+        if( _basis == Seek_Set )
+            next = _off;
+        else if( _basis == Seek_Cur )
+            next = static_cast<int64_t>(m_Pos) + _off;
+        else if( _basis == Seek_End )
+            next = static_cast<int64_t>(m_Data.size()) + _off;
+        else
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        if( next < 0 )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        m_Pos = std::min<size_t>(static_cast<size_t>(next), m_Data.size());
+        return m_Pos;
+    }
+
+private:
+    std::vector<uint8_t> m_Data;
+    std::shared_ptr<InspectionGate> m_Gate;
+    std::shared_ptr<std::atomic_bool> m_Armed;
+    size_t m_Pos = 0;
+    bool m_Opened = false;
+};
+
+class GatedRandomRemoteHost final : public nc::vfs::Host
+{
+public:
+    GatedRandomRemoteHost(std::vector<uint8_t> _data,
+                          std::shared_ptr<InspectionGate> _gate,
+                          std::shared_ptr<std::atomic_bool> _armed)
+        : nc::vfs::Host("/gated-random", nullptr, "gated-random"), m_Data(std::move(_data)), m_Gate(std::move(_gate)),
+          m_Armed(std::move(_armed))
+    {
+    }
+
+    [[nodiscard]] bool IsNativeFS() const noexcept override { return false; }
+
+    std::expected<VFSStat, nc::Error>
+    Stat(std::string_view /*_path*/, unsigned long /*_flags*/, const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        VFSStat st;
+        st.size = m_Data.size();
+        st.mode = S_IFREG | 0644;
+        st.mtime.tv_sec = 1700000000;
+        return st;
+    }
+
+    std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view _path,
+                                                                  const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        return std::make_shared<GatedRandomRemoteFile>(_path, shared_from_this(), m_Data, m_Gate, m_Armed);
+    }
+
+private:
+    std::vector<uint8_t> m_Data;
+    std::shared_ptr<InspectionGate> m_Gate;
+    std::shared_ptr<std::atomic_bool> m_Armed;
+};
+
+bool MenuHasAction(NSMenu *_menu, const SEL _action)
+{
+    if( _menu == nil )
+        return false;
+    for( NSMenuItem *item in _menu.itemArray ) {
+        if( item.action == _action )
+            return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -380,13 +610,40 @@ TEST_CASE(PREFIX "Loads ZIP asynchronously, auto-expands single root, filters, a
     [view layoutSubtreeIfNeeded];
     CHECK(view.outlineView.tableColumns[2].hidden);
 
-    // Live substring filter narrows the tree and clearing restores it.
+    // Live substring filter runs off-main, narrows the tree, and clearing restores it.
     [view setFilterQuery:@"app.cpp"];
+    REQUIRE(RunLoopUntil([&] { return !view.isFiltering && view.filteredMatchCount == 3; }));
     CHECK(view.filteredMatchCount == 3); // my-project, src, app.cpp
     [view setFilterQuery:@""];
+    REQUIRE(RunLoopUntil([&] { return !view.isFiltering && view.filteredMatchCount == 4; }));
     CHECK(view.filteredMatchCount == 4); // my-project, src, README.md, app.cpp
 
     RenderArchiveOffscreen(view);
+}
+
+TEST_CASE(PREFIX "Materializes collapsed outline nodes lazily and coalesces off-main live filters")
+{
+    std::vector<std::pair<std::string, std::string>> entries;
+    for( int i = 0; i < 10; ++i ) {
+        entries.emplace_back("alpha/sub" + std::to_string(i) + "/deep/leaf.txt", "a");
+        entries.emplace_back("beta/sub" + std::to_string(i) + "/deep/leaf.txt", "b");
+    }
+    const auto window = MakeWindow("/sample/multi-root.zip", BuildZipWithEntries(entries));
+    auto *const view = [[NCViewerArchiveModeView alloc] initWithFrame:NSMakeRect(0., 0., 560., 400.)
+                                                                 file:window
+                                                                theme:g_ArchiveTheme];
+    REQUIRE(WaitUntilInspected(view, nc::vfs::ArchiveInspectionStatus::Ok));
+    CHECK(view.entryCount == 20);
+
+    // Two top-level folders -> neither auto-expands, so collapsed descendants must not be eagerly wrapped.
+    CHECK(view.materializedOutlineNodeCount <= 3);
+
+    // Rapid filter updates coalesce to the latest query off-main.
+    [view setFilterQuery:@"nonexistent"];
+    [view setFilterQuery:@"alpha"];
+    [view setFilterQuery:@"beta/sub3"];
+    REQUIRE(RunLoopUntil([&] { return !view.isFiltering && view.filteredMatchCount == 4; }));
+    CHECK(view.filteredMatchCount == 4); // beta, sub3, deep, leaf.txt
 }
 
 TEST_CASE(PREFIX "Shows state card and triggers mode switch callback on invalid archive")
@@ -493,7 +750,8 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             // Release the scan; status label must update automatically without another keystroke.
             gate->Release();
             REQUIRE(RunLoopUntil([&] {
-                return !view.isArchiveLoading && view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok;
+                return !view.isArchiveLoading && !view.isArchiveFiltering &&
+                       view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok;
             }));
             CHECK(view.archiveFilteredMatchCount == 3);
             CHECK([view.searchView.statusLabel.stringValue isEqualToString:@"3 items"]);
@@ -551,6 +809,7 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             view.searchView.searchField.stringValue = @"app";
             [controller onMainMenuPerformFindAction:nil];
             CHECK_FALSE(view.searchView.hidden);
+            REQUIRE(RunLoopUntil([&] { return !view.isArchiveFiltering && view.archiveFilteredMatchCount == 3; }));
             CHECK(view.archiveFilteredMatchCount == 3);
             CHECK([view.searchView.statusLabel.stringValue isEqualToString:@"3 items"]);
 
@@ -561,7 +820,8 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
                              }));
             [controller onRefresh];
             REQUIRE(RunLoopUntil([&] {
-                return !view.isArchiveLoading && view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok &&
+                return !view.isArchiveLoading && !view.isArchiveFiltering &&
+                       view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok &&
                        [view.searchView.statusLabel.stringValue isEqualToString:@"Not found"];
             }));
             CHECK_FALSE(view.searchView.hidden);
@@ -576,13 +836,242 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
                              }));
             [controller onRefresh];
             REQUIRE(RunLoopUntil([&] {
-                return !view.isArchiveLoading && view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok &&
+                return !view.isArchiveLoading && !view.isArchiveFiltering &&
+                       view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok &&
                        view.archiveFilteredMatchCount == 4;
             }));
             CHECK(view.archiveFilteredMatchCount == 4);
             CHECK_FALSE(view.searchView.hidden);
             CHECK([view.searchView.searchField.stringValue isEqualToString:@"app"]);
             CHECK([view.searchView.statusLabel.stringValue isEqualToString:@"4 items"]);
+        }
+    }
+
+    SECTION("Defers large remote sequential archive without downloading before Scan Contents")
+    {
+        @autoreleasepool {
+            constexpr uint64_t kLargeRemoteSize = 18ULL * 1024ULL * 1024ULL;
+            const auto remote_host = std::make_shared<CountingSequentialRemoteHost>(kLargeRemoteSize);
+
+            NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
+                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                backing:NSBackingStoreBuffered
+                                                                  defer:false];
+            win.releasedWhenClosed = false;
+
+            NCViewerView *const view = [[NCViewerView alloc] initWithFrame:NSMakeRect(0., 0., 640., 420.)
+                                                               tempStorage:temp
+                                                                    config:config
+                                                                     theme:std::make_unique<DummyArchiveTheme>()
+                                                      highlightingSettings:highlighting];
+            win.contentView = view;
+
+            NCViewerViewController *const controller = [[NCViewerViewController alloc] initWithHistory:history
+                                                                                                config:config
+                                                                                             shortcuts:shortcuts];
+            [controller setFile:"/remote/big-backup.zip" at:remote_host];
+
+            const auto cleanup_ui = at_scope_end([&] {
+                [controller clear];
+                [view detachFromFile];
+                [win close];
+            });
+
+            const auto opened = std::make_shared<std::optional<bool>>();
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+              const bool ok = [controller performBackgroundOpening];
+              dispatch_async(dispatch_get_main_queue(), ^{
+                *opened = ok;
+              });
+            });
+            REQUIRE(RunLoopUntil([&] { return opened->has_value(); }));
+            REQUIRE(**opened);
+            CHECK(remote_host->OpenCount() == 0);
+            CHECK(remote_host->BytesRead() == 0);
+
+            controller.view = view;
+            [controller show];
+            REQUIRE(view.mode == ViewMode::Archive);
+            REQUIRE(RunLoopUntil([&] {
+                return !view.isArchiveLoading &&
+                       view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::DeferredLargeArchive;
+            }));
+            // Still zero remote bytes downloaded while showing the deferred card.
+            CHECK(remote_host->OpenCount() == 0);
+            CHECK(remote_host->BytesRead() == 0);
+
+            // Clicking Scan Contents triggers the remote read on demand.
+            NCViewerArchiveModeView *archive_view = nil;
+            for( NSView *sub in view.subviews ) {
+                if( auto *candidate = nc::objc_cast<NCViewerArchiveModeView>(sub) ) {
+                    archive_view = candidate;
+                    break;
+                }
+            }
+            REQUIRE(archive_view != nil);
+            [archive_view onScanContentsClicked:nil];
+            REQUIRE(RunLoopUntil([&] { return remote_host->OpenCount() > 0 && !view.isArchiveLoading; }));
+            CHECK(remote_host->BytesRead() > 0);
+        }
+    }
+
+    SECTION("Switching into Archive cancels in-flight byte search and updates search menu")
+    {
+        @autoreleasepool {
+            const auto gate = std::make_shared<InspectionGate>();
+            const auto armed = std::make_shared<std::atomic_bool>(false);
+            const auto release_guard = at_scope_end([&] {
+                armed->store(false, std::memory_order_release);
+                gate->Release();
+            });
+            const auto host = std::make_shared<GatedRandomRemoteHost>(BuildSampleZip(), gate, armed);
+
+            NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
+                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                backing:NSBackingStoreBuffered
+                                                                  defer:false];
+            win.releasedWhenClosed = false;
+
+            NCViewerView *const view = [[NCViewerView alloc] initWithFrame:NSMakeRect(0., 0., 640., 420.)
+                                                               tempStorage:temp
+                                                                    config:config
+                                                                     theme:std::make_unique<DummyArchiveTheme>()
+                                                      highlightingSettings:highlighting];
+            win.contentView = view;
+
+            NCViewerViewController *const controller = [[NCViewerViewController alloc] initWithHistory:history
+                                                                                                config:config
+                                                                                             shortcuts:shortcuts];
+            [controller setFile:"/gated-random/sample.zip" at:host];
+
+            const auto cleanup_ui = at_scope_end([&] {
+                armed->store(false, std::memory_order_release);
+                gate->Release();
+                [controller clear];
+                [view detachFromFile];
+                [win close];
+            });
+
+            const auto opened = std::make_shared<std::optional<bool>>();
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+              const bool ok = [controller performBackgroundOpening];
+              dispatch_async(dispatch_get_main_queue(), ^{
+                *opened = ok;
+              });
+            });
+            REQUIRE(RunLoopUntil([&] { return opened->has_value(); }));
+            REQUIRE(**opened);
+
+            controller.view = view;
+            [controller show];
+            [controller selectViewerMode:ViewMode::Hex];
+            REQUIRE(view.mode == ViewMode::Hex);
+
+            auto *const cell = static_cast<NSSearchFieldCell *>(view.searchView.searchField.cell);
+            CHECK(MenuHasAction(cell.searchMenuTemplate, @selector(onSearchFieldMenuCaseSensitiveAction:)));
+            CHECK(MenuHasAction(cell.searchMenuTemplate, @selector(onSearchFiledMenuWholePhraseSearch:)));
+
+            // Arm the gate so the background byte search blocks mid-flight, then switch to Archive.
+            armed->store(true, std::memory_order_release);
+            view.searchView.searchField.stringValue = @"README";
+            [controller onMainMenuPerformFindAction:nil];
+            [controller onSearchFieldAction:nil];
+            REQUIRE(RunLoopUntil([&] {
+                const std::lock_guard lock{gate->mutex};
+                return gate->entered;
+            }));
+
+            [controller selectViewerMode:ViewMode::Archive];
+            REQUIRE(view.mode == ViewMode::Archive);
+            CHECK_FALSE(MenuHasAction(cell.searchMenuTemplate, @selector(onSearchFieldMenuCaseSensitiveAction:)));
+            CHECK_FALSE(MenuHasAction(cell.searchMenuTemplate, @selector(onSearchFiledMenuWholePhraseSearch:)));
+
+            armed->store(false, std::memory_order_release);
+            gate->Release();
+            REQUIRE(RunLoopUntil([&] {
+                return !view.isArchiveLoading && !view.isArchiveFiltering &&
+                       view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok;
+            }));
+            // Cancelled byte search must not have written a selection into the viewer.
+            CHECK(view.selectionInFile.length == 0);
+
+            [controller selectViewerMode:ViewMode::Hex];
+            REQUIRE(view.mode == ViewMode::Hex);
+            CHECK(MenuHasAction(cell.searchMenuTemplate, @selector(onSearchFieldMenuCaseSensitiveAction:)));
+            CHECK(MenuHasAction(cell.searchMenuTemplate, @selector(onSearchFiledMenuWholePhraseSearch:)));
+        }
+    }
+
+    SECTION("Truncated listings avoid false empty/savings/not-found claims")
+    {
+        @autoreleasepool {
+            std::string deep_path;
+            for( int i = 0; i < 70; ++i ) {
+                if( !deep_path.empty() )
+                    deep_path.push_back('/');
+                deep_path.push_back('d');
+                deep_path.append(std::to_string(i));
+            }
+            deep_path += "/leaf.txt";
+
+            // 1. All-omitted truncated archive must not claim "Empty archive" and must omit savings.
+            const auto all_omitted_win =
+                MakeWindow("/sample/all-omitted.zip", BuildZipWithEntries({{deep_path, "too deep"}}));
+            auto *const omitted_view = [[NCViewerArchiveModeView alloc] initWithFrame:NSMakeRect(0., 0., 560., 400.)
+                                                                                 file:all_omitted_win
+                                                                                theme:g_ArchiveTheme];
+            REQUIRE(WaitUntilInspected(omitted_view, nc::vfs::ArchiveInspectionStatus::Ok));
+            CHECK(omitted_view.isTruncated);
+            CHECK([omitted_view.stateCardTitle isEqualToString:@"Listing truncated"]);
+            CHECK([omitted_view.summaryText rangeOfString:@"→"].location == NSNotFound);
+
+            // 2. Partial truncated archive must qualify zero filter matches as "Not in listed items".
+            const auto partial_win = MakeWindow("/sample/partial.zip",
+                                                BuildZipWithEntries({
+                                                    {deep_path, "too deep"},
+                                                    {"visible.txt", "kept"},
+                                                }));
+
+            NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
+                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                backing:NSBackingStoreBuffered
+                                                                  defer:false];
+            win.releasedWhenClosed = false;
+
+            NCViewerView *const view = [[NCViewerView alloc] initWithFrame:NSMakeRect(0., 0., 640., 420.)
+                                                               tempStorage:temp
+                                                                    config:config
+                                                                     theme:std::make_unique<DummyArchiveTheme>()
+                                                      highlightingSettings:highlighting];
+            win.contentView = view;
+
+            NCViewerViewController *const controller = [[NCViewerViewController alloc] initWithHistory:history
+                                                                                                config:config
+                                                                                             shortcuts:shortcuts];
+            controller.view = view;
+
+            const auto cleanup_ui = at_scope_end([&] {
+                [controller clear];
+                [view detachFromFile];
+                [win close];
+            });
+
+            [view setKnownFile:partial_win
+                      encoding:nc::utility::Encoding::ENCODING_UTF8
+                          mode:ViewMode::Archive
+                      language:std::nullopt];
+            REQUIRE(RunLoopUntil([&] {
+                return !view.isArchiveLoading && view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::Ok;
+            }));
+            CHECK(view.isArchiveTruncated);
+
+            view.searchView.searchField.stringValue = @"not_present";
+            [controller onMainMenuPerformFindAction:nil];
+            REQUIRE(RunLoopUntil([&] {
+                return !view.isArchiveFiltering &&
+                       [view.searchView.statusLabel.stringValue isEqualToString:@"Not in listed items"];
+            }));
+            CHECK([view.searchView.statusLabel.stringValue isEqualToString:@"Not in listed items"]);
         }
     }
 }

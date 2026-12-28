@@ -8,6 +8,7 @@
 #include <VFS/VFSSeqToRandomWrapper.h>
 #include <libarchive/archive.h>
 #include <libarchive/archive_entry.h>
+#include <csignal>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
@@ -15,8 +16,10 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
+#include <zlib.h>
 
 #define PREFIX "ArchiveInspection "
 
@@ -467,6 +470,234 @@ TEST_CASE(PREFIX "Bounds decompression work on streaming archives even when comp
     CHECK_FALSE(full.truncated);
     REQUIRE(full.entries.size() == 3);
     CHECK(full.entries[2].path == "after_zeros.txt");
+}
+
+TEST_CASE(PREFIX "Bounds decompression occurring before the first entry is returned")
+{
+    std::vector<uint8_t> bytes;
+    struct archive *arc = archive_write_new();
+    REQUIRE(arc != nullptr);
+    REQUIRE(archive_write_add_filter_gzip(arc) == ARCHIVE_OK);
+    REQUIRE(archive_write_set_format_pax_restricted(arc) == ARCHIVE_OK);
+    archive_write_set_bytes_in_last_block(arc, 1);
+
+    const auto write_cb = [](struct archive *, void *_client, const void *_buf, size_t _len) -> la_ssize_t {
+        auto *out = static_cast<std::vector<uint8_t> *>(_client);
+        const auto *src = static_cast<const uint8_t *>(_buf);
+        out->insert(out->end(), src, src + _len);
+        return static_cast<la_ssize_t>(_len);
+    };
+    REQUIRE(archive_write_open(arc, &bytes, nullptr, write_cb, nullptr) == ARCHIVE_OK);
+
+    // Attach a 192 KiB zero-filled PAX xattr so libarchive must decompress >192 KiB before returning entry 0.
+    const std::string large_xattr(192ULL * 1024ULL, 'A');
+    struct archive_entry *e = archive_entry_new();
+    REQUIRE(e != nullptr);
+    archive_entry_set_pathname(e, "first.txt");
+    archive_entry_set_filetype(e, AE_IFREG);
+    archive_entry_set_perm(e, 0644);
+    archive_entry_set_size(e, 2);
+    archive_entry_xattr_add_entry(e, "user.padding", large_xattr.data(), large_xattr.size());
+    REQUIRE(archive_write_header(arc, e) == ARCHIVE_OK);
+    REQUIRE(archive_write_data(arc, "ok", 2) == 2);
+    archive_entry_free(e);
+    REQUIRE(archive_write_close(arc) == ARCHIVE_OK);
+    REQUIRE(archive_write_free(arc) == ARCHIVE_OK);
+
+    REQUIRE(bytes.size() < 4096);
+    const auto file = MakeMemFile("/test/pax_bomb.tar.gz", bytes);
+
+    ArchiveInspectionOptions tight_opts;
+    tight_opts.max_decompressed_bytes = 32ULL * 1024ULL;
+    const auto rejected = InspectArchiveFile(file, "/test/pax_bomb.tar.gz", tight_opts);
+    CHECK(rejected.status == ArchiveInspectionStatus::Error);
+    CHECK(rejected.entries.empty());
+
+    ArchiveInspectionOptions generous_opts;
+    generous_opts.max_decompressed_bytes = 1ULL * 1024ULL * 1024ULL;
+    const auto ok = InspectArchiveFile(file, "/test/pax_bomb.tar.gz", generous_opts);
+    CHECK(ok.status == ArchiveInspectionStatus::Ok);
+    REQUIRE(ok.entries.size() == 1);
+    CHECK(ok.entries[0].path == "first.txt");
+}
+
+TEST_CASE(PREFIX "Rejects XAR and 7-Zip archives whose compressed headers exceed decompression budget")
+{
+    SECTION("XAR oversized and lying TOC length")
+    {
+        // Compress 256 KiB of zeros into a tiny zlib stream (<1 KiB).
+        std::vector<uint8_t> raw_toc(256ULL * 1024ULL, 0);
+        z_stream z{};
+        REQUIRE(deflateInit_(&z, Z_BEST_COMPRESSION, ZLIB_VERSION, static_cast<int>(sizeof(z_stream))) == Z_OK);
+        const auto end_z = at_scope_end([&] { deflateEnd(&z); });
+        std::vector<uint8_t> comp_toc(4096);
+        z.next_in = raw_toc.data();
+        z.avail_in = static_cast<uInt>(raw_toc.size());
+        z.next_out = comp_toc.data();
+        z.avail_out = static_cast<uInt>(comp_toc.size());
+        REQUIRE(deflate(&z, Z_FINISH) == Z_STREAM_END);
+        comp_toc.resize(comp_toc.size() - z.avail_out);
+        REQUIRE(comp_toc.size() < 1024);
+
+        const auto make_xar = [&](const uint64_t _declared_uncomp) {
+            std::vector<uint8_t> buf(28, 0);
+            buf[0] = 'x';
+            buf[1] = 'a';
+            buf[2] = 'r';
+            buf[3] = '!';
+            buf[4] = 0;
+            buf[5] = 28; // header_size = 28
+            const uint64_t comp_len = comp_toc.size();
+            for( size_t i = 0; i < 8; ++i ) {
+                buf[8 + i] = static_cast<uint8_t>((comp_len >> (56U - (8U * i))) & 0xFFU);
+                buf[16 + i] = static_cast<uint8_t>((_declared_uncomp >> (56U - (8U * i))) & 0xFFU);
+            }
+            buf.insert(buf.end(), comp_toc.begin(), comp_toc.end());
+            return buf;
+        };
+
+        ArchiveInspectionOptions opts;
+        opts.max_decompressed_bytes = 32ULL * 1024ULL;
+
+        const auto honest_bytes = make_xar(raw_toc.size());
+        const auto honest_res = InspectArchiveFile(MakeMemFile("/test/big.xar", honest_bytes), "/test/big.xar", opts);
+        CHECK(honest_res.status == ArchiveInspectionStatus::Error);
+
+        // Even if the XAR header lies and claims 64 bytes uncompressed, inflating the TOC catches it.
+        const auto lying_bytes = make_xar(64);
+        const auto lying_res = InspectArchiveFile(MakeMemFile("/test/lying.xar", lying_bytes), "/test/lying.xar", opts);
+        CHECK(lying_res.status == ArchiveInspectionStatus::Error);
+    }
+
+    SECTION("7-Zip kEncodedHeader declaring oversized unpacked header")
+    {
+        // 7-Zip kEncodedHeader declaring a single folder unpacking to 128 MiB.
+        const std::vector<uint8_t> encoded_hdr{
+            0x17,                         // kEncodedHeader
+            0x06,                         // kPackInfo
+            0x00,                         // packPos = 0
+            0x01,                         // numPackStreams = 1
+            0x09,                         // kSize
+            0x10,                         // packed size = 16
+            0x00,                         // kEnd (PackInfo)
+            0x07,                         // kUnpackInfo
+            0x0B,                         // kFolder
+            0x01,                         // numFolders = 1
+            0x00,                         // external = 0
+            0x01,                         // numCoders = 1
+            0x01,                         // flags: id_size=1, simple, no attrs
+            0x00,                         // coder id = Copy
+            0x0C,                         // kCodersUnpackSize
+            0xF0, 0x00, 0x00, 0x00, 0x08, // 7z varint for 0x08000000 (128 MiB)
+            0x00,                         // kEnd (UnpackInfo)
+            0x00,                         // kEnd (EncodedHeader)
+        };
+
+        std::vector<uint8_t> buf(32, 0);
+        buf[0] = 0x37;
+        buf[1] = 0x7A;
+        buf[2] = 0xBC;
+        buf[3] = 0xAF;
+        buf[4] = 0x27;
+        buf[5] = 0x1C;
+        buf[6] = 0x00;
+        buf[7] = 0x04;
+        const uint64_t hdr_size = encoded_hdr.size();
+        for( size_t i = 0; i < 8; ++i )
+            buf[20 + i] = static_cast<uint8_t>((hdr_size >> (8U * i)) & 0xFFU);
+        buf.insert(buf.end(), encoded_hdr.begin(), encoded_hdr.end());
+
+        ArchiveInspectionOptions opts;
+        opts.max_decompressed_bytes = 64ULL * 1024ULL;
+        const auto res = InspectArchiveFile(MakeMemFile("/test/bomb.7z", buf), "/test/bomb.7z", opts);
+        CHECK(res.status == ArchiveInspectionStatus::Error);
+    }
+}
+
+TEST_CASE(PREFIX "Inspects single-file raw GZIP on a non-seekable sequential stream")
+{
+    const std::string payload(8192, 'Z');
+    const auto bytes = BuildRawGzipBytes(payload);
+    const auto seq_file = std::make_shared<SequentialMemFile>("/test/report.txt.gz", VFSHost::DummyHost(), bytes);
+    REQUIRE(seq_file->Open(VFSFlags::OF_Read, nullptr));
+
+    const auto res = InspectArchiveFile(seq_file, "/test/report.txt.gz");
+    CHECK(res.status == ArchiveInspectionStatus::Ok);
+    CHECK(res.format_name == "GZIP");
+    CHECK(res.is_streaming_format);
+    CHECK(res.uncompressed_size_unknown);
+    REQUIRE(res.entries.size() == 1);
+    CHECK(res.entries[0].path == "report.txt");
+}
+
+TEST_CASE(PREFIX "Streams RAR helper output and terminates producer immediately at limits")
+{
+    std::string tmpl = (std::filesystem::temp_directory_path() / "nc-rar-stream-ut-XXXXXX").native();
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    REQUIRE(mkdtemp(buf.data()) != nullptr);
+    const std::filesystem::path tmp_dir{buf.data()};
+    const auto cleanup = at_scope_end([&] {
+        std::error_code ec;
+        std::filesystem::remove_all(tmp_dir, ec);
+    });
+
+    SECTION("Stops endless entry producer at max_entries and reaps child")
+    {
+        const auto pid_path = tmp_dir / "producer.pid";
+        const auto script_path = tmp_dir / "fake_rar_entries.sh";
+        {
+            std::ofstream ofs(script_path);
+            ofs << "#!/bin/sh\n";
+            ofs << "echo $$ > \"" << pid_path.native() << "\"\n";
+            ofs << "i=0\n";
+            ofs << "while true; do\n";
+            ofs << "  printf "
+                   "'{\"index\":%d,\"name\":\"dir/file_%d.txt\",\"dir\":false,\"size\":12,\"mtime\":1700000000}\\n' "
+                   "\"$i\" \"$i\" || exit 0\n";
+            ofs << "  i=$((i + 1))\n";
+            ofs << "done\n";
+        }
+        REQUIRE(::chmod(script_path.c_str(), 0755) == 0);
+
+        ArchiveInspectionOptions opts;
+        opts.max_entries = 5;
+        const auto res = nc::vfs::detail::InspectRarHelperCommand(script_path.native(), {}, opts, {}, 1234, 1700000000);
+        REQUIRE(res.has_value());
+        CHECK(res->status == ArchiveInspectionStatus::Ok);
+        CHECK(res->truncated);
+        REQUIRE(res->entries.size() == 5);
+        CHECK(res->entries[0].path == "dir/file_0.txt");
+        CHECK(res->entries[4].path == "dir/file_4.txt");
+
+        std::ifstream pid_in(pid_path);
+        pid_t child_pid = -1;
+        REQUIRE(pid_in >> child_pid);
+        REQUIRE(child_pid > 0);
+        CHECK(::kill(child_pid, 0) == -1);
+        CHECK(errno == ESRCH);
+    }
+
+    SECTION("Stops producer emitting oversized JSON record at line limit")
+    {
+        const auto script_path = tmp_dir / "fake_rar_huge_line.sh";
+        {
+            std::ofstream ofs(script_path);
+            ofs << "#!/bin/sh\n";
+            ofs << "printf '{\"index\":0,\"name\":\"'\n";
+            ofs << "dd if=/dev/zero bs=4096 count=128 2>/dev/null | tr '\\0' 'a'\n";
+            ofs << "printf '\"}\\n'\n";
+        }
+        REQUIRE(::chmod(script_path.c_str(), 0755) == 0);
+
+        ArchiveInspectionOptions opts;
+        opts.max_path_bytes = 256;
+        const auto res = nc::vfs::detail::InspectRarHelperCommand(script_path.native(), {}, opts, {}, 1234, 1700000000);
+        REQUIRE(res.has_value());
+        CHECK(res->status == ArchiveInspectionStatus::Ok);
+        CHECK(res->truncated);
+        CHECK(res->entries.empty());
+    }
 }
 
 } // namespace ArchiveInspectionTest

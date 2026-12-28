@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -77,5 +78,20 @@ struct ArchiveInspectionOptions {
                                                          std::string_view _path_hint,
                                                          const ArchiveInspectionOptions &_options = {},
                                                          const VFSCancelChecker &_cancel_checker = {});
+
+namespace detail {
+
+// Streams and caps a RAR helper-protocol executable ("list" JSON-lines stdout) using the same
+// per-record, total-byte, header, and entry bounds as InspectArchive(). Exposed for deterministic
+// unit testing of producer termination at limits.
+[[nodiscard]] std::optional<ArchiveInspectionResult>
+InspectRarHelperCommand(const std::string &_executable,
+                        const std::vector<std::string> &_args,
+                        const ArchiveInspectionOptions &_options,
+                        const VFSCancelChecker &_cancel_checker = {},
+                        uint64_t _compressed_size = 0,
+                        time_t _archive_mtime = 0);
+
+} // namespace detail
 
 } // namespace nc::vfs

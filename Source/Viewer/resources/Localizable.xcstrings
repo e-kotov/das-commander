@@ -173,6 +173,10 @@
       "comment" : "Archive viewer deferred large streaming title",
       "extractionState" : "manual"
     },
+    "Listing truncated" : {
+      "comment" : "Archive viewer all-omitted truncated state title",
+      "extractionState" : "manual"
+    },
     "Modified" : {
       "comment" : "Archive viewer column header",
       "extractionState" : "manual"
@@ -181,8 +185,16 @@
       "comment" : "Archive viewer column header",
       "extractionState" : "manual"
     },
+    "No entries could be shown within inspection safety limits." : {
+      "comment" : "Archive viewer all-omitted truncated state detail",
+      "extractionState" : "manual"
+    },
     "Not found" : {
       "comment" : "Status label when internal viewer search or filter has no matches",
+      "extractionState" : "manual"
+    },
+    "Not in listed items" : {
+      "comment" : "Archive viewer filter zero matches on truncated listing",
       "extractionState" : "manual"
     },
     "Offset" : {

@@ -235,12 +235,15 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 
     std::shared_ptr<std::atomic_ullong> m_Ticket;
     std::shared_ptr<std::atomic_bool> m_Cancelled;
+    std::shared_ptr<std::atomic_ullong> m_FilterGeneration;
+    dispatch_queue_t m_FilterQueue;
     bool m_Deallocated;
 
     nc::vfs::ArchiveInspectionResult m_Result;
     bool m_IsLoading;
-    nc::viewer::ArchiveTree m_FullTree;
-    nc::viewer::ArchiveTree m_FilteredTree;
+    bool m_IsFiltering;
+    std::shared_ptr<const nc::viewer::ArchiveTree> m_FullTree;
+    std::shared_ptr<const nc::viewer::ArchiveTree> m_FilteredTree;
     std::string m_FilterQuery;
     NCArchiveOutlineNode *m_RootOutlineNode;
     std::unordered_map<const nc::viewer::ArchiveTreeNode *, NCArchiveOutlineNode *> m_OutlineNodeMap;
@@ -303,8 +306,11 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
         m_File = std::move(_file);
         m_Ticket = std::make_shared<std::atomic_ullong>(0);
         m_Cancelled = std::make_shared<std::atomic_bool>(false);
+        m_FilterGeneration = std::make_shared<std::atomic_ullong>(0);
+        m_FilterQueue = dispatch_queue_create("pro.ekotov.dascommander.archive-filter", DISPATCH_QUEUE_SERIAL);
         m_Deallocated = false;
         m_IsLoading = false;
+        m_IsFiltering = false;
 
         [self updateDerivedThemeColors];
         [self buildUI];
@@ -640,8 +646,8 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     if( !m_IsLoading && m_Result.status == nc::vfs::ArchiveInspectionStatus::Ok &&
         (!m_Result.entries.empty() || m_Result.truncated) ) {
         if( m_Result.truncated ) {
-            const size_t shown = (m_FullTree.root && m_FullTree.truncated)
-                                     ? (m_FullTree.total_files + m_FullTree.total_dirs)
+            const size_t shown = (m_FullTree && m_FullTree->root && m_FullTree->truncated)
+                                     ? (m_FullTree->total_files + m_FullTree->total_dirs)
                                      : m_Result.entries.size();
             notice = [NSString stringWithFormat:localizable::ArchiveNoticeTruncatedFormat(), shown];
         }
@@ -737,9 +743,11 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 - (void)cancelInspection
 {
     m_Ticket->fetch_add(1, std::memory_order_acq_rel);
+    m_FilterGeneration->fetch_add(1, std::memory_order_acq_rel);
     if( m_Cancelled )
         m_Cancelled->store(true, std::memory_order_release);
     m_IsLoading = false;
+    m_IsFiltering = false;
     [m_Spinner stopAnimation:nil];
 }
 
@@ -763,9 +771,9 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     m_EncryptedBadge.hidden = !m_Result.has_encrypted_entries;
 }
 
-- (const nc::viewer::ArchiveTree &)activeTree
+- (const nc::viewer::ArchiveTree *)activeTreePtr
 {
-    return m_FilterQuery.empty() ? m_FullTree : m_FilteredTree;
+    return m_FilterQuery.empty() ? m_FullTree.get() : m_FilteredTree.get();
 }
 
 - (void)startInspectionWithForceScan:(const bool)_force_scan
@@ -774,8 +782,8 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     [self cancelInspection];
 
     m_Result = nc::vfs::ArchiveInspectionResult{};
-    m_FullTree = ArchiveTree{};
-    m_FilteredTree = ArchiveTree{};
+    m_FullTree.reset();
+    m_FilteredTree.reset();
     m_OutlineNodeMap.clear();
     m_RootOutlineNode = nil;
     [m_OutlineView reloadData];
@@ -844,18 +852,19 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
                            return;
 
                        // Build and pre-filter the archive tree off the main thread.
-                       ArchiveTree full_tree;
+                       std::shared_ptr<ArchiveTree> full_tree;
                        if( res.status == nc::vfs::ArchiveInspectionStatus::Ok && !res.entries.empty() ) {
-                           full_tree = BuildArchiveTree(res.entries);
-                           if( full_tree.truncated )
+                           full_tree = std::make_shared<ArchiveTree>(BuildArchiveTree(res.entries));
+                           if( full_tree->truncated )
                                res.truncated = true;
                        }
                        if( is_cancelled() )
                            return;
 
-                       ArchiveTree prefiltered_tree;
-                       if( !initial_filter.empty() && full_tree.root ) {
-                           prefiltered_tree = FilterArchiveTree(full_tree, initial_filter);
+                       std::shared_ptr<ArchiveTree> prefiltered_tree;
+                       if( !initial_filter.empty() && full_tree && full_tree->root ) {
+                           prefiltered_tree =
+                               std::make_shared<ArchiveTree>(FilterArchiveTree(*full_tree, initial_filter));
                            if( is_cancelled() )
                                return;
                        }
@@ -874,36 +883,48 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
                            [me->m_Spinner stopAnimation:nil];
                            me->m_Result = std::move(res);
                            me->m_FullTree = std::move(full_tree);
-                           if( me->m_FilterQuery.empty() || !me->m_FullTree.root ) {
-                               me->m_FilteredTree = ArchiveTree{};
+                           bool needs_async_filter = false;
+                           if( me->m_FilterQuery.empty() || !me->m_FullTree || !me->m_FullTree->root ) {
+                               me->m_FilteredTree.reset();
+                               me->m_IsFiltering = false;
                            }
                            else if( me->m_FilterQuery == initial_filter ) {
                                me->m_FilteredTree = std::move(prefiltered_tree);
+                               me->m_IsFiltering = false;
                            }
                            else {
-                               me->m_FilteredTree = FilterArchiveTree(me->m_FullTree, me->m_FilterQuery);
+                               me->m_FilteredTree.reset();
+                               needs_async_filter = true;
                            }
                            [me rebuildOutlineFromActiveTree];
                            [me updateHeaderForCurrentFile];
                            [me updateUIForResult];
-                           if( me->m_OnInspectionStateChanged )
+                           if( needs_async_filter ) {
+                               [me scheduleFilterForCurrentQuery];
+                           }
+                           else if( me->m_OnInspectionStateChanged ) {
                                me->m_OnInspectionStateChanged();
+                           }
                        });
                    });
 }
 
-- (NCArchiveOutlineNode *)buildOutlineWrapperForNode:(const nc::viewer::ArchiveTreeNode *)_node
+- (NSArray<NCArchiveOutlineNode *> *)childrenForOutlineNode:(NCArchiveOutlineNode *)_wrapper
 {
-    NCArchiveOutlineNode *const wrapper = [[NCArchiveOutlineNode alloc] init];
-    wrapper.node = _node;
-    if( _node->is_dir && !_node->children.empty() ) {
-        wrapper.children = [NSMutableArray arrayWithCapacity:_node->children.size()];
-        for( const auto &child : _node->children ) {
-            [wrapper.children addObject:[self buildOutlineWrapperForNode:child.get()]];
+    if( _wrapper == nil || _wrapper.node == nullptr || !_wrapper.node->is_dir )
+        return nil;
+    if( _wrapper.children == nil ) {
+        NSMutableArray<NCArchiveOutlineNode *> *const kids =
+            [NSMutableArray arrayWithCapacity:_wrapper.node->children.size()];
+        for( const auto &child : _wrapper.node->children ) {
+            NCArchiveOutlineNode *const node_wrapper = [[NCArchiveOutlineNode alloc] init];
+            node_wrapper.node = child.get();
+            m_OutlineNodeMap.emplace(child.get(), node_wrapper);
+            [kids addObject:node_wrapper];
         }
+        _wrapper.children = kids;
     }
-    m_OutlineNodeMap.emplace(_node, wrapper);
-    return wrapper;
+    return _wrapper.children;
 }
 
 - (void)rebuildOutlineFromActiveTree
@@ -911,29 +932,73 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     m_OutlineNodeMap.clear();
     m_RootOutlineNode = nil;
 
-    const nc::viewer::ArchiveTree &active = [self activeTree];
-    if( active.root )
-        m_RootOutlineNode = [self buildOutlineWrapperForNode:active.root.get()];
+    const nc::viewer::ArchiveTree *const active = [self activeTreePtr];
+    if( active != nullptr && active->root ) {
+        NCArchiveOutlineNode *const root_wrapper = [[NCArchiveOutlineNode alloc] init];
+        root_wrapper.node = active->root.get();
+        m_OutlineNodeMap.emplace(active->root.get(), root_wrapper);
+        m_RootOutlineNode = root_wrapper;
+    }
 
     [m_OutlineView reloadData];
     [self reExpandForCurrentState];
 }
 
-- (void)applyFilterAndReload
+- (void)scheduleFilterForCurrentQuery
 {
     using namespace nc::viewer;
-    if( m_FullTree.root && !m_FilterQuery.empty() )
-        m_FilteredTree = FilterArchiveTree(m_FullTree, m_FilterQuery);
-    else
-        m_FilteredTree = ArchiveTree{};
+    const uint64_t filter_gen = m_FilterGeneration->fetch_add(1, std::memory_order_acq_rel) + 1;
 
-    [self rebuildOutlineFromActiveTree];
+    if( m_FilterQuery.empty() || !m_FullTree || !m_FullTree->root ) {
+        m_FilteredTree.reset();
+        m_IsFiltering = false;
+        [self rebuildOutlineFromActiveTree];
+        if( m_OnInspectionStateChanged )
+            m_OnInspectionStateChanged();
+        return;
+    }
+
+    m_IsFiltering = true;
+    if( m_OnInspectionStateChanged )
+        m_OnInspectionStateChanged();
+
+    const auto full_tree = m_FullTree;
+    const std::string query = m_FilterQuery;
+    const uint64_t ticket = m_Ticket->load(std::memory_order_acquire);
+    const auto ticket_ref = m_Ticket;
+    const auto gen_ref = m_FilterGeneration;
+    __weak NCViewerArchiveModeView *const weak_self = self;
+
+    dispatch_async(m_FilterQueue, [weak_self, full_tree, query, ticket, ticket_ref, gen_ref, filter_gen] {
+        if( filter_gen != gen_ref->load(std::memory_order_acquire) ||
+            ticket != ticket_ref->load(std::memory_order_acquire) ) {
+            return;
+        }
+        auto filtered = std::make_shared<ArchiveTree>(FilterArchiveTree(*full_tree, query));
+        if( filter_gen != gen_ref->load(std::memory_order_acquire) ||
+            ticket != ticket_ref->load(std::memory_order_acquire) ) {
+            return;
+        }
+        dispatch_to_main_queue(
+            [weak_self, ticket, ticket_ref, gen_ref, filter_gen, filtered = std::move(filtered)]() mutable {
+                NCViewerArchiveModeView *const me = weak_self;
+                if( me == nil || me->m_Deallocated || filter_gen != gen_ref->load(std::memory_order_acquire) ||
+                    ticket != ticket_ref->load(std::memory_order_acquire) ) {
+                    return;
+                }
+                me->m_FilteredTree = std::move(filtered);
+                me->m_IsFiltering = false;
+                [me rebuildOutlineFromActiveTree];
+                if( me->m_OnInspectionStateChanged )
+                    me->m_OnInspectionStateChanged();
+            });
+    });
 }
 
 - (void)reExpandForCurrentState
 {
-    const nc::viewer::ArchiveTree &active = [self activeTree];
-    if( m_RootOutlineNode == nil || !active.root )
+    const nc::viewer::ArchiveTree *const active = [self activeTreePtr];
+    if( m_RootOutlineNode == nil || active == nullptr || !active->root )
         return;
 
     if( !m_FilterQuery.empty() ) {
@@ -942,21 +1007,29 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
         return;
     }
 
-    const auto auto_nodes = nc::viewer::ComputeAutoExpandNodes(active, 2);
+    const auto auto_nodes = nc::viewer::ComputeAutoExpandNodes(*active, 2);
+    NCArchiveOutlineNode *parent = m_RootOutlineNode;
     for( const nc::viewer::ArchiveTreeNode *node : auto_nodes ) {
-        if( const auto it = m_OutlineNodeMap.find(node); it != m_OutlineNodeMap.end() )
+        [self childrenForOutlineNode:parent];
+        if( const auto it = m_OutlineNodeMap.find(node); it != m_OutlineNodeMap.end() ) {
             [m_OutlineView expandItem:it->second];
+            parent = it->second;
+        }
+        else {
+            break;
+        }
     }
 }
 
 - (void)expandSubtree:(NCArchiveOutlineNode *)_wrapper expandedCount:(size_t *)_count
 {
-    if( _wrapper == nil || _wrapper.children == nil )
+    if( _wrapper == nil || _wrapper.node == nullptr || !_wrapper.node->is_dir || _wrapper.node->children.empty() )
         return;
-    for( NCArchiveOutlineNode *child in _wrapper.children ) {
+    NSArray<NCArchiveOutlineNode *> *const kids = [self childrenForOutlineNode:_wrapper];
+    for( NCArchiveOutlineNode *child in kids ) {
         if( *_count >= nc::viewer::archive_view_detail::kMaxAutoExpandDirs )
             return;
-        if( child.node != nullptr && child.node->is_dir ) {
+        if( child.node != nullptr && child.node->is_dir && !child.node->children.empty() ) {
             [m_OutlineView expandItem:child];
             ++(*_count);
             [self expandSubtree:child expandedCount:_count];
@@ -989,15 +1062,15 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
 
     switch( m_Result.status ) {
         case ArchiveInspectionStatus::Ok: {
-            const size_t folders = m_FullTree.root ? m_FullTree.total_dirs : m_Result.dir_count;
-            const size_t files = m_FullTree.root ? m_FullTree.total_files : m_Result.file_count;
+            const size_t folders = (m_FullTree && m_FullTree->root) ? m_FullTree->total_dirs : m_Result.dir_count;
+            const size_t files = (m_FullTree && m_FullTree->root) ? m_FullTree->total_files : m_Result.file_count;
             NSString *counts =
                 [NSString stringWithFormat:(m_Result.truncated ? localizable::ArchiveSummaryCountsTruncatedFormat()
                                                                : localizable::ArchiveSummaryCountsFormat()),
                                            folders,
                                            files];
             NSString *const comp_str = FormatBytesAdaptive(m_Result.compressed_size);
-            if( m_Result.uncompressed_size_unknown ) {
+            if( m_Result.uncompressed_size_unknown || m_Result.truncated ) {
                 m_SummaryLabel.stringValue = [NSString stringWithFormat:@"%@  ·  %@", counts, comp_str];
             }
             else {
@@ -1013,10 +1086,19 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
                 }
             }
 
-            if( m_Result.entries.empty() ||
-                (m_FullTree.root && m_FullTree.total_files == 0 && m_FullTree.total_dirs == 0) ) {
-                show_state_card(
-                    @"archivebox", localizable::ArchiveStatusEmptyTitle(), localizable::ArchiveStatusEmptyDetail());
+            const bool no_displayable_entries =
+                m_Result.entries.empty() ||
+                (m_FullTree && m_FullTree->root && m_FullTree->total_files == 0 && m_FullTree->total_dirs == 0);
+            if( no_displayable_entries ) {
+                if( m_Result.truncated ) {
+                    show_state_card(@"archivebox",
+                                    localizable::ArchiveStatusTruncatedTitle(),
+                                    localizable::ArchiveStatusTruncatedDetail());
+                }
+                else {
+                    show_state_card(
+                        @"archivebox", localizable::ArchiveStatusEmptyTitle(), localizable::ArchiveStatusEmptyDetail());
+                }
                 m_HexButton.hidden = false;
             }
             else {
@@ -1096,20 +1178,45 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     if( new_query == m_FilterQuery )
         return;
     m_FilterQuery = new_query;
-    [self applyFilterAndReload];
+    [self scheduleFilterForCurrentQuery];
 }
 
 - (size_t)filteredMatchCount
 {
-    const nc::viewer::ArchiveTree &active = [self activeTree];
-    if( !active.root )
+    const nc::viewer::ArchiveTree *const active = [self activeTreePtr];
+    if( active == nullptr || !active->root )
         return 0;
-    return active.total_files + active.total_dirs;
+    return active->total_files + active->total_dirs;
 }
 
 - (bool)isLoading
 {
     return m_IsLoading;
+}
+
+- (bool)isFiltering
+{
+    return m_IsFiltering;
+}
+
+- (bool)isTruncated
+{
+    return m_Result.truncated;
+}
+
+- (NSString *)summaryText
+{
+    return m_SummaryLabel.stringValue ?: @"";
+}
+
+- (NSString *)stateCardTitle
+{
+    return m_StateTitleLabel.stringValue ?: @"";
+}
+
+- (size_t)materializedOutlineNodeCount
+{
+    return m_OutlineNodeMap.size();
 }
 
 - (nc::vfs::ArchiveInspectionStatus)status
@@ -1192,30 +1299,33 @@ NSImage *IconForExtensionCached(const std::string_view _filename, const bool _is
     if( _item.action == @selector(onCopySelectedPath:) || _item.action == @selector(onCopySelectedName:) )
         return [self targetNodeForMenuOrCopy] != nullptr;
     if( _item.action == @selector(onExpandAll:) || _item.action == @selector(onCollapseAll:) )
-        return m_RootOutlineNode != nil && m_RootOutlineNode.children.count > 0;
+        return m_RootOutlineNode != nil && m_RootOutlineNode.node != nullptr &&
+               !m_RootOutlineNode.node->children.empty();
     return [self respondsToSelector:_item.action];
 }
 
 // NSOutlineViewDataSource
 - (NSInteger)outlineView:(NSOutlineView *) [[maybe_unused]] _outline_view numberOfChildrenOfItem:(id)_item
 {
-    if( _item == nil )
-        return static_cast<NSInteger>(m_RootOutlineNode ? m_RootOutlineNode.children.count : 0);
-    NCArchiveOutlineNode *const wrapper = nc::objc_cast<NCArchiveOutlineNode>(_item);
-    return static_cast<NSInteger>(wrapper != nil ? wrapper.children.count : 0);
+    NCArchiveOutlineNode *const wrapper =
+        (_item == nil) ? m_RootOutlineNode : nc::objc_cast<NCArchiveOutlineNode>(_item);
+    if( wrapper == nil || wrapper.node == nullptr || !wrapper.node->is_dir )
+        return 0;
+    return static_cast<NSInteger>(wrapper.node->children.size());
 }
 
 - (id)outlineView:(NSOutlineView *) [[maybe_unused]] _outline_view child:(NSInteger)_index ofItem:(id)_item
 {
     NCArchiveOutlineNode *const parent =
         (_item == nil) ? m_RootOutlineNode : nc::objc_cast<NCArchiveOutlineNode>(_item);
-    return parent.children[static_cast<NSUInteger>(_index)];
+    NSArray<NCArchiveOutlineNode *> *const kids = [self childrenForOutlineNode:parent];
+    return kids[static_cast<NSUInteger>(_index)];
 }
 
 - (BOOL)outlineView:(NSOutlineView *) [[maybe_unused]] _outline_view isItemExpandable:(id)_item
 {
     NCArchiveOutlineNode *const wrapper = nc::objc_cast<NCArchiveOutlineNode>(_item);
-    return wrapper != nil && wrapper.node != nullptr && wrapper.node->is_dir && wrapper.children.count > 0;
+    return wrapper != nil && wrapper.node != nullptr && wrapper.node->is_dir && !wrapper.node->children.empty();
 }
 
 // NSOutlineViewDelegate
