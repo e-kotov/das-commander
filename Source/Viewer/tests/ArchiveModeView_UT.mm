@@ -803,6 +803,7 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
     }
 
     auto &config = SharedArchiveViewerConfig();
+    config.ResetToDefaults();
     nc::config::ConfigImpl state{R"({"viewer":{"history":[]}})",
                                  std::make_shared<nc::config::NonPersistentOverwritesStorage>("{}")};
     nc::viewer::History history{config, state, "viewer.history"};
@@ -1270,6 +1271,8 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             CHECK(view.selectionInFile.location == 0);
             CHECK(view.selectionInFile.length == 7);
         }
+
+        config.ResetToDefaults();
 
         @autoreleasepool {
             // Reselecting Archive while deferred Hex materialization is in flight must win (latest mode wins).
