@@ -13,6 +13,7 @@
 #include <Utility/ActionsShortcutsManager.h>
 #include <Utility/FSEventsFileUpdateImpl.h>
 #include <Utility/NativeFSManagerImpl.h>
+#include <Utility/ObjCpp.h>
 #include <Utility/TemporaryFileStorageImpl.h>
 #include <VFS/FileWindow.h>
 #include <VFS/Host.h>
@@ -42,6 +43,8 @@
 @interface NCViewerViewController (ArchiveModeViewTests)
 - (IBAction)onMainMenuPerformFindAction:(id)_sender;
 - (void)onSearchFieldAction:(id)_sender;
+- (void)onSearchFieldMenuCaseSensitiveAction:(id)_sender;
+- (void)onSearchFiledMenuWholePhraseSearch:(id)_sender;
 - (void)selectViewerMode:(nc::viewer::ViewMode)_mode;
 - (void)onRefresh;
 @end
