@@ -300,8 +300,7 @@ public:
     void ExpandReplayCapacity(const size_t _cap) noexcept
     {
         const size_t bounded = static_cast<size_t>(std::min<uint64_t>(_cap, kMaxCompressedHeaderBytes));
-        if( bounded > m_ReplayCapacity )
-            m_ReplayCapacity = bounded;
+        m_ReplayCapacity = std::max(m_ReplayCapacity, bounded);
     }
 
     [[nodiscard]] std::optional<size_t> Read(void *_dst, const size_t _cap)
@@ -873,8 +872,7 @@ bool Validate7zHeaderCoder(const std::span<const uint8_t> _coder_id, const std::
         if( _props.size() != 1 || _props[0] > 40 )
             return false;
         const uint8_t d = _props[0];
-        const uint64_t dict_size =
-            (d == 40) ? uint64_t{0xFFFFFFFFULL} : (uint64_t{2U | (d & 1U)} << (static_cast<unsigned>(d / 2U) + 11U));
+        const uint64_t dict_size = (d == 40) ? uint64_t{0xFFFFFFFFULL} : (uint64_t{2U | (d & 1U)} << ((d / 2U) + 11U));
         return dict_size <= kMaxLzmaDecoderMemory;
     }
     if( matches({0x04, 0x01, 0x08}) || matches({0x04, 0x02, 0x02}) || matches({0x06, 0xF1, 0x07, 0x01}) ||
