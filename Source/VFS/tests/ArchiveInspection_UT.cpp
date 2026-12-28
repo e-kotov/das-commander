@@ -670,8 +670,51 @@ TEST_CASE(PREFIX "Rejects XAR and 7-Zip archives whose compressed headers exceed
         CHECK(res.status == ArchiveInspectionStatus::Error);
     }
 
-    SECTION("Rejects outer-compressed XAR without entering XAR decoder")
+    SECTION("Does not enter XAR decoder on outer-compressed streams")
     {
+        // Build a valid XAR archive containing a real entry, then wrap it in GZIP.
+        std::vector<uint8_t> valid_xar;
+        {
+            struct archive *arc = archive_write_new();
+            REQUIRE(arc != nullptr);
+            REQUIRE(archive_write_set_format_xar(arc) == ARCHIVE_OK);
+            const auto write_cb = [](struct archive *, void *_client, const void *_buf, size_t _len) -> la_ssize_t {
+                auto *out = static_cast<std::vector<uint8_t> *>(_client);
+                const auto *src = static_cast<const uint8_t *>(_buf);
+                out->insert(out->end(), src, src + _len);
+                return static_cast<la_ssize_t>(_len);
+            };
+            REQUIRE(archive_write_open(arc, &valid_xar, nullptr, write_cb, nullptr) == ARCHIVE_OK);
+            struct archive_entry *e = archive_entry_new();
+            REQUIRE(e != nullptr);
+            archive_entry_set_pathname(e, "inner/secret.txt");
+            archive_entry_set_filetype(e, AE_IFREG);
+            archive_entry_set_perm(e, 0644);
+            archive_entry_set_size(e, 5);
+            REQUIRE(archive_write_header(arc, e) == ARCHIVE_OK);
+            REQUIRE(archive_write_data(arc, "hello", 5) == 5);
+            archive_entry_free(e);
+            REQUIRE(archive_write_close(arc) == ARCHIVE_OK);
+            REQUIRE(archive_write_free(arc) == ARCHIVE_OK);
+        }
+
+        const auto gz_valid_xar =
+            BuildRawGzipBytes(std::string_view{reinterpret_cast<const char *>(valid_xar.data()), valid_xar.size()});
+
+        // With a non-raw container extension (.tgz), XAR must not be decoded at all.
+        const auto tgz_res = InspectArchiveFile(MakeMemFile("/test/wrapped.tgz", gz_valid_xar), "/test/wrapped.tgz");
+        CHECK(tgz_res.status == ArchiveInspectionStatus::NotAnArchive);
+        CHECK(tgz_res.entries.empty());
+
+        // With a raw .gz extension (.xar.gz), it falls back to single-file GZIP without listing inner XAR entries.
+        const auto raw_res =
+            InspectArchiveFile(MakeMemFile("/test/wrapped.xar.gz", gz_valid_xar), "/test/wrapped.xar.gz");
+        CHECK(raw_res.status == ArchiveInspectionStatus::Ok);
+        CHECK(raw_res.format_name == "GZIP");
+        REQUIRE(raw_res.entries.size() == 1);
+        CHECK(raw_res.entries[0].path == "wrapped.xar");
+
+        // A 256 KiB-TOC XAR bomb wrapped in GZIP must also never enter the XAR decoder.
         std::vector<uint8_t> raw_toc(256ULL * 1024ULL, 0);
         z_stream z{};
         REQUIRE(deflateInit_(&z, Z_BEST_COMPRESSION, ZLIB_VERSION, static_cast<int>(sizeof(z_stream))) == Z_OK);
@@ -703,7 +746,7 @@ TEST_CASE(PREFIX "Rejects XAR and 7-Zip archives whose compressed headers exceed
 
         ArchiveInspectionOptions opts;
         opts.max_decompressed_bytes = 32ULL * 1024ULL;
-        const auto res = InspectArchiveFile(MakeMemFile("/test/wrapped.tar.gz", gz_xar), "/test/wrapped.tar.gz", opts);
+        const auto res = InspectArchiveFile(MakeMemFile("/test/bomb.tgz", gz_xar), "/test/bomb.tgz", opts);
         CHECK(res.status == ArchiveInspectionStatus::NotAnArchive);
         CHECK(res.format_name != "XAR");
     }
