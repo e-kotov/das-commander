@@ -166,7 +166,7 @@ private:
 class MetadataFaultFile final : public GenericMemReadOnlyFile
 {
 public:
-    enum class Fault {
+    enum class Fault : std::uint8_t {
         Rewind,
         Read,
         Eof
