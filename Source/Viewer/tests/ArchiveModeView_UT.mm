@@ -588,10 +588,10 @@ public:
     RacingRemoteHost(std::vector<uint8_t> _initial_data,
                      std::vector<uint8_t> _updated_data,
                      const uint64_t _deferred_size,
-                     std::shared_ptr<InspectionGate> _stat_gate,
+                     std::shared_ptr<InspectionGate> _open_gate,
                      std::shared_ptr<std::atomic_bool> _switch_to_deferred_seq)
         : nc::vfs::Host("/racing-remote", nullptr, "racing-remote"), m_InitialData(std::move(_initial_data)),
-          m_UpdatedData(std::move(_updated_data)), m_DeferredSize(_deferred_size), m_StatGate(std::move(_stat_gate)),
+          m_UpdatedData(std::move(_updated_data)), m_DeferredSize(_deferred_size), m_OpenGate(std::move(_open_gate)),
           m_SwitchToDeferredSeq(std::move(_switch_to_deferred_seq))
     {
     }
@@ -602,10 +602,7 @@ public:
     Stat(std::string_view /*_path*/, unsigned long /*_flags*/, const VFSCancelChecker & /*_cancel_checker*/) override
     {
         const bool deferred = m_SwitchToDeferredSeq->load();
-        const bool updated = m_UseUpdatedData.load();
-        if( deferred || updated )
-            m_StatGate->WaitIfLocked();
-        const auto &data = updated ? m_UpdatedData : m_InitialData;
+        const auto &data = m_UseUpdatedData.load() ? m_UpdatedData : m_InitialData;
         VFSStat st;
         st.size = deferred ? m_DeferredSize : data.size();
         st.mode = S_IFREG | 0644;
@@ -618,11 +615,16 @@ public:
     std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view _path,
                                                                   const VFSCancelChecker & /*_cancel_checker*/) override
     {
-        if( m_SwitchToDeferredSeq->load(std::memory_order_acquire) ) {
+        const bool deferred = m_SwitchToDeferredSeq->load();
+        const bool updated = m_UseUpdatedData.load();
+        // Both refresh paths create a file; only the sequential path needs to call Stat before opening it.
+        if( deferred || updated )
+            m_OpenGate->WaitIfLocked();
+        if( deferred ) {
             return std::make_shared<CountingSequentialRemoteFile>(
                 _path, shared_from_this(), m_DeferredSize, m_SeqOpenCount, m_SeqBytesRead);
         }
-        const auto &data = m_UseUpdatedData.load() ? m_UpdatedData : m_InitialData;
+        const auto &data = updated ? m_UpdatedData : m_InitialData;
         return std::make_shared<GatedRandomRemoteFile>(_path, shared_from_this(), data, nullptr, nullptr);
     }
 
@@ -631,7 +633,7 @@ private:
     std::vector<uint8_t> m_UpdatedData;
     std::atomic_bool m_UseUpdatedData{false};
     uint64_t m_DeferredSize = 0;
-    std::shared_ptr<InspectionGate> m_StatGate;
+    std::shared_ptr<InspectionGate> m_OpenGate;
     std::shared_ptr<std::atomic_bool> m_SwitchToDeferredSeq;
     std::shared_ptr<std::atomic_size_t> m_SeqOpenCount = std::make_shared<std::atomic_size_t>(0);
     std::shared_ptr<std::atomic_uint64_t> m_SeqBytesRead = std::make_shared<std::atomic_uint64_t>(0);
@@ -1192,13 +1194,12 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             const std::vector<uint8_t> payload_bytes(payload.begin(), payload.end());
             const std::string updated_payload = "UPDATED-HEX-PAYLOAD-123456";
             const std::vector<uint8_t> updated_bytes(updated_payload.begin(), updated_payload.end());
-            const auto stat_gate = std::make_shared<InspectionGate>();
+            const auto open_gate = std::make_shared<InspectionGate>();
             const auto switch_to_deferred = std::make_shared<std::atomic_bool>(false);
-            const auto release_stat = at_scope_end([&] { stat_gate->Release(); });
 
             constexpr uint64_t kLargeRemoteSize = 18ULL * 1024ULL * 1024ULL;
             const auto racing_host = std::make_shared<RacingRemoteHost>(
-                payload_bytes, updated_bytes, kLargeRemoteSize, stat_gate, switch_to_deferred);
+                payload_bytes, updated_bytes, kLargeRemoteSize, open_gate, switch_to_deferred);
 
             NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
                                                               styleMask:NSWindowStyleMaskBorderless
@@ -1219,7 +1220,7 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             [controller setFile:"/racing-remote/data.zip" at:racing_host];
 
             const auto cleanup_ui = at_scope_end([&] {
-                stat_gate->Release();
+                open_gate->Release();
                 [controller clear];
                 [view detachFromFile];
                 [win close];
@@ -1245,14 +1246,15 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
             const auto refresh_then_switch_to_hex = [&] {
                 [controller onRefresh];
                 REQUIRE(RunLoopUntil([&] {
-                    const std::lock_guard lock{stat_gate->mutex};
-                    return stat_gate->entered;
+                    const std::lock_guard lock{open_gate->mutex};
+                    return open_gate->entered;
                 }));
                 [controller selectViewerMode:ViewMode::Hex];
                 REQUIRE(view.mode == ViewMode::Hex);
-                CHECK(view.footer.fileSize == payload_bytes.size());
+                REQUIRE(view.footer.fileSize == payload_bytes.size());
+                REQUIRE([controller asyncOpenCompletionCount] == initial_completions);
 
-                stat_gate->Release();
+                open_gate->Release();
                 REQUIRE(RunLoopUntil([&] { return [controller asyncOpenCompletionCount] > initial_completions; }));
                 CHECK(view.mode == ViewMode::Hex);
             };
