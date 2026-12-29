@@ -676,7 +676,7 @@ public:
     Stat(std::string_view /*_path*/, unsigned long /*_flags*/, const VFSCancelChecker & /*_cancel_checker*/) override
     {
         VFSStat st;
-        st.size = m_DeferredSize;
+        st.size = m_DeferredSize.load();
         st.mode = S_IFREG | 0644;
         st.mtime.tv_sec = 1700000000;
         return st;
@@ -686,7 +686,7 @@ public:
                                                                   const VFSCancelChecker & /*_cancel_checker*/) override
     {
         // The small transfer models a file shortened after the initial metadata-only open.
-        const auto size = m_TransferArmed.load() ? m_TransferSize : m_DeferredSize;
+        const auto size = m_TransferArmed.load() ? m_TransferSize : m_DeferredSize.load();
         return std::make_shared<CountingSequentialRemoteFile>(
             _path, shared_from_this(), size, m_SeqOpenCount, m_SeqBytesRead, m_ReadGate, m_FailRead);
     }
@@ -697,11 +697,12 @@ public:
         m_TransferArmed = true;
     }
 
+    void SetReportedSize(const uint64_t _size) { m_DeferredSize.store(_size); }
     [[nodiscard]] size_t OpenCount() const { return m_SeqOpenCount->load(); }
     [[nodiscard]] uint64_t BytesRead() const { return m_SeqBytesRead->load(); }
 
 private:
-    uint64_t m_DeferredSize;
+    std::atomic_uint64_t m_DeferredSize;
     uint64_t m_TransferSize;
     std::shared_ptr<InspectionGate> m_ReadGate;
     std::atomic_bool m_TransferArmed{false};
@@ -1310,6 +1311,7 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
         @autoreleasepool {
             const auto read_gate = std::make_shared<InspectionGate>();
             constexpr uint64_t kLargeRemoteSize = 18ULL * 1024ULL * 1024ULL;
+            constexpr uint64_t kUpdatedRemoteSize = 20ULL * 1024ULL * 1024ULL;
             constexpr uint64_t kTransferSize = 1024ULL * 1024ULL;
             const auto host = std::make_shared<GatedTransferRemoteHost>(kLargeRemoteSize, kTransferSize, read_gate);
 
@@ -1393,13 +1395,40 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
                 CHECK(host->OpenCount() == 1);
                 CHECK(host->BytesRead() == kTransferSize);
             }
-            SECTION("A failed sequential open leaves Archive displayed and Hex can be retried")
+            SECTION("Refresh updates Archive metadata after the user abandons Hex")
+            {
+                start_hex();
+                host->SetReportedSize(kUpdatedRemoteSize);
+                [controller onRefresh];
+                [controller selectViewerMode:ViewMode::Archive];
+                CHECK(view.footer.fileSize == kLargeRemoteSize);
+                finish_transfer();
+                REQUIRE(RunLoopUntil([&] { return view.footer.fileSize == kUpdatedRemoteSize; }));
+                CHECK(view.mode == ViewMode::Archive);
+                CHECK(host->OpenCount() == 1);
+                CHECK(host->BytesRead() < kTransferSize);
+            }
+            SECTION("A new Hex choice made during cancellation still uses a single replacement transfer")
+            {
+                start_hex();
+                [controller onRefresh];
+                [controller selectViewerMode:ViewMode::Archive];
+                [controller selectViewerMode:ViewMode::Hex];
+                finish_transfer();
+                REQUIRE(RunLoopUntil([&] { return view.mode == ViewMode::Hex; }));
+                CHECK(view.footer.fileSize == kTransferSize);
+                CHECK(host->OpenCount() == 2);
+                CHECK(host->BytesRead() >= kTransferSize);
+                CHECK(host->BytesRead() < 2 * kTransferSize);
+            }
+            SECTION("Archive refresh still commits after a failed sequential open and Hex can be retried")
             {
                 start_hex(true);
+                host->SetReportedSize(kUpdatedRemoteSize);
                 [controller onRefresh];
                 finish_transfer();
+                REQUIRE(RunLoopUntil([&] { return view.footer.fileSize == kUpdatedRemoteSize; }));
                 REQUIRE(view.mode == ViewMode::Archive);
-                REQUIRE(view.footer.fileSize == kLargeRemoteSize);
                 REQUIRE(host->OpenCount() == 1);
                 REQUIRE(host->BytesRead() == 0);
 

@@ -26,6 +26,7 @@
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
+#include <utility>
 
 namespace nc::viewer {
 
@@ -340,9 +341,10 @@ struct BackgroundFileOpener {
 };
 
 struct PendingMode {
-    ViewMode mode;
+    std::optional<ViewMode> mode;
     bool remember;
     std::shared_ptr<std::atomic_bool> cancelled;
+    bool refresh_requested = false;
 };
 
 } // namespace nc::viewer
@@ -355,6 +357,7 @@ struct PendingMode {
 
 - (void)reopenFileAt:(std::optional<uint64_t>)_center_hint;
 - (void)cancelPendingMode;
+- (void)applyImmediateMode:(nc::viewer::ViewMode)_mode;
 
 @end
 
@@ -387,7 +390,7 @@ struct PendingMode {
     std::optional<nc::viewer::ViewMode> m_UnforcedMode;
     // While a content match is shown as Text in a table file, the mode the file had before.
     std::optional<nc::viewer::ViewMode> m_ModeBeforeMatch;
-    // A non-Archive mode request survives a newer refresh of the same file.
+    // Owns one remote mode transfer until its completion, including requests queued while it cancels.
     std::optional<nc::viewer::PendingMode> m_PendingMode;
     nc::config::Token m_ForcedModeObservation;
     nc::utility::Encoding m_DetectedXAttrEncoding;
@@ -673,14 +676,12 @@ struct PendingMode {
         return;
     if( const auto forced = nc::viewer::ForcedViewerMode(*m_Config) ) {
         if( !m_UnforcedMode )
-            m_UnforcedMode = m_PendingMode ? m_PendingMode->mode : m_View.modeToRemember;
+            m_UnforcedMode = m_PendingMode && m_PendingMode->mode ? *m_PendingMode->mode : m_View.modeToRemember;
         if( m_DeferredRemoteArchive && *forced != nc::viewer::ViewMode::Archive ) {
             [self materializeDeferredRemoteAndSelectMode:*forced remember:false];
             return;
         }
-        [self cancelPendingMode];
-        m_View.mode = *forced;
-        [self syncSearchUIForCurrentMode];
+        [self applyImmediateMode:*forced];
     }
     else if( m_UnforcedMode ) {
         const auto restore_mode = *m_UnforcedMode;
@@ -689,9 +690,7 @@ struct PendingMode {
             [self materializeDeferredRemoteAndSelectMode:restore_mode remember:false];
             return;
         }
-        [self cancelPendingMode];
-        m_View.mode = restore_mode;
-        [self syncSearchUIForCurrentMode];
+        [self applyImmediateMode:restore_mode];
     }
 }
 
@@ -1388,6 +1387,18 @@ struct PendingMode {
     }
 }
 
+- (void)applyImmediateMode:(nc::viewer::ViewMode)_mode
+{
+    dispatch_assert_main_queue();
+    if( m_PendingMode ) {
+        // Drop the mode choice, not a separate refresh. Keep the transfer slot until the worker exits.
+        m_PendingMode->mode.reset();
+        m_PendingMode->cancelled->store(true, std::memory_order_release);
+    }
+    m_View.mode = _mode;
+    [self syncSearchUIForCurrentMode];
+}
+
 - (bool)showsTransferProgressWindow
 {
     return true;
@@ -1397,9 +1408,13 @@ struct PendingMode {
 {
     using namespace nc::viewer;
     dispatch_assert_main_queue();
-    // A pending mode opens the same file with real bytes. Reuse that open rather than restart the transfer.
-    if( !m_VFS || m_Path.empty() || m_PendingMode )
+    if( !m_VFS || m_Path.empty() )
         return;
+    if( m_PendingMode ) {
+        // One successful transfer serves both requests. If it does not commit, still honor Refresh.
+        m_PendingMode->refresh_requested = true;
+        return;
+    }
     Log::Debug("refresh called");
     const uint64_t current_pos = m_View ? m_View.verticalPositionInBytes : 0;
     const bool stick_to_bottom =
@@ -1464,13 +1479,17 @@ struct PendingMode {
                     return;
                 const auto record_done = at_scope_end([strong_self] { ++strong_self->m_AsyncOpenCompletions; });
                 if( lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
-                    strong_self->m_RefreshGeneration != expected_refresh_gen ||
-                    (mode_cancelled && mode_cancelled->load(std::memory_order_acquire)) )
+                    strong_self->m_RefreshGeneration != expected_refresh_gen )
                     return;
 
-                const auto pending = strong_self->m_PendingMode;
-                if( !opener ) {
-                    strong_self->m_PendingMode.reset();
+                const auto pending = std::exchange(strong_self->m_PendingMode, std::nullopt);
+                const bool abandoned = mode_cancelled && mode_cancelled->load(std::memory_order_acquire);
+                if( !opener || abandoned ) {
+                    // A fresh byte-mode choice made during cancellation takes over before Refresh retries.
+                    if( abandoned && pending && pending->mode )
+                        [strong_self materializeDeferredRemoteAndSelectMode:*pending->mode remember:pending->remember];
+                    if( pending && pending->refresh_requested )
+                        [strong_self onRefresh];
                     return;
                 }
                 // A metadata-only placeholder cannot be used in a byte mode.
@@ -1478,13 +1497,11 @@ struct PendingMode {
                     return;
 
                 [strong_self commitRefresh:*opener];
-                if( pending ) {
-                    strong_self->m_PendingMode.reset();
+                if( pending && pending->mode ) {
                     strong_self->m_ModeBeforeMatch.reset();
-                    strong_self->m_View.mode = pending->mode;
-                    [strong_self syncSearchUIForCurrentMode];
+                    [strong_self applyImmediateMode:*pending->mode];
                     if( pending->remember )
-                        nc::viewer::RememberFileTypeMode(*strong_self->m_Config, strong_self->m_Path, pending->mode);
+                        nc::viewer::RememberFileTypeMode(*strong_self->m_Config, strong_self->m_Path, *pending->mode);
                 }
             });
     });
@@ -1518,10 +1535,8 @@ struct PendingMode {
         [self materializeDeferredRemoteAndSelectMode:_mode remember:true];
         return;
     }
-    [self cancelPendingMode];
     m_ModeBeforeMatch.reset(); // a choice of the user's own
-    m_View.mode = _mode;
-    [self syncSearchUIForCurrentMode];
+    [self applyImmediateMode:_mode];
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
 

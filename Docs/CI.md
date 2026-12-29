@@ -125,8 +125,9 @@ See [Tracking upstream](UpstreamSync.md) for running the guards alongside those 
   the background file open and waits for its main-thread completion. It checks that switching to
   Hex does not discard newly refreshed bytes, a newer refresh still fulfills a pending Hex choice,
   and Archive placeholders never replace the real bytes in Hex. The sequential-transfer cases run
-  the real VFS wrapper with the progress window suppressed: refresh must reuse the pending transfer,
-  reselecting Archive must interrupt it, and Hex must be retryable after a failed transfer.
+  the real VFS wrapper with the progress window suppressed: Refresh must reuse the pending transfer.
+  If the transfer is abandoned or fails, a queued Refresh must update the Archive view without a
+  second download of a large archive. A new Hex choice must still succeed after cancellation or failure.
 
 Both suites run in the hosted Debug check.
 
