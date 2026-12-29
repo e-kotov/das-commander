@@ -15,7 +15,7 @@ std::shared_ptr<FileCollectorStorage> SharedCollectorStorage()
     [[clang::no_destroy]] static const auto storage = [] {
         auto state = std::make_shared<FileCollectorStorage>(NCAppDelegate.me.supportDirectory / "file_collector.json");
         if( state->PersistenceIsBlocked() ) {
-            nc::dispatch_to_main_queue([] {
+            dispatch_to_main_queue([] {
                 NSAlert *const alert = [[NSAlert alloc] init];
                 alert.messageText = @"File Collector Could Not Load Saved Collections";
                 alert.informativeText =
@@ -121,9 +121,9 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     ]];
 
     __weak NCFileCollectorShelf *const weak_self = self;
-    m_Changes = m_Storage->ObserveChanges(
-        FileCollectorStorage::CollectionsChanged | FileCollectorStorage::ActiveCollectionChanged,
-        [weak_self] { nc::dispatch_to_main_queue([weak_self] { [weak_self reload]; }); });
+    m_Changes = m_Storage->ObserveChanges(FileCollectorStorage::CollectionsChanged |
+                                              FileCollectorStorage::ActiveCollectionChanged,
+                                          [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self reload]; }); });
     [self reload];
     return self;
 }

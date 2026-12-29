@@ -110,7 +110,7 @@ std::array<Section, 3> SectionOrder()
         [scroll.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
     ]];
     __weak NCNavigationSidebar *const weak_self = self;
-    const auto refresh = [weak_self] { nc::dispatch_to_main_queue([weak_self] { [weak_self reloadLocations]; }); };
+    const auto refresh = [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self reloadLocations]; }); };
     if( _owner.favoriteLocationsStorage )
         m_Favorites = _owner.favoriteLocationsStorage->ObserveFavoritesChanges(refresh);
     m_Workspaces = StateConfig().Observe(g_SavedWorkspaces, refresh);
@@ -206,7 +206,7 @@ std::array<Section, 3> SectionOrder()
         restorer.Restore(
             row.destination->hosts_stack,
             [weak_panel, path = row.destination->hosts_stack.path](VFSHostPtr _host) {
-                nc::dispatch_to_main_queue([weak_panel, path, host = std::move(_host)] {
+                dispatch_to_main_queue([weak_panel, path, host = std::move(_host)] {
                     PanelController *const live_panel = weak_panel;
                     if( !live_panel )
                         return;
