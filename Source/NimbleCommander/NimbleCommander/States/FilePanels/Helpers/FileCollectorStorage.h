@@ -136,6 +136,7 @@ public:
 
     // Ensures all pending persistence writes have hit disk atomically.
     void FlushPersistence();
+    [[nodiscard]] bool PersistenceIsBlocked() const noexcept { return m_LoadFailed; }
 
     ObservationTicket ObserveChanges(uint64_t _mask, std::function<void()> _callback);
 
@@ -157,7 +158,7 @@ private:
     void PushUndoLocked();
     void TrimUndoLocked();
     void SchedulePersistLocked();
-    void LoadFromDisk();
+    bool LoadFromDisk();
 
     struct PersistState {
         std::filesystem::path storage_path;
@@ -165,6 +166,7 @@ private:
         std::condition_variable cv;
         bool dirty = false;
         bool in_flight = false;
+        bool write_failed = false;
         CollectionsVec pending_collections;
         std::string pending_active_id;
     };
@@ -172,6 +174,7 @@ private:
     const std::filesystem::path m_StoragePath;
     const std::string m_DefaultTitle;
     const bool m_AsyncPersistence;
+    bool m_LoadFailed = false;
 
     mutable std::mutex m_Lock;
     CollectionsVec m_Collections;

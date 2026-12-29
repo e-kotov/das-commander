@@ -202,6 +202,22 @@ TEST_CASE(PREFIX "FileCollectorStorage JSON persistence roundtrip and observer i
     CHECK(s2.TotalItemsCount() == 1);
 }
 
+TEST_CASE(PREFIX "FileCollectorStorage preserves unreadable collection data")
+{
+    const TempTestDir tmp;
+    const std::string original = "{unfinished JSON";
+    const auto path = TouchFile(tmp.directory / "collector.json", original);
+    {
+        FileCollectorStorage collector(path, "Default", true);
+        REQUIRE(collector.PersistenceIsBlocked());
+        collector.CreateCollection("Temporary");
+        collector.FlushPersistence();
+    }
+    std::ifstream persisted(path);
+    const std::string bytes((std::istreambuf_iterator<char>(persisted)), std::istreambuf_iterator<char>());
+    CHECK(bytes == original);
+}
+
 TEST_CASE(PREFIX "FileCollectorStorage async persistence flushes safely on destruction")
 {
     const TempTestDir tmp;

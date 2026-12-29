@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <limits>
+#include <os/log.h>
 #include <sstream>
 #include <sys/stat.h>
 #include <thread>
@@ -203,7 +204,10 @@ FileCollectorStorage::FileCollectorStorage(std::filesystem::path _storage_path,
       m_AsyncPersistence(_async_persistence), m_PersistState(std::make_shared<PersistState>())
 {
     m_PersistState->storage_path = m_StoragePath;
-    LoadFromDisk();
+    m_LoadFailed = !LoadFromDisk();
+    if( m_LoadFailed )
+        os_log_error(OS_LOG_DEFAULT,
+                     "File Collector could not read its saved collections. The saved file was preserved.");
     std::lock_guard lock{m_Lock};
     EnsureValidStateLocked();
 }
@@ -925,12 +929,15 @@ bool FileCollectorStorage::ApplyStatusUpdates(std::string_view _collection_id,
 
 void FileCollectorStorage::SchedulePersistLocked()
 {
-    if( m_StoragePath.empty() )
+    if( m_StoragePath.empty() || m_LoadFailed )
         return;
 
     if( !m_AsyncPersistence ) {
-        const std::string json = SerializeSnapshot(m_Collections, m_ActiveId);
-        WriteAtomicallyToPath(m_StoragePath, json);
+        std::lock_guard persist_lock{m_PersistState->lock};
+        m_PersistState->write_failed =
+            !WriteAtomicallyToPath(m_StoragePath, SerializeSnapshot(m_Collections, m_ActiveId));
+        if( m_PersistState->write_failed )
+            os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections.");
         return;
     }
 
@@ -958,83 +965,76 @@ void FileCollectorStorage::SchedulePersistLocked()
                 }
                 cols = std::move(state->pending_collections);
                 active_id = std::move(state->pending_active_id);
-                state->pending_collections.clear();
-                state->pending_active_id.clear();
                 state->dirty = false;
             }
-            const std::string json = SerializeSnapshot(cols, active_id);
-            WriteAtomicallyToPath(state->storage_path, json);
+            const bool saved = WriteAtomicallyToPath(state->storage_path, SerializeSnapshot(cols, active_id));
+            if( !saved )
+                os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections.");
+            std::lock_guard persist_lock{state->lock};
+            state->write_failed = !saved;
         }
     }).detach();
 }
 
 void FileCollectorStorage::FlushPersistence()
 {
-    if( m_StoragePath.empty() )
+    if( m_StoragePath.empty() || m_LoadFailed )
         return;
 
-    CollectionsVec cols;
-    std::string active_id;
     while( true ) {
         {
             std::unique_lock persist_lock{m_PersistState->lock};
             m_PersistState->cv.wait(persist_lock, [&] { return !m_PersistState->in_flight; });
         }
-        // Respect lock order m_Lock -> m_PersistState->lock so concurrent mutations never race
-        // between snapshotting and claiming the flush writer slot.
         std::lock_guard lock{m_Lock};
         std::lock_guard persist_lock{m_PersistState->lock};
         if( m_PersistState->in_flight )
             continue;
-        cols = m_Collections;
-        active_id = m_ActiveId;
-        m_PersistState->in_flight = true;
-        m_PersistState->dirty = false;
-        m_PersistState->pending_collections.clear();
-        m_PersistState->pending_active_id.clear();
-        break;
-    }
-
-    while( true ) {
-        const std::string json = SerializeSnapshot(cols, active_id);
-        WriteAtomicallyToPath(m_PersistState->storage_path, json);
-        std::lock_guard persist_lock{m_PersistState->lock};
-        if( !m_PersistState->dirty ) {
-            m_PersistState->in_flight = false;
-            m_PersistState->cv.notify_all();
-            return;
+        if( m_PersistState->write_failed ) {
+            m_PersistState->write_failed =
+                !WriteAtomicallyToPath(m_StoragePath, SerializeSnapshot(m_Collections, m_ActiveId));
+            if( m_PersistState->write_failed )
+                os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections on flush.");
         }
-        cols = std::move(m_PersistState->pending_collections);
-        active_id = std::move(m_PersistState->pending_active_id);
-        m_PersistState->pending_collections.clear();
-        m_PersistState->pending_active_id.clear();
-        m_PersistState->dirty = false;
+        return;
     }
 }
 
-void FileCollectorStorage::LoadFromDisk()
+bool FileCollectorStorage::LoadFromDisk()
 {
     if( m_StoragePath.empty() )
-        return;
+        return true;
+
+    struct stat status{};
+    if( ::lstat(m_StoragePath.c_str(), &status) != 0 )
+        return errno == ENOENT;
+    if( !S_ISREG(status.st_mode) )
+        return false;
 
     std::ifstream ifs(m_StoragePath, std::ios::binary);
     if( !ifs.is_open() )
-        return;
+        return false;
 
     std::ostringstream oss;
     oss << ifs.rdbuf();
+    if( ifs.bad() || !oss )
+        return false;
     const auto json = oss.str();
     nc::config::Document root;
     root.Parse(json.data(), json.size());
     if( root.HasParseError() || !root.IsObject() )
-        return;
+        return false;
+    const auto version = root.FindMember(kKeyVersion);
+    const auto cols_it = root.FindMember(kKeyCollections);
+    if( version == root.MemberEnd() || !version->value.IsInt64() ||
+        version->value.GetInt64() != kCurrentSchemaVersion || cols_it == root.MemberEnd() || !cols_it->value.IsArray() )
+        return false;
     std::string active_id;
     if( const auto it = root.FindMember(kKeyActiveId); it != root.MemberEnd() && it->value.IsString() )
         active_id = std::string{it->value.GetString(), it->value.GetStringLength()};
 
     CollectionsVec loaded;
-    if( const auto cols_it = root.FindMember(kKeyCollections);
-        cols_it != root.MemberEnd() && cols_it->value.IsArray() ) {
+    {
         for( const auto &col_val : cols_it->value.GetArray() ) {
             if( !col_val.IsObject() )
                 continue;
@@ -1090,6 +1090,7 @@ void FileCollectorStorage::LoadFromDisk()
     std::lock_guard lock{m_Lock};
     m_Collections = std::move(loaded);
     m_ActiveId = std::move(active_id);
+    return true;
 }
 
 FileCollectorStorage::ObservationTicket FileCollectorStorage::ObserveChanges(uint64_t _mask,

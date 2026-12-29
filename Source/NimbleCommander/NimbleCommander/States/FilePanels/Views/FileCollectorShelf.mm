@@ -12,8 +12,18 @@ using namespace nc::panel;
 
 std::shared_ptr<FileCollectorStorage> SharedCollectorStorage()
 {
-    static const auto storage = [] {
+    [[clang::no_destroy]] static const auto storage = [] {
         auto state = std::make_shared<FileCollectorStorage>(NCAppDelegate.me.supportDirectory / "file_collector.json");
+        if( state->PersistenceIsBlocked() ) {
+            nc::dispatch_to_main_queue([] {
+                NSAlert *const alert = [[NSAlert alloc] init];
+                alert.messageText = @"File Collector Could Not Load Saved Collections";
+                alert.informativeText =
+                    @"The saved file was preserved. Changes to collections in this session will not be saved.";
+                if( NSWindow *const window = NSApp.keyWindow )
+                    [alert beginSheetModalForWindow:window completionHandler:nil];
+            });
+        }
         [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification
                                                         object:nil
                                                          queue:nil
