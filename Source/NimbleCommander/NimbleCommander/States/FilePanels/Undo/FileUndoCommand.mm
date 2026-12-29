@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <expected>
 #include <filesystem>
+#include <sys/stat.h>
 
 namespace nc::panel::undo {
 
