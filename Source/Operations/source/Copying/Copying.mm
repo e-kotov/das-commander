@@ -666,4 +666,28 @@ void Copying::SetPreflight(std::function<bool(const VFSCancelChecker &)> _check)
     m_Job->SetPreflight(std::move(_check));
 }
 
+std::vector<Copying::CompletedEntry> Copying::CompletedEntries() const
+{
+    const auto raw = m_Job->CompletedEntries();
+    std::vector<CompletedEntry> out;
+    out.reserve(raw.size());
+    for( const auto &r : raw ) {
+        out.push_back(CompletedEntry{
+            .source_host = r.source_host,
+            .source_path = r.source_path,
+            .destination_host = r.destination_host,
+            .destination_path = r.destination_path,
+            .is_dir = r.is_dir,
+            .is_move = r.is_move,
+            .was_overwritten = r.was_overwritten,
+        });
+    }
+    return out;
+}
+
+const CopyingOptions &Copying::Options() const noexcept
+{
+    return m_Job->Options();
+}
+
 } // namespace nc::ops

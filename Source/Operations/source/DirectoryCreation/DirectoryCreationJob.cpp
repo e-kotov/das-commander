@@ -13,6 +13,12 @@ DirectoryCreationJob::DirectoryCreationJob(const std::vector<std::string> &_dire
 
 DirectoryCreationJob::~DirectoryCreationJob() = default;
 
+std::vector<std::string> DirectoryCreationJob::CreatedDirectories() const
+{
+    const std::lock_guard lock{m_ResultMutex};
+    return m_CreatedDirectories;
+}
+
 void DirectoryCreationJob::Perform()
 {
     Statistics().CommitEstimated(Statistics::SourceType::Items, m_DirectoriesChain.size());
@@ -60,8 +66,11 @@ bool DirectoryCreationJob::MakeDir(const std::string &_path)
 
     while( true ) {
         const std::expected<void, Error> mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
-        if( mkdir_rc )
+        if( mkdir_rc ) {
+            const std::lock_guard lock{m_ResultMutex};
+            m_CreatedDirectories.push_back(_path);
             return true;
+        }
         switch( m_OnError(mkdir_rc.error(), _path, *m_VFS) ) {
             case ErrorResolution::Retry:
                 continue;

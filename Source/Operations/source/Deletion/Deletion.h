@@ -17,6 +17,13 @@ public:
     Deletion(std::vector<VFSListingItem> _items, DeletionOptions _options);
     ~Deletion() override;
 
+    struct TrashedItem {
+        VFSHostPtr host;
+        std::string orig_path;
+        std::string trashed_path;
+    };
+    [[nodiscard]] std::vector<TrashedItem> TrashedItems() const;
+
 private:
     using Callbacks = DeletionJobCallbacks;
 

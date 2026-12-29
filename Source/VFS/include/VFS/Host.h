@@ -311,6 +311,12 @@ public:
                                              const VFSCancelChecker &_cancel_checker = {}); //
 
     /**
+     * Moves an item into trash bin and returns the resulting path inside Trash (empty if unknown).
+     */
+    virtual std::expected<std::string, Error> TrashReturningPath(std::string_view _path,
+                                                                 const VFSCancelChecker &_cancel_checker = {});
+
+    /**
      * Change the name of a file.
      */
     virtual std::expected<void, Error> Rename(std::string_view _old_path,                    //

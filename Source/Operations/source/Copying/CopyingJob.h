@@ -13,6 +13,8 @@
 #include "ChecksumExpectation.h"
 #include "CopyingJobCallbacks.h"
 #include <stdlib.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace nc::ops {
 
@@ -41,6 +43,17 @@ public:
     const std::string &DestinationPath() const noexcept;
     const CopyingOptions &Options() const noexcept;
     void SetPreflight(std::function<bool(const VFSCancelChecker &)> _check);
+
+    struct CompletedEntry {
+        VFSHostPtr source_host;
+        std::string source_path;
+        VFSHostPtr destination_host;
+        std::string destination_path;
+        bool is_dir = false;
+        bool is_move = false;
+        bool was_overwritten = false;
+    };
+    [[nodiscard]] std::vector<CompletedEntry> CompletedEntries() const;
 
 private:
     using ChecksumVerification = CopyingOptions::ChecksumVerification;
@@ -174,7 +187,7 @@ private:
                              const RequestNonexistentDst &_new_dst_callback) const;
     StepResult VerifyCopiedFile(const copying::ChecksumExpectation &_exp, bool &_matched);
     void ClearSourceItems();
-    void ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host);
+    bool ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host);
     void RecordMovedDestinationParentDir(const std::string &_dst_path);
     [[nodiscard]] std::expected<void, std::pair<Error, std::string>> SyncMovedDestinationParentDirs();
     std::string RewriteStagedDestinationPath(std::string _path) const;
@@ -242,6 +255,10 @@ private:
 
     CopyingOptions m_Options;
     std::function<bool(const VFSCancelChecker &)> m_Preflight;
+    mutable std::mutex m_ResultMutex;
+    std::vector<CompletedEntry> m_CompletedEntries;
+    std::unordered_map<int, CompletedEntry> m_PendingMoveEntries;
+    std::vector<CompletedEntry> m_PendingDirCopies;
 };
 
 } // namespace nc::ops

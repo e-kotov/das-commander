@@ -8,6 +8,7 @@
 #include "../PanelAux.h"
 #include "../MainWindowFilePanelState.h"
 #include "../../MainWindowController.h"
+#include "../Undo/FileUndoManager.h"
 #include <Operations/Copying.h>
 #include <NimbleCommander/Core/Alert.h>
 #include <unordered_set>
@@ -195,6 +196,7 @@ static void CommonPerform(PanelController *_target, const std::vector<VFSListing
             op->SetItemStatusCallback([deselector](nc::ops::ItemStateReport _report) { deselector->Handle(_report); });
         }
 
+        nc::panel::undo::FileUndoManager::Shared().AttachToOperation(op, nc::panel::undo::UndoActionKind::Duplicate);
         [_target.mainWindowController enqueueOperation:op];
     }
 }

@@ -1,0 +1,902 @@
+// Copyright (C) 2026 Michael Kazakov. Subject to GNU General Public License version 3.
+#include "FileUndoCommand.h"
+#include <Cocoa/Cocoa.h>
+#include <RoutedIO/Trash.h>
+#include <VFS/Native.h>
+#include <cstdio>
+#include <Utility/StringExtras.h>
+#include <algorithm>
+#include <cerrno>
+#include <expected>
+#include <filesystem>
+
+namespace nc::panel::undo {
+
+namespace {
+
+std::string FilenameFromPath(const std::string &_path)
+{
+    if( _path.empty() )
+        return {};
+    std::string trimmed = _path;
+    while( trimmed.size() > 1 && trimmed.back() == '/' )
+        trimmed.pop_back();
+    const auto slash = trimmed.rfind('/');
+    if( slash == std::string::npos )
+        return trimmed;
+    return trimmed.substr(slash + 1);
+}
+
+std::string ParentDirFromPath(const std::string &_path)
+{
+    if( _path.empty() )
+        return {};
+    std::string trimmed = _path;
+    while( trimmed.size() > 1 && trimmed.back() == '/' )
+        trimmed.pop_back();
+    const auto slash = trimmed.rfind('/');
+    if( slash == std::string::npos )
+        return {};
+    if( slash == 0 )
+        return "/";
+    return trimmed.substr(0, slash + 1);
+}
+
+std::string StripTrailingSlashes(const std::string &_path)
+{
+    std::string trimmed = _path;
+    while( trimmed.size() > 1 && trimmed.back() == '/' )
+        trimmed.pop_back();
+    return trimmed;
+}
+
+bool EntryExists(VFSHost &_host, const std::string &_path)
+{
+    return _host.Stat(_path, VFSFlags::F_NoFollow).has_value();
+}
+
+bool IsDirectoryEmpty(VFSHost &_host, const std::string &_path)
+{
+    bool has_child = false;
+    const auto rc = _host.IterateDirectoryListing(_path, [&](const VFSDirEnt &_ent) {
+        const std::string_view name(_ent.name);
+        if( name != "." && name != ".." ) {
+            has_child = true;
+            return false;
+        }
+        return true;
+    });
+    if( !rc )
+        return false;
+    return !has_child;
+}
+
+bool DirectoryContainsOnly(VFSHost &_host, const std::string &_path, std::string_view _expected_child)
+{
+    bool has_unexpected = false;
+    const auto rc = _host.IterateDirectoryListing(_path, [&](const VFSDirEnt &_ent) {
+        const std::string_view name(_ent.name);
+        if( name == "." || name == ".." )
+            return true;
+        if( name != _expected_child ) {
+            has_unexpected = true;
+            return false;
+        }
+        return true;
+    });
+    if( !rc )
+        return false;
+    return !has_unexpected;
+}
+
+std::string LocalizedString(NSString *_key)
+{
+    NSString *const s = NSLocalizedString(_key, "");
+    return s ? std::string(s.UTF8String) : std::string(_key.UTF8String);
+}
+
+NSString *ActionVerbNS(UndoActionKind _kind)
+{
+    switch( _kind ) {
+        case UndoActionKind::Move:
+            return NSLocalizedString(@"Move", "Undo action name for file move");
+        case UndoActionKind::Copy:
+            return NSLocalizedString(@"Copy", "Undo action name for file copy");
+        case UndoActionKind::Rename:
+            return NSLocalizedString(@"Rename", "Undo action name for file rename");
+        case UndoActionKind::Trash:
+            return NSLocalizedString(@"Move to Trash", "Undo action name for moving to Trash");
+        case UndoActionKind::Duplicate:
+            return NSLocalizedString(@"Duplicate", "Undo action name for file duplicate");
+        case UndoActionKind::BatchRename:
+            return NSLocalizedString(@"Batch Rename", "Undo action name for batch rename");
+        case UndoActionKind::NewFolder:
+            return NSLocalizedString(@"New Folder", "Undo action name for creating a new folder");
+    }
+    return NSLocalizedString(@"File Operation", "Fallback undo action name");
+}
+
+// Copies/moves a single item. Never overwrites or nests into an existing directory.
+std::string MakeTempSiblingPath(VFSHost &_host, const std::string &_path, size_t _idx)
+{
+    const std::string parent = ParentDirFromPath(_path);
+    const std::string base = parent + ".nc_undo_tmp_" + std::to_string(_idx) + "_" +
+                             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    std::string candidate = base;
+    for( int attempt = 0; attempt < 32 && EntryExists(_host, candidate); ++attempt )
+        candidate = base + "_" + std::to_string(attempt);
+    return candidate;
+}
+
+// True when _a and _b refer to the exact same directory entry (e.g. case-only rename on a
+// case-insensitive filesystem), verified via lstat (inode + dev) so case-sensitive filesystems
+// never mistake distinct files that differ only in case.
+bool IsSameEntry(VFSHost &_host, const std::string &_a, const std::string &_b)
+{
+    if( _a == _b )
+        return true;
+    if( !LowercaseEqual(_a, _b) )
+        return false;
+    const auto st_a = _host.Stat(_a, VFSFlags::F_NoFollow);
+    const auto st_b = _host.Stat(_b, VFSFlags::F_NoFollow);
+    if( !st_a || !st_b )
+        return false;
+    if( !st_a->meaning.inode || !st_b->meaning.inode || st_a->inode == 0 )
+        return false;
+    if( st_a->inode != st_b->inode )
+        return false;
+    if( st_a->meaning.dev && st_b->meaning.dev && st_a->dev != st_b->dev )
+        return false;
+    return true;
+}
+
+// True when _target is occupied by something other than _source itself.
+bool TargetIsOccupied(VFSHost &_host, const std::string &_source, const std::string &_target)
+{
+    if( !EntryExists(_host, _target) )
+        return false;
+    return !IsSameEntry(_host, _source, _target);
+}
+
+struct RenameError {
+    int posix_errno = 0;
+    std::string message;
+};
+
+// Renames without ever replacing an existing item (POSIX rename() would silently overwrite it).
+std::expected<void, RenameError> RenameNoReplace(VFSHost &_host, const std::string &_from, const std::string &_to)
+{
+    if( TargetIsOccupied(_host, _from, _to) )
+        return std::unexpected(RenameError{EEXIST, LocalizedString(@"Destination already exists")});
+    if( auto *const native = dynamic_cast<nc::vfs::NativeHost *>(&_host); native && !IsSameEntry(_host, _from, _to) ) {
+        if( ::renamex_np(_from.c_str(), _to.c_str(), RENAME_EXCL) != 0 ) {
+            const int error = errno;
+            return std::unexpected(RenameError{error, nc::Error{nc::Error::POSIX, error}.LocalizedFailureReason()});
+        }
+        native->InvalidateDirectoryCacheFor(ParentDirFromPath(_from));
+        native->InvalidateDirectoryCacheFor(ParentDirFromPath(_to));
+        native->NotifyPathMutated(_from);
+        native->NotifyPathMutated(_to);
+        return {};
+    }
+    const auto rc = _host.Rename(_from, _to);
+    if( !rc ) {
+        const int err_no = rc.error().Domain() == nc::Error::POSIX ? static_cast<int>(rc.error().Code()) : 0;
+        return std::unexpected(RenameError{err_no, rc.error().LocalizedFailureReason()});
+    }
+    return {};
+}
+
+struct MoveStep {
+    VFSHostPtr from_host;
+    std::string from;
+    VFSHostPtr to_host;
+    std::string to;
+};
+
+// Keep each move atomic. A cross-volume copy followed by deletion cannot provide this guarantee.
+std::expected<void, std::string> MoveItemNoReplace(const MoveStep &_step)
+{
+    if( !_step.from_host || _step.from_host != _step.to_host )
+        return std::unexpected(LocalizedString(@"Undo requires the original filesystem"));
+    const auto rc = RenameNoReplace(*_step.from_host, _step.from, _step.to);
+    if( !rc )
+        return std::unexpected(rc.error().message);
+    return {};
+}
+
+// Executes the steps in order. On failure, already completed steps are reverted in reverse order.
+// result.inconsistent is set when that revert itself fails.
+UndoExecutionResult RunMovePlan(const std::vector<MoveStep> &_plan)
+{
+    UndoExecutionResult res;
+    for( size_t i = 0; i < _plan.size(); ++i ) {
+        const auto rc = MoveItemNoReplace(_plan[i]);
+        if( rc )
+            continue;
+        res.error_message = rc.error();
+        for( size_t j = i; j-- > 0; ) {
+            const auto &s = _plan[j];
+            if( !MoveItemNoReplace(MoveStep{s.to_host, s.to, s.from_host, s.from}) )
+                res.inconsistent = true;
+        }
+        return res;
+    }
+    res.success = true;
+    return res;
+}
+
+// Builds a plan to move every _from[i] to _to[i]. When a target is currently occupied by another item of the same
+// set (e.g. a->b, b->a), items are first parked under temporary names in their current directory.
+std::vector<MoveStep> BuildMovePlan(const std::vector<MoveStep> &_moves)
+{
+    const bool same_host = !_moves.empty() && std::ranges::all_of(_moves, [&](const MoveStep &_m) {
+        return _m.from_host && _m.from_host == _m.to_host && _m.from_host == _moves.front().from_host;
+    });
+    const bool has_cycle =
+        _moves.size() >= 2 && std::ranges::any_of(_moves, [&](const MoveStep &_m) {
+            return std::ranges::any_of(_moves, [&](const MoveStep &_other) {
+                return &_other != &_m && _other.from_host == _m.to_host && LowercaseEqual(_other.from, _m.to);
+            });
+        });
+    if( !has_cycle || !same_host )
+        return _moves;
+
+    std::vector<MoveStep> plan;
+    plan.reserve(_moves.size() * 2);
+    std::vector<std::string> temps(_moves.size());
+    for( size_t i = 0; i < _moves.size(); ++i ) {
+        temps[i] = MakeTempSiblingPath(*_moves[i].from_host, _moves[i].from, i);
+        plan.push_back(MoveStep{_moves[i].from_host, _moves[i].from, _moves[i].from_host, temps[i]});
+    }
+    for( size_t i = 0; i < _moves.size(); ++i )
+        plan.push_back(MoveStep{_moves[i].from_host, temps[i], _moves[i].to_host, _moves[i].to});
+    return plan;
+}
+
+} // namespace
+
+FileSnapshot FileSnapshot::Capture(VFSHost &_host, const std::string &_path)
+{
+    FileSnapshot snap;
+    const auto st = _host.Stat(_path, VFSFlags::F_NoFollow);
+    if( !st )
+        return snap;
+    snap.size = st->size;
+    snap.mtime = st->mtime;
+    snap.inode = st->inode;
+    snap.dev = st->dev;
+    snap.mode = st->mode;
+    snap.has_identity = st->meaning.inode && st->meaning.dev && st->inode != 0;
+    snap.is_dir = st->mode_bits.dir;
+    snap.valid = true;
+    return snap;
+}
+
+bool FileSnapshot::Matches(VFSHost &_host, const std::string &_path) const
+{
+    if( !valid )
+        return false;
+    const auto st = _host.Stat(_path, VFSFlags::F_NoFollow);
+    if( !st )
+        return false;
+    if( static_cast<bool>(st->mode_bits.dir) != is_dir || (st->mode & S_IFMT) != (mode & S_IFMT) )
+        return false;
+    if( has_identity && (!st->meaning.inode || !st->meaning.dev || st->inode != inode || st->dev != dev) )
+        return false;
+    if( is_dir ) {
+        // Directories may have their mtime bumped by Spotlight/.DS_Store; check inode when available.
+        if( inode != 0 && st->inode != 0 )
+            return st->inode == inode;
+        return true;
+    }
+    return st->size == size && st->mtime.tv_sec == mtime.tv_sec && st->mtime.tv_nsec == mtime.tv_nsec;
+}
+
+FileUndoCommand::FileUndoCommand(UndoActionKind _kind, std::vector<std::string> _display_names)
+    : m_Kind(_kind), m_Timestamp(std::chrono::system_clock::now()), m_DisplayNames(std::move(_display_names))
+{
+}
+
+std::string FileUndoCommand::SummaryTitle() const
+{
+    NSString *const verb = ActionVerbNS(m_Kind);
+    if( m_DisplayNames.empty() )
+        return verb.UTF8String;
+
+    NSString *const first = [NSString stringWithUTF8StdStringFallback:m_DisplayNames.front()];
+    if( m_DisplayNames.size() == 1 ) {
+        NSString *const fmt =
+            NSLocalizedString(@"%@ \"%@\"", "Undo history summary for a single item, e.g. Move \"foo.txt\"");
+        return [NSString stringWithFormat:fmt, verb, first].UTF8String;
+    }
+    NSString *const fmt = NSLocalizedString(@"%@ \"%@\" and %lu more", "Undo history summary for multiple items");
+    return
+        [NSString stringWithFormat:fmt, verb, first, static_cast<unsigned long>(m_DisplayNames.size() - 1)].UTF8String;
+}
+
+std::string FileUndoCommand::UndoMenuTitle() const
+{
+    NSString *const summary = [NSString stringWithUTF8StdStringFallback:SummaryTitle()];
+    NSString *const fmt = NSLocalizedString(@"Undo %@", "Edit menu dynamic Undo title");
+    return [NSString stringWithFormat:fmt, summary].UTF8String;
+}
+
+std::string FileUndoCommand::RedoMenuTitle() const
+{
+    NSString *const summary = [NSString stringWithUTF8StdStringFallback:SummaryTitle()];
+    NSString *const fmt = NSLocalizedString(@"Redo %@", "Edit menu dynamic Redo title");
+    return [NSString stringWithFormat:fmt, summary].UTF8String;
+}
+
+// MARK: - MoveOrRenameUndoCommand
+
+std::vector<std::string> MoveOrRenameUndoCommand::ExtractDisplayNames(const std::vector<Entry> &_entries)
+{
+    std::vector<std::string> names;
+    names.reserve(_entries.size());
+    for( const auto &e : _entries )
+        names.push_back(FilenameFromPath(e.dst_path.empty() ? e.src_path : e.dst_path));
+    return names;
+}
+
+MoveOrRenameUndoCommand::MoveOrRenameUndoCommand(UndoActionKind _kind, std::vector<Entry> _entries)
+    : FileUndoCommand(_kind, ExtractDisplayNames(_entries)), m_Entries(std::move(_entries))
+{
+}
+
+std::vector<UndoConflict> MoveOrRenameUndoCommand::CheckUndoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+
+    for( const auto &e : m_Entries ) {
+        if( e.was_overwritten ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Original file was overwritten"), true});
+            continue;
+        }
+        if( !e.src_host || !e.dst_host || !e.src_host->IsWritable() || !e.dst_host->IsWritable() ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Filesystem is read-only or disconnected"), true});
+            continue;
+        }
+        if( !EntryExists(*e.dst_host, e.dst_path) ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"File no longer exists"), true});
+            continue;
+        }
+        if( !e.dst_snapshot.Matches(*e.dst_host, e.dst_path) ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"File was modified externally"), false});
+        }
+        // Never replace an unrelated item that now occupies the original location.
+        const bool occupied_by_sibling = std::ranges::any_of(m_Entries, [&](const Entry &_other) {
+            return _other.dst_host == e.src_host && IsSameEntry(*e.src_host, _other.dst_path, e.src_path);
+        });
+        if( !occupied_by_sibling && TargetIsOccupied(*e.src_host, e.dst_path, e.src_path) ) {
+            conflicts.push_back({e.src_path, LocalizedString(@"Destination already exists"), true});
+        }
+    }
+    return conflicts;
+}
+
+std::vector<UndoConflict> MoveOrRenameUndoCommand::CheckRedoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+
+    for( const auto &e : m_Entries ) {
+        if( !e.src_host || !e.dst_host || !e.src_host->IsWritable() || !e.dst_host->IsWritable() ) {
+            conflicts.push_back({e.src_path, LocalizedString(@"Filesystem is read-only or disconnected"), true});
+            continue;
+        }
+        if( !EntryExists(*e.src_host, e.src_path) ) {
+            conflicts.push_back({e.src_path, LocalizedString(@"File no longer exists"), true});
+            continue;
+        }
+        if( !e.src_snapshot.Matches(*e.src_host, e.src_path) ) {
+            conflicts.push_back({e.src_path, LocalizedString(@"File was modified externally"), false});
+        }
+        const bool occupied_by_sibling = std::ranges::any_of(m_Entries, [&](const Entry &_other) {
+            return _other.src_host == e.dst_host && IsSameEntry(*e.dst_host, _other.src_path, e.dst_path);
+        });
+        if( !occupied_by_sibling && TargetIsOccupied(*e.dst_host, e.src_path, e.dst_path) ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Destination already exists"), true});
+        }
+    }
+    return conflicts;
+}
+
+UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _force)
+{
+    if( !_force ) {
+        UndoExecutionResult res;
+        res.conflicts = CheckUndoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+
+    // Revert in reverse order so that chained moves unwind correctly.
+    std::vector<MoveStep> moves;
+    moves.reserve(m_Entries.size());
+    for( auto it = m_Entries.rbegin(); it != m_Entries.rend(); ++it )
+        moves.push_back(MoveStep{it->dst_host, it->dst_path, it->src_host, it->src_path});
+
+    auto res = RunMovePlan(BuildMovePlan(moves));
+    if( res.success )
+        for( auto &e : m_Entries )
+            e.src_snapshot = FileSnapshot::Capture(*e.src_host, e.src_path);
+    return res;
+}
+
+UndoExecutionResult MoveOrRenameUndoCommand::ExecuteRedo(bool _force)
+{
+    if( !_force ) {
+        UndoExecutionResult res;
+        res.conflicts = CheckRedoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+
+    std::vector<MoveStep> moves;
+    moves.reserve(m_Entries.size());
+    for( const auto &e : m_Entries )
+        moves.push_back(MoveStep{e.src_host, e.src_path, e.dst_host, e.dst_path});
+
+    auto res = RunMovePlan(BuildMovePlan(moves));
+    if( res.success )
+        for( auto &e : m_Entries )
+            e.dst_snapshot = FileSnapshot::Capture(*e.dst_host, e.dst_path);
+    return res;
+}
+
+std::vector<std::string> MoveOrRenameUndoCommand::AffectedDirectories() const
+{
+    std::vector<std::string> dirs;
+    for( const auto &e : m_Entries ) {
+        dirs.push_back(ParentDirFromPath(e.src_path));
+        dirs.push_back(ParentDirFromPath(e.dst_path));
+    }
+    return dirs;
+}
+
+// MARK: - CopyOrDuplicateUndoCommand
+
+std::vector<std::string> CopyOrDuplicateUndoCommand::ExtractDisplayNames(const std::vector<Entry> &_entries)
+{
+    std::vector<std::string> names;
+    names.reserve(_entries.size());
+    for( const auto &e : _entries )
+        names.push_back(FilenameFromPath(e.dst_path));
+    return names;
+}
+
+CopyOrDuplicateUndoCommand::CopyOrDuplicateUndoCommand(UndoActionKind _kind, std::vector<Entry> _entries)
+    : FileUndoCommand(_kind, ExtractDisplayNames(_entries)), m_Entries(std::move(_entries))
+{
+}
+
+std::vector<UndoConflict> CopyOrDuplicateUndoCommand::CheckUndoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+    for( const auto &e : m_Entries ) {
+        if( e.was_overwritten ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Original file was overwritten"), true});
+            continue;
+        }
+        if( !e.dst_host || !e.dst_host->IsWritable() ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Filesystem is read-only or disconnected"), true});
+            continue;
+        }
+        if( !EntryExists(*e.dst_host, e.dst_path) ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"File no longer exists"), true});
+            continue;
+        }
+        if( !e.dst_snapshot.Matches(*e.dst_host, e.dst_path) ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"File was modified externally"), false});
+        }
+    }
+    return conflicts;
+}
+
+std::vector<UndoConflict> CopyOrDuplicateUndoCommand::CheckRedoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+    for( const auto &e : m_Entries ) {
+        if( !e.dst_host || !e.dst_host->IsWritable() ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Filesystem is read-only or disconnected"), true});
+            continue;
+        }
+        if( EntryExists(*e.dst_host, e.dst_path) ) {
+            conflicts.push_back({e.dst_path, LocalizedString(@"Destination already exists"), true});
+            continue;
+        }
+        if( e.trashed_path_for_redo.empty() || !e.trash_snapshot.Matches(*e.dst_host, e.trashed_path_for_redo) )
+            conflicts.push_back(
+                {e.dst_path, LocalizedString(@"The copied item is no longer available in Trash"), true});
+    }
+    return conflicts;
+}
+
+// A copy can only be removed through recoverable Trash.
+static bool RemoveCopiedItem(CopyOrDuplicateUndoCommand::Entry &_e, std::string &_error)
+{
+    if( !_e.dst_host || !_e.dst_host->IsNativeFS() || !_e.dst_snapshot.Matches(*_e.dst_host, _e.dst_path) ) {
+        _error = LocalizedString(@"The original copied item could not be verified");
+        return false;
+    }
+    const auto trashed = _e.dst_host->TrashReturningPath(_e.dst_path);
+    if( !trashed ) {
+        _error = trashed.error().LocalizedFailureReason();
+        return false;
+    }
+    _e.trashed_path_for_redo = *trashed;
+    if( !trashed->empty() )
+        _e.trash_snapshot = FileSnapshot::Capture(*_e.dst_host, *trashed);
+    return true;
+}
+
+static bool RestoreCopiedItem(CopyOrDuplicateUndoCommand::Entry &_e, std::string &_error)
+{
+    if( !_e.dst_host || _e.trashed_path_for_redo.empty() ||
+        !_e.trash_snapshot.Matches(*_e.dst_host, _e.trashed_path_for_redo) ) {
+        _error = LocalizedString(@"The copied item is no longer available in Trash");
+        return false;
+    }
+    const auto renamed = RenameNoReplace(*_e.dst_host, _e.trashed_path_for_redo, _e.dst_path);
+    if( !renamed ) {
+        _error = renamed.error().message;
+        return false;
+    }
+    nc::routedio::RemoveOriginalPathAttribute(_e.dst_path);
+    _e.trashed_path_for_redo.clear();
+    return true;
+}
+
+UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteUndo(bool _force)
+{
+    UndoExecutionResult res;
+    if( !_force ) {
+        res.conflicts = CheckUndoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+
+    for( size_t i = 0; i < m_Entries.size(); ++i ) {
+        if( RemoveCopiedItem(m_Entries[i], res.error_message) )
+            continue;
+        // Roll back: restore what was already removed.
+        std::string ignored;
+        for( size_t j = i; j-- > 0; )
+            if( !RestoreCopiedItem(m_Entries[j], ignored) )
+                res.inconsistent = true;
+        return res;
+    }
+
+    res.success = true;
+    return res;
+}
+
+UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteRedo(bool _force)
+{
+    UndoExecutionResult res;
+    if( !_force ) {
+        res.conflicts = CheckRedoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+
+    for( size_t i = 0; i < m_Entries.size(); ++i ) {
+        if( RestoreCopiedItem(m_Entries[i], res.error_message) ) {
+            m_Entries[i].dst_snapshot = FileSnapshot::Capture(*m_Entries[i].dst_host, m_Entries[i].dst_path);
+            continue;
+        }
+        // Roll back: remove the items that were already brought back.
+        std::string ignored;
+        for( size_t j = i; j-- > 0; )
+            if( !RemoveCopiedItem(m_Entries[j], ignored) )
+                res.inconsistent = true;
+        return res;
+    }
+
+    res.success = true;
+    return res;
+}
+
+std::vector<std::string> CopyOrDuplicateUndoCommand::AffectedDirectories() const
+{
+    std::vector<std::string> dirs;
+    for( const auto &e : m_Entries )
+        dirs.push_back(ParentDirFromPath(e.dst_path));
+    return dirs;
+}
+
+// MARK: - TrashUndoCommand
+
+std::vector<std::string> TrashUndoCommand::ExtractDisplayNames(const std::vector<Entry> &_entries)
+{
+    std::vector<std::string> names;
+    names.reserve(_entries.size());
+    for( const auto &e : _entries )
+        names.push_back(FilenameFromPath(e.orig_path));
+    return names;
+}
+
+TrashUndoCommand::TrashUndoCommand(std::vector<Entry> _entries)
+    : FileUndoCommand(UndoActionKind::Trash, ExtractDisplayNames(_entries)), m_Entries(std::move(_entries))
+{
+}
+
+std::vector<UndoConflict> TrashUndoCommand::CheckUndoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+    for( const auto &e : m_Entries ) {
+        if( !e.host || !e.host->IsWritable() ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"Filesystem is read-only or disconnected"), true});
+            continue;
+        }
+        if( e.trashed_path.empty() || !EntryExists(*e.host, e.trashed_path) ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"Item is no longer in Trash"), true});
+            continue;
+        }
+        if( EntryExists(*e.host, e.orig_path) ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"Destination already exists"), true});
+        }
+    }
+    return conflicts;
+}
+
+std::vector<UndoConflict> TrashUndoCommand::CheckRedoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+    for( const auto &e : m_Entries ) {
+        if( !e.host || !e.host->IsWritable() ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"Filesystem is read-only or disconnected"), true});
+            continue;
+        }
+        if( !EntryExists(*e.host, e.orig_path) ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"File no longer exists"), true});
+            continue;
+        }
+        if( !e.snapshot.Matches(*e.host, e.orig_path) ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"File was modified externally"), false});
+        }
+    }
+    return conflicts;
+}
+
+UndoExecutionResult TrashUndoCommand::ExecuteUndo(bool _force)
+{
+    UndoExecutionResult res;
+    if( !_force ) {
+        res.conflicts = CheckUndoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+
+    for( size_t i = 0; i < m_Entries.size(); ++i ) {
+        auto &e = m_Entries[i];
+        if( !e.host ) {
+            res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
+        }
+        else if( const auto rc = RenameNoReplace(*e.host, e.trashed_path, e.orig_path) ) {
+            if( e.host->IsNativeFS() )
+                nc::routedio::RemoveOriginalPathAttribute(e.orig_path);
+            e.snapshot = FileSnapshot::Capture(*e.host, e.orig_path);
+            continue;
+        }
+        else {
+            res.error_message = rc.error().message;
+        }
+        // Roll back: send the already restored items to Trash again.
+        for( size_t j = i; j-- > 0; ) {
+            auto &done = m_Entries[j];
+            const auto trashed = done.host->TrashReturningPath(done.orig_path);
+            if( trashed && !trashed->empty() )
+                done.trashed_path = *trashed;
+            else
+                res.inconsistent = true;
+        }
+        return res;
+    }
+
+    res.success = true;
+    return res;
+}
+
+UndoExecutionResult TrashUndoCommand::ExecuteRedo(bool _force)
+{
+    UndoExecutionResult res;
+    if( !_force ) {
+        res.conflicts = CheckRedoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+
+    for( size_t i = 0; i < m_Entries.size(); ++i ) {
+        auto &e = m_Entries[i];
+        if( !e.host ) {
+            res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
+        }
+        else {
+            const auto trashed = e.host->TrashReturningPath(e.orig_path);
+            if( trashed && !trashed->empty() ) {
+                e.trashed_path = *trashed;
+                e.snapshot = FileSnapshot::Capture(*e.host, e.trashed_path);
+                continue;
+            }
+            if( trashed ) {
+                // Trashed, but the location inside Trash is unknown - Put Back is no longer possible.
+                res.error_message = LocalizedString(@"Item is no longer in Trash");
+                res.inconsistent = true;
+            }
+            else {
+                res.error_message = trashed.error().LocalizedFailureReason();
+            }
+        }
+        // Roll back: put the already trashed items back.
+        for( size_t j = i; j-- > 0; ) {
+            if( RenameNoReplace(*m_Entries[j].host, m_Entries[j].trashed_path, m_Entries[j].orig_path) ) {
+                if( m_Entries[j].host->IsNativeFS() )
+                    nc::routedio::RemoveOriginalPathAttribute(m_Entries[j].orig_path);
+            }
+            else {
+                res.inconsistent = true;
+            }
+        }
+        return res;
+    }
+
+    res.success = true;
+    return res;
+}
+
+std::vector<std::string> TrashUndoCommand::AffectedDirectories() const
+{
+    std::vector<std::string> dirs;
+    for( const auto &e : m_Entries )
+        dirs.push_back(ParentDirFromPath(e.orig_path));
+    return dirs;
+}
+
+// MARK: - NewFolderUndoCommand
+
+std::vector<std::string> NewFolderUndoCommand::ExtractDisplayNames(const std::vector<std::string> &_dirs)
+{
+    if( _dirs.empty() )
+        return {};
+    return {FilenameFromPath(_dirs.back())};
+}
+
+NewFolderUndoCommand::NewFolderUndoCommand(VFSHostPtr _host, std::vector<std::string> _created_dirs)
+    : FileUndoCommand(UndoActionKind::NewFolder, ExtractDisplayNames(_created_dirs)), m_Host(std::move(_host)),
+      m_CreatedDirs(std::move(_created_dirs))
+{
+    if( m_Host )
+        for( const auto &dir : m_CreatedDirs )
+            m_Snapshots.push_back(FileSnapshot::Capture(*m_Host, dir));
+}
+
+std::vector<UndoConflict> NewFolderUndoCommand::CheckUndoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+    if( !m_Host || !m_Host->IsWritable() ) {
+        conflicts.push_back({m_CreatedDirs.empty() ? "" : m_CreatedDirs.back(),
+                             LocalizedString(@"Filesystem is read-only or disconnected"),
+                             true});
+        return conflicts;
+    }
+
+    // Check deepest folder first: every directory in the chain must still be a directory and contain
+    // no external entries (the deepest must be empty; each parent must contain only the next child).
+    for( size_t i = m_CreatedDirs.size(); i-- > 0; ) {
+        const auto &dir = m_CreatedDirs[i];
+        const auto st = m_Host->Stat(dir, VFSFlags::F_NoFollow);
+        if( !st || !st->mode_bits.dir || !m_Snapshots[i].Matches(*m_Host, dir) ) {
+            conflicts.push_back({dir, LocalizedString(@"Folder identity has changed"), true});
+            continue;
+        }
+        if( i + 1 == m_CreatedDirs.size() ) {
+            if( !IsDirectoryEmpty(*m_Host, dir) )
+                conflicts.push_back({dir, LocalizedString(@"Folder is no longer empty"), true});
+        }
+        else {
+            const std::string expected_child = FilenameFromPath(m_CreatedDirs[i + 1]);
+            if( !DirectoryContainsOnly(*m_Host, dir, expected_child) )
+                conflicts.push_back({dir, LocalizedString(@"Folder is no longer empty"), true});
+        }
+    }
+    return conflicts;
+}
+
+std::vector<UndoConflict> NewFolderUndoCommand::CheckRedoConflicts() const
+{
+    std::vector<UndoConflict> conflicts;
+    if( !m_Host || !m_Host->IsWritable() ) {
+        conflicts.push_back({m_CreatedDirs.empty() ? "" : m_CreatedDirs.back(),
+                             LocalizedString(@"Filesystem is read-only or disconnected"),
+                             true});
+        return conflicts;
+    }
+    for( const auto &dir : m_CreatedDirs ) {
+        if( EntryExists(*m_Host, dir) ) {
+            conflicts.push_back({dir, LocalizedString(@"Destination already exists"), true});
+        }
+    }
+    return conflicts;
+}
+
+UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _force)
+{
+    UndoExecutionResult res;
+    if( !_force ) {
+        res.conflicts = CheckUndoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+    if( !m_Host ) {
+        res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
+        return res;
+    }
+
+    for( size_t i = m_CreatedDirs.size(); i-- > 0; ) {
+        const auto rc = m_Snapshots[i].Matches(*m_Host, m_CreatedDirs[i])
+                            ? m_Host->RemoveDirectory(m_CreatedDirs[i])
+                            : std::expected<void, nc::Error>{std::unexpected(nc::Error{nc::Error::POSIX, ESTALE})};
+        if( rc )
+            continue;
+        res.error_message = rc.error().LocalizedFailureReason();
+        // Roll back: recreate the deeper folders that were already removed.
+        for( size_t j = i + 1; j < m_CreatedDirs.size(); ++j ) {
+            if( !m_Host->CreateDirectory(m_CreatedDirs[j], m_Snapshots[j].mode & 0777) )
+                res.inconsistent = true;
+            else
+                m_Snapshots[j] = FileSnapshot::Capture(*m_Host, m_CreatedDirs[j]);
+        }
+        return res;
+    }
+    res.success = true;
+    return res;
+}
+
+UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _force)
+{
+    UndoExecutionResult res;
+    if( !_force ) {
+        res.conflicts = CheckRedoConflicts();
+        if( !res.conflicts.empty() )
+            return res;
+    }
+    if( !m_Host ) {
+        res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
+        return res;
+    }
+
+    std::vector<std::string> created;
+    for( size_t i = 0; i < m_CreatedDirs.size(); ++i ) {
+        const auto &dir = m_CreatedDirs[i];
+        if( EntryExists(*m_Host, dir) ) {
+            res.error_message = LocalizedString(@"Destination already exists");
+        }
+        else if( const auto rc = m_Host->CreateDirectory(dir, m_Snapshots[i].mode & 0777) ) {
+            created.push_back(dir);
+            continue;
+        }
+        else {
+            res.error_message = rc.error().LocalizedFailureReason();
+        }
+        // Roll back: remove the folders created by this attempt, deepest first.
+        for( auto it = created.rbegin(); it != created.rend(); ++it )
+            if( !m_Host->RemoveDirectory(*it) )
+                res.inconsistent = true;
+        return res;
+    }
+    for( size_t i = 0; i < m_CreatedDirs.size(); ++i )
+        m_Snapshots[i] = FileSnapshot::Capture(*m_Host, m_CreatedDirs[i]);
+    res.success = true;
+    return res;
+}
+
+std::vector<std::string> NewFolderUndoCommand::AffectedDirectories() const
+{
+    if( m_CreatedDirs.empty() )
+        return {};
+    return {ParentDirFromPath(m_CreatedDirs.front())};
+}
+
+} // namespace nc::panel::undo

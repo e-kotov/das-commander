@@ -1981,14 +1981,24 @@ VFSConfiguration NativeHost::Configuration() const
 std::expected<void, nc::Error> NativeHost::Trash(std::string_view _path,
                                                  [[maybe_unused]] const VFSCancelChecker &_cancel_checker)
 {
+    const auto res = TrashReturningPath(_path, _cancel_checker);
+    if( !res )
+        return std::unexpected(res.error());
+    return {};
+}
+
+std::expected<std::string, nc::Error>
+NativeHost::TrashReturningPath(std::string_view _path, [[maybe_unused]] const VFSCancelChecker &_cancel_checker)
+{
     if( _path.empty() )
         return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
 
     StackAllocator alloc;
     const std::pmr::string path(_path, &alloc);
 
+    std::string resulting_path;
     auto &io = routedio::RoutedIO::Default;
-    const auto ret = io.trash(path.c_str());
+    const auto ret = io.trash(path.c_str(), &resulting_path);
     if( ret != 0 )
         return std::unexpected(nc::Error{nc::Error::POSIX, errno});
 
@@ -1996,7 +2006,7 @@ std::expected<void, nc::Error> NativeHost::Trash(std::string_view _path,
         m_DirectoryCache->InvalidateDirectory(_path);
         m_DirectoryCache->NotifyPathMutated(_path);
     }
-    return {};
+    return resulting_path;
 }
 
 std::expected<void, Error> NativeHost::SetPermissions(std::string_view _path,

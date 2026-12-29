@@ -3,6 +3,7 @@
 
 #include <xpc/xpc.h>
 #include <dirent.h>
+#include <string>
 #include <sys/stat.h>
 #include <atomic>
 #include <memory>
@@ -55,6 +56,12 @@ public:
                                 size_t _buf_size,
                                 uint64_t _options,
                                 bool _prefer_helper = false) noexcept = 0;
+    virtual int trash(const char *_path, std::string *_resulting_path) noexcept
+    {
+        if( _resulting_path )
+            _resulting_path->clear();
+        return trash(_path);
+    }
 };
 
 class RoutedIOBackend;

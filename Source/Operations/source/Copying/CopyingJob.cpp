@@ -120,6 +120,12 @@ CopyingJob::CopyingJob(std::vector<VFSListingItem> _source_items,
 
 CopyingJob::~CopyingJob() = default;
 
+std::vector<CopyingJob::CompletedEntry> CopyingJob::CompletedEntries() const
+{
+    const std::lock_guard lock{m_ResultMutex};
+    return m_CompletedEntries;
+}
+
 bool CopyingJob::IsSingleInitialItemProcessing() const noexcept
 {
     return m_IsSingleInitialItemProcessing;
@@ -250,6 +256,13 @@ void CopyingJob::ProcessItems()
             return;
     }
 
+    if( !m_PendingDirCopies.empty() ) {
+        const std::lock_guard lock{m_ResultMutex};
+        for( auto &e : m_PendingDirCopies )
+            m_CompletedEntries.push_back(std::move(e));
+        m_PendingDirCopies.clear();
+    }
+
     // Do a permissions fixup if required afterwards
     ApplyPermissionFixups();
     if( BlockIfPaused(); IsStopped() )
@@ -325,6 +338,11 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
     const auto source_size = m_SourceItems.ItemSize(_item_number);
     auto destination_path = ComposeDestinationNameForItem(_item_number);
     auto source_path = m_SourceItems.ComposeFullPath(_item_number);
+    const bool is_top_level = (m_SourceItems.ItemParentIndex(_item_number) < 0);
+    const std::string initial_dst_path = is_top_level ? destination_path : std::string{};
+    const bool dst_existed_before = is_top_level && !initial_dst_path.empty() &&
+                                    m_DestinationHost->Stat(initial_dst_path, VFSFlags::F_NoFollow).has_value();
+    const size_t delete_queue_size_before = m_SourceItemsToDelete.size();
     const auto nonexistent_dst_req_handler = RequestNonexistentDst([&] {
         auto new_path =
             copying::FindNonExistingItemPath(destination_path, *m_DestinationHost, [&] { return IsStopped(); });
@@ -468,6 +486,34 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
         const ItemStatus status = step_result == StepResult::Ok ? ItemStatus::Processed : ItemStatus::Skipped;
         const ItemStateReport report{.host = source_host, .path = std::string_view(source_path), .status = status};
         TellItemReport(report);
+    }
+
+    if( step_result == StepResult::Ok && is_top_level ) {
+        const bool case_only_rename = !m_Options.docopy && (&source_host == m_DestinationHost.get()) &&
+                                      (source_path != destination_path) &&
+                                      LowercaseEqual(source_path, destination_path);
+        const bool was_overwritten = dst_existed_before && (destination_path == initial_dst_path) && !case_only_rename;
+        CompletedEntry entry{
+            .source_host = source_host.shared_from_this(),
+            .source_path = source_path,
+            .destination_host = m_DestinationHost,
+            .destination_path = destination_path,
+            .is_dir = S_ISDIR(source_mode),
+            .is_move = !m_Options.docopy,
+            .was_overwritten = was_overwritten,
+        };
+        const bool needs_source_delete = !m_Options.docopy && m_SourceItemsToDelete.size() > delete_queue_size_before &&
+                                         m_SourceItemsToDelete.back() == static_cast<unsigned>(_item_number);
+        if( needs_source_delete ) {
+            m_PendingMoveEntries[_item_number] = std::move(entry);
+        }
+        else if( m_Options.docopy && S_ISDIR(source_mode) ) {
+            m_PendingDirCopies.push_back(std::move(entry));
+        }
+        else {
+            const std::lock_guard lock{m_ResultMutex};
+            m_CompletedEntries.push_back(std::move(entry));
+        }
     }
 
     return step_result;
@@ -3530,7 +3576,13 @@ void CopyingJob::ClearSourceItems()
         auto &host = m_SourceItems.ItemHost(index);
         const auto source_path = m_SourceItems.ComposeFullPath(index);
 
-        ClearSourceItem(source_path, mode, host);
+        if( ClearSourceItem(source_path, mode, host) ) {
+            if( const auto it = m_PendingMoveEntries.find(static_cast<int>(index)); it != m_PendingMoveEntries.end() ) {
+                const std::lock_guard lock{m_ResultMutex};
+                m_CompletedEntries.push_back(std::move(it->second));
+                m_PendingMoveEntries.erase(it);
+            }
+        }
 
         if( BlockIfPaused(); IsStopped() )
             return;
@@ -3546,14 +3598,14 @@ void CopyingJob::ClearSourceItems()
     }
 }
 
-void CopyingJob::ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host)
+bool CopyingJob::ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host)
 {
     while( true ) {
         const auto is_dir = S_ISDIR(_mode);
         const std::expected<void, Error> rc = is_dir ? _host.RemoveDirectory(_path) : _host.Unlink(_path);
 
         if( rc )
-            break;
+            return true;
 
         if( _host.IsNativeFS() && IsNativeLockedItemNoFollow(rc.error(), _path) ) {
             switch( m_OnCantDeleteLockedItem(rc.error(), _path, _host) ) {
@@ -3562,26 +3614,26 @@ void CopyingJob::ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost
                         case StepResult::Ok:
                             continue;
                         case StepResult::Skipped:
-                            return;
+                            return false;
                         case StepResult::Stop:
                             Stop();
-                            return;
+                            return false;
                     }
                 case LockedItemResolution::Retry:
                     continue;
                 case LockedItemResolution::Skip:
-                    return;
+                    return false;
                 case LockedItemResolution::Stop:
                     Stop();
-                    return;
+                    return false;
             }
         }
         switch( m_OnCantDeleteSourceItem(rc.error(), _path, _host) ) {
             case CantDeleteSourceFileResolution::Skip:
-                return;
+                return false;
             case CantDeleteSourceFileResolution::Stop:
                 Stop();
-                return;
+                return false;
             case CantDeleteSourceFileResolution::Retry:
                 continue;
         }

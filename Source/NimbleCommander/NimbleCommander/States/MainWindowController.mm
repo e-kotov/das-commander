@@ -23,6 +23,9 @@
 #include "../Bootstrap/AppDelegate+ViewerCreation.h"
 #include "FilePanels/MainWindowFilePanelState.h"
 #include "FilePanels/PanelController.h"
+#include "FilePanels/Undo/FileUndoManager.h"
+#include "FilePanels/Undo/UndoHistoryWindowController.h"
+#include <Utility/StringExtras.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
@@ -584,6 +587,14 @@ static const auto g_HideToolbarTitle = NSLocalizedString(@"Hide Toolbar", "Menu 
 static const auto g_ShowToolbarTitle = NSLocalizedString(@"Show Toolbar", "Menu item title");
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
+    if( item.action == @selector(undo:) || item.action == @selector(redo:) ) {
+        const bool undo = item.action == @selector(undo:);
+        auto &manager = nc::panel::undo::FileUndoManager::Shared();
+        item.title =
+            [NSString stringWithUTF8StdStringFallback:undo ? manager.UndoMenuTitle() : manager.RedoMenuTitle()];
+        return self.topmostState == m_PanelState && !manager.IsBusy() && (undo ? manager.CanUndo() : manager.CanRedo());
+    }
+
     const long tag = item.tag;
 
     static const int show_toolbal_tag =
@@ -595,8 +606,38 @@ static const auto g_ShowToolbarTitle = NSLocalizedString(@"Show Toolbar", "Menu 
     return true;
 }
 
+- (IBAction)undo:(id) [[maybe_unused]] _sender
+{
+    if( self.topmostState == m_PanelState )
+        nc::panel::undo::FileUndoManager::Shared().PerformUndo(self.window);
+}
+
+- (IBAction)redo:(id) [[maybe_unused]] _sender
+{
+    if( self.topmostState == m_PanelState )
+        nc::panel::undo::FileUndoManager::Shared().PerformRedo(self.window);
+}
+
+- (IBAction)onShowUndoHistory:(id)_sender
+{
+    [NCUndoHistoryWindowController.shared toggleWindow:_sender];
+}
+
 - (void)enqueueOperation:(const std::shared_ptr<nc::ops::Operation> &)_operation
 {
+    static const bool refresh_registered = [] {
+        nc::panel::undo::FileUndoManager::Shared().SetRefreshCallback([](const std::vector<std::string> &) {
+            for( NSWindow *window in NSApp.windows )
+                if( auto *const controller = nc::objc_cast<NCMainWindowController>(window.windowController) ) {
+                    MainWindowFilePanelState *const panels = controller.filePanelsState;
+                    [panels.leftPanelController refreshPanel];
+                    [panels.rightPanelController refreshPanel];
+                }
+        });
+        return true;
+    }();
+    std::ignore = refresh_registered;
+    nc::panel::undo::FileUndoManager::Shared().AttachToOperation(_operation);
     m_OperationsPool->Enqueue(_operation);
 }
 

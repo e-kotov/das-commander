@@ -88,6 +88,12 @@ BatchRenamingJob::BatchRenamingJob(std::vector<std::string> _src_paths,
 
 BatchRenamingJob::~BatchRenamingJob() = default;
 
+std::vector<BatchRenamingJob::CompletedRename> BatchRenamingJob::CompletedRenames() const
+{
+    const std::lock_guard lock{m_ResultMutex};
+    return m_CompletedRenames;
+}
+
 void BatchRenamingJob::Perform()
 {
     const size_t n = m_Source.size();
@@ -288,7 +294,7 @@ void BatchRenamingJob::Perform()
                 break;
             }
             const size_t c_idx = cycle[step];
-            if( !RenameSingle(m_Source[c_idx], m_Destination[c_idx], m_Destination[c_idx]) ) {
+            if( !RenameSingle(m_Source[c_idx], m_Destination[c_idx], m_Destination[c_idx], false) ) {
                 done[c_idx] = 1;
                 cycle_aborted = true;
                 break;
@@ -301,7 +307,7 @@ void BatchRenamingJob::Perform()
             if( BlockIfPaused(); IsStopped() ) {
                 cycle_aborted = true;
             }
-            else if( RenameSingle(temp_path, m_Destination[pivot], m_Destination[pivot]) ) {
+            else if( RenameSingle(temp_path, m_Destination[pivot], m_Destination[pivot], false) ) {
                 done[pivot] = 1;
             }
             else {
@@ -351,6 +357,12 @@ void BatchRenamingJob::Perform()
             }
             if( IsStopped() )
                 return;
+        }
+
+        if( !cycle_aborted ) {
+            const std::lock_guard lock{m_ResultMutex};
+            for( const size_t index : cycle )
+                m_CompletedRenames.push_back(CompletedRename{m_Source[index], m_Destination[index]});
         }
 
         // Unblock any lollipop tails waiting on items in this cycle.
@@ -454,7 +466,8 @@ std::expected<void, Error> BatchRenamingJob::TryExclusiveOrSameInodeRename(const
 
 bool BatchRenamingJob::RenameSingle(const std::string &_src,
                                     const std::string &_dst,
-                                    const std::string &_error_report_path)
+                                    const std::string &_error_report_path,
+                                    bool _record)
 {
     if( _src == _dst ) {
         Statistics().CommitProcessed(Statistics::SourceType::Items, 1);
@@ -463,8 +476,13 @@ bool BatchRenamingJob::RenameSingle(const std::string &_src,
 
     while( true ) {
         const std::expected<void, Error> rc = TryExclusiveOrSameInodeRename(_src, _dst);
-        if( rc )
+        if( rc ) {
+            if( _record ) {
+                const std::lock_guard lock{m_ResultMutex};
+                m_CompletedRenames.push_back(CompletedRename{_src, _dst});
+            }
             break;
+        }
 
         switch( m_OnRenameError(rc.error(), _error_report_path, *m_VFS) ) {
             case RenameErrorResolution::Skip:

@@ -260,6 +260,12 @@ DQ
                                     <action selector="redo:" target="-1" id="6hD-4z-ZiY"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Undo History…" id="NCU-nd-His">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="onShowUndoHistory:" target="-1" id="NCU-nd-Act"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="Lif-vO-73o"/>
                             <menuItem title="Cut" keyEquivalent="x" id="fSQ-n4-7Mg">
                                 <connections>

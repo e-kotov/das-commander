@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **File-operation Undo/Redo.** Use Edit → Undo History to see local file operations that can be reversed, including copies, moves within one volume, batch renames, Move to Trash and new folders. Undo and Redo stop when a destination is occupied. File copies require recoverable Trash.
+
 - Find Files can use ripgrep’s literal matcher for case-sensitive content searches on local files in builds with the matcher enabled.
 
 - **Navigation sidebar and workspaces.** Show Favorites, Frequent Locations, and Workspaces from View. Reorder the sections and save both panels’ tabs as a named workspace that opens in a new window.

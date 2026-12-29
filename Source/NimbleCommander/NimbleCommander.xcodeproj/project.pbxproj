@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DACA20261229000000000232 /* FileUndo_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000231 /* FileUndo_UT.mm */; };
+		DACA20261229000000000222 /* UndoHistoryWindowController.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000221 /* UndoHistoryWindowController.mm */; };
+		DACA20261229000000000212 /* FileUndoManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000211 /* FileUndoManager.mm */; };
+		DACA20261229000000000202 /* FileUndoCommand.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000201 /* FileUndoCommand.mm */; };
 		DACA20261229000000000162 /* NavigationSidebar.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000161 /* NavigationSidebar.mm */; };
 		DACA20261229000000000142 /* FileCollectorStorage_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000141 /* FileCollectorStorage_UT.mm */; };
 		DACA20261229000000000132 /* FileCollectorShelf.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000131 /* FileCollectorShelf.mm */; };
@@ -969,6 +973,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DACA20261229000000000231 /* FileUndo_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileUndo_UT.mm; path = NimbleCommander/Tests/FileUndo_UT.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000221 /* UndoHistoryWindowController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = UndoHistoryWindowController.mm; path = NimbleCommander/States/FilePanels/Undo/UndoHistoryWindowController.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000211 /* FileUndoManager.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileUndoManager.mm; path = NimbleCommander/States/FilePanels/Undo/FileUndoManager.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000201 /* FileUndoCommand.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileUndoCommand.mm; path = NimbleCommander/States/FilePanels/Undo/FileUndoCommand.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000191 /* UndoHistoryWindowController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = UndoHistoryWindowController.h; path = NimbleCommander/States/FilePanels/Undo/UndoHistoryWindowController.h; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000181 /* FileUndoManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FileUndoManager.h; path = NimbleCommander/States/FilePanels/Undo/FileUndoManager.h; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000171 /* FileUndoCommand.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FileUndoCommand.h; path = NimbleCommander/States/FilePanels/Undo/FileUndoCommand.h; sourceTree = SOURCE_ROOT; };
 		DACA20261229000000000161 /* NavigationSidebar.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NavigationSidebar.mm; path = NimbleCommander/States/FilePanels/Views/NavigationSidebar.mm; sourceTree = SOURCE_ROOT; };
 		DACA20261229000000000151 /* NavigationSidebar.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NavigationSidebar.h; path = NimbleCommander/States/FilePanels/Views/NavigationSidebar.h; sourceTree = SOURCE_ROOT; };
 		DACA20261229000000000141 /* FileCollectorStorage_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileCollectorStorage_UT.mm; path = NimbleCommander/Tests/FileCollectorStorage_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -1812,8 +1823,14 @@
 				CFD6DD231D79181C006B94C2 /* MainWindowFilePanelsStateToolbarDelegate.h */,
 				CFD6DD241D79181C006B94C2 /* MainWindowFilePanelsStateToolbarDelegate.mm */,
 				CFDAC2621DFBF20F0039A104 /* MainWindowFilePanelState.h */,
+				DACA20261229000000000191 /* UndoHistoryWindowController.h */,
+				DACA20261229000000000181 /* FileUndoManager.h */,
+				DACA20261229000000000171 /* FileUndoCommand.h */,
 				DACA20261229000000000101 /* FileCollectorStorage.h */,
 				CFDAC2631DFBF20F0039A104 /* MainWindowFilePanelState.mm */,
+				DACA20261229000000000221 /* UndoHistoryWindowController.mm */,
+				DACA20261229000000000211 /* FileUndoManager.mm */,
+				DACA20261229000000000201 /* FileUndoCommand.mm */,
 				DACA20261229000000000111 /* FileCollectorStorage.cpp */,
 				CFDAC2681DFBF20F0039A104 /* MainWindowFilePanelState+OverlappedTerminalSupport.h */,
 				CFDAC2691DFBF20F0039A104 /* MainWindowFilePanelState+OverlappedTerminalSupport.mm */,
@@ -2042,6 +2059,7 @@
 				DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */,
 				DA5F01D00000000000000004 /* FolderHandler_UT.mm */,
 				DA5F51A00000000000000007 /* SystemIntegration_UT.mm */,
+				DACA20261229000000000231 /* FileUndo_UT.mm */,
 				DACA20261229000000000141 /* FileCollectorStorage_UT.mm */,
 				CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */,
 				CFA120000000000000000013 /* PanelDataPersistency_UT.mm */,
@@ -3526,6 +3544,9 @@
 				CFD2D27D28A05E4A003C18F9 /* Theme.mm in Sources */,
 				CF0A47212BDD882D00833160 /* UserNotificationsCenter.mm in Sources */,
 				CF0A48182BDDA01200833160 /* MainWindowFilePanelState.mm in Sources */,
+				DACA20261229000000000222 /* UndoHistoryWindowController.mm in Sources */,
+				DACA20261229000000000212 /* FileUndoManager.mm in Sources */,
+				DACA20261229000000000202 /* FileUndoCommand.mm in Sources */,
 				DACA20261229000000000112 /* FileCollectorStorage.cpp in Sources */,
 				CF0A482F2BDDA0E300833160 /* Compress.mm in Sources */,
 				CF0A47552BDD8EEB00833160 /* NetworkConnectionIconProvider.mm in Sources */,
@@ -3717,6 +3738,7 @@
 				DA5E7F100000000000000002 /* BuiltInThemes_UT.mm in Sources */,
 				DA5F01D00000000000000005 /* FolderHandler_UT.mm in Sources */,
 				DA5F51A00000000000000008 /* SystemIntegration_UT.mm in Sources */,
+				DACA20261229000000000232 /* FileUndo_UT.mm in Sources */,
 				DACA20261229000000000142 /* FileCollectorStorage_UT.mm in Sources */,
 				CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */,
 				CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */,
