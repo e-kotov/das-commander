@@ -50,6 +50,8 @@ using StateActionsMap = ankerl::unordered_dense::map<SEL, std::unique_ptr<const 
 - (IBAction)OnShowTabs:(id)sender;
 - (IBAction)OnShowVolumesBar:(id)sender;
 - (IBAction)OnShowFileCollector:(id)sender;
+- (IBAction)OnShowNavigationSidebar:(id)sender;
+- (IBAction)OnSaveWorkspace:(id)sender;
 - (IBAction)OnAddToFileCollector:(id)sender;
 - (IBAction)OnFileCopyCommand:(id)sender;
 - (IBAction)OnFileCopyAsCommand:(id)sender;

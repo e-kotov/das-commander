@@ -29,4 +29,13 @@ struct AddToFileCollector final : StateAction {
     void Perform(MainWindowFilePanelState *_target, id _sender) const override;
 };
 
+struct ShowNavigationSidebar final : StateAction {
+    [[nodiscard]] bool ValidateMenuItem(MainWindowFilePanelState *_target, NSMenuItem *_item) const override;
+    void Perform(MainWindowFilePanelState *_target, id _sender) const override;
+};
+
+struct SaveWorkspace final : StateAction {
+    void Perform(MainWindowFilePanelState *_target, id _sender) const override;
+};
+
 } // namespace nc::panel::actions

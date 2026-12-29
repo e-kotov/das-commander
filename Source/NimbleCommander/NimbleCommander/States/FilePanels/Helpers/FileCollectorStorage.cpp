@@ -2,7 +2,10 @@
 #include "FileCollectorStorage.h"
 #include <Base/UUID.h>
 #include <Base/UnorderedUtil.h>
-#include <Config/Json.h>
+#include <Config/RapidJSON.h>
+#include <rapidjson/prettywriter.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 #include <algorithm>
 #include <ankerl/unordered_dense.h>
 #include <atomic>
@@ -22,16 +25,16 @@ namespace {
 
 constexpr int64_t kCurrentSchemaVersion = 1;
 constexpr size_t kPrettyPrintMaxItems = 1000;
-constexpr std::string_view kKeyVersion = "version";
-constexpr std::string_view kKeyActiveId = "active_id";
-constexpr std::string_view kKeyCollections = "collections";
-constexpr std::string_view kKeyId = "id";
-constexpr std::string_view kKeyTitle = "title";
-constexpr std::string_view kKeyItems = "items";
-constexpr std::string_view kKeyPath = "path";
-constexpr std::string_view kKeyIsDir = "is_dir";
-constexpr std::string_view kKeySize = "size";
-constexpr std::string_view kKeyAddedAt = "added_at";
+constexpr const char *kKeyVersion = "version";
+constexpr const char *kKeyActiveId = "active_id";
+constexpr const char *kKeyCollections = "collections";
+constexpr const char *kKeyId = "id";
+constexpr const char *kKeyTitle = "title";
+constexpr const char *kKeyItems = "items";
+constexpr const char *kKeyPath = "path";
+constexpr const char *kKeyIsDir = "is_dir";
+constexpr const char *kKeySize = "size";
+constexpr const char *kKeyAddedAt = "added_at";
 
 using StringSet = ankerl::unordered_dense::set<std::string, nc::UnorderedStringHashEqual, nc::UnorderedStringHashEqual>;
 using StringViewSet =
@@ -154,32 +157,40 @@ std::string SerializeSnapshot(const std::vector<std::shared_ptr<const Collection
     for( const auto &tab : _collections )
         total_items += tab->items.size();
 
-    nc::config::Value root(nc::config::kObjectType);
-    root.AddMember(kKeyVersion, nc::config::Value(kCurrentSchemaVersion));
-    root.AddMember(kKeyActiveId, nc::config::Value(_active_id));
+    using namespace nc::config;
+    Value root(rapidjson::kObjectType);
+    root.AddMember(rapidjson::StringRef(kKeyVersion), Value(kCurrentSchemaVersion), g_CrtAllocator);
+    root.AddMember(rapidjson::StringRef(kKeyActiveId), MakeStandaloneString(_active_id), g_CrtAllocator);
 
-    nc::config::Value cols_val(nc::config::kArrayType);
-    cols_val.Reserve(_collections.size());
+    Value collections(rapidjson::kArrayType);
     for( const auto &tab : _collections ) {
-        nc::config::Value col_obj(nc::config::kObjectType);
-        col_obj.AddMember(kKeyId, nc::config::Value(tab->id));
-        col_obj.AddMember(kKeyTitle, nc::config::Value(tab->title));
+        Value collection(rapidjson::kObjectType);
+        collection.AddMember(rapidjson::StringRef(kKeyId), MakeStandaloneString(tab->id), g_CrtAllocator);
+        collection.AddMember(rapidjson::StringRef(kKeyTitle), MakeStandaloneString(tab->title), g_CrtAllocator);
 
-        nc::config::Value items_val(nc::config::kArrayType);
-        items_val.Reserve(tab->items.size());
+        Value items(rapidjson::kArrayType);
         for( const auto &item : tab->items ) {
-            nc::config::Value item_obj(nc::config::kObjectType);
-            item_obj.AddMember(kKeyPath, nc::config::Value(item.path));
-            item_obj.AddMember(kKeyIsDir, nc::config::Value(item.is_dir));
-            item_obj.AddMember(kKeySize, nc::config::Value(item.size));
-            item_obj.AddMember(kKeyAddedAt, nc::config::Value(item.added_at));
-            items_val.PushBack(std::move(item_obj));
+            Value encoded(rapidjson::kObjectType);
+            encoded.AddMember(rapidjson::StringRef(kKeyPath), MakeStandaloneString(item.path), g_CrtAllocator);
+            encoded.AddMember(rapidjson::StringRef(kKeyIsDir), Value(item.is_dir), g_CrtAllocator);
+            encoded.AddMember(rapidjson::StringRef(kKeySize), Value(item.size), g_CrtAllocator);
+            encoded.AddMember(rapidjson::StringRef(kKeyAddedAt), Value(item.added_at), g_CrtAllocator);
+            items.PushBack(std::move(encoded), g_CrtAllocator);
         }
-        col_obj.AddMember(kKeyItems, std::move(items_val));
-        cols_val.PushBack(std::move(col_obj));
+        collection.AddMember(rapidjson::StringRef(kKeyItems), std::move(items), g_CrtAllocator);
+        collections.PushBack(std::move(collection), g_CrtAllocator);
     }
-    root.AddMember(kKeyCollections, std::move(cols_val));
-    return nc::config::SerializeJSON(root, total_items <= kPrettyPrintMaxItems);
+    root.AddMember(rapidjson::StringRef(kKeyCollections), std::move(collections), g_CrtAllocator);
+    rapidjson::StringBuffer buffer;
+    if( total_items <= kPrettyPrintMaxItems ) {
+        rapidjson::PrettyWriter writer(buffer);
+        root.Accept(writer);
+    }
+    else {
+        rapidjson::Writer writer(buffer);
+        root.Accept(writer);
+    }
+    return {buffer.GetString(), buffer.GetSize()};
 }
 
 } // namespace
@@ -204,7 +215,7 @@ FileCollectorStorage::~FileCollectorStorage()
 
 std::string FileCollectorStorage::NormalizePath(std::string_view _path)
 {
-    if( _path.empty() || _path.front() != '/' )
+    if( _path.empty() || _path.front() != '/' || _path.find('\0') != std::string_view::npos )
         return {};
 
     std::string out;
@@ -1012,28 +1023,28 @@ void FileCollectorStorage::LoadFromDisk()
 
     std::ostringstream oss;
     oss << ifs.rdbuf();
-    const auto parsed = nc::config::ParseJSON(oss.str());
-    if( !parsed || !parsed.value->IsObject() )
+    const auto json = oss.str();
+    nc::config::Document root;
+    root.Parse(json.data(), json.size());
+    if( root.HasParseError() || !root.IsObject() )
         return;
-
-    const auto &root = *parsed.value;
     std::string active_id;
     if( const auto it = root.FindMember(kKeyActiveId); it != root.MemberEnd() && it->value.IsString() )
-        active_id = std::string{it->value.StringView()};
+        active_id = std::string{it->value.GetString(), it->value.GetStringLength()};
 
     CollectionsVec loaded;
     if( const auto cols_it = root.FindMember(kKeyCollections);
         cols_it != root.MemberEnd() && cols_it->value.IsArray() ) {
-        for( const auto &col_val : cols_it->value ) {
+        for( const auto &col_val : cols_it->value.GetArray() ) {
             if( !col_val.IsObject() )
                 continue;
             auto tab = std::make_shared<CollectionTab>();
             if( const auto it = col_val.FindMember(kKeyId); it != col_val.MemberEnd() && it->value.IsString() )
-                tab->id = std::string{it->value.StringView()};
+                tab->id = std::string{it->value.GetString(), it->value.GetStringLength()};
             if( tab->id.empty() )
                 tab->id = MakeUniqueId();
             if( const auto it = col_val.FindMember(kKeyTitle); it != col_val.MemberEnd() && it->value.IsString() )
-                tab->title = TrimTitle(std::string{it->value.StringView()});
+                tab->title = TrimTitle(std::string{it->value.GetString(), it->value.GetStringLength()});
             if( tab->title.empty() )
                 tab->title = m_DefaultTitle;
 
@@ -1042,13 +1053,13 @@ void FileCollectorStorage::LoadFromDisk()
                 items_it != col_val.MemberEnd() && items_it->value.IsArray() ) {
                 tab->items.reserve(items_it->value.Size());
                 seen.reserve(items_it->value.Size());
-                for( const auto &item_val : items_it->value ) {
+                for( const auto &item_val : items_it->value.GetArray() ) {
                     if( !item_val.IsObject() )
                         continue;
                     const auto path_it = item_val.FindMember(kKeyPath);
                     if( path_it == item_val.MemberEnd() || !path_it->value.IsString() )
                         continue;
-                    std::string norm = NormalizePath(path_it->value.StringView());
+                    std::string norm = NormalizePath({path_it->value.GetString(), path_it->value.GetStringLength()});
                     if( norm.empty() || seen.contains(norm) )
                         continue;
 
@@ -1061,10 +1072,10 @@ void FileCollectorStorage::LoadFromDisk()
                         it != item_val.MemberEnd() && it->value.IsBool() )
                         item.is_dir = it->value.GetBool();
                     if( const auto it = item_val.FindMember(kKeySize);
-                        it != item_val.MemberEnd() && it->value.IsNumber() )
+                        it != item_val.MemberEnd() && it->value.IsUint64() )
                         item.size = it->value.GetUint64();
                     if( const auto it = item_val.FindMember(kKeyAddedAt);
-                        it != item_val.MemberEnd() && it->value.IsNumber() )
+                        it != item_val.MemberEnd() && it->value.IsInt64() )
                         item.added_at = it->value.GetInt64();
                     item.status = CollectedItemStatus::Unknown;
                     seen.insert(item.path);

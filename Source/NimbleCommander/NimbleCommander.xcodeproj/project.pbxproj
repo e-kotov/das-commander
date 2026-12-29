@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DACA20261229000000000162 /* NavigationSidebar.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000161 /* NavigationSidebar.mm */; };
 		DACA20261229000000000142 /* FileCollectorStorage_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000141 /* FileCollectorStorage_UT.mm */; };
 		DACA20261229000000000132 /* FileCollectorShelf.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000131 /* FileCollectorShelf.mm */; };
 		DACA20261229000000000112 /* FileCollectorStorage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000111 /* FileCollectorStorage.cpp */; };
@@ -968,6 +969,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DACA20261229000000000161 /* NavigationSidebar.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = NavigationSidebar.mm; path = NimbleCommander/States/FilePanels/Views/NavigationSidebar.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000151 /* NavigationSidebar.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NavigationSidebar.h; path = NimbleCommander/States/FilePanels/Views/NavigationSidebar.h; sourceTree = SOURCE_ROOT; };
 		DACA20261229000000000141 /* FileCollectorStorage_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileCollectorStorage_UT.mm; path = NimbleCommander/Tests/FileCollectorStorage_UT.mm; sourceTree = SOURCE_ROOT; };
 		DACA20261229000000000131 /* FileCollectorShelf.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileCollectorShelf.mm; path = NimbleCommander/States/FilePanels/Views/FileCollectorShelf.mm; sourceTree = SOURCE_ROOT; };
 		DACA20261229000000000121 /* FileCollectorShelf.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FileCollectorShelf.h; path = NimbleCommander/States/FilePanels/Views/FileCollectorShelf.h; sourceTree = SOURCE_ROOT; };
@@ -1894,11 +1897,13 @@
 				CF35C5B32FBA3CF400370B89 /* PanelTabBarThemeProviderImpl.mm */,
 				CFDAC2DC1DFD137F0039A104 /* QuickLookOverlay.h */,
 				DAC0F04B0000000000000E01 /* FileViewerOverlay.h */,
+				DACA20261229000000000151 /* NavigationSidebar.h */,
 				DACA20261229000000000121 /* FileCollectorShelf.h */,
 				DAC0C01B0000000000000001 /* PanelColumnsLayout.h */,
 				DAC0F04B0000000000000E05 /* PanelColumnsView.h */,
 				CFDAC2DD1DFD137F0039A104 /* QuickLookOverlay.mm */,
 				DAC0F04B0000000000000E02 /* FileViewerOverlay.mm */,
+				DACA20261229000000000161 /* NavigationSidebar.mm */,
 				DACA20261229000000000131 /* FileCollectorShelf.mm */,
 				E2756B40D0A343E29055D827 /* FolderBriefInfo.h */,
 				1BD62E15B58A418CADDEBEE6 /* FolderBriefInfo.mm */,
@@ -3544,6 +3549,7 @@
 				CFF835F92DC9504A00CED300 /* PanelGalleryCollectionViewItem.mm in Sources */,
 				CF0A48812BDDA54F00833160 /* QuickLookOverlay.mm in Sources */,
 				DAC0F04B0000000000000E03 /* FileViewerOverlay.mm in Sources */,
+				DACA20261229000000000162 /* NavigationSidebar.mm in Sources */,
 				DACA20261229000000000132 /* FileCollectorShelf.mm in Sources */,
 				D60DFC75059440FAB35A1394 /* FolderBriefInfo.mm in Sources */,
 				BA3CE977236E45528CCD0098 /* FolderBriefInfoView.mm in Sources */,

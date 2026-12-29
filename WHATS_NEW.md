@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Navigation sidebar and workspaces.** Show Favorites, Frequent Locations, and Workspaces from View. Reorder the sections and save both panels’ tabs as a named workspace that opens in a new window.
+
 - **File Collector.** Save references to local and mounted files in named tabs in the opposite panel. Add the current selection with Shift+Cmd+K or drop files into the shelf. Reveal the shelf with Shift+Cmd+B.
 
 - **Volumes bar.** Use View → Show Volumes Bar for one-click access to mounted volumes above each file panel.

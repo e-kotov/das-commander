@@ -65,4 +65,20 @@ void AddToFileCollector::Perform(MainWindowFilePanelState *_target, id /*_sender
     [_target addSelectionToFileCollector];
 }
 
+bool ShowNavigationSidebar::ValidateMenuItem(MainWindowFilePanelState *_target, NSMenuItem *_item) const
+{
+    _item.title = [_target isNavigationSidebarVisible] ? @"Hide Navigation Sidebar" : @"Show Navigation Sidebar";
+    return Predicate(_target);
+}
+
+void ShowNavigationSidebar::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    [_target toggleNavigationSidebar];
+}
+
+void SaveWorkspace::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    [_target saveWorkspaceFromMenu];
+}
+
 } // namespace nc::panel::actions

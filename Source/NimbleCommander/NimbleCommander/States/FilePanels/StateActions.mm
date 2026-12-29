@@ -44,6 +44,8 @@ StateActionsMap BuildStateActionsMap(nc::config::Config &_global_config,
     add(@selector(OnShowTabs:), new ShowTabs);
     add(@selector(OnShowVolumesBar:), new ShowVolumesBar);
     add(@selector(OnShowFileCollector:), new ShowFileCollector);
+    add(@selector(OnShowNavigationSidebar:), new ShowNavigationSidebar);
+    add(@selector(OnSaveWorkspace:), new SaveWorkspace);
     add(@selector(OnAddToFileCollector:), new AddToFileCollector);
     add(@selector(OnShowTerminal:), new ShowTerminal);
     add(@selector(OnShowCommandLine:), new ShowCommandLine);

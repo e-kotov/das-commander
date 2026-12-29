@@ -16,6 +16,7 @@
 #include <NimbleCommander/States/MainWindowController.h>
 #include "MainWindowFilePanelState.h"
 #include "Views/FileCollectorShelf.h"
+#include "Views/NavigationSidebar.h"
 #include "../WindowRestorationPolicy.h"
 #include "PanelController.h"
 #include "PanelController+DataAccess.h"
@@ -287,6 +288,8 @@ static NSString *TitleForData(const data::Model *_data);
     m_SplitView.leftTabbedHolder.tabBar.delegate = self;
     m_SplitView.rightTabbedHolder.tabBar.delegate = self;
     [self addSubview:m_SplitView];
+    m_PanelsLeading = [m_SplitView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor];
+    m_PanelsLeading.active = YES;
 
     m_SeparatorLine = [[ColoredSeparatorLine alloc] initWithFrame:NSRect()];
     m_SeparatorLine.translatesAutoresizingMaskIntoConstraints = NO;
@@ -302,7 +305,7 @@ static NSString *TitleForData(const data::Model *_data);
 
     auto views = NSDictionaryOfVariableBindings(m_SeparatorLine, m_SplitView);
     auto contraints = {@"V:|-(==0@250)-[m_SeparatorLine(==1)]-(==0)-[m_SplitView(>=150@500)]",
-                       @"|-(0)-[m_SplitView]-(0)-|",
+                       @"[m_SplitView]-(0)-|",
                        @"|-(==0)-[m_SeparatorLine]-(==0)-|"};
     for( auto vis_fmt : contraints )
         [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:vis_fmt
@@ -802,6 +805,7 @@ static const std::string &SessionTag()
     if( _panel.isUniform ) {
         if( m_FavoriteLocationsStorage )
             m_FavoriteLocationsStorage->ReportLocationVisit(*_panel.vfs, _panel.currentDirectoryPath);
+        [m_NavigationSidebar reloadLocations];
     }
 }
 
@@ -899,6 +903,40 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     const auto overlay = nc::objc_cast<NCFileViewerOverlay>([self isLeftController:_panel] ? m_SplitView.rightOverlay
                                                                                            : m_SplitView.leftOverlay);
     return overlay.sourcePanel == _panel ? overlay : nil;
+}
+
+- (bool)isNavigationSidebarVisible
+{
+    return m_NavigationSidebar != nil;
+}
+
+- (void)toggleNavigationSidebar
+{
+    m_PanelsLeading.active = NO;
+    if( m_NavigationSidebar ) {
+        [m_NavigationSidebar removeFromSuperview];
+        m_NavigationSidebar = nil;
+        m_PanelsLeading = [m_SplitView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor];
+    }
+    else {
+        m_NavigationSidebar = [[NCNavigationSidebar alloc] initWithOwner:self];
+        [self addSubview:m_NavigationSidebar];
+        [NSLayoutConstraint activateConstraints:@[
+            [m_NavigationSidebar.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [m_NavigationSidebar.topAnchor constraintEqualToAnchor:m_SplitView.topAnchor],
+            [m_NavigationSidebar.bottomAnchor constraintEqualToAnchor:m_SplitView.bottomAnchor],
+            [m_NavigationSidebar.widthAnchor constraintEqualToConstant:206.]
+        ]];
+        m_PanelsLeading = [m_SplitView.leadingAnchor constraintEqualToAnchor:m_NavigationSidebar.trailingAnchor];
+    }
+    m_PanelsLeading.active = YES;
+}
+
+- (void)saveWorkspaceFromMenu
+{
+    if( !m_NavigationSidebar )
+        [self toggleNavigationSidebar];
+    [m_NavigationSidebar saveWorkspace:nil];
 }
 
 - (NCFileCollectorShelf *)visibleFileCollector

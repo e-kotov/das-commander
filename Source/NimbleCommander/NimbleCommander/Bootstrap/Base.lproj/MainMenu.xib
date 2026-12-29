@@ -597,6 +597,12 @@ DQ
                                     <action selector="OnShowVolumesBar:" target="-1" id="vB2-sH-v0l"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show Navigation Sidebar" tag="13189" id="ns1-show">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnShowNavigationSidebar:" target="-1" id="ns1-show-action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Show File Collector" tag="13188" id="fc1-show">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
@@ -821,6 +827,12 @@ DQ
                                 </menu>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="wKr-Tq-RoM"/>
+                            <menuItem title="Save Workspace…" tag="14322" id="ns1-save">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnSaveWorkspace:" target="-1" id="ns1-save-action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Go To Folder..." tag="14110" keyEquivalent="G" id="r9P-3y-Fqa">
                                 <connections>
                                     <action selector="OnGoToFolder:" target="-1" id="O9K-29-SEO"/>

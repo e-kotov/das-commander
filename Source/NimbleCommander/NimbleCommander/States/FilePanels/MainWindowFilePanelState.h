@@ -36,6 +36,7 @@ class Model;
 @class NCPanelQLPanelAdaptor;
 @class NCCommandPopover;
 @class NCCommandLineBar;
+@class NCNavigationSidebar;
 
 struct MainWindowFilePanelState_OverlappedTerminalSupport;
 
@@ -52,6 +53,8 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
     AttachedResponder *m_AttachedResponder;
 
     FilePanelMainSplitView *m_SplitView;
+    NCNavigationSidebar *m_NavigationSidebar;
+    NSLayoutConstraint *m_PanelsLeading;
     NSLayoutConstraint *m_MainSplitViewBottomConstraint;
 
     std::unique_ptr<MainWindowFilePanelState_OverlappedTerminalSupport> m_OverlappedTerminal;
@@ -117,6 +120,10 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  * result may contain duplicates
  */
 @property(nonatomic, readonly) std::vector<std::tuple<std::string, VFSHostPtr>> filePanelsCurrentPaths;
+
+- (bool)isNavigationSidebarVisible;
+- (void)toggleNavigationSidebar;
+- (void)saveWorkspaceFromMenu;
 
 - (bool)isFileCollectorVisible;
 - (void)toggleFileCollector;
