@@ -89,6 +89,11 @@ jobs:
           fetch-depth: 0 # CFBundleVersion uses the full commit count
           persist-credentials: false
 
+      - name: Prepare the pinned ripgrep literal matcher
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/das-ripgrep-target
+        run: 3rd_Party/nc-ripgrep/bootstrap.sh
+
       - name: Tag a test build locally
         if: steps.meta.outputs.checkout_ref != steps.meta.outputs.tag
         env:
@@ -156,7 +161,7 @@ jobs:
           set -euo pipefail
           dist="$RUNNER_TEMP/dist"
           mkdir -p "$dist"
-          (cd "$dist" && "$GITHUB_WORKSPACE/Scripts/build_release.sh")
+          (cd "$dist" && DAS_ENABLE_RIPGREP=1 "$GITHUB_WORKSPACE/Scripts/build_release.sh")
 
           app="$GITHUB_WORKSPACE/Scripts/build_release.tmp/built/Das Commander.app"
           req="=identifier \"pro.ekotov.dascommander\" and anchor apple generic and certificate leaf[subject.OU] = \"${TEAM_ID}\" and certificate leaf[field.1.2.840.113635.100.6.1.12] exists"

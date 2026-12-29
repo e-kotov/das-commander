@@ -1,0 +1,12 @@
+[package]
+name = "nc-ripgrep"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[lib]
+name = "nc_ripgrep"
+crate-type = ["staticlib"]
+
+[dependencies]
+memchr = "=2.8.4"

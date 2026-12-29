@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Find Files can use ripgrep’s literal matcher for case-sensitive content searches on local files in builds with the matcher enabled.
+
 - **Navigation sidebar and workspaces.** Show Favorites, Frequent Locations, and Workspaces from View. Reorder the sections and save both panels’ tabs as a named workspace that opens in a new window.
 
 - **File Collector.** Save references to local and mounted files in named tabs in the opposite panel. Add the current selection with Shift+Cmd+K or drop files into the shelf. Reveal the shelf with Shift+Cmd+B.
