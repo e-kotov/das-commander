@@ -113,6 +113,19 @@ SHELL=/bin/zsh RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
 
 See [Tracking upstream](UpstreamSync.md) for running the guards alongside those tests.
 
+### Archive Contents regressions
+
+- `VFSUT`: **Inspects large XAR metadata without rereading validated bytes** uses the same ordinary
+  archive with sequential and seekable files. On seekable input, the header and table of contents
+  must be read from the file once; parsing must use the bytes already validated. The 7-Zip and
+  standalone compression alias cases are compatibility checks.
+- `ViewerUT`: **Concurrent refresh and mode changes keep real bytes and the latest mode** gates
+  the background file open and waits for its main-thread completion. It checks that switching to
+  Hex does not discard newly refreshed bytes, a newer refresh still fulfills a pending Hex choice,
+  and Archive placeholders never replace the real bytes in Hex.
+
+Both suites run in the hosted Debug check.
+
 ## Tool versions
 
 `XC_VERSION` and `LLVM_VERSION` live in the workflow's `env` block; the LLVM version is pinned on

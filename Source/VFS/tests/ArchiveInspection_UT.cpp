@@ -20,6 +20,7 @@
 #include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 #include <zlib.h>
 
@@ -38,7 +39,8 @@ struct ArchiveSpecEntry {
 
 static std::vector<uint8_t> BuildArchiveBytes(const std::vector<ArchiveSpecEntry> &_entries,
                                               const bool _as_tar_gz = false,
-                                              const bool _encrypt_zip = false)
+                                              const bool _encrypt_zip = false,
+                                              const int _format = ARCHIVE_FORMAT_ZIP)
 {
     std::vector<uint8_t> output;
     struct archive *arc = archive_write_new();
@@ -50,7 +52,7 @@ static std::vector<uint8_t> BuildArchiveBytes(const std::vector<ArchiveSpecEntry
         archive_write_set_bytes_in_last_block(arc, 1);
     }
     else {
-        REQUIRE(archive_write_set_format_zip(arc) == ARCHIVE_OK);
+        REQUIRE(archive_write_set_format(arc, _format) == ARCHIVE_OK);
         if( _encrypt_zip ) {
             REQUIRE(archive_write_set_options(arc, "zip:encryption=zipcrypt") == ARCHIVE_OK);
             REQUIRE(archive_write_set_passphrase(arc, "secret") == ARCHIVE_OK);
@@ -95,12 +97,12 @@ static std::vector<uint8_t> BuildArchiveBytes(const std::vector<ArchiveSpecEntry
     return output;
 }
 
-static std::vector<uint8_t> BuildRawGzipBytes(const std::string_view _payload)
+static std::vector<uint8_t> BuildRawCompressedBytes(const std::string_view _payload, const int _filter)
 {
     std::vector<uint8_t> output;
     struct archive *arc = archive_write_new();
     REQUIRE(arc != nullptr);
-    REQUIRE(archive_write_add_filter_gzip(arc) == ARCHIVE_OK);
+    REQUIRE(archive_write_add_filter(arc, _filter) == ARCHIVE_OK);
     REQUIRE(archive_write_set_format_raw(arc) == ARCHIVE_OK);
     archive_write_set_bytes_in_last_block(arc, 1);
 
@@ -124,12 +126,42 @@ static std::vector<uint8_t> BuildRawGzipBytes(const std::string_view _payload)
     return output;
 }
 
+static std::vector<uint8_t> BuildRawGzipBytes(const std::string_view _payload)
+{
+    return BuildRawCompressedBytes(_payload, ARCHIVE_FILTER_GZIP);
+}
+
 static std::shared_ptr<GenericMemReadOnlyFile> MakeMemFile(const char *_path, const std::vector<uint8_t> &_bytes)
 {
     auto file = std::make_shared<GenericMemReadOnlyFile>(_path, VFSHost::DummyHost(), _bytes.data(), _bytes.size());
     REQUIRE(file->Open(VFSFlags::OF_Read));
     return file;
 }
+
+class CountingMetadataFile final : public GenericMemReadOnlyFile
+{
+public:
+    CountingMetadataFile(const char *_path, const std::vector<uint8_t> &_bytes, const uint64_t _metadata_end)
+        : GenericMemReadOnlyFile(_path, VFSHost::DummyHost(), _bytes.data(), _bytes.size()),
+          m_MetadataEnd(_metadata_end)
+    {
+    }
+
+    std::expected<size_t, nc::Error> Read(void *_buf, const size_t _size) override
+    {
+        const auto start = Pos();
+        const auto got = GenericMemReadOnlyFile::Read(_buf, _size);
+        if( start && *start < m_MetadataEnd && got )
+            m_MetadataBytesRead += std::min<uint64_t>(*got, m_MetadataEnd - *start);
+        return got;
+    }
+
+    [[nodiscard]] uint64_t MetadataBytesRead() const noexcept { return m_MetadataBytesRead; }
+
+private:
+    uint64_t m_MetadataEnd;
+    uint64_t m_MetadataBytesRead = 0;
+};
 
 class FakeRemoteHost final : public nc::vfs::Host
 {
@@ -793,7 +825,7 @@ TEST_CASE(PREFIX "Rejects XAR and 7-Zip archives whose compressed headers exceed
     }
 }
 
-TEST_CASE(PREFIX "Inspects valid sequential XAR with compressed TOC larger than 64 KiB replay window")
+TEST_CASE(PREFIX "Inspects large XAR metadata without rereading validated bytes")
 {
     std::vector<uint8_t> xar_bytes;
     struct archive *arc = archive_write_new();
@@ -848,13 +880,53 @@ TEST_CASE(PREFIX "Inspects valid sequential XAR with compressed TOC larger than 
         toc_comp = (toc_comp << 8U) | static_cast<uint64_t>(xar_bytes[8 + i]);
     REQUIRE(toc_comp > 65536ULL);
 
-    const auto seq_file = std::make_shared<SequentialMemFile>("/test/large_toc.xar", VFSHost::DummyHost(), xar_bytes);
-    REQUIRE(seq_file->Open(VFSFlags::OF_Read, nullptr));
+    constexpr auto path = "/test/large_toc.xar";
+    const auto check_listing = [&](const VFSFilePtr &_file) {
+        REQUIRE(_file->Open(VFSFlags::OF_Read, nullptr));
+        const auto res = InspectArchiveFile(_file, path);
+        CHECK(res.status == ArchiveInspectionStatus::Ok);
+        CHECK(res.format_name == "XAR");
+        CHECK(res.entries.size() == kEntryCount);
+    };
+    SECTION("Sequential stream")
+    {
+        check_listing(std::make_shared<SequentialMemFile>(path, VFSHost::DummyHost(), xar_bytes));
+    }
+    SECTION("Seekable stream")
+    {
+        const uint64_t header_size = (static_cast<uint64_t>(xar_bytes[4]) << 8U) | xar_bytes[5];
+        const uint64_t toc_end = header_size + toc_comp;
+        const auto file = std::make_shared<CountingMetadataFile>(path, xar_bytes, toc_end);
+        check_listing(file);
+        CHECK(file->MetadataBytesRead() == toc_end);
+    }
+}
 
-    const auto res = InspectArchiveFile(seq_file, "/test/large_toc.xar");
-    CHECK(res.status == ArchiveInspectionStatus::Ok);
-    CHECK(res.format_name == "XAR");
-    CHECK(res.entries.size() == kEntryCount);
+TEST_CASE(PREFIX "Inspects valid 7-Zip with multiple files")
+{
+    constexpr auto path = "/test/valid.7z";
+    const auto entries =
+        std::vector<ArchiveSpecEntry>{{.path = "a.txt", .content = "apple"}, {.path = "b.txt", .content = "banana"}};
+    const auto bytes = BuildArchiveBytes(entries, false, false, ARCHIVE_FORMAT_7ZIP);
+    const auto result = InspectArchiveFile(MakeMemFile(path, bytes), path);
+    INFO(result.error_detail);
+    REQUIRE(result.status == ArchiveInspectionStatus::Ok);
+    REQUIRE(result.entries.size() == entries.size());
+    for( size_t i = 0; i < entries.size(); ++i )
+        CHECK(result.entries[i].path == entries[i].path);
+}
+
+TEST_CASE(PREFIX "Lists standalone gzip and bzip2 aliases as single files")
+{
+    for( const auto &[path, filter] : {std::pair{"/test/report.txt.GZIP", ARCHIVE_FILTER_GZIP},
+                                       std::pair{"/test/report.txt.bzip2", ARCHIVE_FILTER_BZIP2}} ) {
+        CAPTURE(path);
+        const auto bytes = BuildRawCompressedBytes("Hello, archive viewer!", filter);
+        const auto result = InspectArchiveFile(MakeMemFile(path, bytes), path);
+        REQUIRE(result.status == ArchiveInspectionStatus::Ok);
+        REQUIRE(result.entries.size() == 1);
+        CHECK(result.entries.front().path == "report.txt");
+    }
 }
 
 TEST_CASE(PREFIX "Decodes concatenated GZIP and BZIP2 streams across 1-byte short reads")
