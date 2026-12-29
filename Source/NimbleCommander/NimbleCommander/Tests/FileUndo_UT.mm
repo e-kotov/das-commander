@@ -217,6 +217,38 @@ TEST_CASE("FileUndo only accepts the versions presented for move confirmation")
     CHECK(env.ReadFile(b) == "second edit while confirmation was open");
 }
 
+TEST_CASE("FileUndo reports an inconsistent move when its result cannot be identified")
+{
+    UndoTestEnv env("move_result_replaced");
+    const auto original = env.root / "original.txt";
+    const auto moved = env.root / "moved.txt";
+    const auto saved = env.root / "saved.txt";
+    env.WriteFile(moved, "expected");
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    MoveOrRenameUndoCommand::Entry entry;
+    entry.src_host = host;
+    entry.src_path = original.string();
+    entry.dst_host = host;
+    entry.dst_path = moved.string();
+    entry.dst_snapshot = FileSnapshot::Capture(*host, moved.string());
+    MoveOrRenameUndoCommand command(UndoActionKind::Move, {entry});
+    bool replaced = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( !replaced && _path == original.native() && std::filesystem::exists(original) ) {
+            std::filesystem::rename(original, saved);
+            env.WriteFile(original, "replacement");
+            replaced = true;
+        }
+    };
+
+    const auto result = command.ExecuteUndo(false);
+    CHECK_FALSE(result.success);
+    CHECK(result.inconsistent);
+    CHECK(replaced);
+    CHECK(env.ReadFile(saved) == "expected");
+    CHECK(env.ReadFile(original) == "replacement");
+}
+
 TEST_CASE("FileUndo does not register a copy replaced before its operation finishes")
 {
     UndoTestEnv env("copy_replaced_before_completion");
@@ -403,6 +435,29 @@ TEST_CASE("FileUndo Copy and Duplicate undo/redo")
     CHECK(redo_res.success);
     CHECK(std::filesystem::exists(dup));
     CHECK(env.ReadFile(dup) == "copy payload");
+}
+
+TEST_CASE("FileUndo excludes directory copies whose creation identity cannot be verified")
+{
+    UndoTestEnv env("directory_copy_not_undoable");
+    const auto source = env.root / "source";
+    const auto destination = env.root / "destination";
+    env.WriteFile(source / "item.txt", "payload");
+    const auto listing = env.host->FetchSingleItemListing(source.string(), 0);
+    REQUIRE(listing.has_value());
+
+    nc::ops::CopyingOptions opts;
+    opts.docopy = true;
+    auto op = std::make_shared<nc::ops::Copying>(
+        std::vector<VFSListingItem>{(*listing)->Item(0)}, destination.string(), env.host, opts);
+    FileUndoManager mgr(30);
+    mgr.AttachToOperation(op);
+    op->Start();
+    op->Wait();
+
+    REQUIRE(op->State() == nc::ops::OperationState::Completed);
+    CHECK(env.ReadFile(destination / "item.txt") == "payload");
+    CHECK_FALSE(mgr.CanUndo());
 }
 
 TEST_CASE("FileUndo BatchRename handles multi-file and cyclic renames")
@@ -845,6 +900,7 @@ public:
     MockCaseSensitiveHost() : VFSHost("", nullptr, "mock_cs") {}
 
     bool IsWritable() const override { return true; }
+    bool same_inode = false;
     bool rename_called = false;
 
     std::expected<VFSStat, Error> Stat(std::string_view _path, unsigned long, const VFSCancelChecker & = {}) override
@@ -859,7 +915,7 @@ public:
             return st;
         }
         if( _path == "/dir/foo.txt" ) {
-            st.inode = 200; // distinct file on case-sensitive FS
+            st.inode = same_inode ? 100 : 200;
             return st;
         }
         return std::unexpected(nc::Error{nc::Error::POSIX, ENOENT});
@@ -986,6 +1042,13 @@ TEST_CASE("FileUndo rolls back recoverable copies when a later Trash result has 
 TEST_CASE("FileUndo never overwrites distinct case-only sibling on case-sensitive filesystems")
 {
     auto host = std::make_shared<MockCaseSensitiveHost>();
+    SECTION("Distinct files")
+    {
+    }
+    SECTION("Hard links to the same file")
+    {
+        host->same_inode = true;
+    }
     MoveOrRenameUndoCommand::Entry entry;
     entry.src_host = host;
     entry.src_path = "/dir/foo.txt";

@@ -128,7 +128,7 @@ bool IsSameEntry(VFSHost &_host, const std::string &_a, const std::string &_b)
 {
     if( _a == _b )
         return true;
-    if( !LowercaseEqual(_a, _b) )
+    if( !LowercaseEqual(_a, _b) || _host.IsCaseSensitiveAtPath(ParentDirFromPath(_b)) )
         return false;
     const auto st_a = _host.Stat(_a, VFSFlags::F_NoFollow);
     const auto st_b = _host.Stat(_b, VFSFlags::F_NoFollow);
@@ -189,7 +189,7 @@ struct MoveStep {
 };
 
 // Keep each move atomic. A cross-volume copy followed by deletion cannot provide this guarantee.
-std::expected<void, std::string> MoveItemNoReplace(const MoveStep &_step, bool _allow_modified)
+std::expected<void, std::string> MoveItemNoReplace(const MoveStep &_step, bool _allow_modified, bool &_inconsistent)
 {
     if( !_step.from_host || _step.from_host != _step.to_host )
         return std::unexpected(LocalizedString(@"Undo requires the original filesystem"));
@@ -198,6 +198,10 @@ std::expected<void, std::string> MoveItemNoReplace(const MoveStep &_step, bool _
     const auto rc = RenameNoReplace(*_step.from_host, _step.from, _step.to);
     if( !rc )
         return std::unexpected(rc.error().message);
+    if( !_step.snapshot.Matches(*_step.to_host, _step.to, true) ) {
+        _inconsistent = true;
+        return std::unexpected(LocalizedString(@"The moved item could not be verified"));
+    }
     return {};
 }
 
@@ -207,13 +211,13 @@ UndoExecutionResult RunMovePlan(const std::vector<MoveStep> &_plan)
 {
     UndoExecutionResult res;
     for( size_t i = 0; i < _plan.size(); ++i ) {
-        const auto rc = MoveItemNoReplace(_plan[i], false);
+        const auto rc = MoveItemNoReplace(_plan[i], false, res.inconsistent);
         if( rc )
             continue;
         res.error_message = rc.error();
         for( size_t j = i; j-- > 0; ) {
             const auto &s = _plan[j];
-            if( !MoveItemNoReplace(MoveStep{s.to_host, s.to, s.from_host, s.from, s.snapshot}, true) )
+            if( !MoveItemNoReplace(MoveStep{s.to_host, s.to, s.from_host, s.from, s.snapshot}, true, res.inconsistent) )
                 res.inconsistent = true;
         }
         return res;

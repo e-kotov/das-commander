@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <fmt/format.h>
 #include <iostream>
 #include <ranges>
@@ -30,6 +31,31 @@
 namespace nc::ops {
 
 namespace copying {
+
+static bool CloneToNewFileWithSnapshot(int _source, const std::string &_destination, VFSStat &_snapshot)
+{
+    // Keep the new inode unreachable through the destination name until its identity has been recorded.
+    const std::filesystem::path destination(_destination);
+    auto stage_path = (destination.parent_path() / ".nc-copy.XXXXXX").native();
+    if( ::mkdtemp(stage_path.data()) == nullptr )
+        return false;
+    const auto remove_stage = at_scope_end([&] { ::rmdir(stage_path.c_str()); });
+    const int stage = ::open(stage_path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if( stage < 0 )
+        return false;
+    const auto close_stage = at_scope_end([&] { ::close(stage); });
+    constexpr char cloned_name[] = "file";
+    if( ::fclonefileat(_source, stage, cloned_name, CLONE_ACL) != 0 )
+        return false;
+    auto remove_clone = at_scope_end([&] { ::unlinkat(stage, cloned_name, 0); });
+    struct stat created{};
+    if( ::fstatat(stage, cloned_name, &created, AT_SYMLINK_NOFOLLOW) != 0 ||
+        ::renameatx_np(stage, cloned_name, AT_FDCWD, _destination.c_str(), RENAME_EXCL) != 0 )
+        return false;
+    remove_clone.disengage();
+    VFSStat::FromSysStat(created, _snapshot);
+    return true;
+}
 
 // A permission of a newly created directory - 0755
 static constexpr mode_t g_NewDirectoryMode = S_IRUSR | S_IXUSR | S_IWUSR | // User:  r, x, w
@@ -392,7 +418,10 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
                                                          destination_path,
                                                          data_feedback,
                                                          nonexistent_dst_req_handler,
-                                                         is_top_level ? &created_file_stat : nullptr);
+                                                         is_top_level && m_DestinationNativeFSInfo &&
+                                                                 m_DestinationNativeFSInfo->mount_flags.local
+                                                             ? &created_file_stat
+                                                             : nullptr);
             }
             else {
                 if( is_same_native_volume() ) { // rename
@@ -496,13 +525,8 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
             initial_destination->meaning.inode && original_move_source.dev == initial_destination->dev &&
             original_move_source.inode == initial_destination->inode;
         const bool was_overwritten = initial_destination && destination_path == initial_dst_path && !case_only_rename;
-        VFSStat destination_stat = original_move_source;
-        if( m_Options.docopy && source_host.IsNativeFS() && m_IsDestinationHostNative ) {
-            destination_stat =
-                S_ISREG(source_mode)
-                    ? created_file_stat
-                    : m_DestinationHost->Stat(destination_path, VFSFlags::F_NoFollow).value_or(VFSStat{});
-        }
+        // Recursive copies and symlinks do not carry a verified creation identity.
+        const auto destination_stat = m_Options.docopy ? created_file_stat : original_move_source;
         CompletedEntry entry{
             .source_host = source_host.shared_from_this(),
             .source_path = source_path,
@@ -993,19 +1017,15 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
     // Single-syscall APFS clone fast path before opening source_fd: when copying (not moving) a
     // local non-dataless regular file to a nonexistent destination on the same APFS volume with
     // full metadata preservation, clonefileat() avoids open/fstat/fcntl/close overhead completely.
-    if( m_Options.docopy && m_Options.verification == CopyingOptions::ChecksumVerification::Never &&
-        m_Options.copy_xattrs && m_Options.copy_file_times && m_Options.copy_unix_flags && m_Options.copy_unix_owners &&
-        !io.isrouted() && m_DestinationNativeFSInfo && m_DestinationNativeFSInfo->mount_flags.local ) {
+    if( !_created_file_stat && m_Options.docopy &&
+        m_Options.verification == CopyingOptions::ChecksumVerification::Never && m_Options.copy_xattrs &&
+        m_Options.copy_file_times && m_Options.copy_unix_flags && m_Options.copy_unix_owners && !io.isrouted() &&
+        m_DestinationNativeFSInfo && m_DestinationNativeFSInfo->mount_flags.local ) {
         struct stat quick_src_st{};
         if( ::lstat(_src_path.c_str(), &quick_src_st) == 0 && S_ISREG(quick_src_st.st_mode) &&
             (quick_src_st.st_flags & (SF_DATALESS | UF_IMMUTABLE | SF_IMMUTABLE)) == 0 &&
             (quick_src_st.st_mode & (S_ISUID | S_ISGID)) == 0 &&
             ::clonefileat(AT_FDCWD, _src_path.c_str(), AT_FDCWD, _dst_path.c_str(), CLONE_NOFOLLOW | CLONE_ACL) == 0 ) {
-            if( _created_file_stat ) {
-                struct stat cloned{};
-                if( ::lstat(_dst_path.c_str(), &cloned) == 0 )
-                    VFSStat::FromSysStat(cloned, *_created_file_stat);
-            }
             Statistics().CommitProcessed(Statistics::SourceType::Bytes,
                                          static_cast<uint64_t>(std::max<int64_t>(quick_src_st.st_size, 0)));
             return StepResult::Ok;
@@ -1215,13 +1235,11 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
         !io.isrouted() && src_fs_info_holder == m_DestinationNativeFSInfo && !was_dataless &&
         (src_stat_buffer.st_flags & (SF_DATALESS | UF_IMMUTABLE | SF_IMMUTABLE)) == 0 &&
         (src_stat_buffer.st_mode & (S_ISUID | S_ISGID)) == 0 ) {
-        if( fclonefileat(source_fd, AT_FDCWD, write_target_path.c_str(), CLONE_ACL) == 0 ) {
+        const bool cloned = _created_file_stat && !is_staged_overwrite
+                                ? copying::CloneToNewFileWithSnapshot(source_fd, _dst_path, *_created_file_stat)
+                                : fclonefileat(source_fd, AT_FDCWD, write_target_path.c_str(), CLONE_ACL) == 0;
+        if( cloned ) {
             if( !is_staged_overwrite || io.rename(write_target_path.c_str(), _dst_path.c_str()) == 0 ) {
-                if( _created_file_stat && !is_staged_overwrite ) {
-                    struct stat cloned{};
-                    if( ::lstat(_dst_path.c_str(), &cloned) == 0 )
-                        VFSStat::FromSysStat(cloned, *_created_file_stat);
-                }
                 Statistics().CommitProcessed(Statistics::SourceType::Bytes,
                                              static_cast<uint64_t>(src_stat_buffer.st_size));
                 return StepResult::Ok;

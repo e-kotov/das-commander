@@ -8,6 +8,7 @@
 #include <Operations/DirectoryCreation.h>
 #include <Utility/StringExtras.h>
 #include <algorithm>
+#include <unistd.h>
 
 namespace nc::panel::undo {
 
@@ -24,6 +25,11 @@ std::string ParentDirectory(const std::string &_path)
     if( slash == std::string::npos )
         return {};
     return trimmed.substr(0, slash + 1);
+}
+
+bool CanRenameWithoutHelper(const std::string &_from_parent, const std::string &_to_parent)
+{
+    return ::access(_from_parent.c_str(), W_OK | X_OK) == 0 && ::access(_to_parent.c_str(), W_OK | X_OK) == 0;
 }
 
 std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr<nc::ops::Operation> &_op,
@@ -72,8 +78,12 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
                 if( !c.source_host || !c.source_host->IsNativeFS() || !c.destination_host ||
                     !c.destination_host->IsNativeFS() || c.was_overwritten )
                     return nullptr;
-                const auto source_parent = c.source_host->Stat(ParentDirectory(c.source_path), 0);
-                const auto destination_parent = c.destination_host->Stat(ParentDirectory(c.destination_path), 0);
+                const auto source_parent_path = ParentDirectory(c.source_path);
+                const auto destination_parent_path = ParentDirectory(c.destination_path);
+                if( !CanRenameWithoutHelper(source_parent_path, destination_parent_path) )
+                    return nullptr;
+                const auto source_parent = c.source_host->Stat(source_parent_path, 0);
+                const auto destination_parent = c.destination_host->Stat(destination_parent_path, 0);
                 if( !source_parent || !destination_parent || !source_parent->meaning.dev ||
                     !destination_parent->meaning.dev || source_parent->dev != destination_parent->dev )
                     return nullptr;
@@ -104,7 +114,9 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
             e.orig_path = t.orig_path;
             e.trashed_path = t.trashed_path;
             e.snapshot = FileSnapshot::FromStat(t.original_stat);
-            if( !e.host || !e.host->IsNativeFS() || !e.snapshot.Matches(*e.host, e.trashed_path) )
+            if( !e.host || !e.host->IsNativeFS() ||
+                !CanRenameWithoutHelper(ParentDirectory(e.orig_path), ParentDirectory(e.trashed_path)) ||
+                !e.snapshot.Matches(*e.host, e.trashed_path) )
                 return nullptr;
             entries.push_back(std::move(e));
         }
@@ -119,6 +131,8 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
         std::vector<MoveOrRenameUndoCommand::Entry> entries;
         entries.reserve(completed.size());
         for( const auto &r : completed ) {
+            if( !CanRenameWithoutHelper(ParentDirectory(r.src_path), ParentDirectory(r.dst_path)) )
+                return nullptr;
             MoveOrRenameUndoCommand::Entry e;
             e.src_host = host;
             e.src_path = r.src_path;
