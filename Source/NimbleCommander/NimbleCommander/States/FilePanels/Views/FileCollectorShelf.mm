@@ -54,6 +54,9 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     NSTextField *m_Status;
 }
 
+@synthesize closeShelf;
+@synthesize openDirectory;
+
 - (instancetype)initWithFrame:(NSRect)_frame
 {
     self = [super initWithFrame:_frame];
