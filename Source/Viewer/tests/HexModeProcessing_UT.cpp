@@ -1,4 +1,5 @@
 // Copyright (C) 2019-2025 Michael Kazakov. Subject to GNU General Public License version 3.
+#include "../source/NativeViewerReadAhead.h"
 #include "Tests.h"
 #include "TextModeWorkingSet.h"
 #include "HexModeProcessing.h"
@@ -447,3 +448,22 @@ static bool Equal(CFStringRef _lhs, CFStringRef _rhs)
 } // namespace HexModeProcessingTests
 
 #undef PREFIX
+
+TEST_CASE("Viewer read-ahead stays in bounds and follows forward and backward windows")
+{
+    using nc::viewer::NativeViewerReadAheadRange;
+    constexpr uint64_t window = 32768;
+    constexpr uint64_t file = 3 * window;
+    auto next = NativeViewerReadAheadRange(window, window, file, false);
+    CHECK(next.offset == 2 * window);
+    CHECK(next.count == window);
+    next = NativeViewerReadAheadRange(window, window, file, true);
+    CHECK(next.offset == 0);
+    CHECK(next.count == window);
+    CHECK(NativeViewerReadAheadRange(2 * window, window, file, false).count == 0);
+    CHECK(NativeViewerReadAheadRange(0, window, file, true).count == 0);
+    CHECK(NativeViewerReadAheadRange(0, 0, file, false).count == 0);
+    CHECK(NativeViewerReadAheadRange(1, file, file, true).count == 1);
+    CHECK(NativeViewerReadAheadRange(1, file, file, false).count == 0);
+    CHECK(NativeViewerReadAheadRange(0, 8 * 1024 * 1024, 16 * 1024 * 1024, false).count == 2 * 1024 * 1024);
+}

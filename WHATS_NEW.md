@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Hex Viewer rendering.** Batch byte glyphs for supported monospace fonts and prefetch native file windows in either scroll direction.
+
 - **File-operation Undo/Redo.** Use Edit → Undo History to see local file operations that can be reversed, including copies, moves within one volume, batch renames, Move to Trash and new folders. Undo and Redo stop when a destination is occupied. File copies require recoverable Trash.
 
 - Find Files can use ripgrep’s literal matcher for case-sensitive content searches on local files in builds with the matcher enabled.
