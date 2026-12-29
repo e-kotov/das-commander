@@ -54,7 +54,7 @@ std::vector<Deletion::TrashedItem> Deletion::TrashedItems() const
     std::vector<TrashedItem> out;
     out.reserve(raw.size());
     for( const auto &r : raw )
-        out.push_back(TrashedItem{r.host, r.orig_path, r.trashed_path});
+        out.push_back(TrashedItem{r.host, r.orig_path, r.trashed_path, r.original_stat});
     return out;
 }
 

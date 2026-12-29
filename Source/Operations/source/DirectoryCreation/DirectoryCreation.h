@@ -16,7 +16,7 @@ public:
     ~DirectoryCreation() override;
 
     const std::vector<std::string> &DirectoryNames() const;
-    [[nodiscard]] std::vector<std::string> CreatedDirectories() const;
+    [[nodiscard]] std::vector<std::pair<std::string, VFSStat>> CreatedDirectories() const;
     [[nodiscard]] VFSHostPtr Host() const;
 
 private:

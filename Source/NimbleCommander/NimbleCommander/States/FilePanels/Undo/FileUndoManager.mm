@@ -52,8 +52,9 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
                 e.dst_path = c.destination_path;
                 e.is_dir = c.is_dir;
                 e.was_overwritten = c.was_overwritten;
-                if( e.dst_host )
-                    e.dst_snapshot = FileSnapshot::Capture(*e.dst_host, e.dst_path);
+                e.dst_snapshot = FileSnapshot::FromStat(c.destination_stat);
+                if( !e.dst_snapshot.Matches(*e.dst_host, e.dst_path) )
+                    return nullptr;
                 entries.push_back(std::move(e));
             }
             return std::make_shared<CopyOrDuplicateUndoCommand>(kind, std::move(entries));
@@ -82,8 +83,9 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
                 e.dst_host = c.destination_host;
                 e.dst_path = c.destination_path;
                 e.was_overwritten = c.was_overwritten;
-                if( e.dst_host )
-                    e.dst_snapshot = FileSnapshot::Capture(*e.dst_host, e.dst_path);
+                e.dst_snapshot = FileSnapshot::FromStat(c.destination_stat);
+                if( !e.dst_snapshot.Matches(*e.dst_host, e.dst_path) )
+                    return nullptr;
                 entries.push_back(std::move(e));
             }
             return std::make_shared<MoveOrRenameUndoCommand>(kind, std::move(entries));
@@ -101,8 +103,9 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
             e.host = t.host;
             e.orig_path = t.orig_path;
             e.trashed_path = t.trashed_path;
-            if( e.host && !e.trashed_path.empty() )
-                e.snapshot = FileSnapshot::Capture(*e.host, e.trashed_path);
+            e.snapshot = FileSnapshot::FromStat(t.original_stat);
+            if( !e.host || !e.host->IsNativeFS() || !e.snapshot.Matches(*e.host, e.trashed_path) )
+                return nullptr;
             entries.push_back(std::move(e));
         }
         return std::make_shared<TrashUndoCommand>(std::move(entries));
@@ -132,7 +135,18 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
         const auto host = mkdir->Host();
         if( created.empty() || !host || !host->IsNativeFS() )
             return nullptr;
-        return std::make_shared<NewFolderUndoCommand>(host, created);
+        std::vector<std::string> paths;
+        std::vector<FileSnapshot> snapshots;
+        paths.reserve(created.size());
+        snapshots.reserve(created.size());
+        for( const auto &[path, stat] : created ) {
+            auto snapshot = FileSnapshot::FromStat(stat);
+            if( !snapshot.Matches(*host, path) )
+                return nullptr;
+            paths.push_back(path);
+            snapshots.push_back(snapshot);
+        }
+        return std::make_shared<NewFolderUndoCommand>(host, std::move(paths), std::move(snapshots));
     }
 
     return nullptr;

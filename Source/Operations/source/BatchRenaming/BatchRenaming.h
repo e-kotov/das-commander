@@ -20,6 +20,7 @@ public:
     struct CompletedRename {
         std::string src_path;
         std::string dst_path;
+        VFSStat original_stat{};
     };
     [[nodiscard]] std::vector<CompletedRename> CompletedRenames() const;
     [[nodiscard]] VFSHostPtr Host() const;

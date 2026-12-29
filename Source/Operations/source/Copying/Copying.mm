@@ -680,6 +680,7 @@ std::vector<Copying::CompletedEntry> Copying::CompletedEntries() const
             .is_dir = r.is_dir,
             .is_move = r.is_move,
             .was_overwritten = r.was_overwritten,
+            .destination_stat = r.destination_stat,
         });
     }
     return out;

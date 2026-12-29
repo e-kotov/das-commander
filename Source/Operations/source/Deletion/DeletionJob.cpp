@@ -287,11 +287,13 @@ void DeletionJob::DoRmDir(const std::string &_path, VFSHost &_vfs)
 void DeletionJob::DoTrash(const std::string &_path, VFSHost &_vfs, SourceItem _src)
 {
     while( true ) {
+        const auto original_stat =
+            _vfs.IsNativeFS() ? _vfs.Stat(_path, VFSFlags::F_NoFollow).value_or(VFSStat{}) : VFSStat{};
         const std::expected<std::string, nc::Error> result = _vfs.TrashReturningPath(_path);
         if( result ) {
             if( !result->empty() ) {
                 const std::lock_guard lock{m_ResultMutex};
-                m_TrashedItems.push_back(TrashedItem{_vfs.shared_from_this(), _path, *result});
+                m_TrashedItems.push_back(TrashedItem{_vfs.shared_from_this(), _path, *result, original_stat});
             }
             Statistics().CommitProcessed(Statistics::SourceType::Items, 1);
         }

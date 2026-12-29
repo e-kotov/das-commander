@@ -587,14 +587,6 @@ static const auto g_HideToolbarTitle = NSLocalizedString(@"Hide Toolbar", "Menu 
 static const auto g_ShowToolbarTitle = NSLocalizedString(@"Show Toolbar", "Menu item title");
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
-    if( item.action == @selector(undo:) || item.action == @selector(redo:) ) {
-        const bool undo = item.action == @selector(undo:);
-        auto &manager = nc::panel::undo::FileUndoManager::Shared();
-        item.title =
-            [NSString stringWithUTF8StdStringFallback:undo ? manager.UndoMenuTitle() : manager.RedoMenuTitle()];
-        return self.topmostState == m_PanelState && !manager.IsBusy() && (undo ? manager.CanUndo() : manager.CanRedo());
-    }
-
     const long tag = item.tag;
 
     static const int show_toolbal_tag =
@@ -604,18 +596,6 @@ static const auto g_ShowToolbarTitle = NSLocalizedString(@"Show Toolbar", "Menu 
         return self.window.toolbar != nil;
     }
     return true;
-}
-
-- (IBAction)undo:(id) [[maybe_unused]] _sender
-{
-    if( self.topmostState == m_PanelState )
-        nc::panel::undo::FileUndoManager::Shared().PerformUndo(self.window);
-}
-
-- (IBAction)redo:(id) [[maybe_unused]] _sender
-{
-    if( self.topmostState == m_PanelState )
-        nc::panel::undo::FileUndoManager::Shared().PerformRedo(self.window);
 }
 
 - (IBAction)onShowUndoHistory:(id)_sender

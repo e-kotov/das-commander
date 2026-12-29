@@ -340,8 +340,12 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
     auto source_path = m_SourceItems.ComposeFullPath(_item_number);
     const bool is_top_level = (m_SourceItems.ItemParentIndex(_item_number) < 0);
     const std::string initial_dst_path = is_top_level ? destination_path : std::string{};
-    const bool dst_existed_before = is_top_level && !initial_dst_path.empty() &&
-                                    m_DestinationHost->Stat(initial_dst_path, VFSFlags::F_NoFollow).has_value();
+    const auto initial_destination = is_top_level && m_DestinationHost->IsNativeFS()
+                                         ? m_DestinationHost->Stat(initial_dst_path, VFSFlags::F_NoFollow)
+                                         : std::expected<VFSStat, Error>{std::unexpected(Error{Error::POSIX, ENOENT})};
+    const auto original_move_source = is_top_level && !m_Options.docopy && source_host.IsNativeFS()
+                                          ? source_host.Stat(source_path, VFSFlags::F_NoFollow).value_or(VFSStat{})
+                                          : VFSStat{};
     const size_t delete_queue_size_before = m_SourceItemsToDelete.size();
     const auto nonexistent_dst_req_handler = RequestNonexistentDst([&] {
         auto new_path =
@@ -482,17 +486,20 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
             m_FirstWrittenDestinationPath = destination_path;
     }
 
-    if( step_result == StepResult::Ok || step_result == StepResult::Skipped ) {
-        const ItemStatus status = step_result == StepResult::Ok ? ItemStatus::Processed : ItemStatus::Skipped;
-        const ItemStateReport report{.host = source_host, .path = std::string_view(source_path), .status = status};
-        TellItemReport(report);
-    }
-
     if( step_result == StepResult::Ok && is_top_level ) {
-        const bool case_only_rename = !m_Options.docopy && (&source_host == m_DestinationHost.get()) &&
-                                      (source_path != destination_path) &&
-                                      LowercaseEqual(source_path, destination_path);
-        const bool was_overwritten = dst_existed_before && (destination_path == initial_dst_path) && !case_only_rename;
+        const bool case_only_rename =
+            !m_Options.docopy && (&source_host == m_DestinationHost.get()) && (source_path != destination_path) &&
+            LowercaseEqual(source_path, destination_path) && initial_destination && original_move_source.meaning.dev &&
+            original_move_source.meaning.inode && initial_destination->meaning.dev &&
+            initial_destination->meaning.inode && original_move_source.dev == initial_destination->dev &&
+            original_move_source.inode == initial_destination->inode;
+        const bool was_overwritten = initial_destination && destination_path == initial_dst_path && !case_only_rename;
+        const auto destination_stat =
+            !m_Options.docopy
+                ? original_move_source
+                : (m_DestinationHost->IsNativeFS()
+                       ? m_DestinationHost->Stat(destination_path, VFSFlags::F_NoFollow).value_or(VFSStat{})
+                       : VFSStat{});
         CompletedEntry entry{
             .source_host = source_host.shared_from_this(),
             .source_path = source_path,
@@ -500,7 +507,8 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
             .destination_path = destination_path,
             .is_dir = S_ISDIR(source_mode),
             .is_move = !m_Options.docopy,
-            .was_overwritten = was_overwritten,
+            .was_overwritten = was_overwritten || (!m_Options.docopy && S_ISDIR(source_mode) && !_subtree_moved),
+            .destination_stat = destination_stat,
         };
         const bool needs_source_delete = !m_Options.docopy && m_SourceItemsToDelete.size() > delete_queue_size_before &&
                                          m_SourceItemsToDelete.back() == static_cast<unsigned>(_item_number);
@@ -514,6 +522,12 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
             const std::lock_guard lock{m_ResultMutex};
             m_CompletedEntries.push_back(std::move(entry));
         }
+    }
+
+    if( step_result == StepResult::Ok || step_result == StepResult::Skipped ) {
+        const ItemStatus status = step_result == StepResult::Ok ? ItemStatus::Processed : ItemStatus::Skipped;
+        const ItemStateReport report{.host = source_host, .path = std::string_view(source_path), .status = status};
+        TellItemReport(report);
     }
 
     return step_result;

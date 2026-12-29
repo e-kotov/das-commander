@@ -38,6 +38,7 @@ public:
         bool is_dir = false;
         bool is_move = false;
         bool was_overwritten = false;
+        VFSStat destination_stat{};
     };
     [[nodiscard]] std::vector<CompletedEntry> CompletedEntries() const;
     [[nodiscard]] const CopyingOptions &Options() const noexcept;

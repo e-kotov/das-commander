@@ -30,8 +30,9 @@ struct FileSnapshot {
     bool is_dir = false;
     bool valid = false;
 
+    static FileSnapshot FromStat(const VFSStat &_stat);
     static FileSnapshot Capture(VFSHost &_host, const std::string &_path);
-    [[nodiscard]] bool Matches(VFSHost &_host, const std::string &_path) const;
+    [[nodiscard]] bool Matches(VFSHost &_host, const std::string &_path, bool _allow_modified = false) const;
 };
 
 struct UndoConflict {
@@ -164,7 +165,9 @@ private:
 class NewFolderUndoCommand final : public FileUndoCommand
 {
 public:
-    NewFolderUndoCommand(VFSHostPtr _host, std::vector<std::string> _created_dirs);
+    NewFolderUndoCommand(VFSHostPtr _host,
+                         std::vector<std::string> _created_dirs,
+                         std::vector<FileSnapshot> _snapshots = {});
 
     [[nodiscard]] std::vector<UndoConflict> CheckUndoConflicts() const override;
     [[nodiscard]] std::vector<UndoConflict> CheckRedoConflicts() const override;

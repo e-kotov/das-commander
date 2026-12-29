@@ -159,6 +159,36 @@ TEST_CASE("FileUndo checks move identity again immediately before execution")
     CHECK(env.ReadFile(moved) == "replaced");
 }
 
+TEST_CASE("FileUndo does not register a copy replaced before its operation finishes")
+{
+    UndoTestEnv env("copy_replaced_before_completion");
+    const auto src = env.root / "source.txt";
+    const auto dst = env.root / "destination.txt";
+    const auto saved = env.root / "saved.txt";
+    env.WriteFile(src, "copy payload");
+    const auto listing = env.host->FetchSingleItemListing(src.string(), 0);
+    REQUIRE(listing.has_value());
+
+    nc::ops::CopyingOptions opts;
+    opts.docopy = true;
+    auto op = std::make_shared<nc::ops::Copying>(
+        std::vector<VFSListingItem>{(*listing)->Item(0)}, dst.string(), env.host, opts);
+    op->SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
+        if( _report.status == nc::ops::ItemStatus::Processed && _report.path == src.native() ) {
+            std::filesystem::rename(dst, saved);
+            env.WriteFile(dst, "replacement");
+        }
+    });
+    FileUndoManager mgr(30);
+    mgr.AttachToOperation(op);
+    op->Start();
+    op->Wait();
+
+    CHECK(env.ReadFile(saved) == "copy payload");
+    CHECK(env.ReadFile(dst) == "replacement");
+    CHECK_FALSE(mgr.CanUndo());
+}
+
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")
 {
     UndoTestEnv env("copy_dup");
@@ -566,8 +596,11 @@ namespace {
 class MockTrashErrorHost final : public VFSHost
 {
 public:
-    MockTrashErrorHost(std::shared_ptr<nc::vfs::NativeHost> _base, int _trash_errno)
-        : VFSHost("", nullptr, "mock_trash"), m_Base(std::move(_base)), m_TrashErrno(_trash_errno)
+    MockTrashErrorHost(std::shared_ptr<nc::vfs::NativeHost> _base,
+                       int _trash_errno,
+                       std::filesystem::path _trash_dir = {})
+        : VFSHost("", nullptr, "mock_trash"), m_Base(std::move(_base)), m_TrashErrno(_trash_errno),
+          m_TrashDir(std::move(_trash_dir))
     {
     }
 
@@ -604,14 +637,26 @@ public:
         return m_Base->RemoveDirectory(_path, _cancel_checker);
     }
 
-    std::expected<std::string, Error> TrashReturningPath(std::string_view, const VFSCancelChecker & = {}) override
+    std::expected<void, Error>
+    Rename(std::string_view _from, std::string_view _to, const VFSCancelChecker &_cancel_checker = {}) override
     {
-        return std::unexpected(nc::Error{nc::Error::POSIX, m_TrashErrno});
+        return m_Base->Rename(_from, _to, _cancel_checker);
+    }
+
+    std::expected<std::string, Error> TrashReturningPath(std::string_view _path, const VFSCancelChecker & = {}) override
+    {
+        if( m_TrashErrno )
+            return std::unexpected(nc::Error{nc::Error::POSIX, m_TrashErrno});
+        const auto trashed = m_TrashDir / std::filesystem::path(_path).filename();
+        if( auto result = m_Base->Rename(_path, trashed.native()); !result )
+            return std::unexpected(result.error());
+        return trashed.filename() == "unknown.txt" ? std::string{} : trashed.native();
     }
 
 private:
     std::shared_ptr<nc::vfs::NativeHost> m_Base;
     int m_TrashErrno;
+    std::filesystem::path m_TrashDir;
 };
 
 // Minimal host simulating a case-sensitive filesystem where "foo.txt" and "Foo.txt" are distinct inodes.
@@ -732,6 +777,31 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
         CHECK(env.ReadFile(dst_file) == "data");
         CHECK(std::filesystem::exists(src_file));
     }
+}
+
+TEST_CASE("FileUndo rolls back recoverable copies when a later Trash result has no path")
+{
+    UndoTestEnv env("copy_unknown_trash_path");
+    const auto trash = env.root / "Trash";
+    std::filesystem::create_directory(trash);
+    auto host = std::make_shared<MockTrashErrorHost>(env.host, 0, trash);
+    std::vector<CopyOrDuplicateUndoCommand::Entry> entries;
+    for( const auto name : {"known.txt", "unknown.txt"} ) {
+        const auto path = env.root / name;
+        env.WriteFile(path, name);
+        CopyOrDuplicateUndoCommand::Entry entry;
+        entry.dst_host = host;
+        entry.dst_path = path.string();
+        entry.dst_snapshot = FileSnapshot::Capture(*host, path.string());
+        entries.push_back(std::move(entry));
+    }
+    CopyOrDuplicateUndoCommand command(UndoActionKind::Copy, std::move(entries));
+    const auto result = command.ExecuteUndo(false);
+    CHECK_FALSE(result.success);
+    CHECK(result.inconsistent);
+    CHECK(env.ReadFile(env.root / "known.txt") == "known.txt");
+    CHECK(env.ReadFile(trash / "unknown.txt") == "unknown.txt");
+    CHECK_FALSE(std::filesystem::exists(trash / "known.txt"));
 }
 
 TEST_CASE("FileUndo never overwrites distinct case-only sibling on case-sensitive filesystems")

@@ -251,6 +251,13 @@ void BatchRenamingJob::Perform()
 
         const size_t pivot = cycle[0];
         std::string temp_path;
+        std::vector<VFSStat> original_stats;
+        original_stats.reserve(cycle.size());
+        for( const auto index : cycle )
+            original_stats.push_back(m_VFS->IsNativeFS()
+                                         ? m_VFS->Stat(m_Source[index], VFSFlags::F_NoFollow).value_or(VFSStat{})
+                                         : VFSStat{});
+
         bool staged = false;
         while( !IsStopped() ) {
             const uint64_t nonce =
@@ -361,8 +368,11 @@ void BatchRenamingJob::Perform()
 
         if( !cycle_aborted ) {
             const std::lock_guard lock{m_ResultMutex};
-            for( const size_t index : cycle )
-                m_CompletedRenames.push_back(CompletedRename{m_Source[index], m_Destination[index]});
+            for( size_t step = 0; step < cycle.size(); ++step ) {
+                const auto index = cycle[step];
+                m_CompletedRenames.push_back(
+                    CompletedRename{m_Source[index], m_Destination[index], original_stats[step]});
+            }
         }
 
         // Unblock any lollipop tails waiting on items in this cycle.
@@ -475,11 +485,13 @@ bool BatchRenamingJob::RenameSingle(const std::string &_src,
     }
 
     while( true ) {
+        const auto original_stat =
+            _record && m_VFS->IsNativeFS() ? m_VFS->Stat(_src, VFSFlags::F_NoFollow).value_or(VFSStat{}) : VFSStat{};
         const std::expected<void, Error> rc = TryExclusiveOrSameInodeRename(_src, _dst);
         if( rc ) {
             if( _record ) {
                 const std::lock_guard lock{m_ResultMutex};
-                m_CompletedRenames.push_back(CompletedRename{_src, _dst});
+                m_CompletedRenames.push_back(CompletedRename{_src, _dst, original_stat});
             }
             break;
         }

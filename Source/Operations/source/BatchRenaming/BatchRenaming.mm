@@ -47,7 +47,7 @@ std::vector<BatchRenaming::CompletedRename> BatchRenaming::CompletedRenames() co
     std::vector<CompletedRename> out;
     out.reserve(raw.size());
     for( const auto &r : raw )
-        out.push_back(CompletedRename{r.src_path, r.dst_path});
+        out.push_back(CompletedRename{r.src_path, r.dst_path, r.original_stat});
     return out;
 }
 

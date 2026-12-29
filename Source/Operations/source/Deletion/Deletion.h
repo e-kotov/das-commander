@@ -21,6 +21,7 @@ public:
         VFSHostPtr host;
         std::string orig_path;
         std::string trashed_path;
+        VFSStat original_stat{};
     };
     [[nodiscard]] std::vector<TrashedItem> TrashedItems() const;
 

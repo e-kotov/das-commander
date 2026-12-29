@@ -43,7 +43,7 @@ const std::vector<std::string> &DirectoryCreation::DirectoryNames() const
     return m_Directories;
 }
 
-std::vector<std::string> DirectoryCreation::CreatedDirectories() const
+std::vector<std::pair<std::string, VFSStat>> DirectoryCreation::CreatedDirectories() const
 {
     return m_Job->CreatedDirectories();
 }

@@ -100,6 +100,7 @@ struct DuplicateSequentialRunner : std::enable_shared_from_this<DuplicateSequent
             });
         });
 
+        nc::panel::undo::FileUndoManager::Shared().AttachToOperation(op, nc::panel::undo::UndoActionKind::Duplicate);
         [target.mainWindowController enqueueOperation:op];
     }
 };
