@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restored Eject for mounted network shares that macOS reports without a local disk device.
+
 - **Reveal in Finder** goes directly to Finder even when Das Commander handles reveal requests from other apps.
 
 - **Archive Contents View.** Added a built-in read-only **Archive** mode (`Opt+Cmd+5`) to the Internal Viewer for inspecting archive hierarchies (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`, `.rar`, `.xz`, `.bz2`, `.zst`, `.gz`, `.iso`, `.jar`, `.cab`, and other libarchive formats) without extracting them. Shows a header with format and encryption badges, entry counts, and compression savings (omitted when a listing is truncated); an expandable outline tree with responsive columns, context-menu copy/expand/collapse actions, and live `Cmd+F` filtering; deferred scan cards for large streaming (>50 MB) or remote (>16 MB) archives; and clear state cards with **View as Hex** (for encrypted headers, empty, or truncated listings) and **View as Hex** / **Quick Look** fallbacks (for invalid or unreadable archives). Office ZIP containers (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.pages`) stay in Quick Look Preview, and CSV/TSV files stay in Table mode. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/572849eead67872d6733d7f5045ac01a75547af3).

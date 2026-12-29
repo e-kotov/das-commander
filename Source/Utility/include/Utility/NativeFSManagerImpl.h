@@ -51,6 +51,10 @@ public:
     // Exposed for unit testing and programmatic pre-unmount release.
     void NotifyWillUnmount(const std::string &_on_path);
 
+    [[nodiscard]] static bool MatchesNetworkMount(std::string_view _expected_path,
+                                                  std::string_view _actual_path,
+                                                  std::string_view _actual_bsd) noexcept;
+
     // Checks whether a resolved DiskArbitration disk matches the originally captured volume identity.
     // When _require_uuid is true, both expected and actual UUIDs must be non-empty and match.
     [[nodiscard]] static bool MatchesDiskIdentity(std::optional<std::string_view> _expected_bsd,

@@ -722,6 +722,53 @@ static std::optional<std::string> CopyDiskVolumeUUID(DADiskRef _disk)
     return uuid;
 }
 
+static std::optional<std::string> CopyDiskVolumePath(DADiskRef _disk)
+{
+    const auto description = base::CFPtr<CFDictionaryRef>::adopt(DADiskCopyDescription(_disk));
+    if( !description )
+        return std::nullopt;
+    const auto *raw_path = CFDictionaryGetValue(description.get(), kDADiskDescriptionVolumePathKey);
+    if( raw_path == nullptr || CFGetTypeID(raw_path) != CFURLGetTypeID() )
+        return std::nullopt;
+    const auto path =
+        base::CFPtr<CFStringRef>::adopt(CFURLCopyFileSystemPath(static_cast<CFURLRef>(raw_path), kCFURLPOSIXPathStyle));
+    if( !path )
+        return std::nullopt;
+    return base::CFStringGetUTF8StdString(path.get());
+}
+
+bool NativeFSManagerImpl::MatchesNetworkMount(std::string_view _expected_path,
+                                              std::string_view _actual_path,
+                                              std::string_view _actual_bsd) noexcept
+{
+    if( !_actual_bsd.empty() || !_expected_path.starts_with('/') || !_actual_path.starts_with('/') )
+        return false;
+
+    const auto strip_trailing_slashes = [](std::string_view _path) {
+        while( _path.size() > 1 && _path.ends_with('/') )
+            _path.remove_suffix(1);
+        return _path;
+    };
+    _expected_path = strip_trailing_slashes(_expected_path);
+    _actual_path = strip_trailing_slashes(_actual_path);
+    if( _expected_path == _actual_path )
+        return true;
+
+    // Disk Arbitration and statfs can report equivalent Unicode in different forms.
+    // Avoid filesystem lookups while comparing mount identities on the main queue.
+    const auto to_cf_string = [](std::string_view _path) {
+        return base::CFPtr<CFStringRef>::adopt(CFStringCreateWithBytes(kCFAllocatorDefault,
+                                                                       reinterpret_cast<const UInt8 *>(_path.data()),
+                                                                       static_cast<CFIndex>(_path.size()),
+                                                                       kCFStringEncodingUTF8,
+                                                                       false));
+    };
+    const auto expected = to_cf_string(_expected_path);
+    const auto actual = to_cf_string(_actual_path);
+    return expected && actual &&
+           CFStringCompare(expected.get(), actual.get(), kCFCompareNonliteral) == kCFCompareEqualTo;
+}
+
 bool NativeFSManagerImpl::MatchesDiskIdentity(std::optional<std::string_view> _expected_bsd,
                                               std::string_view _actual_bsd,
                                               std::optional<std::string_view> _expected_uuid,
@@ -848,8 +895,15 @@ void NativeFSManagerImpl::PerformGenericUnmounting(const Info &_volume,
     const auto expected_bsd = GetBSDName(*_volume);
     const char *const actual_bsd_cstr = DADiskGetBSDName(disk.get());
     const std::string_view actual_bsd = actual_bsd_cstr != nullptr ? actual_bsd_cstr : "";
-    if( !MatchesDiskIdentity(expected_bsd, actual_bsd, std::nullopt, std::nullopt) )
-        return;
+    if( expected_bsd ) {
+        if( !MatchesDiskIdentity(expected_bsd, actual_bsd, std::nullopt, std::nullopt) )
+            return;
+    }
+    else {
+        const auto actual_path = CopyDiskVolumePath(disk.get());
+        if( !actual_path || !MatchesNetworkMount(_volume->mounted_at_path, *actual_path, actual_bsd) )
+            return;
+    }
 
     NotifyWillUnmountImpl(_unmount_state, _volume->mounted_at_path);
 
@@ -925,7 +979,7 @@ void NativeFSManagerImpl::PerformAPFSUnmounting(const Info &_volume,
     const auto expected_bsd = GetBSDName(*_volume);
     const char *const initial_bsd_cstr = DADiskGetBSDName(disk.get());
     const std::string_view initial_bsd = initial_bsd_cstr != nullptr ? initial_bsd_cstr : "";
-    if( !MatchesDiskIdentity(expected_bsd, initial_bsd, std::nullopt, std::nullopt) )
+    if( !expected_bsd || !MatchesDiskIdentity(expected_bsd, initial_bsd, std::nullopt, std::nullopt) )
         return;
 
     const std::optional<std::string> captured_uuid = CopyDiskVolumeUUID(disk.get());
