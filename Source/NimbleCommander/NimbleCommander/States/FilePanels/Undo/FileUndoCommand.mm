@@ -414,8 +414,14 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _force)
     // Revert in reverse order so that chained moves unwind correctly.
     std::vector<MoveStep> moves;
     moves.reserve(m_Entries.size());
-    for( auto it = m_Entries.rbegin(); it != m_Entries.rend(); ++it )
+    for( auto it = m_Entries.rbegin(); it != m_Entries.rend(); ++it ) {
+        if( !it->dst_host || !it->dst_snapshot.Matches(*it->dst_host, it->dst_path) ) {
+            UndoExecutionResult result;
+            result.error_message = LocalizedString(@"The item changed before Undo could move it");
+            return result;
+        }
         moves.push_back(MoveStep{it->dst_host, it->dst_path, it->src_host, it->src_path});
+    }
 
     auto res = RunMovePlan(BuildMovePlan(moves));
     if( res.success )
@@ -435,8 +441,14 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteRedo(bool _force)
 
     std::vector<MoveStep> moves;
     moves.reserve(m_Entries.size());
-    for( const auto &e : m_Entries )
+    for( const auto &e : m_Entries ) {
+        if( !e.src_host || !e.src_snapshot.Matches(*e.src_host, e.src_path) ) {
+            UndoExecutionResult result;
+            result.error_message = LocalizedString(@"The item changed before Redo could move it");
+            return result;
+        }
         moves.push_back(MoveStep{e.src_host, e.src_path, e.dst_host, e.dst_path});
+    }
 
     auto res = RunMovePlan(BuildMovePlan(moves));
     if( res.success )
@@ -671,8 +683,8 @@ UndoExecutionResult TrashUndoCommand::ExecuteUndo(bool _force)
 
     for( size_t i = 0; i < m_Entries.size(); ++i ) {
         auto &e = m_Entries[i];
-        if( !e.host ) {
-            res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
+        if( !e.host || !e.snapshot.Matches(*e.host, e.trashed_path) ) {
+            res.error_message = LocalizedString(@"The item changed before it could be restored from Trash");
         }
         else if( const auto rc = RenameNoReplace(*e.host, e.trashed_path, e.orig_path) ) {
             if( e.host->IsNativeFS() )
@@ -710,8 +722,8 @@ UndoExecutionResult TrashUndoCommand::ExecuteRedo(bool _force)
 
     for( size_t i = 0; i < m_Entries.size(); ++i ) {
         auto &e = m_Entries[i];
-        if( !e.host ) {
-            res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
+        if( !e.host || !e.snapshot.Matches(*e.host, e.orig_path) ) {
+            res.error_message = LocalizedString(@"The item changed before it could be moved to Trash");
         }
         else {
             const auto trashed = e.host->TrashReturningPath(e.orig_path);

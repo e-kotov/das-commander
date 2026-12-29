@@ -134,6 +134,31 @@ TEST_CASE("FileUndo Move, Rename, and external modification conflict detection")
     CHECK(std::filesystem::exists(dst));
 }
 
+TEST_CASE("FileUndo checks move identity again immediately before execution")
+{
+    UndoTestEnv env("move_replacement");
+    const auto original = env.root / "original.txt";
+    const auto moved = env.root / "moved.txt";
+    const auto saved = env.root / "saved.txt";
+    env.WriteFile(moved, "expected");
+    MoveOrRenameUndoCommand::Entry entry;
+    entry.src_host = env.host;
+    entry.src_path = original.string();
+    entry.dst_host = env.host;
+    entry.dst_path = moved.string();
+    entry.dst_snapshot = FileSnapshot::Capture(*env.host, moved.string());
+    MoveOrRenameUndoCommand undo(UndoActionKind::Move, {entry});
+    REQUIRE(undo.CheckUndoConflicts().empty());
+
+    std::filesystem::rename(moved, saved);
+    env.WriteFile(moved, "replaced");
+    const auto result = undo.ExecuteUndo(true);
+    CHECK_FALSE(result.success);
+    CHECK_FALSE(std::filesystem::exists(original));
+    CHECK(env.ReadFile(saved) == "expected");
+    CHECK(env.ReadFile(moved) == "replaced");
+}
+
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")
 {
     UndoTestEnv env("copy_dup");

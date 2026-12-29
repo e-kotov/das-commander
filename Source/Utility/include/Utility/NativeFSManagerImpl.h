@@ -13,6 +13,7 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <unordered_map>
 
 @class NCUtilityNativeFSManagerNotificationsReceiver;
 
@@ -79,6 +80,8 @@ private:
         mutable std::mutex lock;
         std::vector<std::shared_ptr<NativeFileSystemInfo>> volumes;
         NativeFSManagerVolumeLookup volume_lookup;
+        std::unordered_map<std::string, uint64_t> pending_mounts;
+        uint64_t mount_sequence = 0;
         bool alive = true;
 
         void InsertNewVolume_Unlocked(const std::shared_ptr<NativeFileSystemInfo> &_volume);

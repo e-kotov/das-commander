@@ -93,7 +93,7 @@ std::array<Section, 3> SectionOrder()
     m_Table.delegate = self;
     m_Table.target = self;
     m_Table.doubleAction = @selector(openClicked:);
-    m_Table.selectionHighlightStyle = NSTableViewSelectionHighlightStyleSourceList;
+    m_Table.style = NSTableViewStyleSourceList;
     [m_Table addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"Locations"]];
     m_Table.menu = [NSMenu new];
     m_Table.menu.delegate = self;

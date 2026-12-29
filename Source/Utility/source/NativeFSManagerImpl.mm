@@ -409,23 +409,30 @@ static bool GetVerboseInfo(NativeFileSystemInfo &_volume)
 
 void NativeFSManagerImpl::OnDidMount(const std::string &_on_path)
 {
-    // presumably called from main thread, so go async to keep UI smooth
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), [state = m_State, _on_path] {
-        {
-            const std::lock_guard lock{state->lock};
-            if( !state->alive )
-                return;
-        }
+    uint64_t sequence;
+    {
+        const std::lock_guard lock{m_State->lock};
+        if( !m_State->alive )
+            return;
+        sequence = ++m_State->mount_sequence;
+        m_State->pending_mounts.insert_or_assign(_on_path, sequence);
+    }
+
+    // Resolve metadata off the main queue. A later unmount, rename or mount at the same path
+    // invalidates this result before it can bring an old volume back to the volumes bar.
+    dispatch_to_background([state = m_State, _on_path, sequence] {
         const auto volume = std::make_shared<NativeFileSystemInfo>();
         volume->mounted_at_path = _on_path;
-        if( !GetAllInfos(*volume) )
+        const bool fetched = GetAllInfos(*volume);
+        const std::lock_guard lock{state->lock};
+        const auto pending = state->pending_mounts.find(_on_path);
+        if( !state->alive || pending == state->pending_mounts.end() || pending->second != sequence )
             return;
-
-        const std::lock_guard<std::mutex> lock(state->lock);
-        if( !state->alive )
-            return;
-        state->InsertNewVolume_Unlocked(volume);
-        PublishVolumeListChange();
+        state->pending_mounts.erase(pending);
+        if( fetched ) {
+            state->InsertNewVolume_Unlocked(volume);
+            PublishVolumeListChange();
+        }
     });
 }
 
@@ -513,6 +520,7 @@ void NativeFSManagerImpl::OnDidUnmount(const std::string &_on_path)
 {
     {
         const std::lock_guard lock{m_State->lock};
+        m_State->pending_mounts.erase(_on_path);
         const auto pred = [=](std::shared_ptr<NativeFileSystemInfo> &_v) { return _v->mounted_at_path == _on_path; };
         const auto it = std::ranges::find_if(m_State->volumes, pred);
         if( it != std::end(m_State->volumes) )
@@ -557,6 +565,7 @@ void NativeFSManagerImpl::OnDidRename(const std::string &_old_path, const std::s
     std::shared_ptr<NativeFileSystemInfo> old_volume;
     {
         const std::lock_guard lock{m_State->lock};
+        m_State->pending_mounts.erase(_old_path);
         const auto pred = [&](const std::shared_ptr<NativeFileSystemInfo> &_v) {
             return _v->mounted_at_path == _old_path;
         };
@@ -577,7 +586,7 @@ void NativeFSManagerImpl::OnDidRename(const std::string &_old_path, const std::s
                     std::ranges::find_if(m_State->volumes, [&](const std::shared_ptr<NativeFileSystemInfo> &_v) {
                         return _v->mounted_at_path == _old_path;
                     });
-                if( old_it != std::end(m_State->volumes) ) {
+                if( old_it != std::end(m_State->volumes) && *old_it == old_volume ) {
                     m_State->volumes.erase(old_it);
                     m_State->volume_lookup.Remove(EnsureTrailingSlash(_old_path));
                     if( ok )
