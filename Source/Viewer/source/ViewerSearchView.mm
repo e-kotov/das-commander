@@ -5,10 +5,14 @@
 @implementation NCViewerSearchView {
     NSSearchField *m_SearchField;
     NSProgressIndicator *m_SearchProgressIndicator;
+    NSTextField *m_StatusLabel;
     NSButton *m_CloseButton;
     NSColor *m_BorderColor;
     NSVisualEffectView *m_Background;
+    void (^m_OnClose)();
 }
+
+@synthesize onClose = m_OnClose;
 
 - (instancetype)initWithFrame:(NSRect)_frame
 {
@@ -27,6 +31,18 @@
         m_SearchProgressIndicator.indeterminate = true;
         m_SearchProgressIndicator.displayedWhenStopped = false;
         [self addSubview:m_SearchProgressIndicator];
+
+        m_StatusLabel = [NSTextField labelWithString:@""];
+        m_StatusLabel.translatesAutoresizingMaskIntoConstraints = false;
+        m_StatusLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightRegular];
+        m_StatusLabel.textColor = NSColor.secondaryLabelColor;
+        m_StatusLabel.lineBreakMode = NSLineBreakByClipping;
+        m_StatusLabel.usesSingleLineMode = true;
+        [m_StatusLabel setContentHuggingPriority:NSLayoutPriorityRequired
+                                  forOrientation:NSLayoutConstraintOrientationHorizontal];
+        [m_StatusLabel setContentCompressionResistancePriority:NSLayoutPriorityRequired
+                                                forOrientation:NSLayoutConstraintOrientationHorizontal];
+        [self addSubview:m_StatusLabel];
 
         m_CloseButton = [[NSButton alloc] initWithFrame:NSRect()];
         m_CloseButton.image = [Bundle() imageForResource:@"xmark"];
@@ -52,8 +68,8 @@
         m_Background.layer.borderWidth = 1;
         [self addSubview:m_Background positioned:NSWindowBelow relativeTo:self.subviews.firstObject];
 
-        const auto views =
-            NSDictionaryOfVariableBindings(m_SearchProgressIndicator, m_SearchField, m_CloseButton, m_Background);
+        const auto views = NSDictionaryOfVariableBindings(
+            m_SearchProgressIndicator, m_SearchField, m_StatusLabel, m_CloseButton, m_Background);
         const auto add = [&](NSString *_vf) {
             const auto constraints = [NSLayoutConstraint constraintsWithVisualFormat:_vf
                                                                              options:0
@@ -64,13 +80,14 @@
 
         add(@"V:[m_SearchField(==22)]");
         add(@"V:[m_SearchProgressIndicator(==16)]");
-        add(@"|-(==12)-[m_SearchProgressIndicator(==16)]-(==8)-[m_SearchField(>=100)]-(==8)-[m_CloseButton(==16)]-(=="
-            @"12)-|");
+        add(@"|-(==12)-[m_SearchProgressIndicator(==16)]-(==8)-[m_SearchField(>=100)]-(==6)-[m_StatusLabel]-(==6)-["
+            @"m_CloseButton(==16)]-(==12)-|");
         add(@"|-(==0)-[m_Background]-(==0)-|");
         add(@"V:|-(==0)-[m_Background]-(==0)-|");
 
         [NSLayoutConstraint activateConstraints:@[
             [m_SearchField.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:0.],
+            [m_StatusLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:0.],
             [m_CloseButton.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:0.],
             [m_SearchProgressIndicator.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:0.],
             [self.heightAnchor constraintEqualToConstant:40.],
@@ -110,9 +127,17 @@
     return m_SearchProgressIndicator;
 }
 
-- (void)onClose:(id)_sender
+- (NSTextField *)statusLabel
 {
-    self.hidden = true;
+    return m_StatusLabel;
+}
+
+- (void)onClose:(id) [[maybe_unused]] _sender
+{
+    if( m_OnClose )
+        m_OnClose();
+    else
+        self.hidden = true;
 }
 
 @end

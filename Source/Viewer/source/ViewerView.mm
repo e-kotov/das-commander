@@ -11,6 +11,7 @@
 #include <Base/dispatch_cpp.h>
 #include <VFS/VFS.h>
 
+#include "ArchiveModeView.h"
 #include "HexModeView.h"
 #include "PreviewModeView.h"
 #include "TableModeView.h"
@@ -79,10 +80,14 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     std::array<nc::config::Token, 1> m_ConfigObservers;
     // While a file the table could not show is shown as Text instead: Table, the mode it has.
     std::optional<nc::viewer::ViewMode> m_ModeBeforeFallback;
+    void (^m_OnArchiveStateChanged)();
+    void (^m_OnRequestModeSwitch)(nc::viewer::ViewMode);
 }
 
 @synthesize verticalPositionPercentage = m_VerticalPositionPercentage;
 @synthesize hotkeyDelegate;
+@synthesize onArchiveStateChanged = m_OnArchiveStateChanged;
+@synthesize onRequestModeSwitch = m_OnRequestModeSwitch;
 
 - (id)initWithFrame:(NSRect)frame
              tempStorage:(nc::utility::TemporaryFileStorage &)_temp_storage
@@ -192,7 +197,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 
 - (void)resetCursorRects
 {
-    if( m_View ) {
+    if( m_View && ![m_View isKindOfClass:NCViewerPreviewModeView.class] &&
+        ![m_View isKindOfClass:NCViewerArchiveModeView.class] ) {
         [self addCursorRect:m_View.frame cursor:NSCursor.IBeamCursor];
     }
 }
@@ -205,6 +211,10 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     }
     if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
         [preview_view releasePreviewForUnmount];
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        [archive_view cancelInspection];
+    m_OnArchiveStateChanged = nil;
+    m_OnRequestModeSwitch = nil;
     m_View = nil;
     if( m_NativeStoredFile ) {
         std::error_code ec;
@@ -280,6 +290,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     dispatch_assert_main_queue();
 
     [self cancelPreviewCopy];
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        [archive_view cancelInspection];
     [m_View removeFromSuperview];
     m_View = nil;
     m_Data = nullptr;
@@ -297,6 +309,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     [self cancelPreviewCopy];
     if( auto *preview_view = nc::objc_cast<NCViewerPreviewModeView>(m_View) )
         [preview_view releasePreviewForUnmount];
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        [archive_view cancelInspection];
     // Das Commander: a table reads a local file through a descriptor of its own.
     if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) )
         [table attachToFile:nullptr];
@@ -334,6 +348,9 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     }
     else if( [m_View respondsToSelector:@selector(attachToNewFilepath:)] ) {
         [m_View attachToNewFilepath:self.previewPath];
+    }
+    else if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) ) {
+        [archive_view attachToNewFile:m_File];
     }
 }
 
@@ -396,6 +413,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return ViewMode::Preview;
     if( [m_View isKindOfClass:NCViewerTableModeView.class] )
         return ViewMode::Table;
+    if( [m_View isKindOfClass:NCViewerArchiveModeView.class] )
+        return ViewMode::Archive;
     return ViewMode::Text;
 }
 
@@ -413,6 +432,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         return;
     if( _mode == ViewMode::Table && [m_View isKindOfClass:NCViewerTableModeView.class] )
         return;
+    if( _mode == ViewMode::Archive && [m_View isKindOfClass:NCViewerArchiveModeView.class] )
+        return;
 
     const auto is_first_responder = m_View && self.window && self.window.firstResponder == self.keyboardResponder;
     const auto previous_offset = static_cast<int64_t>(m_VerticalPositionInBytes);
@@ -424,6 +445,8 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         [self cancelPendingPreviewCopy];
 
     if( m_View ) {
+        if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+            [archive_view cancelInspection];
         [m_View removeFromSuperview];
     }
 
@@ -469,6 +492,28 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
           if( strong_self && strong_self.mode == ViewMode::Table ) {
               strong_self.mode = ViewMode::Text;
               strong_self->m_ModeBeforeFallback = ViewMode::Table;
+          }
+        };
+        [self addFillingSubview:view];
+        m_View = view;
+    }
+    if( _mode == ViewMode::Archive ) {
+        auto view = [[NCViewerArchiveModeView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)
+                                                              file:m_File
+                                                             theme:*m_Theme];
+        __weak NCViewerView *const weak_self = self;
+        view.onRequestModeSwitch = ^(ViewMode _target_mode) {
+          if( NCViewerView *const me = weak_self ) {
+              if( me->m_OnRequestModeSwitch )
+                  me->m_OnRequestModeSwitch(_target_mode);
+              else
+                  me.mode = _target_mode;
+          }
+        };
+        view.onInspectionStateChanged = ^{
+          if( NCViewerView *const me = weak_self ) {
+              if( me->m_OnArchiveStateChanged )
+                  me->m_OnArchiveStateChanged();
           }
         };
         [self addFillingSubview:view];
@@ -715,6 +760,10 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
         [hex_view copy:_sender];
         return;
     }
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) ) {
+        [archive_view copy:_sender];
+        return;
+    }
     if( !m_Data )
         return;
 
@@ -893,6 +942,50 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
 {
     if( auto table = nc::objc_cast<NCViewerTableModeView>(m_View) )
         [table focusFilter];
+}
+
+- (size_t)setArchiveFilterQuery:(NSString *)_query
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) ) {
+        [archive_view setFilterQuery:_query];
+        return archive_view.filteredMatchCount;
+    }
+    return 0;
+}
+
+- (bool)isArchiveLoading
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.isLoading;
+    return false;
+}
+
+- (bool)isArchiveFiltering
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.isFiltering;
+    return false;
+}
+
+- (bool)isArchiveTruncated
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.isTruncated;
+    return false;
+}
+
+- (nc::vfs::ArchiveInspectionStatus)archiveInspectionStatus
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.status;
+    return nc::vfs::ArchiveInspectionStatus::NotAnArchive;
+}
+
+- (size_t)archiveFilteredMatchCount
+{
+    if( auto *archive_view = nc::objc_cast<NCViewerArchiveModeView>(m_View) )
+        return archive_view.filteredMatchCount;
+    return 0;
 }
 
 - (NCViewerFooter *)footer

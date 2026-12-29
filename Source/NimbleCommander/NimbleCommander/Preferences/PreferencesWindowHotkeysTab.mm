@@ -903,6 +903,7 @@ static NSString *ComposeVerboseNonMenuActionTitle(const std::string &_action)
         {"viewer.toggle_hex", NSLocalizedString(@"Viewer ▶ Hex", "")},
         {"viewer.toggle_preview", NSLocalizedString(@"Viewer ▶ Quick Look", "")},
         {"viewer.toggle_table", NSLocalizedString(@"Viewer ▶ Table", "")},
+        {"viewer.toggle_archive", NSLocalizedString(@"Viewer ▶ Archive", "")},
         {"viewer.show_settings", NSLocalizedString(@"Viewer ▶ Show Settings", "")},
         {"viewer.show_goto", NSLocalizedString(@"Viewer ▶ Go To", "")},
         {"viewer.refresh", NSLocalizedString(@"Viewer ▶ Refresh", "")},

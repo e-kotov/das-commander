@@ -1,3 +1,4 @@
+#include "ArchiveTree_UT.cpp"
 #include "FileTypeMode_UT.cpp"
 #include "HexModeFrame_UT.cpp"
 #include "HexModeInspector_UT.cpp"

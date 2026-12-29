@@ -5,6 +5,7 @@
 #include <Viewer/FileTypeMode.h>
 #include <Viewer/Log.h>
 #include <Viewer/Localizable.h>
+#include <VFS/ArchiveInspection.h>
 #include <VFS/VFS.h>
 #include <CUI/ProcessSheetController.h>
 #include <Config/Config.h>
@@ -25,6 +26,7 @@
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
+#include <utility>
 
 namespace nc::viewer {
 
@@ -269,17 +271,80 @@ static utility::Encoding EncodingFromXAttr(const VFSFilePtr &_f)
 
 namespace nc::viewer {
 
+// Lightweight metadata-only placeholder attached to FileWindow when Archive mode defers a large
+// remote sequential archive. Holds the remote host, path, and stat size without downloading bytes.
+class DeferredRemoteArchiveFile final : public VFSFile
+{
+public:
+    DeferredRemoteArchiveFile(std::string_view _path, const VFSHostPtr &_host, uint64_t _size)
+        : VFSFile(_path, _host), m_Size(_size)
+    {
+    }
+
+    std::expected<void, Error> Open(unsigned long /*_open_flags*/,
+                                    const VFSCancelChecker & /*_cancel_checker*/) override
+    {
+        m_Opened = true;
+        return {};
+    }
+
+    [[nodiscard]] bool IsOpened() const override { return m_Opened; }
+
+    [[nodiscard]] std::expected<void, Error> Close() override
+    {
+        m_Opened = false;
+        return {};
+    }
+
+    [[nodiscard]] ReadParadigm GetReadParadigm() const override { return ReadParadigm::Random; }
+
+    [[nodiscard]] std::expected<uint64_t, Error> Size() const override { return m_Size; }
+
+    [[nodiscard]] std::expected<uint64_t, Error> Pos() const override { return 0; }
+
+    [[nodiscard]] bool Eof() const override { return true; }
+
+    std::expected<size_t, Error> Read(void * /*_buf*/, size_t /*_size*/) override
+    {
+        return std::unexpected(Error{Error::POSIX, EAGAIN});
+    }
+
+    std::expected<size_t, Error> ReadAt(off_t _pos, void *_buf, size_t _size) override
+    {
+        if( !m_Opened || _pos != 0 || _size > 1 )
+            return std::unexpected(Error{Error::POSIX, EIO});
+        if( _size > 0 )
+            std::memset(_buf, 0, _size);
+        return _size;
+    }
+
+private:
+    uint64_t m_Size = 0;
+    bool m_Opened = false;
+};
+
 struct BackgroundFileOpener {
     std::expected<void, Error> Open(VFSHostPtr _vfs,
                                     const std::string &_path,
                                     int _window_size,
-                                    std::optional<uint64_t> _initial_center_offset = std::nullopt);
+                                    std::optional<uint64_t> _initial_center_offset = std::nullopt,
+                                    bool _defer_remote_archive = false,
+                                    const VFSCancelChecker &_cancel_checker = {});
 
     VFSFilePtr original_file;
     VFSSeqToRandomROWrapperFilePtr seq_wrapper;
     VFSFilePtr work_file;
     std::shared_ptr<nc::vfs::FileWindow> viewer_file_window;
     utility::Encoding xattr_encoding = utility::Encoding::ENCODING_INVALID;
+    bool deferred_remote_archive = false;
+    bool show_transfer_progress = true;
+};
+
+struct PendingMode {
+    std::optional<ViewMode> mode;
+    bool remember;
+    std::shared_ptr<std::atomic_bool> cancelled;
+    bool refresh_requested = false;
 };
 
 } // namespace nc::viewer
@@ -289,6 +354,10 @@ struct BackgroundFileOpener {
 @property(nonatomic) IBOutlet NSPopover *goToPositionPopover;
 @property(nonatomic) IBOutlet NSTextField *goToPositionValueTextField;
 @property(nonatomic) IBOutlet NSPopUpButton *goToPositionKindButton;
+
+- (void)reopenFileAt:(std::optional<uint64_t>)_center_hint;
+- (void)cancelPendingMode;
+- (void)applyImmediateMode:(nc::viewer::ViewMode)_mode;
 
 @end
 
@@ -304,6 +373,7 @@ struct BackgroundFileOpener {
     std::atomic_bool m_AutomaticFileRefreshScheduled;
     std::shared_ptr<std::atomic_uint64_t> m_LifecycleGeneration;
     uint64_t m_RefreshGeneration;
+    uint64_t m_AsyncOpenCompletions;
     uint64_t m_SearchGeneration;
     std::shared_ptr<std::atomic_bool> m_SearchCancelled;
     std::shared_ptr<nc::vfs::FileWindow> m_ViewerFileWindow;
@@ -320,8 +390,11 @@ struct BackgroundFileOpener {
     std::optional<nc::viewer::ViewMode> m_UnforcedMode;
     // While a content match is shown as Text in a table file, the mode the file had before.
     std::optional<nc::viewer::ViewMode> m_ModeBeforeMatch;
+    // Owns one remote mode transfer until its completion, including requests queued while it cancels.
+    std::optional<nc::viewer::PendingMode> m_PendingMode;
     nc::config::Token m_ForcedModeObservation;
     nc::utility::Encoding m_DetectedXAttrEncoding;
+    bool m_DeferredRemoteArchive;
 
     // UI
     NCViewerView *m_View;
@@ -350,9 +423,11 @@ struct BackgroundFileOpener {
         m_Config = &_config;
         m_Shortcuts = &_shortcuts;
         m_DetectedXAttrEncoding = nc::utility::Encoding::ENCODING_INVALID;
+        m_DeferredRemoteArchive = false;
         m_AutomaticFileRefreshScheduled = false;
         m_LifecycleGeneration = std::make_shared<std::atomic_uint64_t>(0);
         m_RefreshGeneration = 0;
+        m_AsyncOpenCompletions = 0;
         m_SearchGeneration = 0;
         m_LastSearchQuery = nil;
         m_LastSearchEncoding = nc::utility::Encoding::ENCODING_INVALID;
@@ -393,6 +468,9 @@ struct BackgroundFileOpener {
     [m_View.footer removeObserver:self forKeyPath:@"hexBytesPerRowMode"];
     [m_View.footer removeObserver:self forKeyPath:@"hexInspectorVisible"];
     [m_View.footer setShortcutsManager:nullptr];
+    m_View.onArchiveStateChanged = nil;
+    m_View.onRequestModeSwitch = nil;
+    m_View.searchView.onClose = nil;
     [self clear];
 }
 
@@ -409,6 +487,7 @@ struct BackgroundFileOpener {
     m_LifecycleGeneration->fetch_add(1, std::memory_order_acq_rel);
     ++m_RefreshGeneration;
     ++m_SearchGeneration;
+    [self cancelPendingMode];
     if( m_SearchCancelled )
         m_SearchCancelled->store(true, std::memory_order_release);
     m_AutomaticFileRefreshScheduled = false;
@@ -427,6 +506,7 @@ struct BackgroundFileOpener {
     m_LifecycleGeneration->fetch_add(1, std::memory_order_acq_rel);
     ++m_RefreshGeneration;
     ++m_SearchGeneration;
+    [self cancelPendingMode];
     if( m_SearchCancelled )
         m_SearchCancelled->store(true, std::memory_order_release);
     m_AutomaticFileRefreshScheduled = false;
@@ -435,6 +515,7 @@ struct BackgroundFileOpener {
 
     [m_View detachFromFile];
     m_View.searchView.hidden = true;
+    m_View.searchView.statusLabel.stringValue = @"";
     m_SearchInFile.reset();
     m_ViewerFileWindow.reset();
     m_SearchFileWindow.reset();
@@ -454,6 +535,7 @@ struct BackgroundFileOpener {
     m_UnforcedMode.reset();
     m_ModeBeforeMatch.reset();
     m_ForcedModeObservation = nc::config::Token{};
+    m_DeferredRemoteArchive = false;
 }
 
 - (void)setFile:(std::string)path at:(VFSHostPtr)vfs
@@ -476,14 +558,25 @@ struct BackgroundFileOpener {
     const uint64_t start_gen = m_LifecycleGeneration->load(std::memory_order_acquire);
 
     std::optional<uint64_t> initial_offset;
-    if( m_VFS && m_History && m_History->Enabled() && m_History->Options().position ) {
+    std::optional<ViewMode> saved_mode;
+    if( m_VFS && m_History && m_History->Enabled() ) {
         const std::string global_guess = VFSFile(m_Path, m_VFS).ComposeVerbosePath();
-        if( auto saved = m_History->EntryByPath(global_guess); saved && saved->position > 0 )
-            initial_offset = saved->position;
+        if( auto saved = m_History->EntryByPath(global_guess) ) {
+            const auto options = m_History->Options();
+            if( options.position && saved->position > 0 )
+                initial_offset = saved->position;
+            if( options.mode )
+                saved_mode = saved->view_mode;
+        }
     }
 
+    const auto planned_mode = InitialFileTypeMode(*m_Config, m_Path, saved_mode);
+    const bool defer_remote_archive =
+        (planned_mode == ViewMode::Archive) && m_VFS && !m_VFS->IsNativeFS() && m_VFS != VFSHost::DummyHost();
+
     BackgroundFileOpener opener;
-    const std::expected<void, nc::Error> open_err = opener.Open(m_VFS, m_Path, self.fileWindowSize, initial_offset);
+    const std::expected<void, nc::Error> open_err =
+        opener.Open(m_VFS, m_Path, self.fileWindowSize, initial_offset, defer_remote_archive);
     if( !open_err )
         return false;
     if( m_LifecycleGeneration->load(std::memory_order_acquire) != start_gen )
@@ -498,6 +591,7 @@ struct BackgroundFileOpener {
     m_LastSearchEncoding = nc::utility::Encoding::ENCODING_INVALID;
     m_PendingSearchStartOffset.reset();
     m_DetectedXAttrEncoding = opener.xattr_encoding;
+    m_DeferredRemoteArchive = opener.deferred_remote_archive;
     m_GlobalFilePath = m_WorkFile->ComposeVerbosePath();
 
     // Precompute title string without firing KVO off the main thread; -show fires KVO on main.
@@ -551,7 +645,13 @@ struct BackgroundFileOpener {
             encoding = m_DetectedXAttrEncoding;
     }
     const auto language = info && options.language ? info->language : std::nullopt;
-    [m_View setFile:m_ViewerFileWindow encoding:encoding mode:mode language:language];
+    const bool deferred_needs_materialization = m_DeferredRemoteArchive && mode != ViewMode::Archive;
+    const auto initial_view_mode = deferred_needs_materialization ? std::optional{ViewMode::Archive} : mode;
+    [self cancelPendingMode];
+    [m_View setFile:m_ViewerFileWindow encoding:encoding mode:initial_view_mode language:language];
+    [self syncSearchUIForCurrentMode];
+    if( deferred_needs_materialization )
+        [self materializeDeferredRemoteAndSelectMode:mode.value_or(ViewMode::Hex) remember:false];
 
     if( info ) {
         if( options.wrapping )
@@ -576,12 +676,21 @@ struct BackgroundFileOpener {
         return;
     if( const auto forced = nc::viewer::ForcedViewerMode(*m_Config) ) {
         if( !m_UnforcedMode )
-            m_UnforcedMode = m_View.modeToRemember; // Table also while a file is shown as Text instead
-        m_View.mode = *forced;
+            m_UnforcedMode = m_PendingMode && m_PendingMode->mode ? *m_PendingMode->mode : m_View.modeToRemember;
+        if( m_DeferredRemoteArchive && *forced != nc::viewer::ViewMode::Archive ) {
+            [self materializeDeferredRemoteAndSelectMode:*forced remember:false];
+            return;
+        }
+        [self applyImmediateMode:*forced];
     }
     else if( m_UnforcedMode ) {
-        m_View.mode = *m_UnforcedMode;
+        const auto restore_mode = *m_UnforcedMode;
         m_UnforcedMode.reset();
+        if( m_DeferredRemoteArchive && restore_mode != nc::viewer::ViewMode::Archive ) {
+            [self materializeDeferredRemoteAndSelectMode:restore_mode remember:false];
+            return;
+        }
+        [self applyImmediateMode:restore_mode];
     }
 }
 
@@ -634,6 +743,19 @@ struct BackgroundFileOpener {
 
     [self setSearchField:m_View.searchView.searchField];
     [self setSearchProgressIndicator:m_View.searchView.progressIndicator];
+    __weak NCViewerViewController *const weak_self = self;
+    m_View.searchView.onClose = ^{
+      if( NCViewerViewController *const strong_self = weak_self )
+          [strong_self dismissSearchViewIfVisible];
+    };
+    m_View.onArchiveStateChanged = ^{
+      if( NCViewerViewController *const strong_self = weak_self )
+          [strong_self updateArchiveSearchStatus];
+    };
+    m_View.onRequestModeSwitch = ^(nc::viewer::ViewMode _target_mode) {
+      if( NCViewerViewController *const strong_self = weak_self )
+          [strong_self selectViewerMode:_target_mode];
+    };
 }
 
 - (void)setSearchField:(NSSearchField *)searchField
@@ -654,14 +776,92 @@ struct BackgroundFileOpener {
     cell.searchMenuTemplate = self.searchFieldMenu;
 }
 
-- (bool)dismissSearchViewIfVisible
+- (void)updateSearchPlaceholder
 {
-    if( m_View == nil || m_View.searchView == nil || m_View.searchView.hidden )
-        return false;
+    if( m_SearchField == nil || m_View == nil )
+        return;
+    auto *const cell = static_cast<NSSearchFieldCell *>(m_SearchField.cell);
+    cell.placeholderString = (m_View.mode == nc::viewer::ViewMode::Archive)
+                                 ? nc::viewer::localizable::ViewControllerSearchInArchivePlaceholder()
+                                 : nc::viewer::localizable::ViewControllerSearchInFilePlaceholder();
+}
+
+- (void)cancelActiveByteSearch
+{
     ++m_SearchGeneration;
     if( m_SearchCancelled )
         m_SearchCancelled->store(true, std::memory_order_release);
     m_SearchInFileQueue.Stop();
+}
+
+- (void)syncSearchUIForCurrentMode
+{
+    if( m_View == nil )
+        return;
+    [self updateSearchPlaceholder];
+    if( m_SearchField != nil ) {
+        auto *const cell = static_cast<NSSearchFieldCell *>(m_SearchField.cell);
+        cell.searchMenuTemplate =
+            (m_View.mode == nc::viewer::ViewMode::Archive) ? self.archiveSearchFieldMenu : self.searchFieldMenu;
+    }
+
+    if( m_View.mode == nc::viewer::ViewMode::Preview || m_View.mode == nc::viewer::ViewMode::Table ) {
+        [self cancelActiveByteSearch];
+        [m_View setArchiveFilterQuery:@""];
+        m_View.searchView.statusLabel.stringValue = @"";
+        m_View.searchView.hidden = true;
+    }
+    else if( m_View.mode == nc::viewer::ViewMode::Archive ) {
+        [self cancelActiveByteSearch];
+        if( !m_View.searchView.hidden )
+            [self applyArchiveFilterFromSearchField];
+    }
+    else {
+        [m_View setArchiveFilterQuery:@""];
+        m_View.searchView.statusLabel.stringValue = @"";
+    }
+}
+
+- (void)updateArchiveSearchStatus
+{
+    if( m_View == nil || m_View.searchView == nil )
+        return;
+    if( m_View.mode != nc::viewer::ViewMode::Archive || m_View.searchView.hidden ) {
+        m_View.searchView.statusLabel.stringValue = @"";
+        return;
+    }
+    NSString *const str = m_SearchField.stringValue ?: @"";
+    if( str.length == 0 || m_View.isArchiveLoading || m_View.isArchiveFiltering ||
+        m_View.archiveInspectionStatus != nc::vfs::ArchiveInspectionStatus::Ok ) {
+        m_View.searchView.statusLabel.stringValue = @"";
+        return;
+    }
+    const size_t matches = m_View.archiveFilteredMatchCount;
+    if( matches == 0 ) {
+        m_View.searchView.statusLabel.stringValue =
+            m_View.isArchiveTruncated ? nc::viewer::localizable::ArchiveFilterNotFoundInPartialStatus()
+                                      : nc::viewer::localizable::ViewControllerSearchNotFoundStatus();
+    }
+    else {
+        m_View.searchView.statusLabel.stringValue =
+            [NSString stringWithFormat:nc::viewer::localizable::ArchiveFilterMatchesFormat(), matches];
+    }
+}
+
+- (void)applyArchiveFilterFromSearchField
+{
+    NSString *const str = m_SearchField.stringValue ?: @"";
+    [m_View setArchiveFilterQuery:str];
+    [self updateArchiveSearchStatus];
+}
+
+- (bool)dismissSearchViewIfVisible
+{
+    if( m_View == nil || m_View.searchView == nil || m_View.searchView.hidden )
+        return false;
+    [self cancelActiveByteSearch];
+    [m_View setArchiveFilterQuery:@""];
+    m_View.searchView.statusLabel.stringValue = @"";
     m_View.searchView.hidden = true;
     if( m_View.window != nil && m_View.keyboardResponder != nil )
         [m_View.window makeFirstResponder:m_View.keyboardResponder];
@@ -676,7 +876,18 @@ struct BackgroundFileOpener {
         [self dismissSearchViewIfVisible];
         return true;
     }
+    if( control == m_SearchField && commandSelector == @selector(insertNewline:) &&
+        m_View.mode == nc::viewer::ViewMode::Archive ) {
+        [self applyArchiveFilterFromSearchField];
+        return true;
+    }
     return false;
+}
+
+- (void)controlTextDidChange:(NSNotification *)_notification
+{
+    if( _notification.object == m_SearchField && m_View.mode == nc::viewer::ViewMode::Archive )
+        [self applyArchiveFilterFromSearchField];
 }
 
 - (NSMenu *)searchFieldMenu
@@ -724,6 +935,37 @@ struct BackgroundFileOpener {
     return menu;
 }
 
+- (NSMenu *)archiveSearchFieldMenu
+{
+    using namespace nc::viewer;
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Archive Filter Menu"];
+    NSMenuItem *item;
+
+    item = [[NSMenuItem alloc] initWithTitle:localizable::ViewControllerClearRecentsMenuTitle()
+                                      action:nullptr
+                               keyEquivalent:@""];
+    item.tag = NSSearchFieldClearRecentsMenuItemTag;
+    [menu insertItem:item atIndex:0];
+
+    item = [NSMenuItem separatorItem];
+    item.tag = NSSearchFieldRecentsTitleMenuItemTag;
+    [menu insertItem:item atIndex:1];
+
+    item = [[NSMenuItem alloc] initWithTitle:localizable::ViewControllerRecentSearchesMenuTitle()
+                                      action:nullptr
+                               keyEquivalent:@""];
+    item.tag = NSSearchFieldRecentsTitleMenuItemTag;
+    [menu insertItem:item atIndex:2];
+
+    item = [[NSMenuItem alloc] initWithTitle:localizable::ViewControllerRecentsMenuTitle()
+                                      action:nullptr
+                               keyEquivalent:@""];
+    item.tag = NSSearchFieldRecentsMenuItemTag;
+    [menu insertItem:item atIndex:3];
+
+    return menu;
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)_item
 {
     if( _item.action == @selector(onMainMenuPerformFindAction:) ||
@@ -741,8 +983,11 @@ struct BackgroundFileOpener {
         [m_View focusTableFilter]; // the table's own filter replaces the byte search
         return;
     }
+    [self updateSearchPlaceholder];
     self.view.searchView.hidden = false;
     [self.view.window makeFirstResponder:m_SearchField];
+    if( m_View.mode == nc::viewer::ViewMode::Archive )
+        [self applyArchiveFilterFromSearchField];
 }
 
 - (IBAction)onMainMenuPerformFindNextAction:(id) [[maybe_unused]] _sender
@@ -753,7 +998,12 @@ struct BackgroundFileOpener {
         [m_View focusTableFilter];
         return;
     }
+    [self updateSearchPlaceholder];
     self.view.searchView.hidden = false;
+    if( m_View.mode == nc::viewer::ViewMode::Archive ) {
+        [self applyArchiveFilterFromSearchField];
+        return;
+    }
     [self onSearchFieldAction:self];
 }
 
@@ -762,6 +1012,11 @@ struct BackgroundFileOpener {
     using namespace nc::viewer;
     using nc::vfs::SearchInFile;
     using Options = SearchInFile::Options;
+
+    if( m_View.mode == ViewMode::Archive ) {
+        [self applyArchiveFilterFromSearchField];
+        return;
+    }
 
     NSString *str = m_SearchField.stringValue;
     if( str.length == 0 ) {
@@ -940,8 +1195,10 @@ struct BackgroundFileOpener {
 
     auto cell = static_cast<NSSearchFieldCell *>(m_SearchField.cell);
     NSMenu *menu = cell.searchMenuTemplate;
-    [menu itemAtIndex:0].state = new_case_sensitive;
-    cell.searchMenuTemplate = menu;
+    if( menu.numberOfItems > 0 && [menu itemAtIndex:0].action == @selector(onSearchFieldMenuCaseSensitiveAction:) ) {
+        [menu itemAtIndex:0].state = new_case_sensitive;
+        cell.searchMenuTemplate = menu;
+    }
 }
 
 - (void)onSearchFiledMenuWholePhraseSearch:(id) [[maybe_unused]] _sender
@@ -967,8 +1224,10 @@ struct BackgroundFileOpener {
 
     auto cell = static_cast<NSSearchFieldCell *>(m_SearchField.cell);
     NSMenu *menu = cell.searchMenuTemplate;
-    [menu itemAtIndex:1].state = new_whole_phrase;
-    cell.searchMenuTemplate = menu;
+    if( menu.numberOfItems > 1 && [menu itemAtIndex:1].action == @selector(onSearchFiledMenuWholePhraseSearch:) ) {
+        [menu itemAtIndex:1].state = new_whole_phrase;
+        cell.searchMenuTemplate = menu;
+    }
 }
 
 - (void)setSearchProgressIndicator:(NSProgressIndicator *)searchProgressIndicator
@@ -1059,11 +1318,16 @@ struct BackgroundFileOpener {
     return m_WorkFile != nullptr;
 }
 
+- (uint64_t)asyncOpenCompletionCount
+{
+    dispatch_assert_main_queue();
+    return m_AsyncOpenCompletions;
+}
+
 - (void)commitRefresh:(nc::viewer::BackgroundFileOpener &)_opener
 {
     dispatch_assert_main_queue();
 
-    ++m_RefreshGeneration;
     ++m_SearchGeneration;
     if( m_SearchCancelled )
         m_SearchCancelled->store(true, std::memory_order_release);
@@ -1084,6 +1348,60 @@ struct BackgroundFileOpener {
     m_WorkFile = std::move(_opener.work_file);
     m_ViewerFileWindow = std::move(_opener.viewer_file_window);
     m_DetectedXAttrEncoding = _opener.xattr_encoding;
+    m_DeferredRemoteArchive = _opener.deferred_remote_archive;
+
+    if( m_View.mode == nc::viewer::ViewMode::Archive ) {
+        if( !m_View.searchView.hidden )
+            [self applyArchiveFilterFromSearchField];
+        else
+            [m_View setArchiveFilterQuery:@""];
+    }
+}
+
+- (void)materializeDeferredRemoteAndSelectMode:(nc::viewer::ViewMode)_mode remember:(const bool)_remember
+{
+    using namespace nc::viewer;
+    dispatch_assert_main_queue();
+    if( !m_VFS || m_Path.empty() )
+        return;
+
+    // Keep footer synced with current mode until download completes (or is cancelled).
+    if( m_View.footer.mode != m_View.mode )
+        m_View.footer.mode = m_View.mode;
+
+    if( m_PendingMode ) {
+        m_PendingMode->mode = _mode;
+        m_PendingMode->remember = _remember;
+        return;
+    }
+    m_PendingMode =
+        PendingMode{.mode = _mode, .remember = _remember, .cancelled = std::make_shared<std::atomic_bool>()};
+    [self reopenFileAt:std::nullopt];
+}
+
+- (void)cancelPendingMode
+{
+    if( m_PendingMode ) {
+        m_PendingMode->cancelled->store(true, std::memory_order_release);
+        m_PendingMode.reset();
+    }
+}
+
+- (void)applyImmediateMode:(nc::viewer::ViewMode)_mode
+{
+    dispatch_assert_main_queue();
+    if( m_PendingMode ) {
+        // Drop the mode choice, not a separate refresh. Keep the transfer slot until the worker exits.
+        m_PendingMode->mode.reset();
+        m_PendingMode->cancelled->store(true, std::memory_order_release);
+    }
+    m_View.mode = _mode;
+    [self syncSearchUIForCurrentMode];
+}
+
+- (bool)showsTransferProgressWindow
+{
+    return true;
 }
 
 - (void)onRefresh
@@ -1092,6 +1410,11 @@ struct BackgroundFileOpener {
     dispatch_assert_main_queue();
     if( !m_VFS || m_Path.empty() )
         return;
+    if( m_PendingMode ) {
+        // One successful transfer serves both requests. If it does not commit, still honor Refresh.
+        m_PendingMode->refresh_requested = true;
+        return;
+    }
     Log::Debug("refresh called");
     const uint64_t current_pos = m_View ? m_View.verticalPositionInBytes : 0;
     const bool stick_to_bottom =
@@ -1101,37 +1424,87 @@ struct BackgroundFileOpener {
         center_hint = std::numeric_limits<uint64_t>::max();
     else if( current_pos > 0 )
         center_hint = current_pos;
+    [self reopenFileAt:center_hint];
+}
+
+- (void)reopenFileAt:(std::optional<uint64_t>)_center_hint
+{
+    using namespace nc::viewer;
+    dispatch_assert_main_queue();
     const VFSHostPtr vfs = m_VFS;
     const std::string path = m_Path;
     const int win_sz = self.fileWindowSize;
+    const bool defer_remote_archive = !m_PendingMode && m_View != nil && m_View.mode == ViewMode::Archive &&
+                                      !vfs->IsNativeFS() && vfs != VFSHost::DummyHost();
     const auto lifecycle_gen = m_LifecycleGeneration;
     const uint64_t expected_gen = lifecycle_gen->load(std::memory_order_acquire);
     const uint64_t expected_refresh_gen = ++m_RefreshGeneration;
+    const auto mode_cancelled = m_PendingMode ? m_PendingMode->cancelled : nullptr;
+    const bool show_transfer_progress = [self showsTransferProgressWindow];
 
     __weak NCViewerViewController *weak_self = self;
-    dispatch_to_background(
-        [weak_self, vfs, path, win_sz, center_hint, lifecycle_gen, expected_gen, expected_refresh_gen] {
-            if( !vfs || path.empty() || lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
-                return;
+    dispatch_to_background([weak_self,
+                            vfs,
+                            path,
+                            win_sz,
+                            _center_hint,
+                            mode_cancelled,
+                            show_transfer_progress,
+                            defer_remote_archive,
+                            lifecycle_gen,
+                            expected_gen,
+                            expected_refresh_gen] {
+        if( !vfs || path.empty() || lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
+            return;
 
-            auto opener = std::make_unique<BackgroundFileOpener>();
-            const std::expected<void, nc::Error> open_rc = opener->Open(vfs, path, win_sz, center_hint);
-            if( !open_rc ) {
+        const auto cancelled = [lifecycle_gen, expected_gen, mode_cancelled] {
+            return lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
+                   (mode_cancelled && mode_cancelled->load(std::memory_order_acquire));
+        };
+        auto opener = std::make_unique<BackgroundFileOpener>();
+        opener->show_transfer_progress = show_transfer_progress;
+        if( const auto open_rc = opener->Open(vfs, path, win_sz, _center_hint, defer_remote_archive, cancelled);
+            !open_rc ) {
+            if( !IsCancellation(open_rc.error()) )
                 Log::Warn("failed to open a path {}, vfs_error: {}", path, open_rc.error());
-                return;
-            }
-            if( lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
-                return;
+            opener.reset();
+        }
+        if( lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
+            return;
 
-            dispatch_to_main_queue(
-                [weak_self, opener = std::move(opener), lifecycle_gen, expected_gen, expected_refresh_gen] {
-                    NCViewerViewController *const strong_self = weak_self;
-                    if( !strong_self || lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
-                        strong_self->m_RefreshGeneration != expected_refresh_gen )
-                        return;
-                    [strong_self commitRefresh:*opener];
-                });
-        });
+        dispatch_to_main_queue(
+            [weak_self, opener = std::move(opener), lifecycle_gen, expected_gen, expected_refresh_gen, mode_cancelled] {
+                NCViewerViewController *const strong_self = weak_self;
+                if( !strong_self )
+                    return;
+                const auto record_done = at_scope_end([strong_self] { ++strong_self->m_AsyncOpenCompletions; });
+                if( lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
+                    strong_self->m_RefreshGeneration != expected_refresh_gen )
+                    return;
+
+                const auto pending = std::exchange(strong_self->m_PendingMode, std::nullopt);
+                const bool abandoned = mode_cancelled && mode_cancelled->load(std::memory_order_acquire);
+                if( !opener || abandoned ) {
+                    // A fresh byte-mode choice made during cancellation takes over before Refresh retries.
+                    if( abandoned && pending && pending->mode )
+                        [strong_self materializeDeferredRemoteAndSelectMode:*pending->mode remember:pending->remember];
+                    if( pending && pending->refresh_requested )
+                        [strong_self onRefresh];
+                    return;
+                }
+                // A metadata-only placeholder cannot be used in a byte mode.
+                if( opener->deferred_remote_archive && (pending || strong_self->m_View.mode != ViewMode::Archive) )
+                    return;
+
+                [strong_self commitRefresh:*opener];
+                if( pending && pending->mode ) {
+                    strong_self->m_ModeBeforeMatch.reset();
+                    [strong_self applyImmediateMode:*pending->mode];
+                    if( pending->remember )
+                        nc::viewer::RememberFileTypeMode(*strong_self->m_Config, strong_self->m_Path, *pending->mode);
+                }
+            });
+    });
 }
 
 - (void)onFileChanged
@@ -1158,10 +1531,12 @@ struct BackgroundFileOpener {
 {
     if( !self.isOpened || (_mode == nc::viewer::ViewMode::Table && !nc::viewer::IsTableFile(m_Path)) )
         return;
-    if( _mode == nc::viewer::ViewMode::Preview )
-        [self dismissSearchViewIfVisible];
+    if( m_DeferredRemoteArchive && _mode != nc::viewer::ViewMode::Archive ) {
+        [self materializeDeferredRemoteAndSelectMode:_mode remember:true];
+        return;
+    }
     m_ModeBeforeMatch.reset(); // a choice of the user's own
-    m_View.mode = _mode;
+    [self applyImmediateMode:_mode];
     nc::viewer::RememberFileTypeMode(*m_Config, m_Path, _mode);
 }
 
@@ -1194,27 +1569,37 @@ struct BackgroundFileOpener {
         return false;
 
     struct Tags {
-        int toggle_text;
-        int toggle_hex;
-        int toggle_preview;
-        int toggle_table;
-        int show_goto;
-        int refresh;
+        int toggle_text = -1;
+        int toggle_hex = -1;
+        int toggle_preview = -1;
+        int toggle_table = -1;
+        int toggle_archive = -1;
+        int show_goto = -1;
+        int refresh = -1;
     };
-    static const Tags tags = [&] {
-        Tags t;
-        t.toggle_text = m_Shortcuts->TagFromAction("viewer.toggle_text").value();
-        t.toggle_hex = m_Shortcuts->TagFromAction("viewer.toggle_hex").value();
-        t.toggle_preview = m_Shortcuts->TagFromAction("viewer.toggle_preview").value();
-        t.toggle_table = m_Shortcuts->TagFromAction("viewer.toggle_table").value();
-        t.show_goto = m_Shortcuts->TagFromAction("viewer.show_goto").value();
-        t.refresh = m_Shortcuts->TagFromAction("viewer.refresh").value();
-        return t;
-    }();
+    Tags tags;
+    tags.toggle_text = m_Shortcuts->TagFromAction("viewer.toggle_text").value();
+    tags.toggle_hex = m_Shortcuts->TagFromAction("viewer.toggle_hex").value();
+    tags.toggle_preview = m_Shortcuts->TagFromAction("viewer.toggle_preview").value();
+    tags.toggle_table = m_Shortcuts->TagFromAction("viewer.toggle_table").value();
+    tags.toggle_archive = m_Shortcuts->TagFromAction("viewer.toggle_archive").value_or(-1);
+    tags.show_goto = m_Shortcuts->TagFromAction("viewer.show_goto").value();
+    tags.refresh = m_Shortcuts->TagFromAction("viewer.refresh").value();
+
+    int active_tags[7];
+    size_t active_count = 0;
+    active_tags[active_count++] = tags.toggle_text;
+    active_tags[active_count++] = tags.toggle_hex;
+    active_tags[active_count++] = tags.toggle_preview;
+    active_tags[active_count++] = tags.toggle_table;
+    if( tags.toggle_archive >= 0 )
+        active_tags[active_count++] = tags.toggle_archive;
+    active_tags[active_count++] = tags.show_goto;
+    active_tags[active_count++] = tags.refresh;
 
     const auto event_shortcut = nc::utility::ActionShortcut(nc::utility::ActionShortcut::EventData(_event));
-    const std::optional<int> event_action_tag = m_Shortcuts->FirstOfActionTagsFromShortcut(
-        {reinterpret_cast<const int *>(&tags), sizeof(tags) / sizeof(int)}, event_shortcut, "viewer.");
+    const std::optional<int> event_action_tag =
+        m_Shortcuts->FirstOfActionTagsFromShortcut({active_tags, active_count}, event_shortcut, "viewer.");
 
     if( event_action_tag == tags.toggle_text ) {
         [self selectViewerMode:ViewMode::Text];
@@ -1233,11 +1618,15 @@ struct BackgroundFileOpener {
         [self selectViewerMode:ViewMode::Table];
         return true;
     }
+    if( tags.toggle_archive >= 0 && event_action_tag == tags.toggle_archive ) {
+        [self selectViewerMode:ViewMode::Archive];
+        return true;
+    }
     // Focus-scoped viewer shortcuts (Cmd-L, Cmd-R) must not steal panel shortcuts while an
     // opposite-panel Viewer is open and keyboard focus remains in the file panel.
     if( [self viewerHasKeyboardFocus] ) {
         if( event_action_tag == tags.show_goto ) {
-            if( m_View.mode == ViewMode::Preview ) {
+            if( m_View.mode == ViewMode::Preview || m_View.mode == ViewMode::Archive ) {
                 NSBeep();
                 return true;
             }
@@ -1262,12 +1651,8 @@ struct BackgroundFileOpener {
         // The view also updates the footer when opening a file. Only a mismatch is a user choice.
         if( [_key_path isEqualToString:@"mode"] && m_View.mode != m_View.footer.mode )
             [self selectViewerMode:m_View.footer.mode];
-        // However Table was entered (a menu, a key, the forced mode turned off): the table has its own
-        // filter, so the byte search is closed and stopped.
-        if( [_key_path isEqualToString:@"mode"] && m_View.mode == nc::viewer::ViewMode::Table ) {
-            m_SearchInFileQueue.Stop();
-            m_View.searchView.hidden = true;
-        }
+        if( [_key_path isEqualToString:@"mode"] )
+            [self syncSearchUIForCurrentMode];
         if( [_key_path isEqualToString:@"encoding"] ) {
             m_View.encoding = m_View.footer.encoding;
         }
@@ -1299,36 +1684,58 @@ namespace nc::viewer {
 std::expected<void, Error> BackgroundFileOpener::Open(VFSHostPtr _vfs,
                                                       const std::string &_path,
                                                       int _window_size,
-                                                      std::optional<uint64_t> _initial_center_offset)
+                                                      std::optional<uint64_t> _initial_center_offset,
+                                                      const bool _defer_remote_archive,
+                                                      const VFSCancelChecker &_cancel_checker)
 {
     using namespace nc::viewer;
     dispatch_assert_background_queue();
     assert(_vfs);
+    if( _cancel_checker && _cancel_checker() )
+        return std::unexpected(Error{Error::POSIX, ECANCELED});
 
     if( _vfs->IsNativeFS() ) {
         auto stateless = std::make_shared<StatelessNativeReadOnlyFile>(_path, _vfs);
-        if( const std::expected<void, Error> open_err = stateless->Open(VFSFlags::OF_Read, {}); !open_err )
+        if( const auto open_err = stateless->Open(VFSFlags::OF_Read, _cancel_checker); !open_err )
             return open_err;
         xattr_encoding = stateless->DetectedXAttrEncoding();
         original_file = stateless;
         work_file = stateless;
     }
     else {
-        if( const std::expected<std::shared_ptr<VFSFile>, Error> exp = _vfs->CreateFile(_path); exp )
+        if( const auto exp = _vfs->CreateFile(_path, _cancel_checker); exp )
             original_file = *exp;
         else
             return std::unexpected(exp.error());
+        if( _cancel_checker && _cancel_checker() )
+            return std::unexpected(Error{Error::POSIX, ECANCELED});
 
         if( original_file->GetReadParadigm() < VFSFile::ReadParadigm::Random ) {
+            if( _defer_remote_archive ) {
+                const auto st = _vfs->Stat(_path, 0, _cancel_checker);
+                if( st && !st->mode_bits.dir &&
+                    st->size > nc::vfs::ArchiveInspectionOptions{}.remote_auto_scan_limit ) {
+                    auto deferred = std::make_shared<DeferredRemoteArchiveFile>(_path, _vfs, st->size);
+                    if( const auto open_rc = deferred->Open(VFSFlags::OF_Read, {}); !open_rc )
+                        return open_rc;
+                    work_file = deferred;
+                    viewer_file_window = std::make_shared<nc::vfs::FileWindow>();
+                    if( const std::expected<void, Error> res = viewer_file_window->Attach(work_file, 1, 0); !res )
+                        return std::unexpected(res.error());
+                    deferred_remote_archive = true;
+                    return {};
+                }
+            }
+
             // we need to read a file into temporary mem/file storage to access it randomly
-            ProcessSheetController *const proc = [ProcessSheetController new];
+            ProcessSheetController *const proc = show_transfer_progress ? [ProcessSheetController new] : nil;
             proc.title = localizable::ViewControllerOpeningFileTitle();
             [proc Show];
 
             const auto wrapper = std::make_shared<VFSSeqToRandomROWrapperFile>(original_file);
             const std::expected<void, Error> open_rc = wrapper->Open(
                 VFSFlags::OF_Read,
-                [=] { return proc.userCancelled; },
+                [proc, _cancel_checker] { return proc.userCancelled || (_cancel_checker && _cancel_checker()); },
                 [=](uint64_t _bytes, uint64_t _total) {
                     if( _total > 0 )
                         proc.progress = double(_bytes) / double(_total);
@@ -1341,7 +1748,7 @@ std::expected<void, Error> BackgroundFileOpener::Open(VFSHostPtr _vfs,
             work_file = wrapper;
         }
         else { // just open input file
-            if( const std::expected<void, Error> open_err = original_file->Open(VFSFlags::OF_Read); !open_err )
+            if( const auto open_err = original_file->Open(VFSFlags::OF_Read, _cancel_checker); !open_err )
                 return open_err;
             xattr_encoding = EncodingFromXAttr(original_file);
             work_file = original_file;

@@ -1181,6 +1181,7 @@ struct TestShortcuts : nc::utility::ActionsShortcutsManager {
         {"viewer.show_goto", 101'004, Shortcut{"⌘l"}},
         {"viewer.refresh", 101'005, Shortcut{"⌘r"}},
         {"viewer.toggle_table", 101'006, Shortcut{"⌥⌘4"}},
+        {"viewer.toggle_archive", 101'007, Shortcut{"⌥⌘5"}},
     };
     [[nodiscard]] std::optional<int> TagFromAction(std::string_view _action) const noexcept override
     {

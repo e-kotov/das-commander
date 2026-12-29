@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Utility/Encodings.h>
+#include <VFS/ArchiveInspection.h>
 #include <VFS/FileWindow.h>
 #include "Modes.h"
 #include "TextModeViewDelegate.h"
@@ -81,7 +82,7 @@ class SettingsStorage;
 @property(nonatomic) bool wordWrap;
 
 /**
- * Visual presentation mode. Currently supports three: Text, Hex and Preview.
+ * Visual presentation mode. Currently supports Text, Hex, Preview, Table and Archive.
  * KVO-compatible.
  */
 @property(nonatomic) nc::viewer::ViewMode mode;
@@ -126,6 +127,18 @@ class SettingsStorage;
 
 // In Table mode, puts the keyboard focus into the table's filter field.
 - (void)focusTableFilter;
+
+// Applies a live substring filter when in Archive mode and returns the number of matching items.
+- (size_t)setArchiveFilterQuery:(NSString *)_query;
+
+// Archive mode inspection state and notification callback for keeping search status synchronized.
+@property(nonatomic, copy) void (^onArchiveStateChanged)();
+@property(nonatomic, copy) void (^onRequestModeSwitch)(nc::viewer::ViewMode _mode);
+@property(nonatomic, readonly) bool isArchiveLoading;
+@property(nonatomic, readonly) bool isArchiveFiltering;
+@property(nonatomic, readonly) bool isArchiveTruncated;
+@property(nonatomic, readonly) nc::vfs::ArchiveInspectionStatus archiveInspectionStatus;
+@property(nonatomic, readonly) size_t archiveFilteredMatchCount;
 
 /** If set, NCViewerView will try to redirect performKeyEquivalent: to this responder. */
 @property(nonatomic, weak) NSResponder *hotkeyDelegate;

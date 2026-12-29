@@ -11,7 +11,7 @@ HotkeyScope ScopeForAction(const std::string_view _action_name) noexcept
 
     if( _action_name == "viewer.toggle_text" || _action_name == "viewer.toggle_hex" ||
         _action_name == "viewer.toggle_preview" || _action_name == "viewer.toggle_table" ||
-        _action_name == "menu.command.next_viewer_mode" ) {
+        _action_name == "viewer.toggle_archive" || _action_name == "menu.command.next_viewer_mode" ) {
         return HotkeyScope::ViewerVisible;
     }
 

@@ -11,4 +11,8 @@
 
 @property(nonatomic, readonly) NSProgressIndicator *progressIndicator;
 
+@property(nonatomic, readonly) NSTextField *statusLabel;
+
+@property(nonatomic, copy) void (^onClose)();
+
 @end

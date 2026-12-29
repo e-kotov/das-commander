@@ -113,6 +113,24 @@ SHELL=/bin/zsh RUN_LOCAL_INTEGRATION_TESTS=1 Scripts/run_all_unit_tests.sh Debug
 
 See [Tracking upstream](UpstreamSync.md) for running the guards alongside those tests.
 
+### Archive Contents regressions
+
+- `VFSUT`: **Inspects large XAR metadata without rereading validated bytes** uses the same ordinary
+  archive with sequential and seekable files. On seekable input, the header and table of contents
+  must be read from the file once; parsing must use the bytes already validated. The 7-Zip and
+  standalone compression alias cases are compatibility checks. **Distinguishes archive metadata I/O
+  errors from an unexpected EOF** checks a failed rewind and read on the same otherwise valid XAR
+  fixture, and verifies that premature EOF is still reported as invalid archive data.
+- `ViewerUT`: **Concurrent refresh and mode changes keep real bytes and the latest mode** gates
+  the background file open and waits for its main-thread completion. It checks that switching to
+  Hex does not discard newly refreshed bytes, a newer refresh still fulfills a pending Hex choice,
+  and Archive placeholders never replace the real bytes in Hex. The sequential-transfer cases run
+  the real VFS wrapper with the progress window suppressed: Refresh must reuse the pending transfer.
+  If the transfer is abandoned or fails, a queued Refresh must update the Archive view without a
+  second download of a large archive. A new Hex choice must still succeed after cancellation or failure.
+
+Both suites run in the hosted Debug check.
+
 ## Tool versions
 
 `XC_VERSION` and `LLVM_VERSION` live in the workflow's `env` block; the LLVM version is pinned on
