@@ -116,6 +116,44 @@ void CopyStringToPasteboard(NSString *_string)
     [pb setString:_string forType:NSPasteboardTypeString];
 }
 
+using HexDigitGlyphs = std::array<CGGlyph, 16>;
+
+std::optional<HexDigitGlyphs> MakeHexDigitGlyphs(CTFontRef _font, CGFloat _width)
+{
+    // Leave transformed or proportional fonts on the existing Core Text shaping path.
+    if( _font == nullptr || _width <= 0. || !CGAffineTransformIsIdentity(CTFontGetMatrix(_font)) )
+        return std::nullopt;
+    constexpr std::array<UniChar, 16> digits{
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'};
+    HexDigitGlyphs glyphs{};
+    if( !CTFontGetGlyphsForCharacters(_font, digits.data(), glyphs.data(), glyphs.size()) )
+        return std::nullopt;
+    std::array<CGSize, 16> advances{};
+    CTFontGetAdvancesForGlyphs(_font, kCTFontOrientationHorizontal, glyphs.data(), advances.data(), glyphs.size());
+    if( !std::ranges::all_of(advances, [_width](CGSize _advance) {
+            return std::abs(_advance.width - _width) < 0.05 && std::abs(_advance.height) < 0.05;
+        }) )
+        return std::nullopt;
+    return glyphs;
+}
+
+struct HexGlyphBatch {
+    std::vector<CGGlyph> glyphs;
+    std::vector<CGPoint> positions;
+
+    void Reset()
+    {
+        glyphs.clear();
+        positions.clear();
+    }
+
+    void Append(CGGlyph _glyph, CGPoint _position)
+    {
+        glyphs.push_back(_glyph);
+        positions.push_back(_position);
+    }
+};
+
 enum class HexSelectionOrigin : uint8_t {
     Hex = 0,
     Snippet = 1
@@ -448,6 +486,8 @@ enum class HexSelectionOrigin : uint8_t {
     bool m_InspectorBigEndian;
     bool m_PinnedToEnd;
     int m_NumColumns;
+    std::optional<nc::viewer::HexDigitGlyphs> m_ByteGlyphs;
+    std::array<nc::viewer::HexGlyphBatch, 4> m_ByteGlyphBatches;
 }
 
 @synthesize delegate;
@@ -463,6 +503,8 @@ enum class HexSelectionOrigin : uint8_t {
         m_Backend = _backend;
         m_Theme = &_theme;
         m_FontInfo = nc::utility::FontGeometryInfo{(__bridge CTFontRef)m_Theme->Font()};
+        m_ByteGlyphs =
+            nc::viewer::MakeHexDigitGlyphs((__bridge CTFontRef)m_Theme->Font(), m_FontInfo.PreciseMonospaceWidth());
         m_Palette = nc::viewer::BuildHexPalette(*m_Theme);
         m_BytesPerRowMode = nc::viewer::HexBytesPerRowMode::Auto;
         m_SelectionOrigin = nc::viewer::HexSelectionOrigin::Hex;
@@ -992,6 +1034,10 @@ enum class HexSelectionOrigin : uint8_t {
     const auto [lines_start, lines_end] = m_Layout->VisibleRows();
     const auto offset = m_Layout->GetOffset();
     const auto line_height = m_Frame->FontInfo().LineHeight();
+    const auto glyph_width = m_Frame->FontInfo().PreciseMonospaceWidth();
+    const auto raw_bytes = m_Frame->RawBytes();
+    for( auto &batch : m_ByteGlyphBatches )
+        batch.Reset();
     auto line_pos = CGPointMake(gaps.left_inset,
                                 m_Layout->RowOriginY() - offset.smooth + ((lines_start - offset.row) * line_height));
     for( int row_index = lines_start; row_index < lines_end; ++row_index, line_pos.y += line_height ) {
@@ -1022,8 +1068,23 @@ enum class HexSelectionOrigin : uint8_t {
                               withColor:m_Palette.selection_bg.CGColor];
             }
 
-            CGContextSetTextPosition(context, offsets.columns.at(column_index), text_origin.y);
-            CTLineDraw(row.ColumnLine(column_index), context);
+            const auto first_byte = static_cast<size_t>(row.BytesStart() + column_index * m_Frame->BytesPerColumn());
+            const auto byte_count = static_cast<size_t>(row.BytesInColum(column_index));
+            const double x = offsets.columns.at(column_index);
+            if( m_ByteGlyphs && first_byte <= raw_bytes.size() && byte_count <= raw_bytes.size() - first_byte ) {
+                for( size_t byte_index = 0; byte_index < byte_count; ++byte_index ) {
+                    const std::byte value = raw_bytes[first_byte + byte_index];
+                    const auto byte = std::to_integer<uint8_t>(value);
+                    auto &batch = m_ByteGlyphBatches[static_cast<size_t>(nc::viewer::ClassifyHexByte(value))];
+                    const double glyph_x = x + static_cast<double>(byte_index) * 3. * glyph_width;
+                    batch.Append((*m_ByteGlyphs)[byte >> 4U], CGPointMake(glyph_x, -text_origin.y));
+                    batch.Append((*m_ByteGlyphs)[byte & 0x0FU], CGPointMake(glyph_x + glyph_width, -text_origin.y));
+                }
+            }
+            else {
+                CGContextSetTextPosition(context, x, text_origin.y);
+                CTLineDraw(row.ColumnLine(column_index), context);
+            }
         }
 
         // decoded snippet column
@@ -1044,6 +1105,24 @@ enum class HexSelectionOrigin : uint8_t {
             CTLineDraw(row.SnippetLine(), context);
         }
     }
+
+    const auto draw_byte_batch = [&](nc::viewer::HexByteCategory _category, NSColor *_color) {
+        const auto &batch = m_ByteGlyphBatches[static_cast<size_t>(_category)];
+        if( batch.glyphs.empty() )
+            return;
+        CGContextSetTextMatrix(context, transform);
+        CGContextSetTextPosition(context, 0., 0.);
+        CGContextSetFillColorWithColor(context, _color.CGColor);
+        CTFontDrawGlyphs((__bridge CTFontRef)m_Theme->Font(),
+                         batch.glyphs.data(),
+                         batch.positions.data(),
+                         batch.glyphs.size(),
+                         context);
+    };
+    draw_byte_batch(nc::viewer::HexByteCategory::Null, m_Palette.null_byte);
+    draw_byte_batch(nc::viewer::HexByteCategory::Control, m_Palette.control_byte);
+    draw_byte_batch(nc::viewer::HexByteCategory::PrintableASCII, m_Palette.text);
+    draw_byte_batch(nc::viewer::HexByteCategory::HighByte, m_Palette.high_byte);
 
     CGContextRestoreGState(context);
 
@@ -1753,6 +1832,8 @@ enum class HexSelectionOrigin : uint8_t {
 - (void)themeHasChanged
 {
     m_FontInfo = nc::utility::FontGeometryInfo{(__bridge CTFontRef)m_Theme->Font()};
+    m_ByteGlyphs =
+        nc::viewer::MakeHexDigitGlyphs((__bridge CTFontRef)m_Theme->Font(), m_FontInfo.PreciseMonospaceWidth());
     m_Palette = nc::viewer::BuildHexPalette(*m_Theme);
     [m_InspectorView updatePalette:m_Palette];
 

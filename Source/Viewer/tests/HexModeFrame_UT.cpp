@@ -36,6 +36,17 @@ TEST_CASE(PREFIX "Verify RowsBuilder against Hello, World!")
     source.font_info = nc::utility::FontGeometryInfo{font};
     source.foreground_color = CGColorGetConstantColor(kCGColorBlack);
     source.digits_in_address = 6;
+    SECTION("The render frame keeps bytes after the file window moves")
+    {
+        std::string window = string;
+        source.raw_bytes_begin = reinterpret_cast<const std::byte *>(window.data());
+        source.raw_bytes_end = source.raw_bytes_begin + window.size();
+        const HexModeFrame frame(source);
+        window.front() = 'J';
+        REQUIRE(frame.RawBytes().size() == window.size());
+        CHECK(frame.RawBytes().front() == std::byte{'H'});
+        CHECK(Equal(frame.RowAtIndex(0).ColumnString(0), CFSTR("48 65 6C 6C 6F 2C 20 57")));
+    }
     SECTION("8 bytes per column, 2 columns")
     {
         source.bytes_per_column = 8;

@@ -110,6 +110,8 @@ HexModeFrame::HexModeFrame(const Source &_source)
     m_WorkingSet = _source.working_set;
     m_FontInfo = _source.font_info;
     m_DigitsInAddress = _source.digits_in_address;
+    if( _source.raw_bytes_begin != _source.raw_bytes_end )
+        m_RawBytes.assign(_source.raw_bytes_begin, _source.raw_bytes_end);
 
     HexModeSplitter::Source splitter_source;
     splitter_source.working_set = _source.working_set.get();
