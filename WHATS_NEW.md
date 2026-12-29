@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Scrollable panel tabs.** Scroll a crowded tab bar or open **All Tabs** to jump to any tab. Duplicate tab names include the parent path in the menu.
+
 - Restored Eject for mounted network shares that macOS reports without a local disk device.
 
 - **Reveal in Finder** goes directly to Finder even when Das Commander handles reveal requests from other apps.
