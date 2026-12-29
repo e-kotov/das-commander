@@ -903,6 +903,22 @@ static void GenericDiskUnmountCallback(DADiskRef _disk, DADissenterRef _dissente
     DADiskEject(whole_disk, kDADiskEjectOptionDefault, nullptr, nullptr);
 }
 
+static bool NetworkMountStillPresent(const NativeFileSystemInfo &_volume)
+{
+    // Read the kernel's cached mount table without contacting the share.
+    struct statfs *entries = nullptr;
+    const int count = getmntinfo_r_np(&entries, MNT_NOWAIT);
+    const std::unique_ptr<struct statfs[], decltype(&std::free)> mounts(entries, &std::free);
+    const auto &expected_id = _volume.basic.fs_id;
+    for( int index = 0; index < count; ++index ) {
+        const auto &mount = mounts[index];
+        if( _volume.mounted_at_path == mount.f_mntonname && _volume.mounted_from_name == mount.f_mntfromname &&
+            expected_id.val[0] == mount.f_fsid.val[0] && expected_id.val[1] == mount.f_fsid.val[1] )
+            return true;
+    }
+    return false;
+}
+
 void NativeFSManagerImpl::PerformGenericUnmounting(const Info &_volume,
                                                    const std::shared_ptr<UnmountState> &_unmount_state)
 {
@@ -923,7 +939,8 @@ void NativeFSManagerImpl::PerformGenericUnmounting(const Info &_volume,
     }
     else {
         const auto actual_path = CopyDiskVolumePath(disk.get());
-        if( !actual_path || !MatchesNetworkMount(_volume->mounted_at_path, *actual_path, actual_bsd) )
+        if( !actual_path || !MatchesNetworkMount(_volume->mounted_at_path, *actual_path, actual_bsd) ||
+            !NetworkMountStillPresent(*_volume) )
             return;
     }
 
