@@ -174,6 +174,49 @@ TEST_CASE("FileUndo checks move identity again immediately before execution")
     CHECK(env.ReadFile(moved) == "replaced");
 }
 
+TEST_CASE("FileUndo only accepts the versions presented for move confirmation")
+{
+    UndoTestEnv env("move_confirmed_entries");
+    const auto a = env.root / "a.txt";
+    const auto b = env.root / "b.txt";
+    const auto moved_a = env.root / "moved-a.txt";
+    const auto moved_b = env.root / "moved-b.txt";
+    env.WriteFile(moved_a, "first");
+    env.WriteFile(moved_b, "second");
+    const auto entry = [&](const std::filesystem::path &_original, const std::filesystem::path &_moved) {
+        return MoveOrRenameUndoCommand::Entry{
+            .src_host = env.host,
+            .src_path = _original.string(),
+            .dst_host = env.host,
+            .dst_path = _moved.string(),
+            .dst_snapshot = FileSnapshot::Capture(*env.host, _moved.string()),
+            .src_snapshot = {},
+        };
+    };
+    MoveOrRenameUndoCommand command(UndoActionKind::Move, {entry(b, moved_b), entry(a, moved_a)});
+
+    env.WriteFile(moved_a, "first edit");
+    const auto confirmed = command.CheckUndoConflicts();
+    REQUIRE(confirmed.size() == 1);
+    CHECK_FALSE(confirmed.front().fatal);
+    CHECK(confirmed.front().path == moved_a.native());
+
+    env.WriteFile(moved_b, "second edit while confirmation was open");
+    const auto result = command.ExecuteUndo(true, confirmed);
+    CHECK_FALSE(result.success);
+    CHECK_FALSE(result.inconsistent);
+    CHECK_FALSE(std::filesystem::exists(a));
+    CHECK_FALSE(std::filesystem::exists(b));
+    CHECK(env.ReadFile(moved_a) == "first edit");
+    CHECK(env.ReadFile(moved_b) == "second edit while confirmation was open");
+
+    const auto refreshed = command.CheckUndoConflicts();
+    REQUIRE(refreshed.size() == 2);
+    REQUIRE(command.ExecuteUndo(true, refreshed).success);
+    CHECK(env.ReadFile(a) == "first edit");
+    CHECK(env.ReadFile(b) == "second edit while confirmation was open");
+}
+
 TEST_CASE("FileUndo does not register a copy replaced before its operation finishes")
 {
     UndoTestEnv env("copy_replaced_before_completion");
@@ -289,6 +332,40 @@ TEST_CASE("FileUndo does not recreate a removed directory inside a replacement p
     CHECK(result.inconsistent);
     CHECK(std::filesystem::is_empty(parent));
     CHECK(std::filesystem::is_empty(saved));
+}
+
+TEST_CASE("FileUndo rollback stops when a recreated parent is replaced by a symlink")
+{
+    UndoTestEnv env("folder_undo_symlink_rollback");
+    const auto parent = env.root / "parent";
+    const auto middle = parent / "middle";
+    const auto child = middle / "child";
+    const auto target = env.root / "target";
+    std::filesystem::create_directories(child);
+    std::filesystem::create_directory(target);
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    NewFolderUndoCommand command(host, {parent.string(), middle.string(), child.string()});
+    REQUIRE(command.CheckUndoConflicts().empty());
+    env.WriteFile(parent / "keep.txt", "block parent removal");
+
+    bool removed_middle = false;
+    bool substituted = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( _path == parent.native() && !std::filesystem::exists(middle) )
+            removed_middle = true;
+        if( removed_middle && !substituted && _path == middle.native() && std::filesystem::is_directory(middle) ) {
+            std::filesystem::remove(middle);
+            std::filesystem::create_directory_symlink(target, middle);
+            substituted = true;
+        }
+    };
+    const auto result = command.ExecuteUndo(true);
+    CHECK(substituted);
+    CHECK_FALSE(result.success);
+    CHECK(result.inconsistent);
+    CHECK(std::filesystem::is_symlink(middle));
+    CHECK(std::filesystem::is_empty(target));
+    CHECK(env.ReadFile(parent / "keep.txt") == "block parent removal");
 }
 
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")

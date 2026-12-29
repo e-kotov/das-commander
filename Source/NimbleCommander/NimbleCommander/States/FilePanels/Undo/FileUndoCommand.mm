@@ -202,11 +202,11 @@ std::expected<void, std::string> MoveItemNoReplace(const MoveStep &_step, bool _
 
 // Executes the steps in order. On failure, already completed steps are reverted in reverse order.
 // result.inconsistent is set when that revert itself fails.
-UndoExecutionResult RunMovePlan(const std::vector<MoveStep> &_plan, bool _allow_modified)
+UndoExecutionResult RunMovePlan(const std::vector<MoveStep> &_plan)
 {
     UndoExecutionResult res;
     for( size_t i = 0; i < _plan.size(); ++i ) {
-        const auto rc = MoveItemNoReplace(_plan[i], _allow_modified);
+        const auto rc = MoveItemNoReplace(_plan[i], false);
         if( rc )
             continue;
         res.error_message = rc.error();
@@ -261,7 +261,7 @@ FileSnapshot FileSnapshot::FromStat(const VFSStat &_stat)
     snap.dev = _stat.dev;
     snap.mode = _stat.mode;
     snap.has_identity = _stat.meaning.inode && _stat.meaning.dev && _stat.inode != 0;
-    snap.is_dir = _stat.mode_bits.dir;
+    snap.is_dir = S_ISDIR(_stat.mode);
     snap.valid = snap.has_identity;
     return snap;
 }
@@ -272,25 +272,21 @@ FileSnapshot FileSnapshot::Capture(VFSHost &_host, const std::string &_path)
     return st ? FromStat(*st) : FileSnapshot{};
 }
 
+bool FileSnapshot::MatchesIdentity(const FileSnapshot &_other) const
+{
+    return valid && _other.valid && inode == _other.inode && dev == _other.dev &&
+           (mode & S_IFMT) == (_other.mode & S_IFMT);
+}
+
 bool FileSnapshot::Matches(VFSHost &_host, const std::string &_path, bool _allow_modified) const
 {
     if( !valid )
         return false;
-    const auto st = _host.Stat(_path, VFSFlags::F_NoFollow);
-    if( !st )
+    const auto current = Capture(_host, _path);
+    if( !MatchesIdentity(current) )
         return false;
-    if( static_cast<bool>(st->mode_bits.dir) != is_dir || (st->mode & S_IFMT) != (mode & S_IFMT) )
-        return false;
-    if( has_identity && (!st->meaning.inode || !st->meaning.dev || st->inode != inode || st->dev != dev) )
-        return false;
-    if( is_dir ) {
-        // Directories may have their mtime bumped by Spotlight/.DS_Store; check inode when available.
-        if( inode != 0 && st->inode != 0 )
-            return st->inode == inode;
-        return true;
-    }
-    return _allow_modified ||
-           (st->size == size && st->mtime.tv_sec == mtime.tv_sec && st->mtime.tv_nsec == mtime.tv_nsec);
+    return is_dir || _allow_modified ||
+           (current.size == size && current.mtime.tv_sec == mtime.tv_sec && current.mtime.tv_nsec == mtime.tv_nsec);
 }
 
 FileUndoCommand::FileUndoCommand(UndoActionKind _kind, std::vector<std::string> _display_names)
@@ -363,9 +359,11 @@ std::vector<UndoConflict> MoveOrRenameUndoCommand::CheckUndoConflicts() const
             continue;
         }
         if( !e.dst_snapshot.Matches(*e.dst_host, e.dst_path) ) {
+            const auto observed = FileSnapshot::Capture(*e.dst_host, e.dst_path);
             conflicts.push_back({e.dst_path,
                                  LocalizedString(@"File was modified externally"),
-                                 !e.dst_snapshot.Matches(*e.dst_host, e.dst_path, true)});
+                                 !e.dst_snapshot.MatchesIdentity(observed),
+                                 observed});
         }
         // Never replace an unrelated item that now occupies the original location.
         const bool occupied_by_sibling = std::ranges::any_of(m_Entries, [&](const Entry &_other) {
@@ -392,9 +390,11 @@ std::vector<UndoConflict> MoveOrRenameUndoCommand::CheckRedoConflicts() const
             continue;
         }
         if( !e.src_snapshot.Matches(*e.src_host, e.src_path) ) {
+            const auto observed = FileSnapshot::Capture(*e.src_host, e.src_path);
             conflicts.push_back({e.src_path,
                                  LocalizedString(@"File was modified externally"),
-                                 !e.src_snapshot.Matches(*e.src_host, e.src_path, true)});
+                                 !e.src_snapshot.MatchesIdentity(observed),
+                                 observed});
         }
         const bool occupied_by_sibling = std::ranges::any_of(m_Entries, [&](const Entry &_other) {
             return _other.src_host == e.dst_host && IsSameEntry(*e.dst_host, _other.src_path, e.dst_path);
@@ -406,9 +406,18 @@ std::vector<UndoConflict> MoveOrRenameUndoCommand::CheckRedoConflicts() const
     return conflicts;
 }
 
-UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _force)
+static FileSnapshot
+ExpectedMoveSnapshot(const FileSnapshot &_original, const std::string &_path, std::span<const UndoConflict> _confirmed)
 {
-    if( !_force ) {
+    const auto match = std::ranges::find_if(_confirmed, [&](const UndoConflict &_entry) {
+        return _entry.path == _path && !_entry.fatal && _original.MatchesIdentity(_entry.observed);
+    });
+    return match != _confirmed.end() ? match->observed : _original;
+}
+
+UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict> _confirmed)
+{
+    if( !_skip_preflight ) {
         UndoExecutionResult res;
         res.conflicts = CheckUndoConflicts();
         if( !res.conflicts.empty() )
@@ -419,9 +428,13 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _force)
     std::vector<MoveStep> moves;
     moves.reserve(m_Entries.size());
     for( auto it = m_Entries.rbegin(); it != m_Entries.rend(); ++it )
-        moves.push_back(MoveStep{it->dst_host, it->dst_path, it->src_host, it->src_path, it->dst_snapshot});
+        moves.push_back(MoveStep{it->dst_host,
+                                 it->dst_path,
+                                 it->src_host,
+                                 it->src_path,
+                                 ExpectedMoveSnapshot(it->dst_snapshot, it->dst_path, _confirmed)});
 
-    auto res = RunMovePlan(BuildMovePlan(moves), _force);
+    auto res = RunMovePlan(BuildMovePlan(moves));
     if( res.success ) {
         for( auto &e : m_Entries ) {
             if( const auto current = FileSnapshot::Capture(*e.src_host, e.src_path);
@@ -434,9 +447,9 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _force)
     return res;
 }
 
-UndoExecutionResult MoveOrRenameUndoCommand::ExecuteRedo(bool _force)
+UndoExecutionResult MoveOrRenameUndoCommand::ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict> _confirmed)
 {
-    if( !_force ) {
+    if( !_skip_preflight ) {
         UndoExecutionResult res;
         res.conflicts = CheckRedoConflicts();
         if( !res.conflicts.empty() )
@@ -446,9 +459,13 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteRedo(bool _force)
     std::vector<MoveStep> moves;
     moves.reserve(m_Entries.size());
     for( const auto &e : m_Entries )
-        moves.push_back(MoveStep{e.src_host, e.src_path, e.dst_host, e.dst_path, e.src_snapshot});
+        moves.push_back(MoveStep{e.src_host,
+                                 e.src_path,
+                                 e.dst_host,
+                                 e.dst_path,
+                                 ExpectedMoveSnapshot(e.src_snapshot, e.src_path, _confirmed)});
 
-    auto res = RunMovePlan(BuildMovePlan(moves), _force);
+    auto res = RunMovePlan(BuildMovePlan(moves));
     if( res.success ) {
         for( auto &e : m_Entries ) {
             if( const auto current = FileSnapshot::Capture(*e.dst_host, e.dst_path);
@@ -568,10 +585,10 @@ static bool RestoreCopiedItem(CopyOrDuplicateUndoCommand::Entry &_e, std::string
     return true;
 }
 
-UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteUndo(bool _force)
+UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict>)
 {
     UndoExecutionResult res;
-    if( !_force ) {
+    if( !_skip_preflight ) {
         res.conflicts = CheckUndoConflicts();
         if( !res.conflicts.empty() )
             return res;
@@ -592,10 +609,10 @@ UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteUndo(bool _force)
     return res;
 }
 
-UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteRedo(bool _force)
+UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict>)
 {
     UndoExecutionResult res;
-    if( !_force ) {
+    if( !_skip_preflight ) {
         res.conflicts = CheckRedoConflicts();
         if( !res.conflicts.empty() )
             return res;
@@ -682,10 +699,10 @@ std::vector<UndoConflict> TrashUndoCommand::CheckRedoConflicts() const
     return conflicts;
 }
 
-UndoExecutionResult TrashUndoCommand::ExecuteUndo(bool _force)
+UndoExecutionResult TrashUndoCommand::ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict>)
 {
     UndoExecutionResult res;
-    if( !_force ) {
+    if( !_skip_preflight ) {
         res.conflicts = CheckUndoConflicts();
         if( !res.conflicts.empty() )
             return res;
@@ -724,10 +741,10 @@ UndoExecutionResult TrashUndoCommand::ExecuteUndo(bool _force)
     return res;
 }
 
-UndoExecutionResult TrashUndoCommand::ExecuteRedo(bool _force)
+UndoExecutionResult TrashUndoCommand::ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict>)
 {
     UndoExecutionResult res;
-    if( !_force ) {
+    if( !_skip_preflight ) {
         res.conflicts = CheckRedoConflicts();
         if( !res.conflicts.empty() )
             return res;
@@ -815,7 +832,7 @@ std::vector<UndoConflict> NewFolderUndoCommand::CheckUndoConflicts() const
     for( size_t i = m_CreatedDirs.size(); i-- > 0; ) {
         const auto &dir = m_CreatedDirs[i];
         const auto st = m_Host->Stat(dir, VFSFlags::F_NoFollow);
-        if( !st || !st->mode_bits.dir || !m_Snapshots[i].Matches(*m_Host, dir) ) {
+        if( !st || !S_ISDIR(st->mode) || !m_Snapshots[i].Matches(*m_Host, dir) ) {
             conflicts.push_back({dir, LocalizedString(@"Folder identity has changed"), true});
             continue;
         }
@@ -849,10 +866,10 @@ std::vector<UndoConflict> NewFolderUndoCommand::CheckRedoConflicts() const
     return conflicts;
 }
 
-UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _force)
+UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict>)
 {
     UndoExecutionResult res;
-    if( !_force ) {
+    if( !_skip_preflight ) {
         res.conflicts = CheckUndoConflicts();
         if( !res.conflicts.empty() )
             return res;
@@ -863,7 +880,7 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _force)
     }
 
     for( size_t i = m_CreatedDirs.size(); i-- > 0; ) {
-        const auto rc = m_Snapshots[i].Matches(*m_Host, m_CreatedDirs[i])
+        const auto rc = m_Snapshots[i].is_dir && m_Snapshots[i].Matches(*m_Host, m_CreatedDirs[i])
                             ? m_Host->RemoveDirectory(m_CreatedDirs[i])
                             : std::expected<void, nc::Error>{std::unexpected(nc::Error{nc::Error::POSIX, ESTALE})};
         if( rc )
@@ -871,13 +888,13 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _force)
         res.error_message = rc.error().LocalizedFailureReason();
         // Roll back: recreate the deeper folders that were already removed.
         for( size_t j = i + 1; j < m_CreatedDirs.size(); ++j ) {
-            if( !m_Snapshots[j - 1].Matches(*m_Host, m_CreatedDirs[j - 1]) ||
+            if( !m_Snapshots[j - 1].is_dir || !m_Snapshots[j - 1].Matches(*m_Host, m_CreatedDirs[j - 1]) ||
                 !m_Host->CreateDirectory(m_CreatedDirs[j], m_Snapshots[j].mode & 0777) ) {
                 res.inconsistent = true;
                 break;
             }
             m_Snapshots[j] = FileSnapshot::Capture(*m_Host, m_CreatedDirs[j]);
-            if( !m_Snapshots[j].valid ) {
+            if( !m_Snapshots[j].valid || !m_Snapshots[j].is_dir ) {
                 res.inconsistent = true;
                 break;
             }
@@ -888,10 +905,10 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _force)
     return res;
 }
 
-UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _force)
+UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict>)
 {
     UndoExecutionResult res;
-    if( !_force ) {
+    if( !_skip_preflight ) {
         res.conflicts = CheckRedoConflicts();
         if( !res.conflicts.empty() )
             return res;
@@ -913,7 +930,7 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _force)
         }
         else if( const auto rc = m_Host->CreateDirectory(dir, m_Snapshots[i].mode & 0777) ) {
             created.push_back(FileSnapshot::Capture(*m_Host, dir));
-            if( created.back().valid )
+            if( created.back().valid && created.back().is_dir )
                 continue;
             res.error_message = LocalizedString(@"The new folder could not be verified");
             res.inconsistent = true;
@@ -923,7 +940,8 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _force)
         }
         // Roll back: remove the folders created by this attempt, deepest first.
         for( size_t j = created.size(); j-- > 0; )
-            if( !created[j].Matches(*m_Host, m_CreatedDirs[j]) || !m_Host->RemoveDirectory(m_CreatedDirs[j]) )
+            if( !created[j].is_dir || !created[j].Matches(*m_Host, m_CreatedDirs[j]) ||
+                !m_Host->RemoveDirectory(m_CreatedDirs[j]) )
                 res.inconsistent = true;
         return res;
     }

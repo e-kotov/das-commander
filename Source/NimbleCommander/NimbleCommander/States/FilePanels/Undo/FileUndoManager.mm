@@ -143,7 +143,7 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
         snapshots.reserve(created.size());
         for( const auto &[path, stat] : created ) {
             auto snapshot = FileSnapshot::FromStat(stat);
-            if( !snapshot.Matches(*host, path) )
+            if( !snapshot.is_dir || !snapshot.Matches(*host, path) )
                 return nullptr;
             paths.push_back(path);
             snapshots.push_back(snapshot);
@@ -404,10 +404,10 @@ void FileUndoManager::ExecuteInteractive(bool _is_undo, [[maybe_unused]] NSWindo
                     FireObservers();
                     return;
                 }
-                dispatch_to_background([this, alive, _is_undo, cmd] {
+                dispatch_to_background([this, alive, _is_undo, cmd, conflicts] {
                     if( !alive->load(std::memory_order_acquire) )
                         return;
-                    const auto res = _is_undo ? cmd->ExecuteUndo(true) : cmd->ExecuteRedo(true);
+                    const auto res = _is_undo ? cmd->ExecuteUndo(true, conflicts) : cmd->ExecuteRedo(true, conflicts);
                     dispatch_to_main_queue([this, alive, _is_undo, cmd, res] {
                         if( !alive->load(std::memory_order_acquire) )
                             return;
@@ -505,7 +505,8 @@ UndoExecutionResult FileUndoManager::ExecuteUndoSync(bool _force)
         cmd = m_UndoStack.back();
     }
 
-    const auto res = cmd->ExecuteUndo(_force);
+    const auto conflicts = _force ? cmd->CheckUndoConflicts() : std::vector<UndoConflict>{};
+    const auto res = cmd->ExecuteUndo(_force, conflicts);
     if( res.inconsistent )
         DropCommand(cmd);
     if( res.success ) {
@@ -528,7 +529,8 @@ UndoExecutionResult FileUndoManager::ExecuteRedoSync(bool _force)
         cmd = m_RedoStack.back();
     }
 
-    const auto res = cmd->ExecuteRedo(_force);
+    const auto conflicts = _force ? cmd->CheckRedoConflicts() : std::vector<UndoConflict>{};
+    const auto res = cmd->ExecuteRedo(_force, conflicts);
     if( res.inconsistent )
         DropCommand(cmd);
     if( res.success ) {

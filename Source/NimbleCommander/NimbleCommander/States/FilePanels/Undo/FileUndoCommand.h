@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -32,13 +33,15 @@ struct FileSnapshot {
 
     static FileSnapshot FromStat(const VFSStat &_stat);
     static FileSnapshot Capture(VFSHost &_host, const std::string &_path);
+    [[nodiscard]] bool MatchesIdentity(const FileSnapshot &_other) const;
     [[nodiscard]] bool Matches(VFSHost &_host, const std::string &_path, bool _allow_modified = false) const;
 };
 
 struct UndoConflict {
     std::string path;
     std::string reason;
-    bool fatal = false; // true when recovery is impossible (e.g. missing file or overwritten original)
+    bool fatal = false;      // true when recovery is impossible (e.g. missing file or overwritten original)
+    FileSnapshot observed{}; // The changed version presented for confirmation, when one is available.
 };
 
 struct UndoExecutionResult {
@@ -69,8 +72,8 @@ public:
     [[nodiscard]] virtual std::vector<UndoConflict> CheckRedoConflicts() const = 0;
 
     // Executes the inverse (Undo) or forward (Redo) filesystem operation (safe to run on a background thread).
-    virtual UndoExecutionResult ExecuteUndo(bool _force) = 0;
-    virtual UndoExecutionResult ExecuteRedo(bool _force) = 0;
+    virtual UndoExecutionResult ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) = 0;
+    virtual UndoExecutionResult ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) = 0;
 
     // Returns directories affected by this command so panels can refresh.
     [[nodiscard]] virtual std::vector<std::string> AffectedDirectories() const = 0;
@@ -99,8 +102,8 @@ public:
 
     [[nodiscard]] std::vector<UndoConflict> CheckUndoConflicts() const override;
     [[nodiscard]] std::vector<UndoConflict> CheckRedoConflicts() const override;
-    UndoExecutionResult ExecuteUndo(bool _force) override;
-    UndoExecutionResult ExecuteRedo(bool _force) override;
+    UndoExecutionResult ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
+    UndoExecutionResult ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
     [[nodiscard]] std::vector<std::string> AffectedDirectories() const override;
 
 private:
@@ -128,8 +131,8 @@ public:
 
     [[nodiscard]] std::vector<UndoConflict> CheckUndoConflicts() const override;
     [[nodiscard]] std::vector<UndoConflict> CheckRedoConflicts() const override;
-    UndoExecutionResult ExecuteUndo(bool _force) override;
-    UndoExecutionResult ExecuteRedo(bool _force) override;
+    UndoExecutionResult ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
+    UndoExecutionResult ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
     [[nodiscard]] std::vector<std::string> AffectedDirectories() const override;
 
 private:
@@ -152,8 +155,8 @@ public:
 
     [[nodiscard]] std::vector<UndoConflict> CheckUndoConflicts() const override;
     [[nodiscard]] std::vector<UndoConflict> CheckRedoConflicts() const override;
-    UndoExecutionResult ExecuteUndo(bool _force) override;
-    UndoExecutionResult ExecuteRedo(bool _force) override;
+    UndoExecutionResult ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
+    UndoExecutionResult ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
     [[nodiscard]] std::vector<std::string> AffectedDirectories() const override;
 
 private:
@@ -171,8 +174,8 @@ public:
 
     [[nodiscard]] std::vector<UndoConflict> CheckUndoConflicts() const override;
     [[nodiscard]] std::vector<UndoConflict> CheckRedoConflicts() const override;
-    UndoExecutionResult ExecuteUndo(bool _force) override;
-    UndoExecutionResult ExecuteRedo(bool _force) override;
+    UndoExecutionResult ExecuteUndo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
+    UndoExecutionResult ExecuteRedo(bool _skip_preflight, std::span<const UndoConflict> _confirmed = {}) override;
     [[nodiscard]] std::vector<std::string> AffectedDirectories() const override;
 
 private:
