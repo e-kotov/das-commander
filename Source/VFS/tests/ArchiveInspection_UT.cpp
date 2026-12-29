@@ -163,6 +163,44 @@ private:
     uint64_t m_MetadataBytesRead = 0;
 };
 
+class MetadataFaultFile final : public GenericMemReadOnlyFile
+{
+public:
+    enum class Fault {
+        Rewind,
+        Read,
+        Eof
+    };
+
+    MetadataFaultFile(const char *_path, const std::vector<uint8_t> &_bytes, const Fault _fault)
+        : GenericMemReadOnlyFile(_path, VFSHost::DummyHost(), _bytes.data(), _bytes.size()), m_Fault(_fault)
+    {
+    }
+
+    std::expected<uint64_t, nc::Error> Seek(const off_t _offset, const int _basis) override
+    {
+        if( m_Fault == Fault::Rewind && _basis == Seek_Set && _offset == 0 )
+            return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
+        return GenericMemReadOnlyFile::Seek(_offset, _basis);
+    }
+
+    std::expected<size_t, nc::Error> Read(void *_buf, const size_t _size) override
+    {
+        const auto start = Pos();
+        if( m_Fault == Fault::Rewind || !start )
+            return GenericMemReadOnlyFile::Read(_buf, _size);
+        if( *start < kFaultOffset )
+            return GenericMemReadOnlyFile::Read(_buf, std::min<size_t>(_size, kFaultOffset - *start));
+        if( m_Fault == Fault::Eof )
+            return size_t{0};
+        return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
+    }
+
+private:
+    static constexpr size_t kFaultOffset = 64;
+    Fault m_Fault;
+};
+
 class FakeRemoteHost final : public nc::vfs::Host
 {
 public:
@@ -899,6 +937,26 @@ TEST_CASE(PREFIX "Inspects large XAR metadata without rereading validated bytes"
         const auto file = std::make_shared<CountingMetadataFile>(path, xar_bytes, toc_end);
         check_listing(file);
         CHECK(file->MetadataBytesRead() == toc_end);
+    }
+}
+
+TEST_CASE(PREFIX "Distinguishes archive metadata I/O errors from an unexpected EOF")
+{
+    constexpr auto path = "/test/metadata.xar";
+    const auto bytes =
+        BuildArchiveBytes({{.path = "sample-file.txt", .content = "apple"}}, false, false, ARCHIVE_FORMAT_XAR);
+    REQUIRE(InspectArchiveFile(MakeMemFile(path, bytes), path).status == ArchiveInspectionStatus::Ok);
+
+    using Fault = MetadataFaultFile::Fault;
+    for( const Fault fault : {Fault::Rewind, Fault::Read, Fault::Eof} ) {
+        CAPTURE(static_cast<int>(fault));
+        const auto file = std::make_shared<MetadataFaultFile>(path, bytes, fault);
+        REQUIRE(file->Open(VFSFlags::OF_Read));
+        const auto result = InspectArchiveFile(file, path);
+        CHECK(result.status ==
+              (fault == Fault::Eof ? ArchiveInspectionStatus::NotAnArchive : ArchiveInspectionStatus::Error));
+        CHECK(result.entries.empty());
+        CHECK_FALSE(result.error_detail.empty());
     }
 }
 

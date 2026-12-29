@@ -50,6 +50,16 @@
 - (uint64_t)asyncOpenCompletionCount;
 @end
 
+// Exercise the real sequential-file wrapper without loading the progress window's nib.
+@interface NCViewerHeadlessTransferController : NCViewerViewController
+@end
+@implementation NCViewerHeadlessTransferController
+- (bool)showsTransferProgressWindow
+{
+    return false;
+}
+@end
+
 @interface NCViewerArchiveModeView (ArchiveModeViewTests)
 - (void)onScanContentsClicked:(id)_sender;
 @end
@@ -374,8 +384,11 @@ public:
                                  const VFSHostPtr &_host,
                                  const uint64_t _size,
                                  std::shared_ptr<std::atomic_size_t> _open_count,
-                                 std::shared_ptr<std::atomic_uint64_t> _bytes_read)
-        : VFSFile(_path, _host), m_Size(_size), m_OpenCount(std::move(_open_count)), m_BytesRead(std::move(_bytes_read))
+                                 std::shared_ptr<std::atomic_uint64_t> _bytes_read,
+                                 std::shared_ptr<InspectionGate> _read_gate = {},
+                                 std::shared_ptr<std::atomic_bool> _fail_read = {})
+        : VFSFile(_path, _host), m_Size(_size), m_OpenCount(std::move(_open_count)),
+          m_BytesRead(std::move(_bytes_read)), m_ReadGate(std::move(_read_gate)), m_FailRead(std::move(_fail_read))
     {
     }
 
@@ -408,6 +421,11 @@ public:
     {
         if( !m_Opened )
             return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
+        if( m_Pos == 0 && m_ReadGate ) {
+            m_ReadGate->WaitIfLocked();
+            if( m_FailRead && m_FailRead->exchange(false) )
+                return std::unexpected(nc::Error{nc::Error::POSIX, EIO});
+        }
         const uint64_t avail = (m_Pos < m_Size) ? (m_Size - m_Pos) : 0;
         const size_t to_read = static_cast<size_t>(std::min<uint64_t>(_size, avail));
         if( to_read > 0 ) {
@@ -424,6 +442,8 @@ private:
     bool m_Opened = false;
     std::shared_ptr<std::atomic_size_t> m_OpenCount;
     std::shared_ptr<std::atomic_uint64_t> m_BytesRead;
+    std::shared_ptr<InspectionGate> m_ReadGate;
+    std::shared_ptr<std::atomic_bool> m_FailRead;
 };
 
 class CountingSequentialRemoteHost final : public nc::vfs::Host
@@ -639,16 +659,14 @@ private:
     std::shared_ptr<std::atomic_uint64_t> m_SeqBytesRead = std::make_shared<std::atomic_uint64_t>(0);
 };
 
-class GatedCreateRemoteHost final : public nc::vfs::Host
+class GatedTransferRemoteHost final : public nc::vfs::Host
 {
 public:
-    GatedCreateRemoteHost(const uint64_t _deferred_size,
-                          std::vector<uint8_t> _materialized_data,
-                          std::shared_ptr<InspectionGate> _create_gate,
-                          std::shared_ptr<std::atomic_bool> _gate_create)
-        : nc::vfs::Host("/gated-create-remote", nullptr, "gated-create-remote"), m_DeferredSize(_deferred_size),
-          m_MaterializedData(std::move(_materialized_data)), m_CreateGate(std::move(_create_gate)),
-          m_GateCreate(std::move(_gate_create))
+    GatedTransferRemoteHost(const uint64_t _deferred_size,
+                            const uint64_t _transfer_size,
+                            std::shared_ptr<InspectionGate> _read_gate)
+        : nc::vfs::Host("/gated-transfer-remote", nullptr, "gated-transfer-remote"), m_DeferredSize(_deferred_size),
+          m_TransferSize(_transfer_size), m_ReadGate(std::move(_read_gate))
     {
     }
 
@@ -667,22 +685,27 @@ public:
     std::expected<std::shared_ptr<VFSFile>, nc::Error> CreateFile(std::string_view _path,
                                                                   const VFSCancelChecker & /*_cancel_checker*/) override
     {
-        if( m_GateCreate->load(std::memory_order_acquire) ) {
-            if( m_CreateGate )
-                m_CreateGate->WaitIfLocked();
-            // Return random-access real bytes so materialization completes cleanly without ProcessSheetController.
-            return std::make_shared<GatedRandomRemoteFile>(
-                _path, shared_from_this(), m_MaterializedData, nullptr, nullptr);
-        }
+        // The small transfer models a file shortened after the initial metadata-only open.
+        const auto size = m_TransferArmed.load() ? m_TransferSize : m_DeferredSize;
         return std::make_shared<CountingSequentialRemoteFile>(
-            _path, shared_from_this(), m_DeferredSize, m_SeqOpenCount, m_SeqBytesRead);
+            _path, shared_from_this(), size, m_SeqOpenCount, m_SeqBytesRead, m_ReadGate, m_FailRead);
     }
 
+    void ArmTransfer(const bool _fail_first_read = false)
+    {
+        m_FailRead->store(_fail_first_read);
+        m_TransferArmed = true;
+    }
+
+    [[nodiscard]] size_t OpenCount() const { return m_SeqOpenCount->load(); }
+    [[nodiscard]] uint64_t BytesRead() const { return m_SeqBytesRead->load(); }
+
 private:
-    uint64_t m_DeferredSize = 0;
-    std::vector<uint8_t> m_MaterializedData;
-    std::shared_ptr<InspectionGate> m_CreateGate;
-    std::shared_ptr<std::atomic_bool> m_GateCreate;
+    uint64_t m_DeferredSize;
+    uint64_t m_TransferSize;
+    std::shared_ptr<InspectionGate> m_ReadGate;
+    std::atomic_bool m_TransferArmed{false};
+    std::shared_ptr<std::atomic_bool> m_FailRead = std::make_shared<std::atomic_bool>(false);
     std::shared_ptr<std::atomic_size_t> m_SeqOpenCount = std::make_shared<std::atomic_size_t>(0);
     std::shared_ptr<std::atomic_uint64_t> m_SeqBytesRead = std::make_shared<std::atomic_uint64_t>(0);
 };
@@ -1285,14 +1308,10 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
         config.ResetToDefaults();
 
         @autoreleasepool {
-            // Reselecting Archive while deferred Hex materialization is in flight must win (latest mode wins).
-            const auto create_gate = std::make_shared<InspectionGate>();
-            const auto gate_create = std::make_shared<std::atomic_bool>(false);
-            const auto release_create = at_scope_end([&] { create_gate->Release(); });
-
+            const auto read_gate = std::make_shared<InspectionGate>();
             constexpr uint64_t kLargeRemoteSize = 18ULL * 1024ULL * 1024ULL;
-            const auto host =
-                std::make_shared<GatedCreateRemoteHost>(kLargeRemoteSize, BuildSampleZip(), create_gate, gate_create);
+            constexpr uint64_t kTransferSize = 1024ULL * 1024ULL;
+            const auto host = std::make_shared<GatedTransferRemoteHost>(kLargeRemoteSize, kTransferSize, read_gate);
 
             NSWindow *const win = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000., -10000., 640., 420.)
                                                               styleMask:NSWindowStyleMaskBorderless
@@ -1307,13 +1326,12 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
                                                       highlightingSettings:highlighting];
             win.contentView = view;
 
-            NCViewerViewController *const controller = [[NCViewerViewController alloc] initWithHistory:history
-                                                                                                config:config
-                                                                                             shortcuts:shortcuts];
-            [controller setFile:"/gated-create-remote/big.zip" at:host];
+            NCViewerViewController *const controller =
+                [[NCViewerHeadlessTransferController alloc] initWithHistory:history config:config shortcuts:shortcuts];
+            [controller setFile:"/gated-transfer-remote/big.zip" at:host];
 
             const auto cleanup_ui = at_scope_end([&] {
-                create_gate->Release();
+                read_gate->Release();
                 [controller clear];
                 [view detachFromFile];
                 [win close];
@@ -1337,32 +1355,61 @@ TEST_CASE(PREFIX "Updates search status when async scan finishes and preserves f
                        view.archiveInspectionStatus == nc::vfs::ArchiveInspectionStatus::DeferredLargeArchive;
             }));
 
-            // Request Hex and hold the background open until the test chooses what happens next.
-            const auto initial_completions = [controller asyncOpenCompletionCount];
-            gate_create->store(true, std::memory_order_release);
-            [controller selectViewerMode:ViewMode::Hex];
-            REQUIRE(RunLoopUntil([&] {
-                const std::lock_guard lock{create_gate->mutex};
-                return create_gate->entered;
-            }));
+            REQUIRE(host->OpenCount() == 0);
+            const auto start_hex = [&](const bool _fail_first_read = false) {
+                host->ArmTransfer(_fail_first_read);
+                [controller selectViewerMode:ViewMode::Hex];
+                REQUIRE(RunLoopUntil([&] {
+                    const std::lock_guard lock{read_gate->mutex};
+                    return read_gate->entered;
+                }));
+                REQUIRE(host->OpenCount() == 1);
+                REQUIRE(host->BytesRead() == 0);
+            };
+            const auto finish_transfer = [&] {
+                const auto before = [controller asyncOpenCompletionCount];
+                read_gate->Release();
+                REQUIRE(RunLoopUntil([&] { return [controller asyncOpenCompletionCount] > before; }));
+            };
 
-            SECTION("Reselecting Archive cancels a download requested only for Hex")
+            SECTION("Reselecting Archive interrupts the sequential transfer")
             {
+                start_hex();
                 [controller selectViewerMode:ViewMode::Archive];
-                create_gate->Release();
-                REQUIRE(RunLoopUntil([&] { return [controller asyncOpenCompletionCount] > initial_completions; }));
+                finish_transfer();
                 CHECK(view.mode == ViewMode::Archive);
-                CHECK(view.footer.mode == ViewMode::Archive);
                 CHECK(view.footer.fileSize == kLargeRemoteSize);
+                CHECK(host->BytesRead() < kTransferSize);
             }
-            SECTION("A newer refresh fulfills the outstanding Hex choice")
+            SECTION("Refresh reuses the sequential transfer already opening Hex")
             {
+                start_hex();
                 [controller onRefresh];
-                create_gate->Release();
-                REQUIRE(RunLoopUntil([&] { return [controller asyncOpenCompletionCount] >= initial_completions + 2; }));
+                [controller onRefresh];
+                finish_transfer();
                 CHECK(view.mode == ViewMode::Hex);
                 CHECK(view.footer.mode == ViewMode::Hex);
-                CHECK(view.footer.fileSize == BuildSampleZip().size());
+                CHECK(view.footer.fileSize == kTransferSize);
+                CHECK(host->OpenCount() == 1);
+                CHECK(host->BytesRead() == kTransferSize);
+            }
+            SECTION("A failed sequential open leaves Archive displayed and Hex can be retried")
+            {
+                start_hex(true);
+                [controller onRefresh];
+                finish_transfer();
+                REQUIRE(view.mode == ViewMode::Archive);
+                REQUIRE(view.footer.fileSize == kLargeRemoteSize);
+                REQUIRE(host->OpenCount() == 1);
+                REQUIRE(host->BytesRead() == 0);
+
+                const auto before = [controller asyncOpenCompletionCount];
+                [controller selectViewerMode:ViewMode::Hex];
+                REQUIRE(RunLoopUntil([&] { return [controller asyncOpenCompletionCount] > before; }));
+                CHECK(view.mode == ViewMode::Hex);
+                CHECK(view.footer.fileSize == kTransferSize);
+                CHECK(host->OpenCount() == 2);
+                CHECK(host->BytesRead() == kTransferSize);
             }
         }
     }

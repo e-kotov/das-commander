@@ -1938,10 +1938,23 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
     }
 
     if( _file->GetReadParadigm() >= VFSFile::ReadParadigm::Seek ) {
-        std::ignore = _file->Seek(0, VFSFile::Seek_Set);
+        const auto start = _file->Seek(0, VFSFile::Seek_Set);
+        if( !start || *start != 0 ) {
+            result.status = ArchiveInspectionStatus::Error;
+            result.error_detail = "Failed to seek to the archive header";
+            return result;
+        }
     }
 
     BoundedInputStream input{_file, _cancel_checker, _options.max_read_bytes};
+    const auto report_input_error = [&] {
+        if( !input.ReadError() )
+            return false;
+        result.status = ArchiveInspectionStatus::Error;
+        result.error_detail = "Failed to read archive data";
+        result.entries.clear();
+        return true;
+    };
     const std::span<const uint8_t> prefix = input.SniffPrefix(64);
     if( input.Cancelled() ) {
         result.status = ArchiveInspectionStatus::Cancelled;
@@ -1952,11 +1965,8 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         result.error_detail = "Archive exceeded inspection decompression limit";
         return result;
     }
-    if( input.ReadError() ) {
-        result.status = ArchiveInspectionStatus::Error;
-        result.error_detail = "Failed to read archive header";
+    if( report_input_error() )
         return result;
-    }
     if( prefix.empty() ) {
         result.status = ArchiveInspectionStatus::NotAnArchive;
         return result;
@@ -1985,6 +1995,8 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
             result.status = ArchiveInspectionStatus::Error;
             return result;
         }
+        if( report_input_error() )
+            return result;
         if( pre.status == HeaderPrevalidationStatus::Malformed ) {
             result.status = ArchiveInspectionStatus::NotAnArchive;
             return result;
@@ -2055,6 +2067,9 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         result.error_detail = "Archive exceeded inspection decompression limit";
         return result;
     }
+
+    if( report_input_error() )
+        return result;
 
     if( open_res != ARCHIVE_OK ) {
         const char *err_str = archive_error_string(arc);
@@ -2217,6 +2232,9 @@ ArchiveInspectionResult InspectArchiveFileImpl(const VFSFilePtr &_file,
         result.error_detail = "Archive exceeded inspection decompression limit";
         return result;
     }
+
+    if( report_input_error() )
+        return result;
 
     const char *err_str = archive_error_string(arc);
     const bool err_indicates_encrypted = (err_str != nullptr && IsEncryptedErrorText(err_str));

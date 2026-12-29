@@ -118,11 +118,15 @@ See [Tracking upstream](UpstreamSync.md) for running the guards alongside those 
 - `VFSUT`: **Inspects large XAR metadata without rereading validated bytes** uses the same ordinary
   archive with sequential and seekable files. On seekable input, the header and table of contents
   must be read from the file once; parsing must use the bytes already validated. The 7-Zip and
-  standalone compression alias cases are compatibility checks.
+  standalone compression alias cases are compatibility checks. **Distinguishes archive metadata I/O
+  errors from an unexpected EOF** checks a failed rewind and read on the same otherwise valid XAR
+  fixture, and verifies that premature EOF is still reported as invalid archive data.
 - `ViewerUT`: **Concurrent refresh and mode changes keep real bytes and the latest mode** gates
   the background file open and waits for its main-thread completion. It checks that switching to
   Hex does not discard newly refreshed bytes, a newer refresh still fulfills a pending Hex choice,
-  and Archive placeholders never replace the real bytes in Hex.
+  and Archive placeholders never replace the real bytes in Hex. The sequential-transfer cases run
+  the real VFS wrapper with the progress window suppressed: refresh must reuse the pending transfer,
+  reselecting Archive must interrupt it, and Hex must be retryable after a failed transfer.
 
 Both suites run in the hosted Debug check.
 
