@@ -1,5 +1,7 @@
 // Copyright (C) 2017-2019 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "ShowTabs.h"
+#include "../MainWindowFilePanelState.h"
+#include "../Views/FilePanelMainSplitView.h"
 #include <NimbleCommander/Bootstrap/Config.h>
 
 namespace nc::panel::actions {
@@ -34,6 +36,33 @@ void ShowVolumesBar::Perform([[maybe_unused]] MainWindowFilePanelState *_target,
 {
     const auto shown = GlobalConfig().GetBool(g_ConfigGeneralShowVolumesBar);
     GlobalConfig().Set(g_ConfigGeneralShowVolumesBar, !shown);
+}
+
+bool ShowFileCollector::Predicate(MainWindowFilePanelState *_target) const
+{
+    return [_target isFileCollectorVisible] ||
+           (_target.activePanelController && !_target.splitView.anyCollapsedOrOverlayed);
+}
+
+bool ShowFileCollector::ValidateMenuItem(MainWindowFilePanelState *_target, NSMenuItem *_item) const
+{
+    _item.title = [_target isFileCollectorVisible] ? @"Hide File Collector" : @"Show File Collector";
+    return Predicate(_target);
+}
+
+void ShowFileCollector::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    [_target toggleFileCollector];
+}
+
+bool AddToFileCollector::Predicate(MainWindowFilePanelState *_target) const
+{
+    return _target.activePanelController != nil && ShowFileCollector{}.Predicate(_target);
+}
+
+void AddToFileCollector::Perform(MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    [_target addSelectionToFileCollector];
 }
 
 } // namespace nc::panel::actions

@@ -96,6 +96,8 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"menu.view.viewer_mode_hex",                       13'185},
     {"menu.view.viewer_mode_preview",                   13'186},
     {"menu.view.show_volumes_bar",                      13'187},
+    {"menu.view.show_file_collector",                   13'188},
+    {"menu.file.add_to_file_collector",                 11'141},
     {"menu.view.show_toolbar",                          13'180},
     {"menu.view.show_terminal",                         13'190},
     {"menu.view.show_terminal_in_opposite_panel",       13'195},
@@ -344,6 +346,8 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.view.viewer_mode_hex",                           "^⌥⌘h"    }, // ctrl+alt+cmd+h
     {"menu.view.viewer_mode_preview",                       "^⌥⌘p"    }, // ctrl+alt+cmd+p
     {"menu.view.show_volumes_bar",                          ""        },
+    {"menu.view.show_file_collector",                       "⇧⌘b"     },
+    {"menu.file.add_to_file_collector",                     "⇧⌘k"     },
     {"menu.view.show_toolbar",                              "⌥⌘t"     }, // alt+cmd+t
     {"menu.view.show_terminal",                             "⇧⌥⌘o"    }, // shift+alt+cmd+o
     {"menu.view.show_terminal_in_opposite_panel",           "⌥⌘o"     }, // alt+cmd+o

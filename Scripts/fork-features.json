@@ -229,6 +229,12 @@
     ],
     "manual": "Back up first: `defaults read ~/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers` and `defaults read -g NSFileViewer`. Open Settings > General > System Integration; both switches start off. Search Settings for 'open folders' and 'NSFileViewer' and confirm each finds its row. Turn on 'Open folders in Das Commander', confirm a public.folder entry for pro.ekotov.dascommander appears in LSHandlers, log out and in if needed, and open a folder from another app (for example `open ~/Desktop` in Terminal): it opens in Das Commander. Turn it off and confirm LSHandlers again matches the backup (no public.folder entry if there was none). Turn on 'Handle Show in Finder from other apps', restart another app and use its Show in Finder: the item is revealed in Das Commander. With that switch still on, invoke Reveal in Finder from the context menu on one local file and then on several local files. Finder should open and select the items. Repeat with the switch off. The routing check requires the macOS Finder service. Turn it off and confirm `defaults read -g NSFileViewer` matches the backup."
   },
+  "File Collector shelf": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/FileCollectorStorage_UT.mm"
+    ],
+    "manual": "Show File Collector from View with each side focused. Add the selection and drop Finder file URLs into a named tab. Create and rename a second tab, switch between the two, and restart to check saved references. Double-click a folder, drag a copied file out, and remove selected references. Check that the originals still exist. Close the shelf and confirm the opposite panel and its tabs return."
+  },
   "File panel volumes bar": {
     "manual": "Enable View → Show Volumes Bar in two windows. Click a volume on each side and confirm focus, location and highlight follow the clicked side. Navigate to SFTP, where no local volume should be selected, then switch to a local tab. Mount, rename and unmount a test volume and check both windows update. Hide the bar and check existing tab layout and interaction."
   },

@@ -118,6 +118,10 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  */
 @property(nonatomic, readonly) std::vector<std::tuple<std::string, VFSHostPtr>> filePanelsCurrentPaths;
 
+- (bool)isFileCollectorVisible;
+- (void)toggleFileCollector;
+- (void)addSelectionToFileCollector;
+
 - (bool)hasFileViewerForPanel:(PanelController *)_panel;
 - (bool)toggleFileViewerForPanel:(PanelController *)_panel;
 - (void)updateFileViewerForPanel:(PanelController *)_panel;

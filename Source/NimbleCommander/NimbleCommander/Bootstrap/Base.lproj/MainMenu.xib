@@ -193,6 +193,12 @@ DQ
                                     <action selector="OnDuplicate:" target="-1" id="m5b-gD-hbW"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Add to File Collector" tag="11141" id="fc1-add">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnAddToFileCollector:" target="-1" id="fc1-add-action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Add to Favorites" tag="11140" id="6pn-dC-yNU">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
@@ -589,6 +595,12 @@ DQ
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="OnShowVolumesBar:" target="-1" id="vB2-sH-v0l"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Show File Collector" tag="13188" id="fc1-show">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnShowFileCollector:" target="-1" id="fc1-show-action"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Show/Hide Toolbar" tag="13180" id="I1T-dz-dM2">

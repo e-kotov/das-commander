@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **File Collector.** Save references to local and mounted files in named tabs in the opposite panel. Add the current selection with Shift+Cmd+K or drop files into the shelf. Reveal the shelf with Shift+Cmd+B.
+
 - **Volumes bar.** Use View → Show Volumes Bar for one-click access to mounted volumes above each file panel.
 
 - **Scrollable panel tabs.** Scroll a crowded tab bar or open **All Tabs** to jump to any tab. Duplicate tab names include the parent path in the menu.

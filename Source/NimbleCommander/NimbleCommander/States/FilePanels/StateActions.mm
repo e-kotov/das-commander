@@ -43,6 +43,8 @@ StateActionsMap BuildStateActionsMap(nc::config::Config &_global_config,
     add(@selector(OnWindowShowNextTab:), new ShowNextTab);
     add(@selector(OnShowTabs:), new ShowTabs);
     add(@selector(OnShowVolumesBar:), new ShowVolumesBar);
+    add(@selector(OnShowFileCollector:), new ShowFileCollector);
+    add(@selector(OnAddToFileCollector:), new AddToFileCollector);
     add(@selector(OnShowTerminal:), new ShowTerminal);
     add(@selector(OnShowCommandLine:), new ShowCommandLine);
     add(@selector(OnFocusCommandLine:), new FocusCommandLine);

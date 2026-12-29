@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DACA20261229000000000142 /* FileCollectorStorage_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000141 /* FileCollectorStorage_UT.mm */; };
+		DACA20261229000000000132 /* FileCollectorShelf.mm in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000131 /* FileCollectorShelf.mm */; };
+		DACA20261229000000000112 /* FileCollectorStorage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DACA20261229000000000111 /* FileCollectorStorage.cpp */; };
 		DA5E77600000000000000008 /* SettingsPanelsPages.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000007 /* SettingsPanelsPages.mm */; };
 		DA5E77600000000000000005 /* ColumnsLayoutSlot_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */; };
 		DA5E77600000000000000003 /* ColumnsLayoutSlot.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E77600000000000000002 /* ColumnsLayoutSlot.mm */; };
@@ -965,6 +968,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		DACA20261229000000000141 /* FileCollectorStorage_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileCollectorStorage_UT.mm; path = NimbleCommander/Tests/FileCollectorStorage_UT.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000131 /* FileCollectorShelf.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FileCollectorShelf.mm; path = NimbleCommander/States/FilePanels/Views/FileCollectorShelf.mm; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000121 /* FileCollectorShelf.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FileCollectorShelf.h; path = NimbleCommander/States/FilePanels/Views/FileCollectorShelf.h; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000111 /* FileCollectorStorage.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = FileCollectorStorage.cpp; path = NimbleCommander/States/FilePanels/Helpers/FileCollectorStorage.cpp; sourceTree = SOURCE_ROOT; };
+		DACA20261229000000000101 /* FileCollectorStorage.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FileCollectorStorage.h; path = NimbleCommander/States/FilePanels/Helpers/FileCollectorStorage.h; sourceTree = SOURCE_ROOT; };
 		DA5E77600000000000000007 /* SettingsPanelsPages.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsPanelsPages.mm; path = NimbleCommander/Preferences/SettingsPanelsPages.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77600000000000000006 /* SettingsPanelsPages.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsPanelsPages.h; path = NimbleCommander/Preferences/SettingsPanelsPages.h; sourceTree = SOURCE_ROOT; };
 		DA5E77600000000000000004 /* ColumnsLayoutSlot_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ColumnsLayoutSlot_UT.mm; path = NimbleCommander/Tests/ColumnsLayoutSlot_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -1801,7 +1809,9 @@
 				CFD6DD231D79181C006B94C2 /* MainWindowFilePanelsStateToolbarDelegate.h */,
 				CFD6DD241D79181C006B94C2 /* MainWindowFilePanelsStateToolbarDelegate.mm */,
 				CFDAC2621DFBF20F0039A104 /* MainWindowFilePanelState.h */,
+				DACA20261229000000000101 /* FileCollectorStorage.h */,
 				CFDAC2631DFBF20F0039A104 /* MainWindowFilePanelState.mm */,
+				DACA20261229000000000111 /* FileCollectorStorage.cpp */,
 				CFDAC2681DFBF20F0039A104 /* MainWindowFilePanelState+OverlappedTerminalSupport.h */,
 				CFDAC2691DFBF20F0039A104 /* MainWindowFilePanelState+OverlappedTerminalSupport.mm */,
 				DA5C0000000000000000C00A /* MainWindowFilePanelState+CommandLineSupport.mm */,
@@ -1884,10 +1894,12 @@
 				CF35C5B32FBA3CF400370B89 /* PanelTabBarThemeProviderImpl.mm */,
 				CFDAC2DC1DFD137F0039A104 /* QuickLookOverlay.h */,
 				DAC0F04B0000000000000E01 /* FileViewerOverlay.h */,
+				DACA20261229000000000121 /* FileCollectorShelf.h */,
 				DAC0C01B0000000000000001 /* PanelColumnsLayout.h */,
 				DAC0F04B0000000000000E05 /* PanelColumnsView.h */,
 				CFDAC2DD1DFD137F0039A104 /* QuickLookOverlay.mm */,
 				DAC0F04B0000000000000E02 /* FileViewerOverlay.mm */,
+				DACA20261229000000000131 /* FileCollectorShelf.mm */,
 				E2756B40D0A343E29055D827 /* FolderBriefInfo.h */,
 				1BD62E15B58A418CADDEBEE6 /* FolderBriefInfo.mm */,
 				6C2F3AC916BD4C4AB5E50F2A /* FolderBriefInfoView.h */,
@@ -2025,6 +2037,7 @@
 				DA5E7F100000000000000001 /* BuiltInThemes_UT.mm */,
 				DA5F01D00000000000000004 /* FolderHandler_UT.mm */,
 				DA5F51A00000000000000007 /* SystemIntegration_UT.mm */,
+				DACA20261229000000000141 /* FileCollectorStorage_UT.mm */,
 				CFA120000000000000000012 /* ConfigBackedNetworkConnectionsManager_UT.mm */,
 				CFA120000000000000000013 /* PanelDataPersistency_UT.mm */,
 				CFA120000000000000000014 /* FavoritesImpl_UT.mm */,
@@ -3508,6 +3521,7 @@
 				CFD2D27D28A05E4A003C18F9 /* Theme.mm in Sources */,
 				CF0A47212BDD882D00833160 /* UserNotificationsCenter.mm in Sources */,
 				CF0A48182BDDA01200833160 /* MainWindowFilePanelState.mm in Sources */,
+				DACA20261229000000000112 /* FileCollectorStorage.cpp in Sources */,
 				CF0A482F2BDDA0E300833160 /* Compress.mm in Sources */,
 				CF0A47552BDD8EEB00833160 /* NetworkConnectionIconProvider.mm in Sources */,
 				CF0A481F2BDDA03600833160 /* PanelControllerActions.mm in Sources */,
@@ -3530,6 +3544,7 @@
 				CFF835F92DC9504A00CED300 /* PanelGalleryCollectionViewItem.mm in Sources */,
 				CF0A48812BDDA54F00833160 /* QuickLookOverlay.mm in Sources */,
 				DAC0F04B0000000000000E03 /* FileViewerOverlay.mm in Sources */,
+				DACA20261229000000000132 /* FileCollectorShelf.mm in Sources */,
 				D60DFC75059440FAB35A1394 /* FolderBriefInfo.mm in Sources */,
 				BA3CE977236E45528CCD0098 /* FolderBriefInfoView.mm in Sources */,
 				DAC0F04B0000000000000E07 /* PanelColumnsView.mm in Sources */,
@@ -3696,6 +3711,7 @@
 				DA5E7F100000000000000002 /* BuiltInThemes_UT.mm in Sources */,
 				DA5F01D00000000000000005 /* FolderHandler_UT.mm in Sources */,
 				DA5F51A00000000000000008 /* SystemIntegration_UT.mm in Sources */,
+				DACA20261229000000000142 /* FileCollectorStorage_UT.mm in Sources */,
 				CFA120000000000000000022 /* ConfigBackedNetworkConnectionsManager_UT.mm in Sources */,
 				CFA120000000000000000023 /* PanelDataPersistency_UT.mm in Sources */,
 				CFA120000000000000000024 /* FavoritesImpl_UT.mm in Sources */,

@@ -1,0 +1,301 @@
+// Copyright (C) 2026 Das Commander contributors. Subject to GNU General Public License version 3.
+#include "FileCollectorShelf.h"
+#include "../Helpers/FileCollectorStorage.h"
+#include <Base/dispatch_cpp.h>
+#include <NimbleCommander/Bootstrap/AppDelegate.h>
+#include <Utility/StringExtras.h>
+#include <VFS/Host.h>
+#include <VFS/VFS.h>
+
+namespace {
+using namespace nc::panel;
+
+std::shared_ptr<FileCollectorStorage> SharedCollectorStorage()
+{
+    static const auto storage = [] {
+        auto state = std::make_shared<FileCollectorStorage>(NCAppDelegate.me.supportDirectory / "file_collector.json");
+        [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification
+                                                        object:nil
+                                                         queue:nil
+                                                    usingBlock:^(NSNotification *) {
+                                                      state->FlushPersistence();
+                                                    }];
+        return state;
+    }();
+    return storage;
+}
+
+NSURL *CollectedFileURL(const CollectedItem &_item)
+{
+    return [NSURL fileURLWithFileSystemRepresentation:_item.path.c_str() isDirectory:_item.is_dir relativeToURL:nil];
+}
+} // namespace
+
+@interface NCFileCollectorShelf () <NSTableViewDataSource, NSTableViewDelegate>
+@end
+
+@implementation NCFileCollectorShelf {
+    std::shared_ptr<FileCollectorStorage> m_Storage;
+    FileCollectorStorage::ObservationTicket m_Changes;
+    std::shared_ptr<const CollectionTab> m_Active;
+    std::vector<CollectionTabSummary> m_Collections;
+    NSPopUpButton *m_TabSelector;
+    NSTableView *m_Table;
+    NSTextField *m_Status;
+}
+
+- (instancetype)initWithFrame:(NSRect)_frame
+{
+    self = [super initWithFrame:_frame];
+    if( !self )
+        return nil;
+    m_Storage = SharedCollectorStorage();
+    m_TabSelector = [NSPopUpButton new];
+    m_TabSelector.target = self;
+    m_TabSelector.action = @selector(selectTab:);
+    m_TabSelector.accessibilityLabel = @"Collector tab";
+    NSButton *const create = [NSButton buttonWithTitle:@"New Tab" target:self action:@selector(editTab:)];
+    NSButton *const rename = [NSButton buttonWithTitle:@"Rename" target:self action:@selector(editTab:)];
+    rename.tag = 1;
+    NSButton *const close = [NSButton buttonWithTitle:@"Close Shelf" target:self action:@selector(close:)];
+    NSStackView *const toolbar = [NSStackView stackViewWithViews:@[m_TabSelector, create, rename, close]];
+    toolbar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    toolbar.spacing = 4;
+
+    m_Table = [NSTableView new];
+    m_Table.dataSource = self;
+    m_Table.delegate = self;
+    m_Table.target = self;
+    m_Table.doubleAction = @selector(openSelected:);
+    m_Table.allowsMultipleSelection = YES;
+    m_Table.usesAlternatingRowBackgroundColors = YES;
+    m_Table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
+    for( NSString *identifier in @[@"Name", @"Folder"] ) {
+        NSTableColumn *const column = [[NSTableColumn alloc] initWithIdentifier:identifier];
+        column.title = identifier;
+        [m_Table addTableColumn:column];
+    }
+    [m_Table registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    [m_Table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:YES];
+    [m_Table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:NO];
+    NSScrollView *const scroll = [NSScrollView new];
+    scroll.documentView = m_Table;
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+
+    m_Status = [NSTextField labelWithString:@""];
+    m_Status.lineBreakMode = NSLineBreakByTruncatingTail;
+    [m_Status setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                       forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSButton *const remove = [NSButton buttonWithTitle:@"Remove Selected"
+                                                target:self
+                                                action:@selector(removeSelected:)];
+    NSButton *const delete_tab = [NSButton buttonWithTitle:@"Delete Tab" target:self action:@selector(deleteTab:)];
+    NSStackView *const footer = [NSStackView stackViewWithViews:@[m_Status, remove, delete_tab]];
+    footer.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    footer.spacing = 4;
+    NSStackView *const content = [NSStackView stackViewWithViews:@[toolbar, scroll, footer]];
+    content.orientation = NSUserInterfaceLayoutOrientationVertical;
+    content.alignment = NSLayoutAttributeLeading;
+    content.edgeInsets = NSEdgeInsetsMake(6, 6, 6, 6);
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:content];
+    [NSLayoutConstraint activateConstraints:@[
+        [toolbar.widthAnchor constraintEqualToAnchor:content.widthAnchor constant:-12.],
+        [scroll.widthAnchor constraintEqualToAnchor:content.widthAnchor constant:-12.],
+        [footer.widthAnchor constraintEqualToAnchor:content.widthAnchor constant:-12.],
+        [content.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [content.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [content.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [content.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
+    ]];
+
+    __weak NCFileCollectorShelf *const weak_self = self;
+    m_Changes = m_Storage->ObserveChanges(
+        FileCollectorStorage::CollectionsChanged | FileCollectorStorage::ActiveCollectionChanged,
+        [weak_self] { nc::dispatch_to_main_queue([weak_self] { [weak_self reload]; }); });
+    [self reload];
+    return self;
+}
+
+- (void)reload
+{
+    m_Active = m_Storage->ActiveCollectionSnapshot();
+    m_Collections = m_Storage->CollectionSummaries();
+    [m_TabSelector removeAllItems];
+    for( const auto &tab : m_Collections ) {
+        NSString *const title = [NSString stringWithUTF8StdString:tab.title] ?: @"Untitled";
+        NSMenuItem *const item = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+        [m_TabSelector.menu addItem:item];
+        if( m_Active && tab.id == m_Active->id )
+            [m_TabSelector selectItem:item];
+    }
+    [m_Table deselectAll:nil];
+    [m_Table reloadData];
+    if( m_Active && !m_Active->items.empty() )
+        m_Status.stringValue = [NSString stringWithFormat:@"%zu items", m_Active->items.size()];
+    else
+        m_Status.stringValue = @"Drop files here to collect their paths.";
+}
+
+- (void)addItems:(const std::vector<VFSListingItem> &)_items
+{
+    std::vector<CollectedItemInput> inputs;
+    inputs.reserve(_items.size());
+    for( const auto &item : _items )
+        if( item && !item.IsDotDot() && item.Host()->IsNativeFS() )
+            inputs.push_back({.path = item.Path(), .is_dir = item.IsDir()});
+    if( inputs.empty() ) {
+        m_Status.stringValue = @"Only local and mounted files can be collected.";
+        return;
+    }
+    m_Storage->AddItems(m_Storage->ActiveCollectionId(), inputs);
+}
+
+- (void)selectTab:(NSPopUpButton *)_sender
+{
+    const auto index = static_cast<size_t>(_sender.indexOfSelectedItem);
+    if( index < m_Collections.size() )
+        m_Storage->SetActiveCollection(m_Collections[index].id);
+}
+
+- (void)editTab:(NSButton *)_sender
+{
+    if( !self.window )
+        return;
+    const std::string id = _sender.tag == 1 && m_Active ? m_Active->id : std::string{};
+    NSAlert *const prompt = [NSAlert new];
+    prompt.messageText = id.empty() ? @"New Collector Tab" : @"Rename Collector Tab";
+    NSTextField *const name = [[NSTextField alloc] initWithFrame:NSMakeRect(0., 0., 220., 24.)];
+    if( !id.empty() )
+        name.stringValue = [NSString stringWithUTF8StdString:m_Active->title] ?: @"";
+    prompt.accessoryView = name;
+    [prompt addButtonWithTitle:@"Save"];
+    [prompt addButtonWithTitle:@"Cancel"];
+    [prompt.window setInitialFirstResponder:name];
+    const auto storage = m_Storage;
+    [prompt beginSheetModalForWindow:self.window
+                   completionHandler:^(NSModalResponse result) {
+                     if( result != NSAlertFirstButtonReturn )
+                         return;
+                     NSString *const title = [name.stringValue
+                         stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                     if( title.length == 0 )
+                         return;
+                     if( id.empty() )
+                         storage->SetActiveCollection(storage->CreateCollection(title.UTF8String));
+                     else
+                         storage->RenameCollection(id, title.UTF8String);
+                   }];
+}
+
+- (void)deleteTab:(id) [[maybe_unused]] _sender
+{
+    if( !m_Active || !self.window )
+        return;
+    const auto id = m_Active->id;
+    const auto storage = m_Storage;
+    NSAlert *const confirm = [NSAlert new];
+    confirm.messageText = @"Delete Collector Tab?";
+    confirm.informativeText = @"This removes the tab and its saved references from the Collector.";
+    [confirm addButtonWithTitle:@"Cancel"];
+    [confirm addButtonWithTitle:@"Delete Tab"];
+    [confirm beginSheetModalForWindow:self.window
+                    completionHandler:^(NSModalResponse result) {
+                      if( result == NSAlertSecondButtonReturn )
+                          storage->DeleteCollection(id);
+                    }];
+}
+
+- (void)removeSelected:(id) [[maybe_unused]] _sender
+{
+    if( !m_Active )
+        return;
+    std::vector<std::string> paths;
+    for( NSUInteger index = m_Table.selectedRowIndexes.firstIndex; index != NSNotFound;
+         index = [m_Table.selectedRowIndexes indexGreaterThanIndex:index] )
+        if( index < m_Active->items.size() )
+            paths.push_back(m_Active->items[index].path);
+    m_Storage->RemovePaths(m_Active->id, paths);
+}
+
+- (void)close:(id) [[maybe_unused]] _sender
+{
+    if( self.closeShelf )
+        self.closeShelf();
+}
+
+- (void)openSelected:(id) [[maybe_unused]] _sender
+{
+    const auto index = static_cast<size_t>(m_Table.clickedRow);
+    if( !m_Active || index >= m_Active->items.size() )
+        return;
+    const auto &item = m_Active->items[index];
+    NSURL *const url = CollectedFileURL(item);
+    if( item.is_dir && self.openDirectory )
+        self.openDirectory(url.path);
+    else if( url != nil )
+        [NSWorkspace.sharedWorkspace openURL:url];
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *) [[maybe_unused]] _table
+{
+    return m_Active ? static_cast<NSInteger>(m_Active->items.size()) : 0;
+}
+
+- (NSView *)tableView:(NSTableView *)_table viewForTableColumn:(NSTableColumn *)_column row:(NSInteger)_row
+{
+    if( !m_Active || static_cast<size_t>(_row) >= m_Active->items.size() )
+        return nil;
+    const auto &item = m_Active->items[static_cast<size_t>(_row)];
+    NSTextField *label = [_table makeViewWithIdentifier:_column.identifier owner:self];
+    if( label == nil ) {
+        label = [NSTextField labelWithString:@""];
+        label.identifier = _column.identifier;
+        label.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    }
+    const auto &text = [_column.identifier isEqualToString:@"Name"] ? item.filename : item.directory;
+    label.stringValue = [NSString stringWithUTF8StdString:text] ?: @"";
+    return label;
+}
+
+- (id<NSPasteboardWriting>)tableView:(NSTableView *) [[maybe_unused]] _table pasteboardWriterForRow:(NSInteger)_row
+{
+    if( !m_Active || static_cast<size_t>(_row) >= m_Active->items.size() )
+        return nil;
+    return CollectedFileURL(m_Active->items[static_cast<size_t>(_row)]);
+}
+
+- (NSDragOperation)tableView:(NSTableView *)_table
+                validateDrop:(id<NSDraggingInfo>)_info
+                 proposedRow:(NSInteger) [[maybe_unused]] _row
+       proposedDropOperation:(NSTableViewDropOperation) [[maybe_unused]] _operation
+{
+    if( _info.draggingSource == _table || ![_info.draggingPasteboard.types containsObject:NSPasteboardTypeFileURL] )
+        return NSDragOperationNone;
+    [_table setDropRow:-1 dropOperation:NSTableViewDropOn];
+    return NSDragOperationCopy;
+}
+
+- (BOOL)tableView:(NSTableView *) [[maybe_unused]] _table
+       acceptDrop:(id<NSDraggingInfo>)_info
+              row:(NSInteger) [[maybe_unused]] _row
+    dropOperation:(NSTableViewDropOperation) [[maybe_unused]] _operation
+{
+    const NSArray<NSURL *> *urls =
+        [_info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+                                                options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    std::vector<CollectedItemInput> inputs;
+    for( NSURL *url in urls ) {
+        if( !url.isFileURL || (url.host.length != 0 && ![url.host isEqualToString:@"localhost"]) )
+            continue;
+        if( const char *path = url.fileSystemRepresentation )
+            inputs.push_back({.path = path, .is_dir = bool(url.hasDirectoryPath)});
+    }
+    if( inputs.empty() )
+        return NO;
+    m_Storage->AddItems(m_Storage->ActiveCollectionId(), inputs);
+    return YES;
+}
+
+@end

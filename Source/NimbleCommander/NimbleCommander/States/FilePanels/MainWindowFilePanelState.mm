@@ -15,6 +15,7 @@
 #include <NimbleCommander/Core/Theming/ThemesManager.h>
 #include <NimbleCommander/States/MainWindowController.h>
 #include "MainWindowFilePanelState.h"
+#include "Views/FileCollectorShelf.h"
 #include "../WindowRestorationPolicy.h"
 #include "PanelController.h"
 #include "PanelController+DataAccess.h"
@@ -898,6 +899,76 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     const auto overlay = nc::objc_cast<NCFileViewerOverlay>([self isLeftController:_panel] ? m_SplitView.rightOverlay
                                                                                            : m_SplitView.leftOverlay);
     return overlay.sourcePanel == _panel ? overlay : nil;
+}
+
+- (NCFileCollectorShelf *)visibleFileCollector
+{
+    if( auto *const shelf = nc::objc_cast<NCFileCollectorShelf>(m_SplitView.leftOverlay) )
+        return shelf;
+    return nc::objc_cast<NCFileCollectorShelf>(m_SplitView.rightOverlay);
+}
+
+- (bool)isFileCollectorVisible
+{
+    return [self visibleFileCollector] != nil;
+}
+
+- (NCFileCollectorShelf *)showFileCollectorForPanel:(PanelController *)_panel
+{
+    if( auto *const visible = [self visibleFileCollector] )
+        return visible;
+    if( _panel == nil || m_SplitView.anyCollapsedOrOverlayed )
+        return nil;
+    const bool show_on_right = [self isLeftController:_panel];
+    auto *const shelf = [[NCFileCollectorShelf alloc] initWithFrame:NSZeroRect];
+    __weak MainWindowFilePanelState *const weak_self = self;
+    __weak NCFileCollectorShelf *const weak_shelf = shelf;
+    shelf.closeShelf = ^{
+      MainWindowFilePanelState *const state = weak_self;
+      if( !state || [state visibleFileCollector] != weak_shelf )
+          return;
+      if( show_on_right )
+          state.splitView.rightOverlay = nil;
+      else
+          state.splitView.leftOverlay = nil;
+      [state ActivatePanelByController:show_on_right ? state.leftPanelController : state.rightPanelController];
+    };
+    shelf.openDirectory = ^(NSString *_path) {
+      MainWindowFilePanelState *const state = weak_self;
+      PanelController *const panel = show_on_right ? state.leftPanelController : state.rightPanelController;
+      if( panel == nil || _path.fileSystemRepresentation == nullptr )
+          return;
+      auto request = std::make_shared<nc::panel::DirectoryChangeRequest>();
+      request->RequestedDirectory = _path.fileSystemRepresentation;
+      request->VFS = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+      request->InitiatedByUser = true;
+      std::ignore = [panel GoToDirWithContext:request];
+    };
+    if( show_on_right )
+        m_SplitView.rightOverlay = shelf;
+    else
+        m_SplitView.leftOverlay = shelf;
+    return shelf;
+}
+
+- (void)toggleFileCollector
+{
+    if( auto *const shelf = [self visibleFileCollector] ) {
+        if( shelf.closeShelf )
+            shelf.closeShelf();
+    }
+    else {
+        [self showFileCollectorForPanel:self.activePanelController];
+    }
+}
+
+- (void)addSelectionToFileCollector
+{
+    PanelController *const panel = self.activePanelController;
+    if( panel == nil )
+        return;
+    if( auto *const shelf = [self showFileCollectorForPanel:panel] )
+        [shelf addItems:panel.selectedEntriesOrFocusedEntry];
 }
 
 - (bool)hasFileViewerForPanel:(PanelController *)_panel

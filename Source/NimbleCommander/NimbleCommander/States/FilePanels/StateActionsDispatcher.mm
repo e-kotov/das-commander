@@ -271,6 +271,14 @@ static void Perform(SEL _sel, const StateActionsMap &_map, MainWindowFilePanelSt
 {
     PERFORM;
 }
+- (IBAction)OnShowFileCollector:(id)sender
+{
+    PERFORM;
+}
+- (IBAction)OnAddToFileCollector:(id)sender
+{
+    PERFORM;
+}
 - (IBAction)OnShowVolumesBar:(id)sender
 {
     PERFORM;
