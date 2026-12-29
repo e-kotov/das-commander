@@ -267,6 +267,33 @@ TEST_CASE("FileUndo Trash Put Back and Redo")
     CHECK(mgr.ExecuteUndoSync().success);
 }
 
+TEST_CASE("FileUndo rejects a different item at the recorded Trash path")
+{
+    UndoTestEnv env("trash_path_reuse");
+    const auto original = env.root / "file.txt";
+    const auto trashed = env.root / "Trash" / "file.txt";
+    env.WriteFile(trashed, "original payload");
+    const auto snapshot = FileSnapshot::Capture(*env.host, trashed.string());
+    REQUIRE(snapshot.valid);
+    auto command = std::make_shared<TrashUndoCommand>(
+        std::vector<TrashUndoCommand::Entry>{{env.host, original.string(), trashed.string(), snapshot}});
+    FileUndoManager mgr(30);
+    mgr.PushCommand(command);
+    REQUIRE(command->CheckUndoConflicts().empty());
+
+    const auto saved = trashed.parent_path() / "saved.txt";
+    std::filesystem::rename(trashed, saved);
+    env.WriteFile(trashed, "different contents");
+
+    const auto conflicts = command->CheckUndoConflicts();
+    REQUIRE(conflicts.size() == 1);
+    CHECK(conflicts.front().fatal);
+    CHECK(!mgr.ExecuteUndoSync(true).success);
+    CHECK(!std::filesystem::exists(original));
+    CHECK(env.ReadFile(trashed) == "different contents");
+    CHECK(env.ReadFile(saved) == "original payload");
+}
+
 TEST_CASE("FileUndoManager enforces 30-item history limit and clears redo on new command")
 {
     UndoTestEnv env("history_limit");

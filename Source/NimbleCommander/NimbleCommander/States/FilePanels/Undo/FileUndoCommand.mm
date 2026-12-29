@@ -42,14 +42,6 @@ std::string ParentDirFromPath(const std::string &_path)
     return trimmed.substr(0, slash + 1);
 }
 
-std::string StripTrailingSlashes(const std::string &_path)
-{
-    std::string trimmed = _path;
-    while( trimmed.size() > 1 && trimmed.back() == '/' )
-        trimmed.pop_back();
-    return trimmed;
-}
-
 bool EntryExists(VFSHost &_host, const std::string &_path)
 {
     return _host.Stat(_path, VFSFlags::F_NoFollow).has_value();
@@ -644,6 +636,10 @@ std::vector<UndoConflict> TrashUndoCommand::CheckUndoConflicts() const
         }
         if( e.trashed_path.empty() || !EntryExists(*e.host, e.trashed_path) ) {
             conflicts.push_back({e.orig_path, LocalizedString(@"Item is no longer in Trash"), true});
+            continue;
+        }
+        if( !e.snapshot.Matches(*e.host, e.trashed_path) ) {
+            conflicts.push_back({e.orig_path, LocalizedString(@"The item in Trash has changed"), true});
             continue;
         }
         if( EntryExists(*e.host, e.orig_path) ) {
