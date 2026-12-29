@@ -427,6 +427,16 @@ static NSString *TitleForData(const data::Model *_data);
     return pc ? &pc.data : nullptr;
 }
 
+- (PanelController *)activeOrLastFocusedPanelController
+{
+    if( PanelController *const active = self.activePanelController )
+        return active;
+    PanelController *const last = m_LastFocusedPanelController;
+    if( last != nil && (last == self.leftPanelController || last == self.rightPanelController) )
+        return last;
+    return self.leftPanelController;
+}
+
 - (PanelController *)activePanelController
 {
     if( NSResponder *r = self.window.firstResponder ) {
@@ -611,7 +621,7 @@ static nc::config::Value EncodeUIState(MainWindowFilePanelState *_state)
                  nc::config::Value(_state.rightTabbedHolder.selectedIndex),
                  g_CrtAllocator);
 
-    const auto right_side_selected = [_state isRightController:_state.activePanelController];
+    const auto right_side_selected = [_state isRightController:_state.activeOrLastFocusedPanelController];
     ui.AddMember(MakeStandaloneString(g_ResorationUIFocusedSide),
                  MakeStandaloneString(right_side_selected ? "right" : "left"),
                  g_CrtAllocator);

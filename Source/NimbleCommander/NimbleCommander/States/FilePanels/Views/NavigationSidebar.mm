@@ -196,7 +196,7 @@ std::array<Section, 3> SectionOrder()
     const auto row = m_Rows[index];
     if( row.destination ) {
         MainWindowFilePanelState *const owner = m_Owner;
-        PanelController *const panel = owner.activePanelController ?: owner.leftPanelController;
+        PanelController *const panel = owner.activeOrLastFocusedPanelController;
         if( panel == nil )
             return;
         using nc::panel::actions::AsyncPersistentLocationRestorer;
@@ -340,8 +340,9 @@ std::array<Section, 3> SectionOrder()
                      if( result != NSAlertSecondButtonReturn )
                          return;
                      Value saved = Workspaces();
-                     const auto entry = std::ranges::find_if(
-                         saved.GetArray(), [&id](const Value &_entry) { return WorkspaceField(_entry, "id") == id; });
+                     const auto entry = std::ranges::find_if(saved.Begin(), saved.End(), [&id](const Value &_entry) {
+                         return WorkspaceField(_entry, "id") == id;
+                     });
                      if( entry == saved.End() )
                          return;
                      saved.Erase(entry);

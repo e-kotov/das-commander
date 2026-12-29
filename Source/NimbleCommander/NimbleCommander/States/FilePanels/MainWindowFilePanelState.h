@@ -178,6 +178,7 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  * Return currently active file panel if any.
  */
 @property(nonatomic, readonly) PanelController *activePanelController;
+@property(nonatomic, readonly) PanelController *activeOrLastFocusedPanelController;
 @property(nonatomic, readonly) const nc::panel::data::Model *activePanelData; // based on .ActivePanelController
 @property(nonatomic, readonly) PanelView *activePanelView;                    // based on .ActivePanelController
 
