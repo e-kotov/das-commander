@@ -78,7 +78,7 @@ public:
     // Returns directories affected by this command so panels can refresh.
     [[nodiscard]] virtual std::vector<std::string> AffectedDirectories() const = 0;
 
-protected:
+private:
     UndoActionKind m_Kind;
     std::chrono::system_clock::time_point m_Timestamp;
     std::vector<std::string> m_DisplayNames;

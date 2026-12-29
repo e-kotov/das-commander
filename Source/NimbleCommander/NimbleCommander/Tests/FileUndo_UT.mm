@@ -39,17 +39,17 @@ struct UndoTestEnv {
         std::filesystem::remove_all(root, ec);
     }
 
-    void WriteFile(const std::filesystem::path &_p, const std::string &_content) const
+    static void WriteFile(const std::filesystem::path &_p, const std::string &_content)
     {
         std::filesystem::create_directories(_p.parent_path());
         std::ofstream ofs(_p, std::ios::binary);
         ofs << _content;
     }
 
-    std::string ReadFile(const std::filesystem::path &_p) const
+    [[nodiscard]] static std::string ReadFile(const std::filesystem::path &_p)
     {
         std::ifstream ifs(_p, std::ios::binary);
-        return std::string((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        return {std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
     }
 };
 
@@ -99,7 +99,7 @@ TEST_CASE("FileUndo NewFolder undo, redo, and non-empty folder conflict detectio
     CHECK(std::filesystem::is_directory(beta));
 
     // External modification: place a file inside beta -> Undo must report a fatal conflict
-    env.WriteFile(beta / "external.txt", "keep me");
+    UndoTestEnv::WriteFile(beta / "external.txt", "keep me");
     const auto conflict_res = mgr.ExecuteUndoSync(false);
     CHECK(!conflict_res.success);
     CHECK(!conflict_res.conflicts.empty());
@@ -113,7 +113,7 @@ TEST_CASE("FileUndo Move, Rename, and external modification conflict detection")
 
     const auto src = env.root / "orig.txt";
     const auto dst = env.root / "moved.txt";
-    env.WriteFile(src, "hello world");
+    UndoTestEnv::WriteFile(src, "hello world");
 
     const auto listing = env.host->FetchSingleItemListing(src.string(), 0);
     REQUIRE(listing.has_value());
@@ -131,7 +131,7 @@ TEST_CASE("FileUndo Move, Rename, and external modification conflict detection")
     REQUIRE(mgr.CanUndo());
 
     // External modification changes size -> conflict detected
-    env.WriteFile(dst, "hello world modified externally!");
+    UndoTestEnv::WriteFile(dst, "hello world modified externally!");
     const auto conflict_res = mgr.ExecuteUndoSync(false);
     CHECK(!conflict_res.success);
     CHECK(!conflict_res.conflicts.empty());
@@ -155,7 +155,7 @@ TEST_CASE("FileUndo checks move identity again immediately before execution")
     const auto original = env.root / "original.txt";
     const auto moved = env.root / "moved.txt";
     const auto saved = env.root / "saved.txt";
-    env.WriteFile(moved, "expected");
+    UndoTestEnv::WriteFile(moved, "expected");
     MoveOrRenameUndoCommand::Entry entry;
     entry.src_host = env.host;
     entry.src_path = original.string();
@@ -166,12 +166,12 @@ TEST_CASE("FileUndo checks move identity again immediately before execution")
     REQUIRE(undo.CheckUndoConflicts().empty());
 
     std::filesystem::rename(moved, saved);
-    env.WriteFile(moved, "replaced");
+    UndoTestEnv::WriteFile(moved, "replaced");
     const auto result = undo.ExecuteUndo(true);
     CHECK_FALSE(result.success);
     CHECK_FALSE(std::filesystem::exists(original));
-    CHECK(env.ReadFile(saved) == "expected");
-    CHECK(env.ReadFile(moved) == "replaced");
+    CHECK(UndoTestEnv::ReadFile(saved) == "expected");
+    CHECK(UndoTestEnv::ReadFile(moved) == "replaced");
 }
 
 TEST_CASE("FileUndo only accepts the versions presented for move confirmation")
@@ -181,8 +181,8 @@ TEST_CASE("FileUndo only accepts the versions presented for move confirmation")
     const auto b = env.root / "b.txt";
     const auto moved_a = env.root / "moved-a.txt";
     const auto moved_b = env.root / "moved-b.txt";
-    env.WriteFile(moved_a, "first");
-    env.WriteFile(moved_b, "second");
+    UndoTestEnv::WriteFile(moved_a, "first");
+    UndoTestEnv::WriteFile(moved_b, "second");
     const auto entry = [&](const std::filesystem::path &_original, const std::filesystem::path &_moved) {
         return MoveOrRenameUndoCommand::Entry{
             .src_host = env.host,
@@ -195,26 +195,26 @@ TEST_CASE("FileUndo only accepts the versions presented for move confirmation")
     };
     MoveOrRenameUndoCommand command(UndoActionKind::Move, {entry(b, moved_b), entry(a, moved_a)});
 
-    env.WriteFile(moved_a, "first edit");
+    UndoTestEnv::WriteFile(moved_a, "first edit");
     const auto confirmed = command.CheckUndoConflicts();
     REQUIRE(confirmed.size() == 1);
     CHECK_FALSE(confirmed.front().fatal);
     CHECK(confirmed.front().path == moved_a.native());
 
-    env.WriteFile(moved_b, "second edit while confirmation was open");
+    UndoTestEnv::WriteFile(moved_b, "second edit while confirmation was open");
     const auto result = command.ExecuteUndo(true, confirmed);
     CHECK_FALSE(result.success);
     CHECK_FALSE(result.inconsistent);
     CHECK_FALSE(std::filesystem::exists(a));
     CHECK_FALSE(std::filesystem::exists(b));
-    CHECK(env.ReadFile(moved_a) == "first edit");
-    CHECK(env.ReadFile(moved_b) == "second edit while confirmation was open");
+    CHECK(UndoTestEnv::ReadFile(moved_a) == "first edit");
+    CHECK(UndoTestEnv::ReadFile(moved_b) == "second edit while confirmation was open");
 
     const auto refreshed = command.CheckUndoConflicts();
     REQUIRE(refreshed.size() == 2);
     REQUIRE(command.ExecuteUndo(true, refreshed).success);
-    CHECK(env.ReadFile(a) == "first edit");
-    CHECK(env.ReadFile(b) == "second edit while confirmation was open");
+    CHECK(UndoTestEnv::ReadFile(a) == "first edit");
+    CHECK(UndoTestEnv::ReadFile(b) == "second edit while confirmation was open");
 }
 
 TEST_CASE("FileUndo reports an inconsistent move when its result cannot be identified")
@@ -223,7 +223,7 @@ TEST_CASE("FileUndo reports an inconsistent move when its result cannot be ident
     const auto original = env.root / "original.txt";
     const auto moved = env.root / "moved.txt";
     const auto saved = env.root / "saved.txt";
-    env.WriteFile(moved, "expected");
+    UndoTestEnv::WriteFile(moved, "expected");
     auto host = std::make_shared<HostWithStatCallback>(env);
     MoveOrRenameUndoCommand::Entry entry;
     entry.src_host = host;
@@ -236,7 +236,7 @@ TEST_CASE("FileUndo reports an inconsistent move when its result cannot be ident
     host->before_stat = [&](std::string_view _path) {
         if( !replaced && _path == original.native() && std::filesystem::exists(original) ) {
             std::filesystem::rename(original, saved);
-            env.WriteFile(original, "replacement");
+            UndoTestEnv::WriteFile(original, "replacement");
             replaced = true;
         }
     };
@@ -245,8 +245,8 @@ TEST_CASE("FileUndo reports an inconsistent move when its result cannot be ident
     CHECK_FALSE(result.success);
     CHECK(result.inconsistent);
     CHECK(replaced);
-    CHECK(env.ReadFile(saved) == "expected");
-    CHECK(env.ReadFile(original) == "replacement");
+    CHECK(UndoTestEnv::ReadFile(saved) == "expected");
+    CHECK(UndoTestEnv::ReadFile(original) == "replacement");
 }
 
 TEST_CASE("FileUndo does not register a copy replaced before its operation finishes")
@@ -255,7 +255,7 @@ TEST_CASE("FileUndo does not register a copy replaced before its operation finis
     const auto src = env.root / "source.txt";
     const auto dst = env.root / "destination.txt";
     const auto saved = env.root / "saved.txt";
-    env.WriteFile(src, "copy payload");
+    UndoTestEnv::WriteFile(src, "copy payload");
     const auto listing = env.host->FetchSingleItemListing(src.string(), 0);
     REQUIRE(listing.has_value());
 
@@ -267,7 +267,7 @@ TEST_CASE("FileUndo does not register a copy replaced before its operation finis
     op->SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
         if( _report.status == nc::ops::ItemStatus::Processed && _report.path == src.native() ) {
             std::filesystem::rename(dst, saved);
-            env.WriteFile(dst, "replacement");
+            UndoTestEnv::WriteFile(dst, "replacement");
         }
     });
     FileUndoManager mgr(30);
@@ -275,8 +275,8 @@ TEST_CASE("FileUndo does not register a copy replaced before its operation finis
     op->Start();
     op->Wait();
 
-    CHECK(env.ReadFile(saved) == "copy payload");
-    CHECK(env.ReadFile(dst) == "replacement");
+    CHECK(UndoTestEnv::ReadFile(saved) == "copy payload");
+    CHECK(UndoTestEnv::ReadFile(dst) == "replacement");
     CHECK_FALSE(mgr.CanUndo());
 }
 
@@ -286,12 +286,12 @@ TEST_CASE("FileUndo does not register a batch rename with a replaced result")
     const auto src = env.root / "source.txt";
     const auto dst = env.root / "destination.txt";
     const auto saved = env.root / "saved.txt";
-    env.WriteFile(src, "rename payload");
+    UndoTestEnv::WriteFile(src, "rename payload");
     auto op = std::make_shared<nc::ops::BatchRenaming>(
         std::vector<std::string>{src.string()}, std::vector<std::string>{dst.string()}, env.host);
     op->ObserveUnticketed(nc::ops::Operation::NotifyAboutCompletion, [&] {
         std::filesystem::rename(dst, saved);
-        env.WriteFile(dst, "replacement");
+        UndoTestEnv::WriteFile(dst, "replacement");
     });
     FileUndoManager mgr(30);
     mgr.AttachToOperation(op);
@@ -299,8 +299,8 @@ TEST_CASE("FileUndo does not register a batch rename with a replaced result")
     op->Wait();
 
     CHECK_FALSE(std::filesystem::exists(src));
-    CHECK(env.ReadFile(saved) == "rename payload");
-    CHECK(env.ReadFile(dst) == "replacement");
+    CHECK(UndoTestEnv::ReadFile(saved) == "rename payload");
+    CHECK(UndoTestEnv::ReadFile(dst) == "replacement");
     CHECK_FALSE(mgr.CanUndo());
 }
 
@@ -310,7 +310,7 @@ TEST_CASE("FileUndo identifies a streamed copy before looking up its completed p
     const auto src = env.root / "source.txt";
     const auto dst = env.root / "destination.txt";
     const auto saved = env.root / "saved.txt";
-    env.WriteFile(src, "copy payload");
+    UndoTestEnv::WriteFile(src, "copy payload");
     auto host = std::make_shared<HostWithStatCallback>(env);
     const auto listing = host->FetchSingleItemListing(src.string(), 0);
     REQUIRE(listing.has_value());
@@ -319,7 +319,7 @@ TEST_CASE("FileUndo identifies a streamed copy before looking up its completed p
     host->before_stat = [&](std::string_view _path) {
         if( !replaced && _path == dst.native() && std::filesystem::exists(dst) ) {
             std::filesystem::rename(dst, saved);
-            env.WriteFile(dst, "replacement");
+            UndoTestEnv::WriteFile(dst, "replacement");
             replaced = true;
         }
     };
@@ -334,8 +334,8 @@ TEST_CASE("FileUndo identifies a streamed copy before looking up its completed p
     op->Wait();
 
     CHECK(replaced);
-    CHECK(env.ReadFile(saved) == "copy payload");
-    CHECK(env.ReadFile(dst) == "replacement");
+    CHECK(UndoTestEnv::ReadFile(saved) == "copy payload");
+    CHECK(UndoTestEnv::ReadFile(dst) == "replacement");
     CHECK_FALSE(mgr.CanUndo());
 }
 
@@ -378,7 +378,7 @@ TEST_CASE("FileUndo rollback stops when a recreated parent is replaced by a syml
     auto host = std::make_shared<HostWithStatCallback>(env);
     NewFolderUndoCommand command(host, {parent.string(), middle.string(), child.string()});
     REQUIRE(command.CheckUndoConflicts().empty());
-    env.WriteFile(parent / "keep.txt", "block parent removal");
+    UndoTestEnv::WriteFile(parent / "keep.txt", "block parent removal");
 
     bool removed_middle = false;
     bool substituted = false;
@@ -397,7 +397,7 @@ TEST_CASE("FileUndo rollback stops when a recreated parent is replaced by a syml
     CHECK(result.inconsistent);
     CHECK(std::filesystem::is_symlink(middle));
     CHECK(std::filesystem::is_empty(target));
-    CHECK(env.ReadFile(parent / "keep.txt") == "block parent removal");
+    CHECK(UndoTestEnv::ReadFile(parent / "keep.txt") == "block parent removal");
 }
 
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")
@@ -407,7 +407,7 @@ TEST_CASE("FileUndo Copy and Duplicate undo/redo")
 
     const auto src = env.root / "source.txt";
     const auto dup = env.root / "source copy.txt";
-    env.WriteFile(src, "copy payload");
+    UndoTestEnv::WriteFile(src, "copy payload");
 
     const auto listing = env.host->FetchSingleItemListing(src.string(), 0);
     REQUIRE(listing.has_value());
@@ -434,7 +434,7 @@ TEST_CASE("FileUndo Copy and Duplicate undo/redo")
     const auto redo_res = mgr.ExecuteRedoSync();
     CHECK(redo_res.success);
     CHECK(std::filesystem::exists(dup));
-    CHECK(env.ReadFile(dup) == "copy payload");
+    CHECK(UndoTestEnv::ReadFile(dup) == "copy payload");
 }
 
 TEST_CASE("FileUndo excludes directory copies whose creation identity cannot be verified")
@@ -442,7 +442,7 @@ TEST_CASE("FileUndo excludes directory copies whose creation identity cannot be 
     UndoTestEnv env("directory_copy_not_undoable");
     const auto source = env.root / "source";
     const auto destination = env.root / "destination";
-    env.WriteFile(source / "item.txt", "payload");
+    UndoTestEnv::WriteFile(source / "item.txt", "payload");
     const auto listing = env.host->FetchSingleItemListing(source.string(), 0);
     REQUIRE(listing.has_value());
 
@@ -456,7 +456,7 @@ TEST_CASE("FileUndo excludes directory copies whose creation identity cannot be 
     op->Wait();
 
     REQUIRE(op->State() == nc::ops::OperationState::Completed);
-    CHECK(env.ReadFile(destination / "item.txt") == "payload");
+    CHECK(UndoTestEnv::ReadFile(destination / "item.txt") == "payload");
     CHECK_FALSE(mgr.CanUndo());
 }
 
@@ -468,8 +468,8 @@ TEST_CASE("FileUndo BatchRename handles multi-file and cyclic renames")
     const auto a = env.root / "a.txt";
     const auto b = env.root / "b.txt";
     const auto c = env.root / "c.txt";
-    env.WriteFile(a, "A");
-    env.WriteFile(b, "B");
+    UndoTestEnv::WriteFile(a, "A");
+    UndoTestEnv::WriteFile(b, "B");
 
     // Batch rename a -> c, b -> a (overlapping chain)
     auto op = std::make_shared<nc::ops::BatchRenaming>(
@@ -478,20 +478,20 @@ TEST_CASE("FileUndo BatchRename handles multi-file and cyclic renames")
     op->Start();
     op->Wait();
 
-    REQUIRE(env.ReadFile(c) == "A");
-    REQUIRE(env.ReadFile(a) == "B");
+    REQUIRE(UndoTestEnv::ReadFile(c) == "A");
+    REQUIRE(UndoTestEnv::ReadFile(a) == "B");
     REQUIRE(!std::filesystem::exists(b));
 
     const auto undo_res = mgr.ExecuteUndoSync();
     CHECK(undo_res.success);
-    CHECK(env.ReadFile(a) == "A");
-    CHECK(env.ReadFile(b) == "B");
+    CHECK(UndoTestEnv::ReadFile(a) == "A");
+    CHECK(UndoTestEnv::ReadFile(b) == "B");
     CHECK(!std::filesystem::exists(c));
 
     const auto redo_res = mgr.ExecuteRedoSync();
     CHECK(redo_res.success);
-    CHECK(env.ReadFile(c) == "A");
-    CHECK(env.ReadFile(a) == "B");
+    CHECK(UndoTestEnv::ReadFile(c) == "A");
+    CHECK(UndoTestEnv::ReadFile(a) == "B");
     CHECK(!std::filesystem::exists(b));
 }
 
@@ -501,7 +501,7 @@ TEST_CASE("FileUndo Trash Put Back and Redo")
     FileUndoManager mgr(30);
 
     const auto f = env.root / "trash_me.txt";
-    env.WriteFile(f, "trashable");
+    UndoTestEnv::WriteFile(f, "trashable");
 
     const auto listing = env.host->FetchSingleItemListing(f.string(), 0);
     REQUIRE(listing.has_value());
@@ -520,7 +520,7 @@ TEST_CASE("FileUndo Trash Put Back and Redo")
     const auto undo_res = mgr.ExecuteUndoSync();
     CHECK(undo_res.success);
     CHECK(std::filesystem::exists(f));
-    CHECK(env.ReadFile(f) == "trashable");
+    CHECK(UndoTestEnv::ReadFile(f) == "trashable");
 
     // Redo trashes it again
     const auto redo_res = mgr.ExecuteRedoSync();
@@ -536,26 +536,26 @@ TEST_CASE("FileUndo rejects a different item at the recorded Trash path")
     UndoTestEnv env("trash_path_reuse");
     const auto original = env.root / "file.txt";
     const auto trashed = env.root / "Trash" / "file.txt";
-    env.WriteFile(trashed, "original payload");
+    UndoTestEnv::WriteFile(trashed, "original payload");
     const auto snapshot = FileSnapshot::Capture(*env.host, trashed.string());
     REQUIRE(snapshot.valid);
-    auto command = std::make_shared<TrashUndoCommand>(
-        std::vector<TrashUndoCommand::Entry>{{env.host, original.string(), trashed.string(), snapshot}});
+    auto command = std::make_shared<TrashUndoCommand>(std::vector<TrashUndoCommand::Entry>{
+        {.host = env.host, .orig_path = original.string(), .trashed_path = trashed.string(), .snapshot = snapshot}});
     FileUndoManager mgr(30);
     mgr.PushCommand(command);
     REQUIRE(command->CheckUndoConflicts().empty());
 
     const auto saved = trashed.parent_path() / "saved.txt";
     std::filesystem::rename(trashed, saved);
-    env.WriteFile(trashed, "different contents");
+    UndoTestEnv::WriteFile(trashed, "different contents");
 
     const auto conflicts = command->CheckUndoConflicts();
     REQUIRE(conflicts.size() == 1);
     CHECK(conflicts.front().fatal);
     CHECK(!mgr.ExecuteUndoSync(true).success);
     CHECK(!std::filesystem::exists(original));
-    CHECK(env.ReadFile(trashed) == "different contents");
-    CHECK(env.ReadFile(saved) == "original payload");
+    CHECK(UndoTestEnv::ReadFile(trashed) == "different contents");
+    CHECK(UndoTestEnv::ReadFile(saved) == "original payload");
 }
 
 TEST_CASE("FileUndoManager enforces 30-item history limit and clears redo on new command")
@@ -588,7 +588,7 @@ TEST_CASE("FileUndo never replaces an item that now occupies the original locati
 
     const auto src = env.root / "orig.txt";
     const auto dst = env.root / "moved.txt";
-    env.WriteFile(src, "moved content");
+    UndoTestEnv::WriteFile(src, "moved content");
 
     const auto listing = env.host->FetchSingleItemListing(src.string(), 0);
     REQUIRE(listing.has_value());
@@ -602,7 +602,7 @@ TEST_CASE("FileUndo never replaces an item that now occupies the original locati
     REQUIRE(mgr.CanUndo());
 
     // Someone creates a new file at the original location.
-    env.WriteFile(src, "new unrelated file");
+    UndoTestEnv::WriteFile(src, "new unrelated file");
 
     // The conflict is fatal...
     const auto res = mgr.ExecuteUndoSync(false);
@@ -613,8 +613,8 @@ TEST_CASE("FileUndo never replaces an item that now occupies the original locati
     // ...and even a forced execution must not overwrite the new file.
     const auto forced = mgr.ExecuteUndoSync(true);
     CHECK(!forced.success);
-    CHECK(env.ReadFile(src) == "new unrelated file");
-    CHECK(env.ReadFile(dst) == "moved content");
+    CHECK(UndoTestEnv::ReadFile(src) == "new unrelated file");
+    CHECK(UndoTestEnv::ReadFile(dst) == "moved content");
     CHECK(mgr.CanUndo());
 }
 
@@ -624,7 +624,7 @@ TEST_CASE("FileUndo Trash Put Back does not overwrite a new item with the same n
     FileUndoManager mgr(30);
 
     const auto f = env.root / "same_name.txt";
-    env.WriteFile(f, "trashed version");
+    UndoTestEnv::WriteFile(f, "trashed version");
 
     const auto listing = env.host->FetchSingleItemListing(f.string(), 0);
     REQUIRE(listing.has_value());
@@ -636,14 +636,14 @@ TEST_CASE("FileUndo Trash Put Back does not overwrite a new item with the same n
     op->Wait();
     REQUIRE(mgr.CanUndo());
 
-    env.WriteFile(f, "new version");
+    UndoTestEnv::WriteFile(f, "new version");
     CHECK(!mgr.ExecuteUndoSync(true).success);
-    CHECK(env.ReadFile(f) == "new version");
+    CHECK(UndoTestEnv::ReadFile(f) == "new version");
 
     // Clean up: remove the new file and put the trashed one back so that nothing is left in Trash.
     std::filesystem::remove(f);
     CHECK(mgr.ExecuteUndoSync().success);
-    CHECK(env.ReadFile(f) == "trashed version");
+    CHECK(UndoTestEnv::ReadFile(f) == "trashed version");
 }
 
 TEST_CASE("FileUndo rolls back already moved items when a later step fails")
@@ -655,24 +655,24 @@ TEST_CASE("FileUndo rolls back already moved items when a later step fails")
     const auto b = env.root / "b.txt";
     const auto c = env.root / "c.txt";
     const auto d = env.root / "d.txt";
-    env.WriteFile(a, "A");
-    env.WriteFile(b, "B");
+    UndoTestEnv::WriteFile(a, "A");
+    UndoTestEnv::WriteFile(b, "B");
 
     auto op = std::make_shared<nc::ops::BatchRenaming>(
         std::vector<std::string>{a.string(), b.string()}, std::vector<std::string>{c.string(), d.string()}, env.host);
     mgr.AttachToOperation(op);
     op->Start();
     op->Wait();
-    REQUIRE(env.ReadFile(c) == "A");
-    REQUIRE(env.ReadFile(d) == "B");
+    REQUIRE(UndoTestEnv::ReadFile(c) == "A");
+    REQUIRE(UndoTestEnv::ReadFile(d) == "B");
 
     // Undo runs d->b first (succeeds), then c->a which is blocked by an external file.
-    env.WriteFile(a, "external");
+    UndoTestEnv::WriteFile(a, "external");
     const auto res = mgr.ExecuteUndoSync(true);
     CHECK(!res.success);
-    CHECK(env.ReadFile(a) == "external");
-    CHECK(env.ReadFile(c) == "A");
-    CHECK(env.ReadFile(d) == "B"); // rolled back
+    CHECK(UndoTestEnv::ReadFile(a) == "external");
+    CHECK(UndoTestEnv::ReadFile(c) == "A");
+    CHECK(UndoTestEnv::ReadFile(d) == "B"); // rolled back
     CHECK(!std::filesystem::exists(b));
     CHECK(!HasUndoTempFiles(env.root));
     CHECK(mgr.CanUndo());
@@ -686,24 +686,24 @@ TEST_CASE("FileUndo cyclic rename failure leaves no temporary files behind")
     const auto a = env.root / "a.txt";
     const auto b = env.root / "b.txt";
     const auto c = env.root / "c.txt";
-    env.WriteFile(a, "A");
-    env.WriteFile(b, "B");
+    UndoTestEnv::WriteFile(a, "A");
+    UndoTestEnv::WriteFile(b, "B");
 
     auto op = std::make_shared<nc::ops::BatchRenaming>(
         std::vector<std::string>{a.string(), b.string()}, std::vector<std::string>{c.string(), a.string()}, env.host);
     mgr.AttachToOperation(op);
     op->Start();
     op->Wait();
-    REQUIRE(env.ReadFile(c) == "A");
-    REQUIRE(env.ReadFile(a) == "B");
+    REQUIRE(UndoTestEnv::ReadFile(c) == "A");
+    REQUIRE(UndoTestEnv::ReadFile(a) == "B");
 
     // The original location of "b" is now taken by an external file.
-    env.WriteFile(b, "external");
+    UndoTestEnv::WriteFile(b, "external");
     const auto res = mgr.ExecuteUndoSync(true);
     CHECK(!res.success);
-    CHECK(env.ReadFile(a) == "B");
-    CHECK(env.ReadFile(b) == "external");
-    CHECK(env.ReadFile(c) == "A");
+    CHECK(UndoTestEnv::ReadFile(a) == "B");
+    CHECK(UndoTestEnv::ReadFile(b) == "external");
+    CHECK(UndoTestEnv::ReadFile(c) == "A");
     CHECK(!HasUndoTempFiles(env.root));
 }
 
@@ -768,7 +768,7 @@ TEST_CASE("FileUndo NewFolder checks intermediate parent emptiness and blocks Re
 
     // External file inside intermediate directory "alpha" (not "beta") must be caught as fatal conflict
     // before touching "beta".
-    env.WriteFile(alpha / "keep.txt", "important");
+    UndoTestEnv::WriteFile(alpha / "keep.txt", "important");
     const auto undo_conflict = mgr.ExecuteUndoSync(false);
     CHECK(!undo_conflict.success);
     REQUIRE(!undo_conflict.conflicts.empty());
@@ -780,7 +780,7 @@ TEST_CASE("FileUndo NewFolder checks intermediate parent emptiness and blocks Re
     REQUIRE(!std::filesystem::exists(alpha));
 
     // Someone creates a regular file where "alpha" used to be -> Redo must fail fatally even if forced.
-    env.WriteFile(alpha, "not a directory");
+    UndoTestEnv::WriteFile(alpha, "not a directory");
     const auto redo_conflict = mgr.ExecuteRedoSync(false);
     CHECK(!redo_conflict.success);
     REQUIRE(!redo_conflict.conflicts.empty());
@@ -788,7 +788,7 @@ TEST_CASE("FileUndo NewFolder checks intermediate parent emptiness and blocks Re
 
     const auto redo_forced = mgr.ExecuteRedoSync(true);
     CHECK(!redo_forced.success);
-    CHECK(env.ReadFile(alpha) == "not a directory");
+    CHECK(UndoTestEnv::ReadFile(alpha) == "not a directory");
     CHECK(mgr.CanRedo());
 }
 
@@ -800,7 +800,7 @@ TEST_CASE("FileUndo Move does not silently recreate deleted parent directory via
     const auto sub = env.root / "sub";
     const auto src = sub / "item.txt";
     const auto dst = env.root / "item.txt";
-    env.WriteFile(src, "payload");
+    UndoTestEnv::WriteFile(src, "payload");
 
     const auto listing = env.host->FetchSingleItemListing(src.string(), 0);
     REQUIRE(listing.has_value());
@@ -820,7 +820,7 @@ TEST_CASE("FileUndo Move does not silently recreate deleted parent directory via
     const auto undo_res = mgr.ExecuteUndoSync(true);
     CHECK(!undo_res.success);
     CHECK(!std::filesystem::exists(sub));
-    CHECK(env.ReadFile(dst) == "payload");
+    CHECK(UndoTestEnv::ReadFile(dst) == "payload");
 }
 
 namespace {
@@ -877,7 +877,8 @@ public:
         return m_Base->Rename(_from, _to, _cancel_checker);
     }
 
-    std::expected<std::string, Error> TrashReturningPath(std::string_view _path, const VFSCancelChecker & = {}) override
+    std::expected<std::string, Error> TrashReturningPath(std::string_view _path,
+                                                         [[maybe_unused]] const VFSCancelChecker &_cancel = {}) override
     {
         if( m_TrashErrno )
             return std::unexpected(nc::Error{nc::Error::POSIX, m_TrashErrno});
@@ -903,7 +904,9 @@ public:
     bool same_inode = false;
     bool rename_called = false;
 
-    std::expected<VFSStat, Error> Stat(std::string_view _path, unsigned long, const VFSCancelChecker & = {}) override
+    std::expected<VFSStat, Error> Stat(std::string_view _path,
+                                       [[maybe_unused]] unsigned long _flags,
+                                       [[maybe_unused]] const VFSCancelChecker &_cancel = {}) override
     {
         VFSStat st{};
         st.meaning.inode = 1;
@@ -921,7 +924,9 @@ public:
         return std::unexpected(nc::Error{nc::Error::POSIX, ENOENT});
     }
 
-    std::expected<void, Error> Rename(std::string_view, std::string_view, const VFSCancelChecker & = {}) override
+    std::expected<void, Error> Rename([[maybe_unused]] std::string_view _from,
+                                      [[maybe_unused]] std::string_view _to,
+                                      [[maybe_unused]] const VFSCancelChecker &_cancel = {}) override
     {
         rename_called = true;
         return {};
@@ -939,8 +944,8 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
         auto host = std::make_shared<MockTrashErrorHost>(env.host, ENOTSUP);
         const auto src_dir = env.root / "src_dir";
         const auto dst_dir = env.root / "dst_dir";
-        env.WriteFile(src_dir / "a.txt", "orig");
-        env.WriteFile(dst_dir / "a.txt", "orig");
+        UndoTestEnv::WriteFile(src_dir / "a.txt", "orig");
+        UndoTestEnv::WriteFile(dst_dir / "a.txt", "orig");
 
         CopyOrDuplicateUndoCommand::Entry entry;
         entry.src_host = host;
@@ -951,7 +956,7 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
         entry.dst_snapshot = FileSnapshot::Capture(*host, dst_dir.string());
 
         // User edits inside copied directory after copy completes.
-        env.WriteFile(dst_dir / "user_edit.txt", "precious work");
+        UndoTestEnv::WriteFile(dst_dir / "user_edit.txt", "precious work");
 
         FileUndoManager mgr(30);
         mgr.PushCommand(std::make_shared<CopyOrDuplicateUndoCommand>(
@@ -959,7 +964,7 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
 
         const auto res = mgr.ExecuteUndoSync(false);
         CHECK(!res.success);
-        CHECK(env.ReadFile(dst_dir / "user_edit.txt") == "precious work");
+        CHECK(UndoTestEnv::ReadFile(dst_dir / "user_edit.txt") == "precious work");
     }
 
     // 2. File copy when Trash fails with EACCES (not ENOTSUP): must NOT escalate to permanent delete.
@@ -967,8 +972,8 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
         auto host = std::make_shared<MockTrashErrorHost>(env.host, EACCES);
         const auto src_file = env.root / "src_perm.txt";
         const auto dst_file = env.root / "dst_perm.txt";
-        env.WriteFile(src_file, "data");
-        env.WriteFile(dst_file, "data");
+        UndoTestEnv::WriteFile(src_file, "data");
+        UndoTestEnv::WriteFile(dst_file, "data");
 
         CopyOrDuplicateUndoCommand::Entry entry;
         entry.src_host = host;
@@ -984,7 +989,7 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
 
         const auto res = mgr.ExecuteUndoSync(false);
         CHECK(!res.success);
-        CHECK(env.ReadFile(dst_file) == "data");
+        CHECK(UndoTestEnv::ReadFile(dst_file) == "data");
     }
 
     // An intact source does not authorize permanently deleting its copy.
@@ -992,8 +997,8 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
         auto host = std::make_shared<MockTrashErrorHost>(env.host, ENOTSUP);
         const auto src_file = env.root / "src_ok.txt";
         const auto dst_file = env.root / "dst_ok.txt";
-        env.WriteFile(src_file, "data");
-        env.WriteFile(dst_file, "data");
+        UndoTestEnv::WriteFile(src_file, "data");
+        UndoTestEnv::WriteFile(dst_file, "data");
 
         CopyOrDuplicateUndoCommand::Entry entry;
         entry.src_host = env.host;
@@ -1009,7 +1014,7 @@ TEST_CASE("FileUndo Copy never permanently deletes a file if Trash is unavailabl
 
         const auto res = mgr.ExecuteUndoSync(false);
         CHECK_FALSE(res.success);
-        CHECK(env.ReadFile(dst_file) == "data");
+        CHECK(UndoTestEnv::ReadFile(dst_file) == "data");
         CHECK(std::filesystem::exists(src_file));
     }
 }
@@ -1023,7 +1028,7 @@ TEST_CASE("FileUndo rolls back recoverable copies when a later Trash result has 
     std::vector<CopyOrDuplicateUndoCommand::Entry> entries;
     for( const auto name : {"known.txt", "unknown.txt"} ) {
         const auto path = env.root / name;
-        env.WriteFile(path, name);
+        UndoTestEnv::WriteFile(path, name);
         CopyOrDuplicateUndoCommand::Entry entry;
         entry.dst_host = host;
         entry.dst_path = path.string();
@@ -1034,8 +1039,8 @@ TEST_CASE("FileUndo rolls back recoverable copies when a later Trash result has 
     const auto result = command.ExecuteUndo(false);
     CHECK_FALSE(result.success);
     CHECK(result.inconsistent);
-    CHECK(env.ReadFile(env.root / "known.txt") == "known.txt");
-    CHECK(env.ReadFile(trash / "unknown.txt") == "unknown.txt");
+    CHECK(UndoTestEnv::ReadFile(env.root / "known.txt") == "known.txt");
+    CHECK(UndoTestEnv::ReadFile(trash / "unknown.txt") == "unknown.txt");
     CHECK_FALSE(std::filesystem::exists(trash / "known.txt"));
 }
 

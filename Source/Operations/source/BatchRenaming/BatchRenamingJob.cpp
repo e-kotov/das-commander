@@ -370,8 +370,9 @@ void BatchRenamingJob::Perform()
             const std::lock_guard lock{m_ResultMutex};
             for( size_t step = 0; step < cycle.size(); ++step ) {
                 const auto index = cycle[step];
-                m_CompletedRenames.push_back(
-                    CompletedRename{m_Source[index], m_Destination[index], original_stats[step]});
+                m_CompletedRenames.push_back(CompletedRename{.src_path = m_Source[index],
+                                                             .dst_path = m_Destination[index],
+                                                             .original_stat = original_stats[step]});
             }
         }
 
@@ -491,7 +492,8 @@ bool BatchRenamingJob::RenameSingle(const std::string &_src,
         if( rc ) {
             if( _record ) {
                 const std::lock_guard lock{m_ResultMutex};
-                m_CompletedRenames.push_back(CompletedRename{_src, _dst, original_stat});
+                m_CompletedRenames.push_back(
+                    CompletedRename{.src_path = _src, .dst_path = _dst, .original_stat = original_stat});
             }
             break;
         }

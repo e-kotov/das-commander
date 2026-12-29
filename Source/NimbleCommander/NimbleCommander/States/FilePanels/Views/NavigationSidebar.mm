@@ -126,27 +126,48 @@ std::array<Section, 3> SectionOrder()
     for( const auto section : SectionOrder() ) {
         switch( section ) {
             case Section::Favorites:
-                m_Rows.push_back({section, true, "Favorites", {}, {}});
+                m_Rows.push_back(
+                    {.section = section, .heading = true, .title = "Favorites", .destination = {}, .workspace_id = {}});
                 if( locations )
                     for( const auto &favorite : locations->Favorites() )
                         if( favorite.location )
-                            m_Rows.push_back({section, false, favorite.title, favorite.location, {}});
+                            m_Rows.push_back({.section = section,
+                                              .heading = false,
+                                              .title = favorite.title,
+                                              .destination = favorite.location,
+                                              .workspace_id = {}});
                 break;
             case Section::Recent:
-                m_Rows.push_back({section, true, "Frequent Locations", {}, {}});
+                m_Rows.push_back({.section = section,
+                                  .heading = true,
+                                  .title = "Frequent Locations",
+                                  .destination = {},
+                                  .workspace_id = {}});
                 if( locations )
                     for( const auto &location : locations->FrecentlyUsed(12) )
                         if( location )
-                            m_Rows.push_back({section, false, location->verbose_path, location, {}});
+                            m_Rows.push_back({.section = section,
+                                              .heading = false,
+                                              .title = location->verbose_path,
+                                              .destination = location,
+                                              .workspace_id = {}});
                 break;
             case Section::Workspaces: {
-                m_Rows.push_back({section, true, "Workspaces", {}, {}});
+                m_Rows.push_back({.section = section,
+                                  .heading = true,
+                                  .title = "Workspaces",
+                                  .destination = {},
+                                  .workspace_id = {}});
                 const Value saved = Workspaces();
                 for( const auto &entry : saved.GetArray() ) {
                     const auto id = WorkspaceField(entry, "id");
                     const auto name = WorkspaceField(entry, "name");
                     if( !id.empty() && !name.empty() && entry.HasMember("window") && entry["window"].IsObject() )
-                        m_Rows.push_back({section, false, std::string{name}, {}, std::string{id}});
+                        m_Rows.push_back({.section = section,
+                                          .heading = false,
+                                          .title = std::string{name},
+                                          .destination = {},
+                                          .workspace_id = std::string{id}});
                 }
                 break;
             }

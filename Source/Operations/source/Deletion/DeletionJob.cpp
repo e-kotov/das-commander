@@ -293,7 +293,10 @@ void DeletionJob::DoTrash(const std::string &_path, VFSHost &_vfs, SourceItem _s
         if( result ) {
             if( !result->empty() ) {
                 const std::lock_guard lock{m_ResultMutex};
-                m_TrashedItems.push_back(TrashedItem{_vfs.shared_from_this(), _path, *result, original_stat});
+                m_TrashedItems.push_back(TrashedItem{.host = _vfs.shared_from_this(),
+                                                     .orig_path = _path,
+                                                     .trashed_path = *result,
+                                                     .original_stat = original_stat});
             }
             Statistics().CommitProcessed(Statistics::SourceType::Items, 1);
         }

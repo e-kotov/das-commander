@@ -275,9 +275,10 @@ static NSString *FormatTimestamp(std::chrono::system_clock::time_point _tp)
 
     NSImage *img = [NSImage imageWithSystemSymbolName:SymbolNameForKind(item.kind) accessibilityDescription:nil];
     cell.imageView.image = img;
-    cell.imageView.contentTintColor = item.is_redo
-                                          ? NSColor.tertiaryLabelColor
-                                          : (is_next_undo ? NSColor.controlAccentColor : NSColor.secondaryLabelColor);
+    if( item.is_redo )
+        cell.imageView.contentTintColor = NSColor.tertiaryLabelColor;
+    else
+        cell.imageView.contentTintColor = is_next_undo ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
 
     NSString *title_str = [NSString stringWithUTF8StdStringFallback:item.summary];
     if( item.is_redo ) {

@@ -219,7 +219,7 @@ FileCollectorStorage::~FileCollectorStorage()
 
 std::string FileCollectorStorage::NormalizePath(std::string_view _path)
 {
-    if( _path.empty() || _path.front() != '/' || _path.find('\0') != std::string_view::npos )
+    if( _path.empty() || _path.front() != '/' || _path.contains('\0') )
         return {};
 
     std::string out;

@@ -1068,7 +1068,8 @@ enum class HexSelectionOrigin : uint8_t {
                               withColor:m_Palette.selection_bg.CGColor];
             }
 
-            const auto first_byte = static_cast<size_t>(row.BytesStart() + column_index * m_Frame->BytesPerColumn());
+            const auto first_byte =
+                static_cast<size_t>(row.BytesStart()) + (static_cast<size_t>(column_index) * m_Frame->BytesPerColumn());
             const auto byte_count = static_cast<size_t>(row.BytesInColum(column_index));
             const double x = offsets.columns.at(column_index);
             if( m_ByteGlyphs && first_byte <= raw_bytes.size() && byte_count <= raw_bytes.size() - first_byte ) {
@@ -1076,7 +1077,7 @@ enum class HexSelectionOrigin : uint8_t {
                     const std::byte value = raw_bytes[first_byte + byte_index];
                     const auto byte = std::to_integer<uint8_t>(value);
                     auto &batch = m_ByteGlyphBatches[static_cast<size_t>(nc::viewer::ClassifyHexByte(value))];
-                    const double glyph_x = x + static_cast<double>(byte_index) * 3. * glyph_width;
+                    const double glyph_x = x + (static_cast<double>(byte_index) * 3. * glyph_width);
                     batch.Append((*m_ByteGlyphs)[byte >> 4U], CGPointMake(glyph_x, -text_origin.y));
                     batch.Append((*m_ByteGlyphs)[byte & 0x0FU], CGPointMake(glyph_x + glyph_width, -text_origin.y));
                 }

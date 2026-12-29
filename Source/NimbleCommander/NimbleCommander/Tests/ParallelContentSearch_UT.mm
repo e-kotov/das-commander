@@ -126,7 +126,7 @@ TEST_CASE(PREFIX "finds the same files as the C++ content search")
 TEST_CASE(PREFIX "reports the first exact byte offset across a read-window boundary")
 {
     const TempTestDir fixture;
-    constexpr size_t offset = 256 * 1024 - 2;
+    constexpr size_t offset = (256 * 1024) - 2;
     std::ofstream file(fixture.directory / "crossing.txt", std::ios::binary);
     file << std::string(offset, 'x') << "needle then needle";
     file.close();

@@ -465,5 +465,6 @@ TEST_CASE("Viewer read-ahead stays in bounds and follows forward and backward wi
     CHECK(NativeViewerReadAheadRange(0, 0, file, false).count == 0);
     CHECK(NativeViewerReadAheadRange(1, file, file, true).count == 1);
     CHECK(NativeViewerReadAheadRange(1, file, file, false).count == 0);
-    CHECK(NativeViewerReadAheadRange(0, 8 * 1024 * 1024, 16 * 1024 * 1024, false).count == 2 * 1024 * 1024);
+    constexpr uint64_t mebibyte = uint64_t{1024} * 1024;
+    CHECK(NativeViewerReadAheadRange(0, 8 * mebibyte, 16 * mebibyte, false).count == 2 * mebibyte);
 }
