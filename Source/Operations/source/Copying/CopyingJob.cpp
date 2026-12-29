@@ -362,6 +362,7 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
     };
 
     StepResult step_result = StepResult::Stop;
+    VFSStat created_file_stat{};
 
     if( S_ISREG(source_mode) ) {
         /////////////////////////////////////////////////////////////////////////////////////////////////
@@ -390,7 +391,8 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
                                                          source_path,
                                                          destination_path,
                                                          data_feedback,
-                                                         nonexistent_dst_req_handler);
+                                                         nonexistent_dst_req_handler,
+                                                         is_top_level ? &created_file_stat : nullptr);
             }
             else {
                 if( is_same_native_volume() ) { // rename
@@ -494,12 +496,13 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
             initial_destination->meaning.inode && original_move_source.dev == initial_destination->dev &&
             original_move_source.inode == initial_destination->inode;
         const bool was_overwritten = initial_destination && destination_path == initial_dst_path && !case_only_rename;
-        const auto destination_stat =
-            !m_Options.docopy
-                ? original_move_source
-                : (m_DestinationHost->IsNativeFS()
-                       ? m_DestinationHost->Stat(destination_path, VFSFlags::F_NoFollow).value_or(VFSStat{})
-                       : VFSStat{});
+        VFSStat destination_stat = original_move_source;
+        if( m_Options.docopy && source_host.IsNativeFS() && m_IsDestinationHostNative ) {
+            destination_stat =
+                S_ISREG(source_mode)
+                    ? created_file_stat
+                    : m_DestinationHost->Stat(destination_path, VFSFlags::F_NoFollow).value_or(VFSStat{});
+        }
         CompletedEntry entry{
             .source_host = source_host.shared_from_this(),
             .source_path = source_path,
@@ -982,7 +985,8 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
                                                               const std::string &_src_path,
                                                               const std::string &_dst_path,
                                                               const SourceDataFeedback &_source_data_feedback,
-                                                              const RequestNonexistentDst &_new_dst_callback)
+                                                              const RequestNonexistentDst &_new_dst_callback,
+                                                              VFSStat *_created_file_stat)
 {
     auto &io = routedio::RoutedIO::Default;
 
@@ -997,6 +1001,11 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
             (quick_src_st.st_flags & (SF_DATALESS | UF_IMMUTABLE | SF_IMMUTABLE)) == 0 &&
             (quick_src_st.st_mode & (S_ISUID | S_ISGID)) == 0 &&
             ::clonefileat(AT_FDCWD, _src_path.c_str(), AT_FDCWD, _dst_path.c_str(), CLONE_NOFOLLOW | CLONE_ACL) == 0 ) {
+            if( _created_file_stat ) {
+                struct stat cloned{};
+                if( ::lstat(_dst_path.c_str(), &cloned) == 0 )
+                    VFSStat::FromSysStat(cloned, *_created_file_stat);
+            }
             Statistics().CommitProcessed(Statistics::SourceType::Bytes,
                                          static_cast<uint64_t>(std::max<int64_t>(quick_src_st.st_size, 0)));
             return StepResult::Ok;
@@ -1208,6 +1217,11 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
         (src_stat_buffer.st_mode & (S_ISUID | S_ISGID)) == 0 ) {
         if( fclonefileat(source_fd, AT_FDCWD, write_target_path.c_str(), CLONE_ACL) == 0 ) {
             if( !is_staged_overwrite || io.rename(write_target_path.c_str(), _dst_path.c_str()) == 0 ) {
+                if( _created_file_stat && !is_staged_overwrite ) {
+                    struct stat cloned{};
+                    if( ::lstat(_dst_path.c_str(), &cloned) == 0 )
+                        VFSStat::FromSysStat(cloned, *_created_file_stat);
+                }
                 Statistics().CommitProcessed(Statistics::SourceType::Bytes,
                                              static_cast<uint64_t>(src_stat_buffer.st_size));
                 return StepResult::Ok;
@@ -1597,6 +1611,14 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
                     continue;
             }
         }
+    }
+
+    // Capture the file written by this operation while its descriptor is still open.
+    // A name lookup after closing could see a replacement rather than the copy.
+    if( _created_file_stat && is_new_or_staged && !is_staged_overwrite ) {
+        struct stat completed{};
+        if( fstat(destination_fd, &completed) == 0 )
+            VFSStat::FromSysStat(completed, *_created_file_stat);
     }
 
     clean_destination.disengage();

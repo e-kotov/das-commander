@@ -53,6 +53,21 @@ struct UndoTestEnv {
     }
 };
 
+class HostWithStatCallback : public nc::vfs::NativeHost
+{
+public:
+    explicit HostWithStatCallback(const UndoTestEnv &_env) : NativeHost(*_env.fs_mgr, *_env.fsevents) {}
+    std::function<void(std::string_view)> before_stat;
+
+    std::expected<VFSStat, Error>
+    Stat(std::string_view _path, unsigned long _flags, const VFSCancelChecker &_cancel = {}) override
+    {
+        if( before_stat )
+            before_stat(_path);
+        return NativeHost::Stat(_path, _flags, _cancel);
+    }
+};
+
 } // namespace
 
 TEST_CASE("FileUndo NewFolder undo, redo, and non-empty folder conflict detection")
@@ -171,6 +186,7 @@ TEST_CASE("FileUndo does not register a copy replaced before its operation finis
 
     nc::ops::CopyingOptions opts;
     opts.docopy = true;
+    opts.copy_xattrs = false;
     auto op = std::make_shared<nc::ops::Copying>(
         std::vector<VFSListingItem>{(*listing)->Item(0)}, dst.string(), env.host, opts);
     op->SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
@@ -187,6 +203,92 @@ TEST_CASE("FileUndo does not register a copy replaced before its operation finis
     CHECK(env.ReadFile(saved) == "copy payload");
     CHECK(env.ReadFile(dst) == "replacement");
     CHECK_FALSE(mgr.CanUndo());
+}
+
+TEST_CASE("FileUndo does not register a batch rename with a replaced result")
+{
+    UndoTestEnv env("batch_rename_replaced_before_registration");
+    const auto src = env.root / "source.txt";
+    const auto dst = env.root / "destination.txt";
+    const auto saved = env.root / "saved.txt";
+    env.WriteFile(src, "rename payload");
+    auto op = std::make_shared<nc::ops::BatchRenaming>(
+        std::vector<std::string>{src.string()}, std::vector<std::string>{dst.string()}, env.host);
+    op->ObserveUnticketed(nc::ops::Operation::NotifyAboutCompletion, [&] {
+        std::filesystem::rename(dst, saved);
+        env.WriteFile(dst, "replacement");
+    });
+    FileUndoManager mgr(30);
+    mgr.AttachToOperation(op);
+    op->Start();
+    op->Wait();
+
+    CHECK_FALSE(std::filesystem::exists(src));
+    CHECK(env.ReadFile(saved) == "rename payload");
+    CHECK(env.ReadFile(dst) == "replacement");
+    CHECK_FALSE(mgr.CanUndo());
+}
+
+TEST_CASE("FileUndo identifies a streamed copy before looking up its completed path")
+{
+    UndoTestEnv env("streamed_copy_identity");
+    const auto src = env.root / "source.txt";
+    const auto dst = env.root / "destination.txt";
+    const auto saved = env.root / "saved.txt";
+    env.WriteFile(src, "copy payload");
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    const auto listing = host->FetchSingleItemListing(src.string(), 0);
+    REQUIRE(listing.has_value());
+
+    bool replaced = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( !replaced && _path == dst.native() && std::filesystem::exists(dst) ) {
+            std::filesystem::rename(dst, saved);
+            env.WriteFile(dst, "replacement");
+            replaced = true;
+        }
+    };
+    nc::ops::CopyingOptions opts;
+    opts.docopy = true;
+    opts.copy_xattrs = false;
+    auto op =
+        std::make_shared<nc::ops::Copying>(std::vector<VFSListingItem>{(*listing)->Item(0)}, dst.string(), host, opts);
+    FileUndoManager mgr(30);
+    mgr.AttachToOperation(op);
+    op->Start();
+    op->Wait();
+
+    CHECK(replaced);
+    CHECK(env.ReadFile(saved) == "copy payload");
+    CHECK(env.ReadFile(dst) == "replacement");
+    CHECK_FALSE(mgr.CanUndo());
+}
+
+TEST_CASE("FileUndo does not recreate a removed directory inside a replacement parent")
+{
+    UndoTestEnv env("folder_undo_replacement_parent");
+    const auto parent = env.root / "parent";
+    const auto child = parent / "child";
+    const auto saved = env.root / "saved";
+    std::filesystem::create_directories(child);
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    NewFolderUndoCommand command(host, {parent.string(), child.string()});
+    REQUIRE(command.CheckUndoConflicts().empty());
+
+    bool replaced = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( !replaced && _path == parent.native() ) {
+            std::filesystem::rename(parent, saved);
+            std::filesystem::create_directory(parent);
+            replaced = true;
+        }
+    };
+    const auto result = command.ExecuteUndo(true);
+    CHECK(replaced);
+    CHECK_FALSE(result.success);
+    CHECK(result.inconsistent);
+    CHECK(std::filesystem::is_empty(parent));
+    CHECK(std::filesystem::is_empty(saved));
 }
 
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")

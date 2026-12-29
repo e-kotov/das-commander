@@ -871,10 +871,16 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _force)
         res.error_message = rc.error().LocalizedFailureReason();
         // Roll back: recreate the deeper folders that were already removed.
         for( size_t j = i + 1; j < m_CreatedDirs.size(); ++j ) {
-            if( !m_Host->CreateDirectory(m_CreatedDirs[j], m_Snapshots[j].mode & 0777) )
+            if( !m_Snapshots[j - 1].Matches(*m_Host, m_CreatedDirs[j - 1]) ||
+                !m_Host->CreateDirectory(m_CreatedDirs[j], m_Snapshots[j].mode & 0777) ) {
                 res.inconsistent = true;
-            else
-                m_Snapshots[j] = FileSnapshot::Capture(*m_Host, m_CreatedDirs[j]);
+                break;
+            }
+            m_Snapshots[j] = FileSnapshot::Capture(*m_Host, m_CreatedDirs[j]);
+            if( !m_Snapshots[j].valid ) {
+                res.inconsistent = true;
+                break;
+            }
         }
         return res;
     }

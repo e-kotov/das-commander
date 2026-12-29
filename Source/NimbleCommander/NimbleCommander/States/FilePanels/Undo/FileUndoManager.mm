@@ -124,7 +124,9 @@ std::shared_ptr<FileUndoCommand> BuildCommandFromOperation(const std::shared_ptr
             e.src_path = r.src_path;
             e.dst_host = host;
             e.dst_path = r.dst_path;
-            e.dst_snapshot = FileSnapshot::Capture(*host, r.dst_path);
+            e.dst_snapshot = FileSnapshot::FromStat(r.original_stat);
+            if( !e.dst_snapshot.Matches(*host, r.dst_path) )
+                return nullptr;
             entries.push_back(std::move(e));
         }
         return std::make_shared<MoveOrRenameUndoCommand>(UndoActionKind::BatchRename, std::move(entries));
@@ -416,8 +418,7 @@ void FileUndoManager::ExecuteInteractive(bool _is_undo, [[maybe_unused]] NSWindo
             return;
         }
 
-        // Pre-flight check just passed; skip the duplicate conflict pass while keeping execution-time safety guards.
-        const auto res = _is_undo ? cmd->ExecuteUndo(true) : cmd->ExecuteRedo(true);
+        const auto res = _is_undo ? cmd->ExecuteUndo(false) : cmd->ExecuteRedo(false);
         dispatch_to_main_queue([this, alive, _is_undo, cmd, res] {
             if( !alive->load(std::memory_order_acquire) )
                 return;

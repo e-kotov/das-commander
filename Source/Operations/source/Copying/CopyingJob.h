@@ -130,7 +130,8 @@ private:
                                           const std::string &_src_path,
                                           const std::string &_dst_path,
                                           const SourceDataFeedback &_source_data_feedback,
-                                          const RequestNonexistentDst &_new_dst_callback);
+                                          const RequestNonexistentDst &_new_dst_callback,
+                                          VFSStat *_created_file_stat = nullptr);
     StepResult CopyVFSFileToNativeFile(VFSHost &_src_vfs,
                                        const std::string &_src_path,
                                        vfs::NativeHost &_dst_host,
