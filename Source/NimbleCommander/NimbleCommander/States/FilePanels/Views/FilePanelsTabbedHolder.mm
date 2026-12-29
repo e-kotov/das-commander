@@ -58,20 +58,8 @@ static const CGFloat g_VolumesBarHeight = 24.;
                                                          attribute:NSLayoutAttributeNotAnAttribute
                                                         multiplier:1.0
                                                           constant:g_VolumesBarHeight]];
-
-        NSString *const volume_notification =
-            [NSString stringWithUTF8String:nc::utility::NativeFSManager::VolumeListDidChangeNotification.data()];
-        [NSNotificationCenter.defaultCenter addObserver:self
-                                               selector:@selector(onVolumesChanged:)
-                                                   name:volume_notification
-                                                 object:nil];
     }
     return self;
-}
-
-- (void)dealloc
-{
-    [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
 - (BOOL)isOpaque
@@ -85,12 +73,6 @@ static const CGFloat g_VolumesBarHeight = 24.;
     NSRectFill(self.bounds);
     [m_Theme.separatorColor set];
     NSRectFill(NSMakeRect(0, 0, self.bounds.size.width, 1));
-}
-
-- (void)onVolumesChanged:(NSNotification *) [[maybe_unused]] _notification
-{
-    if( self.superview )
-        [self reloadVolumes];
 }
 
 - (void)reloadVolumes

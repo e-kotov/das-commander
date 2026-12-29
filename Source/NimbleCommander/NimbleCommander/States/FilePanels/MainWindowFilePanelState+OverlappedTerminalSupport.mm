@@ -186,7 +186,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
         m_OverlappedTerminal->did_hide_panels_for_long_task = false;
         if( m_OverlappedTerminal->terminal_was_focused_before_long_task ) {
             // The task was started from the terminal itself: bring the panels back without stealing focus.
-            m_SplitView.hidden = false;
+            [self setPanelViewsHidden:false];
             [self updateCommandLineVisibility];
             [self updateOverlappedTerminalVisibility];
         }
@@ -202,7 +202,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
     [self moveFocusOutOfCommandLine];
     if( ![self activateOverlappedTerminal:true] )
         return;
-    m_SplitView.hidden = true;
+    [self setPanelViewsHidden:true];
     [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];
     [self moveFocusToOverlappedTerminal];
@@ -212,7 +212,7 @@ static const auto g_ConfigGapPath = "filePanel.general.bottomGapForOverlappedTer
 {
     // Whoever shows the panels ends a hide for a long task, so that its end doesn't show panels hidden later.
     m_OverlappedTerminal->did_hide_panels_for_long_task = false;
-    m_SplitView.hidden = false;
+    [self setPanelViewsHidden:false];
     [self updateCommandLineVisibility];
     [self updateOverlappedTerminalVisibility];
     [self moveFocusBackToPanels];

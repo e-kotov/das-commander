@@ -1,9 +1,12 @@
 // Copyright (C) 2026 Das Commander contributors. Subject to GNU General Public License version 3.
 #include "FileCollectorShelf.h"
+#include "../FilesDraggingSource.h"
 #include "../Helpers/FileCollectorStorage.h"
 #include <Base/dispatch_cpp.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
 #include <Utility/StringExtras.h>
+#include <Utility/ObjCpp.h>
+#include <algorithm>
 #include <VFS/Host.h>
 #include <VFS/VFS.h>
 
@@ -88,7 +91,7 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
         column.title = identifier;
         [m_Table addTableColumn:column];
     }
-    [m_Table registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    [m_Table registerForDraggedTypes:@[NSPasteboardTypeFileURL, FilesDraggingSource.privateDragUTI]];
     [m_Table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:YES];
     [m_Table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:NO];
     NSScrollView *const scroll = [NSScrollView new];
@@ -284,8 +287,17 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
                  proposedRow:(NSInteger) [[maybe_unused]] _row
        proposedDropOperation:(NSTableViewDropOperation) [[maybe_unused]] _operation
 {
-    if( _info.draggingSource == _table || ![_info.draggingPasteboard.types containsObject:NSPasteboardTypeFileURL] )
+    if( _info.draggingSource == _table )
         return NSDragOperationNone;
+    if( auto *const source = nc::objc_cast<FilesDraggingSource>(_info.draggingSource) ) {
+        if( !std::ranges::any_of(source.items, [](const VFSListingItem &_item) {
+                return _item && !_item.IsDotDot() && _item.Host()->IsNativeFS();
+            }) )
+            return NSDragOperationNone;
+    }
+    else if( ![_info.draggingPasteboard.types containsObject:NSPasteboardTypeFileURL] ) {
+        return NSDragOperationNone;
+    }
     [_table setDropRow:-1 dropOperation:NSTableViewDropOn];
     return NSDragOperationCopy;
 }
@@ -295,6 +307,10 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
               row:(NSInteger) [[maybe_unused]] _row
     dropOperation:(NSTableViewDropOperation) [[maybe_unused]] _operation
 {
+    if( auto *const source = nc::objc_cast<FilesDraggingSource>(_info.draggingSource) ) {
+        [self addItems:source.items];
+        return YES;
+    }
     const NSArray<NSURL *> *urls =
         [_info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
                                                 options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];

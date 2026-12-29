@@ -930,6 +930,7 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     }
     else {
         m_NavigationSidebar = [[NCNavigationSidebar alloc] initWithOwner:self];
+        m_NavigationSidebar.hidden = self.isPanelsSplitViewHidden;
         [self addSubview:m_NavigationSidebar];
         [NSLayoutConstraint activateConstraints:@[
             [m_NavigationSidebar.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
@@ -1354,6 +1355,12 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     m_MainSplitViewBottomConstraint.constant = -gap;
 
     [self updateOverlappedTerminalVisibility];
+}
+
+- (void)setPanelViewsHidden:(bool)_hidden
+{
+    m_SplitView.hidden = _hidden;
+    m_NavigationSidebar.hidden = _hidden;
 }
 
 - (bool)isPanelsSplitViewHidden

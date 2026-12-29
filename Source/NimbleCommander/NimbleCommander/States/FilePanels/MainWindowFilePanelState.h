@@ -220,6 +220,7 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  * Panels split view may be hidden to fully show overlapped terminal contents
  */
 @property(nonatomic, readonly) bool isPanelsSplitViewHidden;
+- (void)setPanelViewsHidden:(bool)_hidden;
 
 @property(nonatomic, readonly) bool anyPanelCollapsed;
 

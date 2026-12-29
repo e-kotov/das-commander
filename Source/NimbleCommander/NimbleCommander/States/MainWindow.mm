@@ -124,7 +124,7 @@ static const auto g_CloseWindowTitle = NSLocalizedString(@"Close Window", "Menu 
 {
     const auto controller = nc::objc_cast<NCMainWindowController>(self.windowController);
     return controller && controller.topmostState == controller.filePanelsState &&
-           !NCKeyWindowFirstResponderIsTextEditing(self);
+           controller.filePanelsState.activePanelController != nil && !NCKeyWindowFirstResponderIsTextEditing(self);
 }
 
 - (NSUndoManager *)editingUndoManager

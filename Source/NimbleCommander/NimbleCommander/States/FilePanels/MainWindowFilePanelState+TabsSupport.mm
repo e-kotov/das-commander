@@ -462,7 +462,22 @@ static NSString *ShrinkTitleForRecentlyClosedMenu(NSString *_title)
           [weak_self goToVolume:_mount_path inHolder:weak_holder];
         };
     }
+    NSString *const notification =
+        [NSString stringWithUTF8String:nc::utility::NativeFSManager::VolumeListDidChangeNotification.data()];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(onVolumesChanged:)
+                                               name:notification
+                                             object:nil];
     [self updateVolumesBarsVisibility];
+}
+
+- (void)onVolumesChanged:(NSNotification *) [[maybe_unused]] _notification
+{
+    if( !m_ShowVolumesBar )
+        return;
+    [m_SplitView.leftTabbedHolder.volumesBar reloadVolumes];
+    [m_SplitView.rightTabbedHolder.volumesBar reloadVolumes];
+    [self updateVolumesBarsHighlight];
 }
 
 - (void)updateVolumesBarsVisibility
