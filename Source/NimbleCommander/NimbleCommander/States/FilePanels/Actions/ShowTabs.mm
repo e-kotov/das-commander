@@ -20,4 +20,20 @@ void ShowTabs::Perform([[maybe_unused]] MainWindowFilePanelState *_target, id /*
     GlobalConfig().Set(g_ConfigGeneralShowTabs, !shown);
 }
 
+static const auto g_ConfigGeneralShowVolumesBar = "general.showVolumesBar";
+
+bool ShowVolumesBar::ValidateMenuItem(MainWindowFilePanelState *_target, NSMenuItem *_item) const
+{
+    static const auto show_title = NSLocalizedString(@"Show Volumes Bar", "Menu item title for showing volumes bar");
+    static const auto hide_title = NSLocalizedString(@"Hide Volumes Bar", "Menu item title for hiding volumes bar");
+    _item.title = GlobalConfig().GetBool(g_ConfigGeneralShowVolumesBar) ? hide_title : show_title;
+    return Predicate(_target);
+}
+
+void ShowVolumesBar::Perform([[maybe_unused]] MainWindowFilePanelState *_target, id /*_sender*/) const
+{
+    const auto shown = GlobalConfig().GetBool(g_ConfigGeneralShowVolumesBar);
+    GlobalConfig().Set(g_ConfigGeneralShowVolumesBar, !shown);
+}
+
 } // namespace nc::panel::actions

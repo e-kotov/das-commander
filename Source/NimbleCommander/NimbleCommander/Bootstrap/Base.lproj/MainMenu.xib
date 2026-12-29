@@ -585,6 +585,12 @@ DQ
                                     <action selector="OnShowTabs:" target="-1" id="42j-qD-uKh"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show/Hide Volumes Bar" tag="13187" id="vB1-sH-v0l">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnShowVolumesBar:" target="-1" id="vB2-sH-v0l"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Show/Hide Toolbar" tag="13180" id="I1T-dz-dM2">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>

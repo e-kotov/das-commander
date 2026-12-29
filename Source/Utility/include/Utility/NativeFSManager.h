@@ -619,6 +619,9 @@ public:
 
     using UnmountCallback = std::function<void(const std::string &_mount_path)>;
 
+    // Posted on the main queue after the published volume list changes.
+    static constexpr std::string_view VolumeListDidChangeNotification = "NCNativeFSManagerVolumeListDidChange";
+
     /**
      * Notification name posted to NSNotificationCenter.defaultCenter on the main thread
      * (userInfo[@"path"] = NSString* mount path) right before or upon volume unmount.

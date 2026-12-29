@@ -17,6 +17,11 @@
 - (void)updateTabBarsVisibility;
 - (void)respawnRecentlyClosedCallout:(id)sender;
 
+// Volumes bars above the file panels: show/hide them, hook up their buttons and mark the volume each side is on.
+- (void)setupVolumesBars;
+- (void)updateVolumesBarsVisibility;
+- (void)updateVolumesBarsHighlight;
+
 /**
  * if file panel is not active - return 0, otherwise return amount of tabs on active side
  */

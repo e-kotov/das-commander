@@ -4,14 +4,169 @@
 #include <Panel/UI/PanelTabBarView.h>
 #include <NimbleCommander/States/FilePanels/PanelController.h>
 #include <NimbleCommander/States/FilePanels/PanelView.h>
+#include <NimbleCommander/States/FilePanels/Helpers/LocationFormatter.h>
+#include <NimbleCommander/Bootstrap/AppDelegate.h>
 #include <Utility/ActionsShortcutsManager.h>
+#include <Utility/NativeFSManager.h>
 #include <Utility/ObjCpp.h>
+#include <Utility/StringExtras.h>
+#include <string>
+#include <vector>
+
+static const CGFloat g_VolumesBarHeight = 24.;
+
+@implementation NCPanelVolumesBar {
+    NSStackView *m_Stack;
+    std::vector<std::string> m_MountPaths; // parallel to the buttons in m_Stack, indexed by button tag
+    NSString *m_HighlightedMountPath;
+    id<NCPanelTabBarThemeProvider> m_Theme;
+}
+
+@synthesize onVolumeSelected;
+
+- (instancetype)initWithFrame:(NSRect)_frame themeProvider:(id<NCPanelTabBarThemeProvider>)_theme
+{
+    self = [super initWithFrame:_frame];
+    if( self ) {
+        m_Theme = _theme;
+        self.translatesAutoresizingMaskIntoConstraints = false;
+
+        m_Stack = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 100, g_VolumesBarHeight)];
+        m_Stack.translatesAutoresizingMaskIntoConstraints = false;
+        m_Stack.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+        m_Stack.alignment = NSLayoutAttributeCenterY;
+        m_Stack.distribution = NSStackViewDistributionGravityAreas;
+        m_Stack.spacing = 2.;
+        m_Stack.edgeInsets = NSEdgeInsetsMake(0, 4, 0, 4);
+        [m_Stack setClippingResistancePriority:NSLayoutPriorityDefaultLow
+                                forOrientation:NSLayoutConstraintOrientationHorizontal];
+        [self addSubview:m_Stack];
+
+        const auto views = NSDictionaryOfVariableBindings(m_Stack);
+        [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(0)-[m_Stack]-(0)-|"
+                                                                     options:0
+                                                                     metrics:nil
+                                                                       views:views]];
+        [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|-(0)-[m_Stack]-(1)-|"
+                                                                     options:0
+                                                                     metrics:nil
+                                                                       views:views]];
+        [self addConstraint:[NSLayoutConstraint constraintWithItem:self
+                                                         attribute:NSLayoutAttributeHeight
+                                                         relatedBy:NSLayoutRelationEqual
+                                                            toItem:nil
+                                                         attribute:NSLayoutAttributeNotAnAttribute
+                                                        multiplier:1.0
+                                                          constant:g_VolumesBarHeight]];
+
+        NSString *const volume_notification =
+            [NSString stringWithUTF8String:nc::utility::NativeFSManager::VolumeListDidChangeNotification.data()];
+        [NSNotificationCenter.defaultCenter addObserver:self
+                                               selector:@selector(onVolumesChanged:)
+                                                   name:volume_notification
+                                                 object:nil];
+    }
+    return self;
+}
+
+- (void)dealloc
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (BOOL)isOpaque
+{
+    return true;
+}
+
+- (void)drawRect:(NSRect) [[maybe_unused]] _dirty_rect
+{
+    [m_Theme.regularNotKeyWndBackgroundColor set];
+    NSRectFill(self.bounds);
+    [m_Theme.separatorColor set];
+    NSRectFill(NSMakeRect(0, 0, self.bounds.size.width, 1));
+}
+
+- (void)onVolumesChanged:(NSNotification *) [[maybe_unused]] _notification
+{
+    if( self.superview )
+        [self reloadVolumes];
+}
+
+- (void)reloadVolumes
+{
+    for( NSView *view in m_Stack.views.copy )
+        [m_Stack removeView:view];
+    m_MountPaths.clear();
+
+    using nc::panel::loc_fmt::Formatter;
+    using nc::panel::loc_fmt::VolumeFormatter;
+    for( const auto &volume : NCAppDelegate.me.nativeFSManager.Volumes() ) {
+        if( !volume || volume->mount_flags.dont_browse )
+            continue;
+
+        const auto rep = VolumeFormatter::Render(Formatter::RenderEverything, *volume);
+        NSButton *const button = [NSButton buttonWithTitle:rep.menu_title ? rep.menu_title : @""
+                                                     image:rep.menu_icon ? rep.menu_icon : [NSImage new]
+                                                    target:self
+                                                    action:@selector(onVolumeButtonClicked:)];
+        button.bezelStyle = NSBezelStyleAccessoryBar;
+        [button setButtonType:NSButtonTypePushOnPushOff];
+        button.showsBorderOnlyWhileMouseInside = true;
+        button.controlSize = NSControlSizeSmall;
+        button.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+        button.imagePosition = NSImageLeading;
+        button.imageScaling = NSImageScaleProportionallyDown;
+        button.toolTip = rep.menu_tooltip;
+        button.refusesFirstResponder = true;
+        button.tag = static_cast<NSInteger>(m_MountPaths.size());
+        button.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+        [button setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                         forOrientation:NSLayoutConstraintOrientationHorizontal];
+        [m_Stack addView:button inGravity:NSStackViewGravityLeading];
+        m_MountPaths.emplace_back(volume->mounted_at_path);
+    }
+    [self updateButtonStates];
+}
+
+- (void)highlightVolumeAtMountPath:(NSString *)_mount_path
+{
+    if( m_HighlightedMountPath == _mount_path || [m_HighlightedMountPath isEqualToString:_mount_path] )
+        return;
+    m_HighlightedMountPath = [_mount_path copy];
+    [self updateButtonStates];
+}
+
+- (void)updateButtonStates
+{
+    const std::string highlighted = m_HighlightedMountPath ? m_HighlightedMountPath.fileSystemRepresentation : "";
+    for( NSView *view in m_Stack.views )
+        if( auto button = nc::objc_cast<NSButton>(view) ) {
+            const auto index = static_cast<size_t>(button.tag);
+            const bool on = index < m_MountPaths.size() && m_MountPaths[index] == highlighted;
+            button.state = on ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+}
+
+- (void)onVolumeButtonClicked:(NSButton *)_sender
+{
+    // The button toggled itself on click - restore the state, the panel will report where it actually went.
+    [self updateButtonStates];
+    const auto index = static_cast<size_t>(_sender.tag);
+    if( index >= m_MountPaths.size() || !self.onVolumeSelected )
+        return;
+    self.onVolumeSelected([NSString stringWithUTF8StdString:m_MountPaths[index]]);
+}
+
+@end
 
 @implementation FilePanelsTabbedHolder {
     const nc::utility::ActionsShortcutsManager *m_ActionsShortcutsManager;
     NCPanelTabBarView *m_TabBar;
     NSTabView *m_TabView;
+    NCPanelVolumesBar *m_VolumesBar;
     bool m_TabBarShown;
+    bool m_VolumesBarShown;
 }
 
 - (id)initWithFrame:(NSRect)frameRect
@@ -71,7 +226,11 @@
         [m_TabBar addConstraint:c];
         m_TabView.delegate = m_TabBar;
 
-        [self doLayoutTabless];
+        m_VolumesBarShown = false;
+        m_VolumesBar = [[NCPanelVolumesBar alloc] initWithFrame:NSMakeRect(0, 0, 100, g_VolumesBarHeight)
+                                                  themeProvider:m_TabBar.themeProvider];
+
+        [self doLayout];
     }
     return self;
 }
@@ -81,37 +240,54 @@
     return true;
 }
 
-- (void)doLayoutTabless
+// Stacks, from top to bottom: the volumes bar (if shown), the tab bar (if shown) and the panels themselves.
+- (void)doLayout
 {
     [self removeConstraints:self.constraints];
-    NSDictionary *views = NSDictionaryOfVariableBindings(m_TabView);
-    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(0)-[m_TabView]-(0)-|"
-                                                                 options:0
-                                                                 metrics:nil
-                                                                   views:views]];
-    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|-(==0)-[m_TabView]-(==0)-|"
-                                                                 options:0
-                                                                 metrics:nil
-                                                                   views:views]];
+    NSMutableDictionary *views = [NSMutableDictionary dictionaryWithObject:m_TabView forKey:@"m_TabView"];
+    NSMutableString *vertical = [NSMutableString stringWithString:@"V:|"];
+    if( m_VolumesBarShown ) {
+        views[@"m_VolumesBar"] = m_VolumesBar;
+        [vertical appendString:@"-(==0)-[m_VolumesBar]"];
+    }
+    if( m_TabBarShown ) {
+        views[@"m_TabBar"] = m_TabBar;
+        [vertical appendString:@"-(==0)-[m_TabBar]"];
+    }
+    [vertical appendString:@"-(==0)-[m_TabView]-(==0)-|"];
+
+    for( NSString *name in views )
+        [self addConstraints:[NSLayoutConstraint
+                                 constraintsWithVisualFormat:[NSString stringWithFormat:@"|-(0)-[%@]-(0)-|", name]
+                                                     options:0
+                                                     metrics:nil
+                                                       views:views]];
+    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:vertical options:0 metrics:nil views:views]];
 }
 
-- (void)doLayoutWithTabs
+- (NCPanelVolumesBar *)volumesBar
 {
-    [self removeConstraints:self.constraints];
-    NSDictionary *views = NSDictionaryOfVariableBindings(m_TabView, m_TabBar);
-    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(0)-[m_TabView]-(0)-|"
-                                                                 options:0
-                                                                 metrics:nil
-                                                                   views:views]];
-    [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"|-(0)-[m_TabBar]-(0)-|"
-                                                                 options:0
-                                                                 metrics:nil
-                                                                   views:views]];
-    [self
-        addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|-(==0)-[m_TabBar]-(==0)-[m_TabView]-(==0)-|"
-                                                               options:0
-                                                               metrics:nil
-                                                                 views:views]];
+    return m_VolumesBar;
+}
+
+- (bool)volumesBarShown
+{
+    return m_VolumesBarShown;
+}
+
+- (void)setVolumesBarShown:(bool)_shown
+{
+    if( m_VolumesBarShown == _shown )
+        return;
+    m_VolumesBarShown = _shown;
+    if( _shown ) {
+        [m_VolumesBar reloadVolumes];
+        [self addSubview:m_VolumesBar];
+    }
+    else {
+        [m_VolumesBar removeFromSuperview];
+    }
+    [self doLayout];
 }
 
 - (NCPanelTabBarView *)tabBar
@@ -161,8 +337,8 @@
 {
     if( !m_TabBarShown ) {
         [self addSubview:m_TabBar];
-        [self doLayoutWithTabs];
         m_TabBarShown = true;
+        [self doLayout];
     }
 }
 
@@ -170,8 +346,8 @@
 {
     if( m_TabBarShown ) {
         [m_TabBar removeFromSuperview];
-        [self doLayoutTabless];
         m_TabBarShown = false;
+        [self doLayout];
     }
 }
 

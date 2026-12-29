@@ -12,4 +12,10 @@ struct ShowTabs final : StateAction {
     void Perform(MainWindowFilePanelState *_target, id _sender) const override;
 };
 
+// Same global approach as ShowTabs: the volumes bars are either shown in every window or in none.
+struct ShowVolumesBar final : StateAction {
+    [[nodiscard]] bool ValidateMenuItem(MainWindowFilePanelState *_target, NSMenuItem *_item) const override;
+    void Perform(MainWindowFilePanelState *_target, id _sender) const override;
+};
+
 } // namespace nc::panel::actions

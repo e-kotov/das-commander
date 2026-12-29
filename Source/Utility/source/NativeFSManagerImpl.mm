@@ -45,6 +45,15 @@ static bool GetVerboseInfo(NativeFileSystemInfo &_volume);
 static bool UpdateSpaceInfo(NativeFileSystemInfo &_volume);
 static bool VolumeHasTrash(const std::string &_volume_path);
 static std::optional<std::string> GetBSDName(const NativeFileSystemInfo &_volume);
+
+static void PublishVolumeListChange()
+{
+    dispatch_to_main_queue([] {
+        NSString *const name = [NSString stringWithUTF8String:NativeFSManager::VolumeListDidChangeNotification.data()];
+        [NSNotificationCenter.defaultCenter postNotificationName:name object:nil];
+    });
+}
+
 static DASessionRef DASessionForMainThread();
 static std::vector<FirmlinksMappingParser::Firmlink> FetchFirmlinks() noexcept;
 
@@ -116,6 +125,7 @@ NativeFSManagerImpl::NativeFSManagerImpl()
                 if( it != state->volumes.end() ) {
                     *it = enriched;
                     state->volume_lookup.Insert(enriched, EnsureTrailingSlash(enriched->mounted_at_path));
+                    PublishVolumeListChange();
                 }
             });
         }
@@ -415,6 +425,7 @@ void NativeFSManagerImpl::OnDidMount(const std::string &_on_path)
         if( !state->alive )
             return;
         state->InsertNewVolume_Unlocked(volume);
+        PublishVolumeListChange();
     });
 }
 
@@ -509,6 +520,7 @@ void NativeFSManagerImpl::OnDidUnmount(const std::string &_on_path)
 
         m_State->volume_lookup.Remove(EnsureTrailingSlash(_on_path));
     }
+    PublishVolumeListChange();
 
     if( !_on_path.empty() ) {
         // On forced unmount or physical USB yank, macOS may post DidUnmount without WillUnmount.
@@ -570,6 +582,7 @@ void NativeFSManagerImpl::OnDidRename(const std::string &_old_path, const std::s
                     m_State->volume_lookup.Remove(EnsureTrailingSlash(_old_path));
                     if( ok )
                         m_State->InsertNewVolume_Unlocked(updated);
+                    PublishVolumeListChange();
                 }
             }
         }

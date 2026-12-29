@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Volumes bar.** Use View → Show Volumes Bar for one-click access to mounted volumes above each file panel.
+
 - **Scrollable panel tabs.** Scroll a crowded tab bar or open **All Tabs** to jump to any tab. Duplicate tab names include the parent path in the menu.
 
 - Restored Eject for mounted network shares that macOS reports without a local disk device.

@@ -16,6 +16,10 @@
 #include <NimbleCommander/Core/AnyHolder.h>
 #include "Actions/NavigateHistory.h"
 #include "Helpers/RecentlyClosedMenuDelegate.h"
+#include "PanelController+DataAccess.h"
+#include <NimbleCommander/Bootstrap/AppDelegate.h>
+#include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
+#include <Utility/NativeFSManager.h>
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 
@@ -34,6 +38,7 @@ using namespace nc::panel;
         m_SplitView.leftOverlay = nil;
         m_SplitView.rightOverlay = nil;
     }
+    [self updateVolumesBarsHighlight];
 }
 
 - (void)tabView:(NSTabView *) [[maybe_unused]] aTabView receivedClickOnSelectedTabViewItem:(NSTabViewItem *)tabViewItem
@@ -446,6 +451,59 @@ static NSString *ShrinkTitleForRecentlyClosedMenu(NSString *_title)
     bool should_be_shown = m_ShowTabs ? true : (lc > 1 || rc > 1);
     m_SplitView.leftTabbedHolder.tabBarShown = should_be_shown;
     m_SplitView.rightTabbedHolder.tabBarShown = should_be_shown;
+}
+
+- (void)setupVolumesBars
+{
+    __weak MainWindowFilePanelState *weak_self = self;
+    for( FilePanelsTabbedHolder *holder in @[m_SplitView.leftTabbedHolder, m_SplitView.rightTabbedHolder] ) {
+        __weak FilePanelsTabbedHolder *weak_holder = holder;
+        holder.volumesBar.onVolumeSelected = ^(NSString *_mount_path) {
+          [weak_self goToVolume:_mount_path inHolder:weak_holder];
+        };
+    }
+    [self updateVolumesBarsVisibility];
+}
+
+- (void)updateVolumesBarsVisibility
+{
+    m_SplitView.leftTabbedHolder.volumesBarShown = m_ShowVolumesBar;
+    m_SplitView.rightTabbedHolder.volumesBarShown = m_ShowVolumesBar;
+    [self updateVolumesBarsHighlight];
+}
+
+- (void)updateVolumesBarsHighlight
+{
+    if( !m_ShowVolumesBar )
+        return;
+    for( FilePanelsTabbedHolder *holder in @[m_SplitView.leftTabbedHolder, m_SplitView.rightTabbedHolder] ) {
+        NSString *mount_path = nil;
+        if( const auto panel = nc::objc_cast<PanelController>(holder.current.delegate) )
+            if( panel.isUniform && panel.vfs->IsNativeFS() )
+                if( const auto volume =
+                        NCAppDelegate.me.nativeFSManager.VolumeFromPathFast(panel.currentDirectoryPath) )
+                    mount_path = [NSString stringWithUTF8StdString:volume->mounted_at_path];
+        [holder.volumesBar highlightVolumeAtMountPath:mount_path];
+    }
+}
+
+- (void)goToVolume:(NSString *)_mount_path inHolder:(FilePanelsTabbedHolder *)_holder
+{
+    if( !_mount_path || !_holder )
+        return;
+    const char *const mount_path = _mount_path.fileSystemRepresentation;
+    if( mount_path == nullptr || !NCAppDelegate.me.nativeFSManager.VolumeFromMountPoint(mount_path) )
+        return;
+    const auto panel = nc::objc_cast<PanelController>(_holder.current.delegate);
+    if( !panel )
+        return;
+    auto request = std::make_shared<nc::panel::DirectoryChangeRequest>();
+    request->RequestedDirectory = mount_path;
+    request->VFS = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+    request->PerformAsynchronous = true;
+    request->InitiatedByUser = true;
+    std::ignore = [panel GoToDirWithContext:request];
+    [self ActivatePanelByController:panel];
 }
 
 - (FilePanelsTabbedHolder *)leftTabbedHolder

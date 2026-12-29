@@ -15,8 +15,23 @@ class ThemesManager;
 @class PanelView;
 @class PanelController;
 
+// A Total Commander-like bar with one button per mounted volume, shown above a file panel.
+@interface NCPanelVolumesBar : NSView
+
+// Called with the volume's mount point when the user clicks one of the buttons.
+@property(nonatomic, copy) void (^onVolumeSelected)(NSString *_mount_path);
+
+- (void)reloadVolumes;
+
+// Marks the button of the volume mounted at this path as selected. Pass nil to clear the selection.
+- (void)highlightVolumeAtMountPath:(NSString *)_mount_path;
+
+@end
+
 @interface FilePanelsTabbedHolder : NSView
 
+@property(nonatomic, readonly) NCPanelVolumesBar *volumesBar;
+@property(nonatomic) bool volumesBarShown;
 @property(nonatomic, readonly) NCPanelTabBarView *tabBar;
 @property(nonatomic, readonly) NSTabView *tabView;
 @property(nonatomic, readonly)

@@ -70,6 +70,7 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
     bool m_SkipTerminalFolderSync;
 
     bool m_ShowTabs;
+    bool m_ShowVolumesBar;
 
     std::vector<nc::config::Token> m_ConfigTickets;
     std::shared_ptr<nc::ops::Pool> m_OperationsPool;
