@@ -47,9 +47,17 @@ mod tests {
         let mut pattern = vec![0x00, b'A', 0xC3, 0xA9];
         let matcher = unsafe { nc_rg_literal_new(pattern.as_ptr(), pattern.len()) };
         pattern[1] = b'a';
-        let haystack = [0x00, b'a', 0xC3, 0xA9, 0x00, b'A', 0xC3, 0xA9, 0x00, b'A', 0xC3, 0xA9];
-        assert_eq!(unsafe { nc_rg_literal_find(matcher, haystack.as_ptr(), haystack.len()) }, 4);
-        assert_eq!(unsafe { nc_rg_literal_find(matcher, haystack.as_ptr(), 7) }, usize::MAX);
+        let haystack = [
+            0x00, b'a', 0xC3, 0xA9, 0x00, b'A', 0xC3, 0xA9, 0x00, b'A', 0xC3, 0xA9,
+        ];
+        assert_eq!(
+            unsafe { nc_rg_literal_find(matcher, haystack.as_ptr(), haystack.len()) },
+            4
+        );
+        assert_eq!(
+            unsafe { nc_rg_literal_find(matcher, haystack.as_ptr(), 7) },
+            usize::MAX
+        );
         unsafe { nc_rg_literal_free(matcher) };
     }
 }
