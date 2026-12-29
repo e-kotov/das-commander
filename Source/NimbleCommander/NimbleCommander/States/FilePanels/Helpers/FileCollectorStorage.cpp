@@ -1029,63 +1029,64 @@ bool FileCollectorStorage::LoadFromDisk()
     if( version == root.MemberEnd() || !version->value.IsInt64() ||
         version->value.GetInt64() != kCurrentSchemaVersion || cols_it == root.MemberEnd() || !cols_it->value.IsArray() )
         return false;
-    std::string active_id;
-    if( const auto it = root.FindMember(kKeyActiveId); it != root.MemberEnd() && it->value.IsString() )
-        active_id = std::string{it->value.GetString(), it->value.GetStringLength()};
+    const auto active = root.FindMember(kKeyActiveId);
+    if( active == root.MemberEnd() || !active->value.IsString() )
+        return false;
+    std::string active_id{active->value.GetString(), active->value.GetStringLength()};
 
     CollectionsVec loaded;
-    {
-        for( const auto &col_val : cols_it->value.GetArray() ) {
-            if( !col_val.IsObject() )
-                continue;
-            auto tab = std::make_shared<CollectionTab>();
-            if( const auto it = col_val.FindMember(kKeyId); it != col_val.MemberEnd() && it->value.IsString() )
-                tab->id = std::string{it->value.GetString(), it->value.GetStringLength()};
-            if( tab->id.empty() )
-                tab->id = MakeUniqueId();
-            if( const auto it = col_val.FindMember(kKeyTitle); it != col_val.MemberEnd() && it->value.IsString() )
-                tab->title = TrimTitle(std::string{it->value.GetString(), it->value.GetStringLength()});
-            if( tab->title.empty() )
-                tab->title = m_DefaultTitle;
+    StringSet ids;
+    for( const auto &col_val : cols_it->value.GetArray() ) {
+        if( !col_val.IsObject() )
+            return false;
+        const auto id = col_val.FindMember(kKeyId);
+        const auto title = col_val.FindMember(kKeyTitle);
+        const auto items = col_val.FindMember(kKeyItems);
+        if( id == col_val.MemberEnd() || !id->value.IsString() || title == col_val.MemberEnd() ||
+            !title->value.IsString() || items == col_val.MemberEnd() || !items->value.IsArray() )
+            return false;
 
-            StringSet seen;
-            if( const auto items_it = col_val.FindMember(kKeyItems);
-                items_it != col_val.MemberEnd() && items_it->value.IsArray() ) {
-                tab->items.reserve(items_it->value.Size());
-                seen.reserve(items_it->value.Size());
-                for( const auto &item_val : items_it->value.GetArray() ) {
-                    if( !item_val.IsObject() )
-                        continue;
-                    const auto path_it = item_val.FindMember(kKeyPath);
-                    if( path_it == item_val.MemberEnd() || !path_it->value.IsString() )
-                        continue;
-                    std::string norm = NormalizePath({path_it->value.GetString(), path_it->value.GetStringLength()});
-                    if( norm.empty() || seen.contains(norm) )
-                        continue;
+        auto tab = std::make_shared<CollectionTab>();
+        tab->id.assign(id->value.GetString(), id->value.GetStringLength());
+        tab->title = TrimTitle({title->value.GetString(), title->value.GetStringLength()});
+        if( tab->id.empty() || !ids.insert(tab->id).second || tab->title.empty() )
+            return false;
 
-                    auto [dir, name] = SplitDirectoryAndFilename(norm);
-                    CollectedItem item;
-                    item.path = std::move(norm);
-                    item.filename = std::move(name);
-                    item.directory = std::move(dir);
-                    if( const auto it = item_val.FindMember(kKeyIsDir);
-                        it != item_val.MemberEnd() && it->value.IsBool() )
-                        item.is_dir = it->value.GetBool();
-                    if( const auto it = item_val.FindMember(kKeySize);
-                        it != item_val.MemberEnd() && it->value.IsUint64() )
-                        item.size = it->value.GetUint64();
-                    if( const auto it = item_val.FindMember(kKeyAddedAt);
-                        it != item_val.MemberEnd() && it->value.IsInt64() )
-                        item.added_at = it->value.GetInt64();
-                    item.status = CollectedItemStatus::Unknown;
-                    seen.insert(item.path);
-                    tab->items.push_back(std::move(item));
-                }
-            }
-            RecomputeMissingCount(*tab);
-            loaded.push_back(std::move(tab));
+        StringSet seen;
+        tab->items.reserve(items->value.Size());
+        seen.reserve(items->value.Size());
+        for( const auto &item_val : items->value.GetArray() ) {
+            if( !item_val.IsObject() )
+                return false;
+            const auto path = item_val.FindMember(kKeyPath);
+            const auto is_dir = item_val.FindMember(kKeyIsDir);
+            const auto size = item_val.FindMember(kKeySize);
+            const auto added_at = item_val.FindMember(kKeyAddedAt);
+            if( path == item_val.MemberEnd() || !path->value.IsString() || is_dir == item_val.MemberEnd() ||
+                !is_dir->value.IsBool() || size == item_val.MemberEnd() || !size->value.IsUint64() ||
+                added_at == item_val.MemberEnd() || !added_at->value.IsInt64() )
+                return false;
+
+            std::string norm = NormalizePath({path->value.GetString(), path->value.GetStringLength()});
+            if( norm.empty() || !seen.insert(norm).second )
+                return false;
+
+            auto [dir, name] = SplitDirectoryAndFilename(norm);
+            CollectedItem item;
+            item.path = std::move(norm);
+            item.filename = std::move(name);
+            item.directory = std::move(dir);
+            item.is_dir = is_dir->value.GetBool();
+            item.size = size->value.GetUint64();
+            item.added_at = added_at->value.GetInt64();
+            item.status = CollectedItemStatus::Unknown;
+            tab->items.push_back(std::move(item));
         }
+        RecomputeMissingCount(*tab);
+        loaded.push_back(std::move(tab));
     }
+    if( !ids.contains(active_id) )
+        return false;
 
     std::lock_guard lock{m_Lock};
     m_Collections = std::move(loaded);
