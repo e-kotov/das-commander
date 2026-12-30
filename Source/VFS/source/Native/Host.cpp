@@ -1,5 +1,6 @@
 // Copyright (C) 2013-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Host.h"
+#include <sys/acl.h>
 #include <sys/attr.h>
 #include <sys/errno.h>
 #include <sys/vnode.h>
@@ -1869,13 +1870,23 @@ std::expected<VFSStat, Error> NativeHost::CreateDirectoryWithStat(std::string_vi
     const std::filesystem::path path{_path};
     const auto parent = path.parent_path();
     const auto volume = m_NativeFSManager.VolumeFromPath(parent.native());
-    if( !path.has_filename() || !volume || !volume->mount_flags.local || routedio::RoutedIO::Default.isrouted() )
+    if( !path.has_filename() || !volume || !volume->mount_flags.local )
         return std::unexpected(Error{Error::POSIX, ENOTSUP});
     const auto last_error = [] { return std::unexpected(Error{Error::POSIX, errno}); };
     const int parent_fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if( parent_fd < 0 )
         return last_error();
     const auto close_parent = at_scope_end([&] { ::close(parent_fd); });
+    const auto can_stage = [parent_fd] {
+        // A staged child can miss ACL entries that a direct child would inherit.
+        if( acl_t acl = ::acl_get_fd_np(parent_fd, ACL_TYPE_EXTENDED) ) {
+            ::acl_free(acl);
+            return false;
+        }
+        return errno == ENOENT;
+    };
+    if( !can_stage() )
+        return std::unexpected(Error{Error::POSIX, ENOTSUP});
     // Stat the new directory in a private staging directory before publishing its public name.
     auto stage_path = (parent / ".nc-mkdir.XXXXXX").native();
     if( ::mkdtemp(stage_path.data()) == nullptr )
@@ -1890,8 +1901,11 @@ std::expected<VFSStat, Error> NativeHost::CreateDirectoryWithStat(std::string_vi
         return last_error();
     auto remove_directory = at_scope_end([&] { ::unlinkat(stage, staged_name, AT_REMOVEDIR); });
     struct stat created{};
-    if( ::fstatat(stage, staged_name, &created, AT_SYMLINK_NOFOLLOW) != 0 ||
-        ::renameatx_np(stage, staged_name, parent_fd, path.filename().c_str(), RENAME_EXCL) != 0 )
+    if( ::fstatat(stage, staged_name, &created, AT_SYMLINK_NOFOLLOW) != 0 )
+        return last_error();
+    if( !can_stage() )
+        return std::unexpected(Error{Error::POSIX, ENOTSUP});
+    if( ::renameatx_np(stage, staged_name, parent_fd, path.filename().c_str(), RENAME_EXCL) != 0 )
         return last_error();
     remove_directory.disengage();
     NotifyPathMutated(_path);

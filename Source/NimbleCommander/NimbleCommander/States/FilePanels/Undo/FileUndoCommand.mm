@@ -455,15 +455,9 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteUndo(bool _skip_preflight, s
                                  .snapshot = ExpectedMoveSnapshot(it->dst_snapshot, it->dst_path, _confirmed)});
 
     auto res = RunMovePlan(BuildMovePlan(moves));
-    if( res.success ) {
-        for( auto &e : m_Entries ) {
-            if( const auto current = FileSnapshot::Capture(*e.src_host, e.src_path);
-                current.valid && current.inode == e.dst_snapshot.inode && current.dev == e.dst_snapshot.dev )
-                e.src_snapshot = current;
-            else
-                e.src_snapshot = e.dst_snapshot;
-        }
-    }
+    if( res.success )
+        for( auto &e : m_Entries )
+            e.src_snapshot = ExpectedMoveSnapshot(e.dst_snapshot, e.dst_path, _confirmed);
     return res;
 }
 
@@ -486,15 +480,9 @@ UndoExecutionResult MoveOrRenameUndoCommand::ExecuteRedo(bool _skip_preflight, s
                                  .snapshot = ExpectedMoveSnapshot(e.src_snapshot, e.src_path, _confirmed)});
 
     auto res = RunMovePlan(BuildMovePlan(moves));
-    if( res.success ) {
-        for( auto &e : m_Entries ) {
-            if( const auto current = FileSnapshot::Capture(*e.dst_host, e.dst_path);
-                current.valid && current.inode == e.src_snapshot.inode && current.dev == e.src_snapshot.dev )
-                e.dst_snapshot = current;
-            else
-                e.dst_snapshot = e.src_snapshot;
-        }
-    }
+    if( res.success )
+        for( auto &e : m_Entries )
+            e.dst_snapshot = ExpectedMoveSnapshot(e.src_snapshot, e.src_path, _confirmed);
     return res;
 }
 

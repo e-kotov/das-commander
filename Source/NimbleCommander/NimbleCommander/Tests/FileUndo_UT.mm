@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Tests.h"
+#include <Base/algo.h>
 #include <NimbleCommander/States/FilePanels/Undo/FileUndoCommand.h>
 #include <NimbleCommander/States/FilePanels/Undo/FileUndoManager.h>
 #include <Operations/BatchRenaming.h>
@@ -11,6 +12,9 @@
 #include <VFS/Native.h>
 #include <filesystem>
 #include <fstream>
+#include <membership.h>
+#include <sys/acl.h>
+#include <unistd.h>
 
 using namespace nc;
 using namespace nc::panel::undo;
@@ -249,6 +253,37 @@ TEST_CASE("FileUndo reports an inconsistent move when its result cannot be ident
     CHECK(UndoTestEnv::ReadFile(original) == "replacement");
 }
 
+TEST_CASE("FileUndo does not accept a file edit made after the move")
+{
+    UndoTestEnv env("move_late_edit");
+    const auto original = env.root / "original.txt";
+    const auto moved = env.root / "moved.txt";
+    UndoTestEnv::WriteFile(moved, "expected");
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    MoveOrRenameUndoCommand::Entry entry;
+    entry.src_host = host;
+    entry.src_path = original.string();
+    entry.dst_host = host;
+    entry.dst_path = moved.string();
+    entry.dst_snapshot = FileSnapshot::Capture(*host, moved.string());
+    MoveOrRenameUndoCommand command(UndoActionKind::Move, {entry});
+    bool edited = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( !edited && _path == original.native() && std::filesystem::exists(original) ) {
+            UndoTestEnv::WriteFile(original, "edited after the move");
+            edited = true;
+        }
+    };
+
+    REQUIRE(command.ExecuteUndo(false).success);
+    REQUIRE(edited);
+    const auto conflicts = command.CheckRedoConflicts();
+    REQUIRE(conflicts.size() == 1);
+    CHECK_FALSE(conflicts.front().fatal);
+    CHECK_FALSE(command.ExecuteRedo(false).success);
+    CHECK(UndoTestEnv::ReadFile(original) == "edited after the move");
+}
+
 TEST_CASE("FileUndo does not register a copy replaced before its operation finishes")
 {
     UndoTestEnv env("copy_replaced_before_completion");
@@ -425,6 +460,48 @@ TEST_CASE("FileUndo refuses to record a replacement directory created before reg
     CHECK_FALSE(mgr.CanUndo());
     CHECK(std::filesystem::is_directory(path));
     CHECK(std::filesystem::is_directory(saved));
+}
+
+TEST_CASE("New Folder preserves a parent's limited-inheritance deny ACL")
+{
+    UndoTestEnv env("mkdir_inherited_acl");
+    acl_t acl = ::acl_init(1);
+    REQUIRE(acl != nullptr);
+    const auto free_acl = at_scope_end([&] { ::acl_free(acl); });
+    acl_entry_t entry = nullptr;
+    REQUIRE(::acl_create_entry(&acl, &entry) == 0);
+    REQUIRE(::acl_set_tag_type(entry, ACL_EXTENDED_DENY) == 0);
+    uuid_t principal{};
+    REQUIRE(::mbr_uid_to_uuid(::getuid(), principal) == 0);
+    REQUIRE(::acl_set_qualifier(entry, principal) == 0);
+    acl_permset_t permissions = nullptr;
+    REQUIRE(::acl_get_permset(entry, &permissions) == 0);
+    REQUIRE(::acl_add_perm(permissions, ACL_WRITE_ATTRIBUTES) == 0);
+    REQUIRE(::acl_set_permset(entry, permissions) == 0);
+    acl_flagset_t flags = nullptr;
+    REQUIRE(::acl_get_flagset_np(entry, &flags) == 0);
+    REQUIRE(::acl_add_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT) == 0);
+    REQUIRE(::acl_add_flag_np(flags, ACL_ENTRY_LIMIT_INHERIT) == 0);
+    REQUIRE(::acl_set_flagset_np(entry, flags) == 0);
+    REQUIRE(::acl_set_file(env.root.c_str(), ACL_TYPE_EXTENDED, acl) == 0);
+
+    const auto path = env.root / "created";
+    auto op = std::make_shared<nc::ops::DirectoryCreation>("created", env.root.string() + "/", *env.host);
+    FileUndoManager mgr(30);
+    mgr.AttachToOperation(op);
+    op->Start();
+    op->Wait();
+
+    REQUIRE(op->State() == nc::ops::OperationState::Completed);
+    CHECK_FALSE(mgr.CanUndo());
+    acl_t inherited = ::acl_get_file(path.c_str(), ACL_TYPE_EXTENDED);
+    REQUIRE(inherited != nullptr);
+    const auto free_inherited = at_scope_end([&] { ::acl_free(inherited); });
+    acl_entry_t inherited_entry = nullptr;
+    REQUIRE(::acl_get_entry(inherited, ACL_FIRST_ENTRY, &inherited_entry) == 0);
+    acl_tag_t type{};
+    REQUIRE(::acl_get_tag_type(inherited_entry, &type) == 0);
+    CHECK(type == ACL_EXTENDED_DENY);
 }
 
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")
