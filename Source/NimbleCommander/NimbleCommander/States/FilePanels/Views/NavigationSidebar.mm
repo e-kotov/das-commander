@@ -1,5 +1,7 @@
 // Copyright (C) 2026 Das Commander contributors. Subject to GNU General Public License version 3.
 #include "NavigationSidebar.h"
+#include "NavigationFolderTree.h"
+#include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
 #include "../Actions/Helpers.h"
 #include "../Favorites.h"
 #include "../MainWindowFilePanelState.h"
@@ -101,13 +103,32 @@ std::array<Section, 3> SectionOrder()
     scroll.documentView = m_Table;
     scroll.hasVerticalScroller = YES;
     scroll.autohidesScrollers = YES;
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    [self addSubview:scroll];
+    NCNavigationFolderTree *const tree = [[NCNavigationFolderTree alloc] initWithFrame:NSZeroRect];
+    __weak MainWindowFilePanelState *const weak_owner = _owner;
+    tree.openFolder = ^(NSURL *url) {
+      MainWindowFilePanelState *const owner = weak_owner;
+      PanelController *const panel = owner.activeOrLastFocusedPanelController;
+      const char *const path = url.fileSystemRepresentation;
+      if( panel == nil || path == nullptr )
+          return;
+      auto request = std::make_shared<nc::panel::DirectoryChangeRequest>();
+      request->RequestedDirectory = path;
+      request->VFS = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+      request->InitiatedByUser = true;
+      request->PerformAsynchronous = true;
+      std::ignore = [panel GoToDirWithContext:request];
+    };
+    NSSplitView *const split = [NSSplitView new];
+    split.dividerStyle = NSSplitViewDividerStyleThin;
+    split.translatesAutoresizingMaskIntoConstraints = NO;
+    [split addArrangedSubview:scroll];
+    [split addArrangedSubview:tree];
+    [self addSubview:split];
     [NSLayoutConstraint activateConstraints:@[
-        [scroll.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [scroll.topAnchor constraintEqualToAnchor:self.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
+        [split.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [split.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [split.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [split.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
     ]];
     __weak NCNavigationSidebar *const weak_self = self;
     const auto refresh = [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self reloadLocations]; }); };

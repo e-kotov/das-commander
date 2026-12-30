@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Sidebar folder tree.** Expand folders under Home or Computer and double-click to navigate the focused panel. The sidebar remembers expanded folders.
 - **Lock Tab Location.** Keep a folder in its tab across restarts. Navigating away from a locked location opens another tab on the same side.
 - **File Collector keys.** Press Return to open a reference, Space for Quick Look, or Shift+Return to reveal it in the opposite panel. Supported archives open as browsable folders.
 - **S3 Storage.** Browse Amazon S3 and compatible buckets, preview objects, and copy files between a bucket and other panels. See [S3 connections](Docs/S3.md).
