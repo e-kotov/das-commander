@@ -21,9 +21,10 @@ using namespace nc;
 using namespace nc::vfs;
 using namespace nc::vfs::s3;
 
-[[clang::no_destroy]] static const Credentials g_ExampleCredentials{"AKIAIOSFODNN7EXAMPLE",
-                                                                    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-                                                                    ""};
+[[clang::no_destroy]] static const Credentials g_ExampleCredentials{.access_key = "AKIAIOSFODNN7EXAMPLE",
+                                                                    .secret_key =
+                                                                        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                                                                    .session_token = {}};
 
 //==================================================================================================
 // Pure building blocks
@@ -144,7 +145,7 @@ TEST_CASE(PREFIX "PathMapper")
 
 TEST_CASE(PREFIX "Multipart part sizes")
 {
-    constexpr uint64_t mib = 1024 * 1024;
+    constexpr uint64_t mib = 1024ull * 1024;
     CHECK(s3::File::PartSizeFor(1) == 16 * mib);
     CHECK(s3::File::PartSizeFor(100 * mib) == 16 * mib);
     const uint64_t huge = 4ull * 1024 * 1024 * mib; // 4 TiB
@@ -190,9 +191,13 @@ class FakeS3 final : public HttpClient
 public:
     explicit FakeS3(Credentials _credentials) : m_Credentials(std::move(_credentials)) {}
 
+    // Fixtures seed remote objects and inspect the server's reported operations.
+    // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
     std::map<std::string, std::map<std::string, std::string>> buckets;
     std::vector<std::string> log; // "METHOD path?query" of every request
     int max_keys_cap = 1000;      // to exercise pagination
+    int completed_multipart_uploads = 0;
+    // NOLINTEND(misc-non-private-member-variables-in-classes)
 
     std::expected<HttpResponse, Error> Perform(const HttpRequest &_request) override
     {
@@ -314,8 +319,6 @@ public:
         return Respond(405, "");
     }
 
-    int completed_multipart_uploads = 0;
-
 private:
     static std::string LowerAscii(std::string _s)
     {
@@ -372,7 +375,8 @@ private:
         return {p.substr(0, slash), p.substr(slash + 1)};
     }
 
-    bool VerifySignature(const HttpRequest &_request, const std::string &_path, const std::string &_query) const
+    [[nodiscard]] bool
+    VerifySignature(const HttpRequest &_request, const std::string &_path, const std::string &_query) const
     {
         std::string authorization;
         std::string amz_date;
@@ -398,8 +402,8 @@ private:
         return authorization == signer.Authorization(r, amz_date, payload);
     }
 
-    HttpResponse List(const std::map<std::string, std::string> &_objects,
-                      const std::map<std::string, std::string> &_params) const
+    [[nodiscard]] HttpResponse List(const std::map<std::string, std::string> &_objects,
+                                    const std::map<std::string, std::string> &_params) const
     {
         const std::string prefix = _params.contains("prefix") ? _params.at("prefix") : "";
         const std::string delimiter = _params.contains("delimiter") ? _params.at("delimiter") : "";
@@ -487,6 +491,7 @@ struct FakeEnv {
 static std::vector<std::string> Names(const VFSListing &_listing)
 {
     std::vector<std::string> names;
+    names.reserve(_listing.Count());
     for( unsigned i = 0; i < _listing.Count(); ++i )
         names.push_back(std::string{_listing.Filename(i)} + (_listing.IsDir(i) && !_listing.IsDotDot(i) ? "/" : ""));
     return names;
@@ -583,7 +588,7 @@ TEST_CASE(PREFIX "Host: write, read, mkdir, rename, delete")
     }
     SECTION("multipart upload and ranged reads")
     {
-        std::string big(40 * 1024 * 1024 + 123, '\0');
+        std::string big((40 * 1024 * 1024) + 123, '\0');
         for( size_t i = 0; i < big.size(); ++i )
             big[i] = static_cast<char>(i * 7 % 251);
         WriteAll(host, "/big.bin", big);
@@ -706,7 +711,7 @@ TEST_CASE(PREFIX "Integration: real server round-trip")
     WriteAll(host, bucket + "/small.txt", "small");
     CHECK(ReadAll(host, bucket + "/small.txt") == "small");
 
-    std::string big(21 * 1024 * 1024 + 7, '\0');
+    std::string big((21 * 1024 * 1024) + 7, '\0');
     for( size_t i = 0; i < big.size(); ++i )
         big[i] = static_cast<char>(i * 13 % 247);
     WriteAll(host, bucket + "/big.bin", big);

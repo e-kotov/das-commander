@@ -19,7 +19,7 @@ std::optional<Endpoint> ParseEndpoint(std::string_view _input)
         ep.https = false;
         s.remove_prefix(7);
     }
-    else if( s.find("://") != std::string_view::npos ) {
+    else if( s.contains("://") ) {
         return std::nullopt; // unsupported scheme
     }
 
@@ -92,7 +92,7 @@ RequestTarget Addressing::Make(std::string_view _bucket,
     if( path_style && !_bucket.empty() ) {
         t.canonical_uri += UriEncode(_bucket, false);
         if( !_key.empty() )
-            t.canonical_uri += "/";
+            t.canonical_uri += '/';
     }
     t.canonical_uri += UriEncode(_key, true);
 

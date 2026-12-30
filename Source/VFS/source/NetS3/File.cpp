@@ -31,7 +31,7 @@ File::~File()
 
 uint64_t File::PartSizeFor(uint64_t _total_size) noexcept
 {
-    constexpr uint64_t mib = 1024 * 1024;
+    constexpr uint64_t mib = 1024ull * 1024;
     const uint64_t needed = (_total_size + g_S3MaxParts - 1) / g_S3MaxParts;
     const uint64_t rounded = (needed + mib - 1) / mib * mib;
     return std::max(g_S3MinPartSize, rounded);
@@ -250,7 +250,7 @@ std::expected<void, Error> File::UploadBufferedPart(size_t _bytes)
         m_Location.bucket, m_Location.key, m_UploadId, number, std::span{m_Buffer.data(), _bytes});
     if( !etag )
         return std::unexpected(etag.error());
-    m_Parts.push_back(CompletedPart{number, std::move(*etag)});
+    m_Parts.push_back(CompletedPart{.number = number, .etag = std::move(*etag)});
     m_Buffer.erase(m_Buffer.begin(), m_Buffer.begin() + static_cast<std::ptrdiff_t>(_bytes));
     return {};
 }
@@ -292,7 +292,7 @@ void File::AbortPendingUpload() noexcept
 void File::CommitUploadedToCache()
 {
     if( const auto split = SplitParent(Path()) )
-        m_Host.Cache().CommitUpsert(Path(), Entry{split->second, false, m_Size, std::time(nullptr)});
+        m_Host.Cache().CommitUpsert(Path(), Entry{.name = split->second, .size = m_Size, .mtime = std::time(nullptr)});
 }
 
 std::shared_ptr<VFSFile> File::Clone() const

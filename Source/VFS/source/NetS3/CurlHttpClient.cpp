@@ -79,7 +79,11 @@ size_t CurlS3WriteHeader(char *_ptr, size_t _size, size_t _nitems, void *_userda
     return n;
 }
 
-int CurlS3Progress(void *_clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+int CurlS3Progress(void *_clientp,
+                   curl_off_t /*_down_total*/,
+                   curl_off_t /*_down_now*/,
+                   curl_off_t /*_up_total*/,
+                   curl_off_t /*_up_now*/)
 {
     const auto &state = *static_cast<TransferState *>(_clientp);
     if( state.cancel && *state.cancel && (*state.cancel)() )
@@ -156,8 +160,8 @@ std::expected<HttpResponse, Error> CurlHttpClient::Perform(const HttpRequest &_r
     curl_easy_reset(curl); // resets options but keeps live connections and caches
 
     HttpResponse response;
-    TransferState state{&response, &_request.cancel};
-    UploadCursor cursor{_request.body, 0};
+    TransferState state{.response = &response, .cancel = &_request.cancel};
+    UploadCursor cursor{.data = _request.body};
     char error_buffer[CURL_ERROR_SIZE] = {0};
 
     curl_easy_setopt(curl, CURLOPT_URL, _request.url.c_str());
@@ -199,7 +203,9 @@ std::expected<HttpResponse, Error> CurlHttpClient::Perform(const HttpRequest &_r
 
     struct curl_slist *headers = nullptr;
     for( const auto &[name, value] : _request.headers ) {
-        const std::string line = name + ": " + value;
+        std::string line = name;
+        line += ": ";
+        line += value;
         headers = curl_slist_append(headers, line.c_str());
     }
     headers = curl_slist_append(headers, "Expect:");       // no "100-continue" round-trips

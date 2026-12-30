@@ -77,6 +77,7 @@ std::vector<AwsProfile> ParseAwsProfiles(std::string_view _credentials_ini, std:
     apply(credentials); // the credentials file has precedence, as in the AWS CLI
 
     std::vector<AwsProfile> profiles;
+    profiles.reserve(merged.size());
     for( auto &[name, p] : merged )
         profiles.emplace_back(std::move(p));
     std::ranges::stable_partition(profiles, [](const AwsProfile &_p) { return _p.name == "default"; });

@@ -14,6 +14,7 @@
 #include <Utility/StringExtras.h>
 #include <algorithm>
 #include <array>
+#include <ranges>
 
 namespace {
 using namespace nc::config;
@@ -303,8 +304,9 @@ std::array<Section, 3> SectionOrder()
             add(@"Rename Saved Workspace…", @selector(renameWorkspace:)).representedObject = workspace_id;
             add(@"Delete Saved Workspace…", @selector(deleteWorkspace:)).representedObject = workspace_id;
             const auto first = std::ranges::find_if(m_Rows, [](const Row &_row) { return !_row.workspace_id.empty(); });
-            const auto last = std::find_if(
-                m_Rows.rbegin(), m_Rows.rend(), [](const Row &_row) { return !_row.workspace_id.empty(); });
+            const auto reverse_rows = m_Rows | std::views::reverse;
+            const auto last =
+                std::ranges::find_if(reverse_rows, [](const Row &_row) { return !_row.workspace_id.empty(); });
             if( first != m_Rows.begin() + index ) {
                 NSMenuItem *const up = add(@"Move Workspace Up", @selector(moveWorkspace:));
                 up.representedObject = workspace_id;

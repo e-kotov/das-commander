@@ -41,7 +41,7 @@ Cache::Lookup Cache::Item(const std::string &_path) const
     Lookup result;
     result.parent_cached = true;
     const auto &entries = it->second.entries;
-    const Entry probe{split->second, false, -1, -1};
+    const Entry probe{.name = split->second};
     const auto pos = std::ranges::lower_bound(entries, probe, EntryNameLess);
     if( pos != entries.end() && pos->name == split->second )
         result.entry = *pos;
@@ -107,7 +107,7 @@ void Cache::CommitRemove(const std::string &_path)
         const std::lock_guard lock{m_Lock};
         if( const auto it = m_Dirs.find(split->first); it != m_Dirs.end() ) {
             auto &entries = it->second.entries;
-            const Entry probe{split->second, false, -1, -1};
+            const Entry probe{.name = split->second};
             const auto pos = std::ranges::lower_bound(entries, probe, EntryNameLess);
             if( pos != entries.end() && pos->name == split->second )
                 entries.erase(pos);
@@ -133,7 +133,7 @@ uint64_t Cache::Observe(const std::string &_dir, std::function<void()> _handler)
 {
     const uint64_t ticket = ++m_LastTicket;
     const std::lock_guard lock{m_ObserversLock};
-    m_Observers.emplace(_dir, Observer{ticket, std::move(_handler)});
+    m_Observers.emplace(_dir, Observer{.ticket = ticket, .callback = std::move(_handler)});
     return ticket;
 }
 

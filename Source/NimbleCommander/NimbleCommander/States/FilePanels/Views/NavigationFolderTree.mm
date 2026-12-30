@@ -108,7 +108,9 @@ static std::string NodeKey(NCNavigationFolderNode *_node)
 - (NSInteger)outlineView:(NSOutlineView *) [[maybe_unused]] _outline numberOfChildrenOfItem:(id)_item
 {
     NCNavigationFolderNode *const node = _item;
-    return node == nil ? (m_Root != nil ? 1 : 0) : static_cast<NSInteger>(node.children.count);
+    if( node == nil )
+        return m_Root != nil ? 1 : 0;
+    return static_cast<NSInteger>(node.children.count);
 }
 
 - (id)outlineView:(NSOutlineView *) [[maybe_unused]] _outline child:(NSInteger)_index ofItem:(id)_item

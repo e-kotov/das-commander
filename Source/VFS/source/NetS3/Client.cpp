@@ -182,7 +182,8 @@ std::expected<std::vector<BucketEntry>, Error> Client::ListBuckets(const CancelC
         return std::unexpected(response.error());
     auto buckets = ParseListAllMyBuckets(response->body);
     if( !buckets )
-        return std::unexpected(MakeServiceError(response->status, ServiceError{"MalformedResponse", "", ""}));
+        return std::unexpected(
+            MakeServiceError(response->status, ServiceError{.code = "MalformedResponse", .message = {}, .region = {}}));
     return std::move(*buckets);
 }
 
@@ -211,7 +212,8 @@ std::expected<Client::Page, Error> Client::ListObjects(const std::string &_bucke
         return std::unexpected(response.error());
     auto page = ParseListObjectsV2(response->body);
     if( !page )
-        return std::unexpected(MakeServiceError(response->status, ServiceError{"MalformedResponse", "", ""}));
+        return std::unexpected(
+            MakeServiceError(response->status, ServiceError{.code = "MalformedResponse", .message = {}, .region = {}}));
     return std::move(*page);
 }
 
@@ -366,7 +368,8 @@ Client::CreateMultipartUpload(const std::string &_bucket, const std::string &_ke
         return std::unexpected(response.error());
     auto id = ParseInitiateMultipartUpload(response->body);
     if( !id )
-        return std::unexpected(MakeServiceError(response->status, ServiceError{"MalformedResponse", "", ""}));
+        return std::unexpected(
+            MakeServiceError(response->status, ServiceError{.code = "MalformedResponse", .message = {}, .region = {}}));
     return std::move(*id);
 }
 
@@ -390,7 +393,8 @@ std::expected<std::string, Error> Client::UploadPart(const std::string &_bucket,
         return std::unexpected(response.error());
     const auto etag = response->Header("etag");
     if( !etag )
-        return std::unexpected(MakeServiceError(response->status, ServiceError{"MissingETag", "", ""}));
+        return std::unexpected(
+            MakeServiceError(response->status, ServiceError{.code = "MissingETag", .message = {}, .region = {}}));
     return std::string(*etag);
 }
 
@@ -421,7 +425,8 @@ std::expected<std::string, Error> Client::UploadPartCopy(const std::string &_src
         return std::unexpected(embedded.error());
     auto etag = ParseCopyResultETag(response->body);
     if( !etag )
-        return std::unexpected(MakeServiceError(response->status, ServiceError{"MissingETag", "", ""}));
+        return std::unexpected(
+            MakeServiceError(response->status, ServiceError{.code = "MissingETag", .message = {}, .region = {}}));
     return std::move(*etag);
 }
 

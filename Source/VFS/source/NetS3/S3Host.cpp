@@ -28,7 +28,8 @@ struct S3Host::State {
     static s3::ClientConfig MakeClientConfig(const s3::HostConfiguration &_config)
     {
         s3::ClientConfig c;
-        c.credentials = s3::Credentials{_config.access_key, _config.secret_key, _config.session_token};
+        c.credentials = s3::Credentials{
+            .access_key = _config.access_key, .secret_key = _config.secret_key, .session_token = _config.session_token};
         c.region = _config.region.empty() ? "us-east-1" : _config.region;
         c.endpoint = s3::ParseEndpoint(_config.endpoint);
         if( !_config.endpoint.empty() && !c.endpoint )
@@ -102,7 +103,7 @@ void S3Host::Init(std::shared_ptr<s3::HttpClientPool> _pool)
         else {
             std::vector<s3::Entry> entries;
             for( const auto &b : *buckets )
-                entries.push_back(s3::Entry{b.name, true, -1, b.creation_date});
+                entries.push_back(s3::Entry{.name = b.name, .is_directory = true, .mtime = b.creation_date});
             I->cache.CommitListing("/", std::move(entries));
         }
     }
@@ -190,7 +191,7 @@ S3Host::ListDirectory(const std::string &_dir_path, bool _force_refresh, const V
         if( !buckets )
             return std::unexpected(buckets.error());
         for( const auto &b : *buckets )
-            entries.push_back(s3::Entry{b.name, true, -1, b.creation_date});
+            entries.push_back(s3::Entry{.name = b.name, .is_directory = true, .mtime = b.creation_date});
     }
     else {
         const std::string prefix = location->DirectoryPrefix();
@@ -203,17 +204,18 @@ S3Host::ListDirectory(const std::string &_dir_path, bool _force_refresh, const V
                     if( object.key.size() <= prefix.size() )
                         continue; // the "directory marker" object itself
                     std::string name = object.key.substr(prefix.size());
-                    if( name.find('/') != std::string::npos )
+                    if( name.contains('/') )
                         continue;
-                    entries.push_back(s3::Entry{std::move(name), false, object.size, object.last_modified});
+                    entries.push_back(
+                        s3::Entry{.name = std::move(name), .size = object.size, .mtime = object.last_modified});
                 }
                 for( const auto &common : _page.common_prefixes ) {
                     if( common.size() <= prefix.size() + 1 )
                         continue; // an empty path component, e.g. "a//b"
                     std::string name = common.substr(prefix.size(), common.size() - prefix.size() - 1);
-                    if( name.find('/') != std::string::npos )
+                    if( name.contains('/') )
                         continue;
-                    entries.push_back(s3::Entry{std::move(name), true, -1, -1});
+                    entries.push_back(s3::Entry{.name = std::move(name), .is_directory = true});
                 }
                 return true;
             },
@@ -345,7 +347,8 @@ S3Host::CreateDirectory(std::string_view _path, [[maybe_unused]] int _mode, cons
 
     const auto split = s3::SplitParent(_path);
     if( split ) {
-        I->cache.CommitUpsert(std::string(_path), s3::Entry{split->second, true, -1, std::time(nullptr)});
+        I->cache.CommitUpsert(std::string(_path),
+                              s3::Entry{.name = split->second, .is_directory = true, .mtime = std::time(nullptr)});
         I->cache.CommitListing(s3::EnsureTrailingSlash(_path), {});
     }
     return {};
@@ -427,7 +430,7 @@ std::expected<void, Error> S3Host::CopyObject(const s3::Location &_from,
             std::ignore = I->client.AbortMultipartUpload(_to.bucket, _to.key, *upload_id);
             return std::unexpected(etag.error());
         }
-        parts.push_back(s3::CompletedPart{number, std::move(*etag)});
+        parts.push_back(s3::CompletedPart{.number = number, .etag = std::move(*etag)});
     }
     const auto rc = I->client.CompleteMultipartUpload(_to.bucket, _to.key, *upload_id, parts, _cancel_checker);
     if( !rc )
@@ -460,8 +463,8 @@ S3Host::RenameDirectory(const s3::Location &_from, const s3::Location &_to, cons
     for( const auto &object : objects ) {
         if( _cancel_checker && _cancel_checker() )
             return std::unexpected(S3PosixError(ECANCELED));
-        const s3::Location src{_from.bucket, object.key};
-        const s3::Location dst{_to.bucket, to_prefix + object.key.substr(from_prefix.size())};
+        const s3::Location src{.bucket = _from.bucket, .key = object.key};
+        const s3::Location dst{.bucket = _to.bucket, .key = to_prefix + object.key.substr(from_prefix.size())};
         // A slash-terminated, empty marker can be materialized directly. Some S3-compatible
         // servers expose these as directories and do not support CopyObject for them.
         const auto copied = object.size == 0 && object.key.ends_with('/')

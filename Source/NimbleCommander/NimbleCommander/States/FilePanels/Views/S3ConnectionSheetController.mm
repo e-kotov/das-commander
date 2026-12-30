@@ -8,7 +8,7 @@ using nc::panel::NetworkConnectionsManager;
 
 namespace {
 
-enum class S3Service : NSInteger {
+enum class S3Service : std::uint8_t {
     AWS = 0,
     Custom = 1
 };
