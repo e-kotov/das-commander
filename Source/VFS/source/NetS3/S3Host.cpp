@@ -31,6 +31,8 @@ struct S3Host::State {
         c.credentials = s3::Credentials{_config.access_key, _config.secret_key, _config.session_token};
         c.region = _config.region.empty() ? "us-east-1" : _config.region;
         c.endpoint = s3::ParseEndpoint(_config.endpoint);
+        if( !_config.endpoint.empty() && !c.endpoint )
+            throw ErrorException(Error{Error::POSIX, EINVAL});
         c.path_style = _config.path_style;
         return c;
     }

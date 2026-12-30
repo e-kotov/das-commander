@@ -3,6 +3,7 @@
 #include "Encoding.h"
 #include "SigV4.h"
 #include <charconv>
+#include <algorithm>
 
 namespace nc::vfs::s3 {
 
@@ -22,12 +23,15 @@ std::optional<Endpoint> ParseEndpoint(std::string_view _input)
         return std::nullopt; // unsupported scheme
     }
 
-    if( const auto slash = s.find('/'); slash != std::string_view::npos )
-        s = s.substr(0, slash);
-    if( s.empty() )
+    if( s.ends_with('/') )
+        s.remove_suffix(1);
+    if( s.empty() || s.find_first_of("/?#@\\ \t\r\n") != std::string_view::npos )
         return std::nullopt;
 
-    if( const auto colon = s.rfind(':'); colon != std::string_view::npos && s.find(']') == std::string_view::npos ) {
+    // IPv6 addresses use brackets in a URL. An optional port follows the closing bracket.
+    const auto bracket = s.starts_with('[') ? s.find(']') : std::string_view::npos;
+    const auto colon = bracket == std::string_view::npos ? s.rfind(':') : s.find(':', bracket + 1);
+    if( colon != std::string_view::npos ) {
         const std::string_view port = s.substr(colon + 1);
         int value = 0;
         const auto [ptr, ec] = std::from_chars(port.data(), port.data() + port.size(), value);
@@ -36,7 +40,8 @@ std::optional<Endpoint> ParseEndpoint(std::string_view _input)
         ep.port = value;
         s = s.substr(0, colon);
     }
-    if( s.empty() )
+    if( s.empty() || (bracket != std::string_view::npos && bracket != s.size() - 1) ||
+        (bracket == std::string_view::npos && s.find_first_of("[]:") != std::string_view::npos) )
         return std::nullopt;
     ep.host = std::string(s);
     return ep;
@@ -53,8 +58,9 @@ bool Addressing::UsePathStyle(std::string_view _bucket) const noexcept
         return true;
     if( m_PathStyle )
         return true;
-    // Dotted bucket names can't be served over TLS with virtual-hosted addressing.
-    return _bucket.find('.') != std::string_view::npos;
+    // Only simple DNS labels can be safely placed before the service hostname.
+    return !std::ranges::all_of(
+        _bucket, [](const char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
 }
 
 RequestTarget Addressing::Make(std::string_view _bucket,

@@ -116,6 +116,12 @@ TEST_CASE(PREFIX "Addressing")
 
     CHECK(!ParseEndpoint("ftp://x"));
     CHECK(!ParseEndpoint("http://h:99999"));
+    CHECK(!ParseEndpoint("https://server.example.com/path"));
+    CHECK(!ParseEndpoint("https://user@server.example.com"));
+    const auto ipv6 = ParseEndpoint("http://[::1]:9000");
+    REQUIRE(ipv6);
+    CHECK(ipv6->host == "[::1]");
+    CHECK(ipv6->port == 9000);
     CHECK(ParseEndpoint("r2.example.com")->https);
 }
 
@@ -507,14 +513,13 @@ static void WriteAll(const std::shared_ptr<S3Host> &_host, const std::string &_p
     while( pos < _data.size() ) {
         const size_t n = std::min<size_t>(_data.size() - pos, 3'000'017);
         const auto rc = (*file)->Write(_data.data() + pos, n);
-        if( !rc )
-            INFO("Writing " << _path << " at offset " << pos << ": " << rc.error().LocalizedFailureReason());
+        INFO("Writing " << _path << " at offset " << pos << ": "
+                        << (rc ? std::string{} : rc.error().LocalizedFailureReason()));
         REQUIRE(rc);
         pos += *rc;
     }
     const auto closed = (*file)->Close();
-    if( !closed )
-        INFO("Closing " << _path << ": " << closed.error().LocalizedFailureReason());
+    INFO("Closing " << _path << ": " << (closed ? std::string{} : closed.error().LocalizedFailureReason()));
     REQUIRE(closed);
 }
 
@@ -715,8 +720,7 @@ TEST_CASE(PREFIX "Integration: real server round-trip")
     CHECK(Names(**listing) == std::vector<std::string>{"..", "ä+b (1).txt"});
 
     const auto renamed = host->Rename(bucket + "/dir one", bucket + "/dir two", {});
-    if( !renamed )
-        INFO(renamed.error().LocalizedFailureReason());
+    INFO(renamed ? std::string{} : renamed.error().LocalizedFailureReason());
     REQUIRE(renamed);
     CHECK(ReadAll(host, bucket + "/dir two/ä+b (1).txt") == "special");
     REQUIRE(host->Rename(bucket + "/small.txt", bucket + "/dir two/small.txt", {}));

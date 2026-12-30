@@ -2,7 +2,9 @@
 #include "Client.h"
 #include "Crypto.h"
 #include "Encoding.h"
+#include <algorithm>
 #include <cerrno>
+#include <unordered_set>
 #include <cstdlib>
 #include <sys/errno.h>
 
@@ -75,6 +77,13 @@ Error MakeServiceError(int _http_status, const std::optional<ServiceError> &_ser
     return err;
 }
 
+static bool IsAWSRegion(std::string_view _region)
+{
+    return !_region.empty() && _region.size() <= 63 && std::ranges::all_of(_region, [](const char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+    });
+}
+
 Client::Client(ClientConfig _config, std::shared_ptr<HttpClientPool> _pool)
     : m_Config(std::move(_config)), m_Addressing(m_Config.endpoint, m_Config.path_style), m_Pool(std::move(_pool))
 {
@@ -98,6 +107,8 @@ void Client::RememberRegion(const std::string &_bucket, std::string_view _region
 
 std::expected<HttpResponse, Error> Client::ExecuteOnce(const Call &_call, const std::string &_region)
 {
+    if( m_Addressing.IsAWS() && !IsAWSRegion(_region) )
+        return std::unexpected(Error{Error::POSIX, EINVAL});
     const RequestTarget target = m_Addressing.Make(_call.bucket, _call.key, _region, _call.query);
     const std::string amz_date = AmzDateTime(std::time(nullptr));
     const std::string payload_hash = _call.body.empty() ? std::string(EmptyPayloadSha256) : ToHex(Sha256(_call.body));
@@ -149,7 +160,7 @@ std::expected<HttpResponse, Error> Client::Execute(const Call &_call)
             actual = std::string(*header);
         else if( service_error && !service_error->region.empty() )
             actual = service_error->region;
-        if( !actual.empty() && actual != region ) {
+        if( IsAWSRegion(actual) && actual != region ) {
             RememberRegion(_call.bucket, actual);
             response = ExecuteOnce(_call, actual);
             if( !response || response->IsSuccess() )
@@ -211,6 +222,7 @@ std::expected<void, Error> Client::ListAllObjects(const std::string &_bucket,
                                                   const CancelChecker &_cancel)
 {
     std::string token;
+    std::unordered_set<std::string> seen_tokens;
     while( true ) {
         if( _cancel && _cancel() )
             return std::unexpected(Error{Error::POSIX, ECANCELED});
@@ -219,8 +231,10 @@ std::expected<void, Error> Client::ListAllObjects(const std::string &_bucket,
             return std::unexpected(page.error());
         if( !_consumer(*page) )
             return {};
-        if( !page->is_truncated || page->next_continuation_token.empty() )
+        if( !page->is_truncated )
             return {};
+        if( page->next_continuation_token.empty() || !seen_tokens.insert(page->next_continuation_token).second )
+            return std::unexpected(Error{Error::POSIX, EIO});
         token = page->next_continuation_token;
     }
 }
