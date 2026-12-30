@@ -400,6 +400,33 @@ TEST_CASE("FileUndo rollback stops when a recreated parent is replaced by a syml
     CHECK(UndoTestEnv::ReadFile(parent / "keep.txt") == "block parent removal");
 }
 
+TEST_CASE("FileUndo refuses to record a replacement directory created before registration")
+{
+    UndoTestEnv env("mkdir_replaced_before_registration");
+    const auto path = env.root / "created";
+    const auto saved = env.root / "saved";
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    auto op = std::make_shared<nc::ops::DirectoryCreation>("created", env.root.string() + "/", *host);
+    bool replaced = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( !replaced && _path == path.native() && std::filesystem::is_directory(path) ) {
+            std::filesystem::rename(path, saved);
+            std::filesystem::create_directory(path);
+            replaced = true;
+        }
+    };
+    FileUndoManager mgr(30);
+    mgr.AttachToOperation(op);
+    op->Start();
+    op->Wait();
+
+    CHECK(op->State() == nc::ops::OperationState::Completed);
+    CHECK(replaced);
+    CHECK_FALSE(mgr.CanUndo());
+    CHECK(std::filesystem::is_directory(path));
+    CHECK(std::filesystem::is_directory(saved));
+}
+
 TEST_CASE("FileUndo Copy and Duplicate undo/redo")
 {
     UndoTestEnv env("copy_dup");
@@ -556,6 +583,35 @@ TEST_CASE("FileUndo rejects a different item at the recorded Trash path")
     CHECK(!std::filesystem::exists(original));
     CHECK(UndoTestEnv::ReadFile(trashed) == "different contents");
     CHECK(UndoTestEnv::ReadFile(saved) == "original payload");
+}
+
+TEST_CASE("FileUndo reports an inconsistent restore when the restored Trash item is replaced")
+{
+    UndoTestEnv env("trash_restore_identity");
+    const auto original = env.root / "file.txt";
+    const auto trashed = env.root / "Trash" / "file.txt";
+    const auto saved = env.root / "saved.txt";
+    UndoTestEnv::WriteFile(trashed, "original payload");
+    auto host = std::make_shared<HostWithStatCallback>(env);
+    const auto snapshot = FileSnapshot::Capture(*host, trashed.string());
+    REQUIRE(snapshot.valid);
+    TrashUndoCommand command(
+        {{.host = host, .orig_path = original.string(), .trashed_path = trashed.string(), .snapshot = snapshot}});
+    bool replaced = false;
+    host->before_stat = [&](std::string_view _path) {
+        if( !replaced && _path == original.native() && std::filesystem::exists(original) ) {
+            std::filesystem::rename(original, saved);
+            UndoTestEnv::WriteFile(original, "replacement");
+            replaced = true;
+        }
+    };
+    const auto result = command.ExecuteUndo(false);
+
+    CHECK_FALSE(result.success);
+    CHECK(result.inconsistent);
+    CHECK(replaced);
+    CHECK(UndoTestEnv::ReadFile(saved) == "original payload");
+    CHECK(UndoTestEnv::ReadFile(original) == "replacement");
 }
 
 TEST_CASE("FileUndoManager enforces 30-item history limit and clears redo on new command")

@@ -179,19 +179,26 @@ bool ShowConflictAlert(bool _is_undo,
         _is_undo ? NSLocalizedString(@"Undo Conflict Detected", "Alert title when Undo encounters conflicts")
                  : NSLocalizedString(@"Redo Conflict Detected", "Alert title when Redo encounters conflicts");
 
-    NSMutableString *const info = [NSMutableString string];
-    [info appendFormat:@"%@\n\n", [NSString stringWithUTF8StdStringFallback:_summary]];
-    const size_t max_show = std::min<size_t>(_conflicts.size(), 5);
-    for( size_t i = 0; i < max_show; ++i ) {
-        [info appendFormat:@"• %@ — %@\n",
-                           [NSString stringWithUTF8StdStringFallback:_conflicts[i].path],
-                           [NSString stringWithUTF8StdStringFallback:_conflicts[i].reason]];
-    }
-    if( _conflicts.size() > max_show ) {
-        NSString *const more_fmt = NSLocalizedString(@"… and %lu more", "Additional conflicts count");
-        [info appendFormat:more_fmt, static_cast<unsigned long>(_conflicts.size() - max_show)];
-    }
-    alert.informativeText = info;
+    alert.informativeText = [NSString stringWithUTF8StdStringFallback:_summary];
+    NSMutableString *const details = [NSMutableString string];
+    for( const auto &conflict : _conflicts )
+        [details appendFormat:@"• %@ — %@\n",
+                              [NSString stringWithUTF8StdStringFallback:conflict.path],
+                              [NSString stringWithUTF8StdStringFallback:conflict.reason]];
+    const NSRect frame = NSMakeRect(0., 0., 420., 160.);
+    NSScrollView *const scroll = [[NSScrollView alloc] initWithFrame:frame];
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.borderType = NSBezelBorder;
+    NSTextView *const list = [[NSTextView alloc] initWithFrame:NSMakeRect(0., 0., scroll.contentSize.width, 160.)];
+    list.editable = NO;
+    list.verticallyResizable = YES;
+    list.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+    list.autoresizingMask = NSViewWidthSizable;
+    list.textContainer.widthTracksTextView = YES;
+    list.string = details;
+    scroll.documentView = list;
+    alert.accessoryView = scroll;
 
     if( _has_fatal ) {
         [alert addButtonWithTitle:NSLocalizedString(@"OK", "OK button")];

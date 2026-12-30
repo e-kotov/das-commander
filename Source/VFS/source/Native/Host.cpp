@@ -29,13 +29,17 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
+#include <filesystem>
 #include <algorithm>
 #include <deque>
 #include <list>
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace nc::vfs {
@@ -1858,6 +1862,42 @@ NativeHost::CreateDirectory(std::string_view _path, int _mode, [[maybe_unused]] 
     }
 
     return std::unexpected(nc::Error{nc::Error::POSIX, errno});
+}
+
+std::expected<VFSStat, Error> NativeHost::CreateDirectoryWithStat(std::string_view _path, int _mode)
+{
+    const std::filesystem::path path{_path};
+    const auto parent = path.parent_path();
+    const auto volume = m_NativeFSManager.VolumeFromPath(parent.native());
+    if( !path.has_filename() || !volume || !volume->mount_flags.local || routedio::RoutedIO::Default.isrouted() )
+        return std::unexpected(Error{Error::POSIX, ENOTSUP});
+    const auto last_error = [] { return std::unexpected(Error{Error::POSIX, errno}); };
+    const int parent_fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if( parent_fd < 0 )
+        return last_error();
+    const auto close_parent = at_scope_end([&] { ::close(parent_fd); });
+    // Stat the new directory in a private staging directory before publishing its public name.
+    auto stage_path = (parent / ".nc-mkdir.XXXXXX").native();
+    if( ::mkdtemp(stage_path.data()) == nullptr )
+        return last_error();
+    const auto remove_stage = at_scope_end([&] { ::rmdir(stage_path.c_str()); });
+    const int stage = ::open(stage_path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if( stage < 0 )
+        return last_error();
+    const auto close_stage = at_scope_end([&] { ::close(stage); });
+    constexpr char staged_name[] = "directory";
+    if( ::mkdirat(stage, staged_name, static_cast<mode_t>(_mode)) != 0 )
+        return last_error();
+    auto remove_directory = at_scope_end([&] { ::unlinkat(stage, staged_name, AT_REMOVEDIR); });
+    struct stat created{};
+    if( ::fstatat(stage, staged_name, &created, AT_SYMLINK_NOFOLLOW) != 0 ||
+        ::renameatx_np(stage, staged_name, parent_fd, path.filename().c_str(), RENAME_EXCL) != 0 )
+        return last_error();
+    remove_directory.disengage();
+    NotifyPathMutated(_path);
+    VFSStat result;
+    VFSStat::FromSysStat(created, result);
+    return result;
 }
 
 std::expected<void, Error> NativeHost::RemoveDirectory(std::string_view _path,

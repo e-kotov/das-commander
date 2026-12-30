@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "DirectoryCreationJob.h"
+#include <VFS/Native.h>
 
 namespace nc::ops {
 
@@ -65,10 +66,19 @@ bool DirectoryCreationJob::MakeDir(const std::string &_path)
     }
 
     while( true ) {
-        const std::expected<void, Error> mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
+        VFSStat created{};
+        std::expected<void, Error> mkdir_rc;
+        if( auto *const native = dynamic_cast<vfs::NativeHost *>(m_VFS.get()) ) {
+            const auto result = native->CreateDirectoryWithStat(_path, m_CreateMode);
+            if( result )
+                created = *result;
+            else
+                mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
+        }
+        else {
+            mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
+        }
         if( mkdir_rc ) {
-            const auto created =
-                m_VFS->IsNativeFS() ? m_VFS->Stat(_path, VFSFlags::F_NoFollow).value_or(VFSStat{}) : VFSStat{};
             const std::lock_guard lock{m_ResultMutex};
             m_CreatedDirectories.emplace_back(_path, created);
             return true;

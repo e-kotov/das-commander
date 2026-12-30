@@ -598,19 +598,39 @@ static bool RemoveCopiedItem(CopyOrDuplicateUndoCommand::Entry &_e, UndoExecutio
     return true;
 }
 
-static bool RestoreCopiedItem(CopyOrDuplicateUndoCommand::Entry &_e, std::string &_error)
+static bool RestoreItemFromTrash(VFSHost &_host,
+                                 const std::string &_trashed_path,
+                                 const std::string &_destination,
+                                 const FileSnapshot &_snapshot,
+                                 UndoExecutionResult &_result)
 {
-    if( !_e.dst_host || _e.trashed_path_for_redo.empty() ||
-        !_e.trash_snapshot.Matches(*_e.dst_host, _e.trashed_path_for_redo) ) {
-        _error = LocalizedString(@"The copied item is no longer available in Trash");
+    if( _trashed_path.empty() || !_snapshot.Matches(_host, _trashed_path) ) {
+        _result.error_message = LocalizedString(@"The item is no longer available in Trash");
         return false;
     }
-    const auto renamed = RenameNoReplace(*_e.dst_host, _e.trashed_path_for_redo, _e.dst_path);
+    const auto renamed = RenameNoReplace(_host, _trashed_path, _destination);
     if( !renamed ) {
-        _error = renamed.error();
+        _result.error_message = renamed.error();
         return false;
     }
-    nc::routedio::RemoveOriginalPathAttribute(_e.dst_path);
+    if( !_snapshot.Matches(_host, _destination, true) ) {
+        _result.error_message = LocalizedString(@"The item restored from Trash could not be verified");
+        _result.inconsistent = true;
+        return false;
+    }
+    if( _host.IsNativeFS() )
+        nc::routedio::RemoveOriginalPathAttribute(_destination);
+    return true;
+}
+
+static bool RestoreCopiedItem(CopyOrDuplicateUndoCommand::Entry &_e, UndoExecutionResult &_result)
+{
+    if( !_e.dst_host ) {
+        _result.error_message = LocalizedString(@"The original filesystem is not available");
+        return false;
+    }
+    if( !RestoreItemFromTrash(*_e.dst_host, _e.trashed_path_for_redo, _e.dst_path, _e.trash_snapshot, _result) )
+        return false;
     _e.trashed_path_for_redo.clear();
     return true;
 }
@@ -629,9 +649,9 @@ UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteUndo(bool _skip_preflight
         if( RemoveCopiedItem(m_Entries[i], res) )
             continue;
         // Roll back: restore what was already removed.
-        std::string ignored;
+        UndoExecutionResult rollback;
         for( size_t j = i; j-- > 0; )
-            if( !RestoreCopiedItem(m_Entries[j], ignored) )
+            if( !RestoreCopiedItem(m_Entries[j], rollback) )
                 res.inconsistent = true;
         return res;
     }
@@ -651,7 +671,7 @@ UndoExecutionResult CopyOrDuplicateUndoCommand::ExecuteRedo(bool _skip_preflight
     }
 
     for( size_t i = 0; i < m_Entries.size(); ++i ) {
-        if( RestoreCopiedItem(m_Entries[i], res.error_message) )
+        if( RestoreCopiedItem(m_Entries[i], res) )
             continue;
         // Roll back: remove the items that were already brought back.
         UndoExecutionResult rollback;
@@ -753,16 +773,11 @@ UndoExecutionResult TrashUndoCommand::ExecuteUndo(bool _skip_preflight,
 
     for( size_t i = 0; i < m_Entries.size(); ++i ) {
         auto &e = m_Entries[i];
-        if( !e.host || !e.snapshot.Matches(*e.host, e.trashed_path) ) {
-            res.error_message = LocalizedString(@"The item changed before it could be restored from Trash");
+        if( !e.host ) {
+            res.error_message = LocalizedString(@"The original filesystem is not available");
         }
-        else if( const auto rc = RenameNoReplace(*e.host, e.trashed_path, e.orig_path) ) {
-            if( e.host->IsNativeFS() )
-                nc::routedio::RemoveOriginalPathAttribute(e.orig_path);
+        else if( RestoreItemFromTrash(*e.host, e.trashed_path, e.orig_path, e.snapshot, res) ) {
             continue;
-        }
-        else {
-            res.error_message = rc.error();
         }
         // Roll back: send the already restored items to Trash again.
         for( size_t j = i; j-- > 0; ) {
@@ -815,16 +830,11 @@ UndoExecutionResult TrashUndoCommand::ExecuteRedo(bool _skip_preflight,
             }
         }
         // Roll back: put the already trashed items back.
+        UndoExecutionResult rollback;
         for( size_t j = i; j-- > 0; ) {
             auto &done = m_Entries[j];
-            if( done.snapshot.Matches(*done.host, done.trashed_path) &&
-                RenameNoReplace(*done.host, done.trashed_path, done.orig_path) ) {
-                if( done.host->IsNativeFS() )
-                    nc::routedio::RemoveOriginalPathAttribute(done.orig_path);
-            }
-            else {
+            if( !RestoreItemFromTrash(*done.host, done.trashed_path, done.orig_path, done.snapshot, rollback) )
                 res.inconsistent = true;
-            }
         }
         return res;
     }
@@ -923,7 +933,8 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _skip_preflight,
         if( !res.conflicts.empty() )
             return res;
     }
-    if( !m_Host ) {
+    auto *const native = dynamic_cast<nc::vfs::NativeHost *>(m_Host.get());
+    if( !native ) {
         res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
         return res;
     }
@@ -937,16 +948,21 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteUndo(bool _skip_preflight,
         res.error_message = rc.error().LocalizedFailureReason();
         // Roll back: recreate the deeper folders that were already removed.
         for( size_t j = i + 1; j < m_CreatedDirs.size(); ++j ) {
-            if( !m_Snapshots[j - 1].is_dir || !m_Snapshots[j - 1].Matches(*m_Host, m_CreatedDirs[j - 1]) ||
-                !m_Host->CreateDirectory(m_CreatedDirs[j], m_Snapshots[j].mode & 0777) ) {
+            if( !m_Snapshots[j - 1].is_dir || !m_Snapshots[j - 1].Matches(*m_Host, m_CreatedDirs[j - 1]) ) {
                 res.inconsistent = true;
                 break;
             }
-            m_Snapshots[j] = FileSnapshot::Capture(*m_Host, m_CreatedDirs[j]);
-            if( !m_Snapshots[j].valid || !m_Snapshots[j].is_dir ) {
+            const auto created = native->CreateDirectoryWithStat(m_CreatedDirs[j], m_Snapshots[j].mode & 0777);
+            if( !created ) {
                 res.inconsistent = true;
                 break;
             }
+            const auto snapshot = FileSnapshot::FromStat(*created);
+            if( !snapshot.is_dir || !snapshot.Matches(*m_Host, m_CreatedDirs[j]) ) {
+                res.inconsistent = true;
+                break;
+            }
+            m_Snapshots[j] = snapshot;
         }
         return res;
     }
@@ -963,7 +979,8 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _skip_preflight,
         if( !res.conflicts.empty() )
             return res;
     }
-    if( !m_Host ) {
+    auto *const native = dynamic_cast<nc::vfs::NativeHost *>(m_Host.get());
+    if( !native ) {
         res.error_message = LocalizedString(@"Filesystem is read-only or disconnected");
         return res;
     }
@@ -978,9 +995,9 @@ UndoExecutionResult NewFolderUndoCommand::ExecuteRedo(bool _skip_preflight,
         else if( EntryExists(*m_Host, dir) ) {
             res.error_message = LocalizedString(@"Destination already exists");
         }
-        else if( const auto rc = m_Host->CreateDirectory(dir, m_Snapshots[i].mode & 0777) ) {
-            created.push_back(FileSnapshot::Capture(*m_Host, dir));
-            if( created.back().valid && created.back().is_dir )
+        else if( const auto rc = native->CreateDirectoryWithStat(dir, m_Snapshots[i].mode & 0777) ) {
+            created.push_back(FileSnapshot::FromStat(*rc));
+            if( created.back().is_dir && created.back().Matches(*m_Host, dir) )
                 continue;
             res.error_message = LocalizedString(@"The new folder could not be verified");
             res.inconsistent = true;
