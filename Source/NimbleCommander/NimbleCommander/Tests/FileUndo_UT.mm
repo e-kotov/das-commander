@@ -12,6 +12,7 @@
 #include <VFS/Native.h>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <membership.h>
 #include <sys/acl.h>
 #include <unistd.h>
@@ -462,9 +463,15 @@ TEST_CASE("FileUndo refuses to record a replacement directory created before reg
     CHECK(std::filesystem::is_directory(saved));
 }
 
-TEST_CASE("New Folder preserves a parent's limited-inheritance deny ACL")
+TEST_CASE("New Folder tracks Undo when staging preserves permissions and cleanup")
 {
     UndoTestEnv env("mkdir_inherited_acl");
+    enum class ParentACL {
+        NonInheriting,
+        LimitedInheritance,
+        DenyDeleteChild,
+    };
+    const auto rule = GENERATE(ParentACL::NonInheriting, ParentACL::LimitedInheritance, ParentACL::DenyDeleteChild);
     acl_t acl = ::acl_init(1);
     REQUIRE(acl != nullptr);
     const auto free_acl = at_scope_end([&] { ::acl_free(acl); });
@@ -476,14 +483,23 @@ TEST_CASE("New Folder preserves a parent's limited-inheritance deny ACL")
     REQUIRE(::acl_set_qualifier(entry, principal) == 0);
     acl_permset_t permissions = nullptr;
     REQUIRE(::acl_get_permset(entry, &permissions) == 0);
-    REQUIRE(::acl_add_perm(permissions, ACL_WRITE_ATTRIBUTES) == 0);
+    const auto denied_permission = rule == ParentACL::DenyDeleteChild ? ACL_DELETE_CHILD : ACL_WRITE_ATTRIBUTES;
+    REQUIRE(::acl_add_perm(permissions, denied_permission) == 0);
     REQUIRE(::acl_set_permset(entry, permissions) == 0);
     acl_flagset_t flags = nullptr;
     REQUIRE(::acl_get_flagset_np(entry, &flags) == 0);
-    REQUIRE(::acl_add_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT) == 0);
-    REQUIRE(::acl_add_flag_np(flags, ACL_ENTRY_LIMIT_INHERIT) == 0);
+    if( rule == ParentACL::LimitedInheritance ) {
+        REQUIRE(::acl_add_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT) == 0);
+        REQUIRE(::acl_add_flag_np(flags, ACL_ENTRY_LIMIT_INHERIT) == 0);
+    }
     REQUIRE(::acl_set_flagset_np(entry, flags) == 0);
     REQUIRE(::acl_set_file(env.root.c_str(), ACL_TYPE_EXTENDED, acl) == 0);
+    const auto clear_parent_acl = at_scope_end([&] {
+        if( acl_t empty = ::acl_init(0) ) {
+            ::acl_set_file(env.root.c_str(), ACL_TYPE_EXTENDED, empty);
+            ::acl_free(empty);
+        }
+    });
 
     const auto path = env.root / "created";
     auto op = std::make_shared<nc::ops::DirectoryCreation>("created", env.root.string() + "/", *env.host);
@@ -493,7 +509,17 @@ TEST_CASE("New Folder preserves a parent's limited-inheritance deny ACL")
     op->Wait();
 
     REQUIRE(op->State() == nc::ops::OperationState::Completed);
-    CHECK_FALSE(mgr.CanUndo());
+    CHECK(mgr.CanUndo() == (rule == ParentACL::NonInheriting));
+    CHECK(std::filesystem::is_directory(path));
+    CHECK(std::distance(std::filesystem::directory_iterator(env.root), std::filesystem::directory_iterator()) == 1);
+    if( rule == ParentACL::NonInheriting ) {
+        REQUIRE(mgr.ExecuteUndoSync().success);
+        CHECK_FALSE(std::filesystem::exists(path));
+        REQUIRE(mgr.ExecuteRedoSync().success);
+        CHECK(std::filesystem::is_directory(path));
+    }
+    if( rule != ParentACL::LimitedInheritance )
+        return;
     acl_t inherited = ::acl_get_file(path.c_str(), ACL_TYPE_EXTENDED);
     REQUIRE(inherited != nullptr);
     const auto free_inherited = at_scope_end([&] { ::acl_free(inherited); });

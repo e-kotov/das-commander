@@ -1878,12 +1878,26 @@ std::expected<VFSStat, Error> NativeHost::CreateDirectoryWithStat(std::string_vi
         return last_error();
     const auto close_parent = at_scope_end([&] { ::close(parent_fd); });
     const auto can_stage = [parent_fd] {
-        // A staged child can miss ACL entries that a direct child would inherit.
-        if( acl_t acl = ::acl_get_fd_np(parent_fd, ACL_TYPE_EXTENDED) ) {
-            ::acl_free(acl);
-            return false;
+        const acl_t acl = ::acl_get_fd_np(parent_fd, ACL_TYPE_EXTENDED);
+        if( !acl )
+            return errno == ENOENT;
+        const auto free_acl = at_scope_end([&] { ::acl_free(acl); });
+        acl_entry_t entry = nullptr;
+        for( int position = ACL_FIRST_ENTRY; ::acl_get_entry(acl, position, &entry) == 0; position = ACL_NEXT_ENTRY ) {
+            acl_flagset_t flags = nullptr;
+            acl_tag_t type{};
+            // Staging must preserve inheritance and allow the temporary directory to be removed.
+            if( ::acl_get_flagset_np(entry, &flags) != 0 || ::acl_get_flag_np(flags, ACL_ENTRY_FILE_INHERIT) != 0 ||
+                ::acl_get_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT) != 0 || ::acl_get_tag_type(entry, &type) != 0 )
+                return false;
+            if( type == ACL_EXTENDED_DENY ) {
+                acl_permset_t permissions = nullptr;
+                if( ::acl_get_permset(entry, &permissions) != 0 ||
+                    ::acl_get_perm_np(permissions, ACL_DELETE_CHILD) != 0 )
+                    return false;
+            }
         }
-        return errno == ENOENT;
+        return errno == EINVAL; // acl_get_entry reports the end of the list this way.
     };
     if( !can_stage() )
         return std::unexpected(Error{Error::POSIX, ENOTSUP});
