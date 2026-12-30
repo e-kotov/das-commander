@@ -869,8 +869,7 @@ TEST_CASE(PREFIX "Preserves double-click full-path selection and delays empty-sp
         // Single click on empty space enters editing after the delay.
         [bar_view.breadcrumbsView mouseDown:make_mouse_down(empty_pt, 1)];
         CHECK_FALSE(controller.pathEditingActive);
-        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
-        CHECK(controller.pathEditingActive);
+        REQUIRE(WaitForMainQueueCondition([&] { return controller.pathEditingActive; }));
         CHECK([controller cancelPathEditingIfActive]);
 
         // Double click on empty space cancels pending single-click edit and enters full-path selection.
