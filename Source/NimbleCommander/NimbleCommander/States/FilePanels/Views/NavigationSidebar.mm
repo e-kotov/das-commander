@@ -118,17 +118,19 @@ std::array<Section, 3> SectionOrder()
       request->PerformAsynchronous = true;
       std::ignore = [panel GoToDirWithContext:request];
     };
-    NSSplitView *const split = [NSSplitView new];
-    split.dividerStyle = NSSplitViewDividerStyleThin;
-    split.translatesAutoresizingMaskIntoConstraints = NO;
-    [split addArrangedSubview:scroll];
-    [split addArrangedSubview:tree];
-    [self addSubview:split];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    tree.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:scroll];
+    [self addSubview:tree];
     [NSLayoutConstraint activateConstraints:@[
-        [split.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [split.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [split.topAnchor constraintEqualToAnchor:self.topAnchor],
-        [split.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
+        [scroll.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [scroll.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [scroll.heightAnchor constraintEqualToAnchor:self.heightAnchor multiplier:0.60],
+        [tree.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [tree.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [tree.topAnchor constraintEqualToAnchor:scroll.bottomAnchor],
+        [tree.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
     ]];
     __weak NCNavigationSidebar *const weak_self = self;
     const auto refresh = [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self reloadLocations]; }); };
