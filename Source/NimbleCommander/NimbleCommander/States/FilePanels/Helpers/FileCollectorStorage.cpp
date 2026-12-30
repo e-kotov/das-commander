@@ -995,23 +995,28 @@ bool FileCollectorStorage::FlushPersistence()
     if( m_StoragePath.empty() || m_LoadFailed )
         return true;
 
+    const auto state = m_PersistState;
+    bool saved = false;
     while( true ) {
         {
-            std::unique_lock persist_lock{m_PersistState->lock};
-            m_PersistState->cv.wait(persist_lock, [&] { return !m_PersistState->in_flight; });
+            std::unique_lock persist_lock{state->lock};
+            state->cv.wait(persist_lock, [&] { return !state->in_flight; });
         }
         std::lock_guard lock{m_Lock};
-        std::lock_guard persist_lock{m_PersistState->lock};
-        if( m_PersistState->in_flight )
+        std::lock_guard persist_lock{state->lock};
+        if( state->in_flight )
             continue;
-        if( m_PersistState->write_failed ) {
-            m_PersistState->write_failed =
-                !WriteAtomicallyToPath(m_StoragePath, SerializeSnapshot(m_Collections, m_ActiveId));
-            if( m_PersistState->write_failed )
-                os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections on flush.");
-        }
-        return !m_PersistState->write_failed;
+        if( !state->write_failed )
+            return true;
+        saved = WriteAtomicallyToPath(m_StoragePath, SerializeSnapshot(m_Collections, m_ActiveId));
+        state->write_failed = !saved;
+        break;
     }
+    if( !saved )
+        os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections on flush.");
+    else if( state->on_async_save_status_change )
+        state->on_async_save_status_change(false);
+    return saved;
 }
 
 bool FileCollectorStorage::LoadFromDisk()

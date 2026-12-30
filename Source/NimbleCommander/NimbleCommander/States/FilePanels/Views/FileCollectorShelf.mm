@@ -29,7 +29,7 @@ std::shared_ptr<FileCollectorStorage> SharedCollectorStorage()
             NCAppDelegate.me.supportDirectory / "file_collector.json", "Default", true, [](bool _failed) {
                 dispatch_to_main_queue([_failed] {
                     [NSNotificationCenter.defaultCenter postNotificationName:g_CollectorSaveStatusChanged object:nil];
-                    if( _failed ) {
+                    if( _failed && CollectorStorageSlot()->HasPersistenceFailure() ) {
                         if( NSWindow *const window = NSApp.keyWindow ) {
                             NSAlert *const alert = [[NSAlert alloc] init];
                             alert.messageText = @"File Collector Could Not Save Changes";

@@ -256,10 +256,15 @@ TEST_CASE(PREFIX "FileCollectorStorage reports unsaved changes until a retry suc
     const auto blocked = tmp.directory / "blocked";
     const auto path = blocked / "collector.json";
     std::atomic<int> failures{0};
+    std::atomic<int> recoveries{0};
+    FileCollectorStorage *current = nullptr;
     FileCollectorStorage collector(path, "Default", true, [&](bool _failed) {
         if( _failed )
             failures.fetch_add(1, std::memory_order_relaxed);
+        else if( !current->HasPersistenceFailure() )
+            recoveries.fetch_add(1, std::memory_order_relaxed);
     });
+    current = &collector;
     REQUIRE_FALSE(collector.PersistenceIsBlocked());
     TouchFile(blocked, "prevent creating a directory");
     const auto added_id = collector.CreateCollection("Work");
@@ -271,6 +276,7 @@ TEST_CASE(PREFIX "FileCollectorStorage reports unsaved changes until a retry suc
     REQUIRE(std::filesystem::remove(blocked));
     REQUIRE(collector.FlushPersistence());
     CHECK_FALSE(collector.HasPersistenceFailure());
+    CHECK(recoveries.load(std::memory_order_relaxed) == 1);
     FileCollectorStorage reloaded(path, "Default", false);
     CHECK(reloaded.ActiveCollectionId() == added_id);
 }
