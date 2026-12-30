@@ -34,6 +34,16 @@ struct ConnectionPathBuilder : public NetworkConnectionsManager::ConnectionVisit
     std::string Path() { return std::move(path); }
 
 private:
+    void Visit(const NetworkConnectionsManager::S3 &s3) override
+    {
+        std::string where = s3.endpoint.empty() ? "aws" + (s3.region.empty() ? "" : "-" + s3.region) : s3.endpoint;
+        if( const auto scheme = where.find("://"); scheme != std::string::npos )
+            where.erase(0, scheme + 3);
+        while( !where.empty() && where.back() == '/' )
+            where.pop_back();
+        const std::string who = s3.aws_profile.empty() ? s3.access_key : "profile:" + s3.aws_profile;
+        path = "s3://" + (who.empty() ? "" : who + "@") + where + (s3.bucket.empty() ? "" : "/" + s3.bucket);
+    }
     void Visit(const NetworkConnectionsManager::FTP &ftp) override
     {
         path = "ftp://" + (ftp.user.empty() ? ftp.host : ftp.user + "@" + ftp.host);
@@ -116,6 +126,10 @@ void NetworkConnectionsManager::ConnectionVisitor::Visit(const NetworkConnection
 {
 }
 
+void NetworkConnectionsManager::ConnectionVisitor::Visit(const NetworkConnectionsManager::S3 & /*unused*/)
+{
+}
+
 bool NetworkConnectionsManager::FTP::operator==(const FTP &_rhs) const noexcept
 {
     return BaseConnection::operator==(_rhs) && user == _rhs.user && host == _rhs.host && path == _rhs.path &&
@@ -134,6 +148,8 @@ bool NetworkConnectionsManager::UsesBuiltinSSH(const SFTP &_conn) noexcept
 
 bool NetworkConnectionsManager::NeedsPasswordBeforeConnecting(const Connection &_conn, bool _sandboxed)
 {
+    if( auto s3 = _conn.Cast<S3>(); s3 && !s3->aws_profile.empty() )
+        return false;
     if( const auto sftp = _conn.Cast<SFTP>() )
         return UsesBuiltinSSH(*sftp, _sandboxed);
     return true;
@@ -146,6 +162,8 @@ bool NetworkConnectionsManager::NeedsPasswordBeforeConnecting(const Connection &
 
 bool NetworkConnectionsManager::ShouldSavePassword(const Connection &_conn, const std::string &_password)
 {
+    if( auto s3 = _conn.Cast<S3>(); s3 && !s3->aws_profile.empty() )
+        return false;
     return !_password.empty() || NeedsPasswordBeforeConnecting(_conn);
 }
 

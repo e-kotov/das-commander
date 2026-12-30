@@ -73,3 +73,13 @@ private:
     // Declared last so its destructor drains pending Save() calls before any other member is destroyed.
     nc::base::SerialQueue m_SaveQueue;
 };
+
+namespace nc::vfs::s3 {
+class HostConfiguration;
+}
+
+// Turns a stored S3 connection into a host configuration.
+// For profile-based connections the credentials are read from ~/.aws, _secret_key is ignored then.
+// Throws ErrorException if the referenced AWS profile doesn't exist.
+nc::vfs::s3::HostConfiguration MakeS3HostConfiguration(const nc::panel::NetworkConnectionsManager::S3 &_connection,
+                                                       const std::string &_secret_key);

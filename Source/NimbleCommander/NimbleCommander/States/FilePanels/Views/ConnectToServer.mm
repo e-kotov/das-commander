@@ -4,6 +4,7 @@
 #include "SFTPConnectionSheetController.h"
 #include "NetworkShareSheetController.h"
 #include "WebDAVConnectionSheetController.h"
+#include "S3ConnectionSheetController.h"
 #include <Utility/SheetWithHotkeys.h>
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
@@ -47,6 +48,11 @@ private:
     void Visit(const nc::panel::NetworkConnectionsManager::WebDAV & /*_webdav*/) override
     {
         m_Sheet = [[WebDAVConnectionSheetController alloc] init];
+    }
+
+    void Visit(const nc::panel::NetworkConnectionsManager::S3 & /*_s3*/) override
+    {
+        m_Sheet = [[S3ConnectionSheetController alloc] init];
     }
 
     nc::panel::NetworkConnectionsManager::Connection m_Connection;
@@ -116,6 +122,7 @@ static void PeformClickIfEnabled(NSSegmentedControl *_control, int _segment)
           PeformClickIfEnabled(s.controlButtons, 2);
     };
     [self.controlButtons setMenu:self.addNewConnectionMenu forSegment:0];
+    [self insertS3MenuItem];
 
     m_Connections = m_Manager->AllConnectionsByMRU();
 
@@ -297,6 +304,26 @@ static void PeformClickIfEnabled(NSSegmentedControl *_control, int _segment)
 - (IBAction)onAddWebDAVServer:(id) [[maybe_unused]] _sender
 {
     [self runNewConnectionSheet:[[WebDAVConnectionSheetController alloc] init]];
+}
+
+- (IBAction)onAddS3Connection:(id) [[maybe_unused]] _sender
+{
+    [self runNewConnectionSheet:[[S3ConnectionSheetController alloc] init]];
+}
+
+// The "add" menu lives in the NIB; the S3 entry is appended right after the WebDAV one.
+- (void)insertS3MenuItem
+{
+    NSMenu *const menu = self.addNewConnectionMenu;
+    NSMenuItem *const item = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"S3 Storage...", "")
+                                                        action:@selector(onAddS3Connection:)
+                                                 keyEquivalent:@""];
+    item.target = self;
+    const NSInteger webdav = [menu indexOfItemWithTarget:self andAction:@selector(onAddWebDAVServer:)];
+    if( webdav >= 0 )
+        [menu insertItem:item atIndex:webdav + 1];
+    else
+        [menu addItem:item];
 }
 
 - (IBAction)onAddNetworkShare:(id) [[maybe_unused]] _sender

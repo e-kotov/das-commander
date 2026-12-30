@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **S3 Storage.** Browse Amazon S3 and compatible buckets, preview objects, and copy files between a bucket and other panels. See [S3 connections](Docs/S3.md).
 - Accept mixed file and file-promise drops, copy from read-only source volumes, and reject drops into read-only volumes.
 - Rename and reorder saved workspaces from the navigation sidebar.
 
