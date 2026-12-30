@@ -282,29 +282,36 @@ void GoIntoFolder::Perform(PanelController *_target, id /*_sender*/) const
         return;
     }
 
-    const auto eligible_to_check = m_ForceArchivesChecking || IsItemInArchivesWhitelist(item, m_Config);
-    if( eligible_to_check ) {
+    if( m_ForceArchivesChecking || IsItemInArchivesWhitelist(item, m_Config) )
+        OpenArchiveInPanel(item.Path(), item.Host(), _target);
+}
 
-        auto task = [item, _target](const std::function<bool()> &_cancelled) {
-            const auto pwd_ask = [=] {
-                std::string p;
-                return RunAskForPasswordModalWindow(std::string{item.Filename()}, p) ? p : "";
-            };
-
-            const auto arhost = vfs::VFSArchiveProxy::OpenFileAsArchive(item.Path(), item.Host(), pwd_ask, _cancelled);
-
-            if( arhost ) {
-                const auto request = std::make_shared<DirectoryChangeRequest>();
-                request->RequestedDirectory = "/";
-                request->VFS = arhost;
-                request->PerformAsynchronous = true;
-                request->InitiatedByUser = true;
-                dispatch_to_main_queue([request, _target] { [_target GoToDirWithContext:request]; });
-            }
+void OpenArchiveInPanel(std::string _path, VFSHostPtr _host, PanelController *_panel)
+{
+    const auto epoch = [_panel beginNavigationEpoch];
+    __weak PanelController *const weak_panel = _panel;
+    auto task = [path = std::move(_path), host = std::move(_host), weak_panel, epoch](
+                    const std::function<bool()> &_cancelled) {
+        const auto pwd_ask = [&] {
+            std::string password;
+            return RunAskForPasswordModalWindow(std::filesystem::path(path).filename().string(), password) ? password
+                                                                                                           : "";
         };
 
-        [_target commitCancelableLoadingTask:std::move(task)];
-    }
+        const auto archive = vfs::VFSArchiveProxy::OpenFileAsArchive(path, host, pwd_ask, _cancelled);
+        if( !archive || _cancelled() )
+            return;
+        const auto request = std::make_shared<DirectoryChangeRequest>();
+        request->RequestedDirectory = "/";
+        request->VFS = archive;
+        request->PerformAsynchronous = true;
+        request->InitiatedByUser = true;
+        dispatch_to_main_queue([request, weak_panel, epoch] {
+            if( PanelController *const panel = weak_panel; panel && panel.navigationEpoch == epoch )
+                std::ignore = [panel GoToDirWithContext:request];
+        });
+    };
+    [_panel commitCancelableLoadingTask:std::move(task)];
 }
 
 }; // namespace nc::panel::actions

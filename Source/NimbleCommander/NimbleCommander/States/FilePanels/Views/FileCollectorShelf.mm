@@ -6,6 +6,7 @@
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
 #include <Utility/StringExtras.h>
 #include <Utility/ObjCpp.h>
+#include <Quartz/Quartz.h>
 #include <algorithm>
 #include <VFS/Host.h>
 #include <VFS/VFS.h>
@@ -61,6 +62,20 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
 }
 } // namespace
 
+@interface NCFileCollectorTable : NSTableView
+@property(nonatomic, copy) BOOL (^handleKey)(NSEvent *);
+@end
+
+@implementation NCFileCollectorTable
+@synthesize handleKey;
+- (void)keyDown:(NSEvent *)_event
+{
+    if( self.handleKey && self.handleKey(_event) )
+        return;
+    [super keyDown:_event];
+}
+@end
+
 @interface NCFileCollectorShelf () <NSTableViewDataSource, NSTableViewDelegate>
 @end
 
@@ -72,10 +87,12 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     NSPopUpButton *m_TabSelector;
     NSTableView *m_Table;
     NSTextField *m_Status;
+    NSPopover *m_Preview;
+    QLPreviewView *m_QuickLook;
 }
 
 @synthesize closeShelf;
-@synthesize openDirectory;
+@synthesize openLocation;
 
 + (BOOL)flushSavedCollectionsIfOpen
 {
@@ -111,7 +128,12 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     toolbar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     toolbar.spacing = 4;
 
-    m_Table = [NSTableView new];
+    NCFileCollectorTable *const table = [NCFileCollectorTable new];
+    __weak NCFileCollectorShelf *const weak_shelf = self;
+    table.handleKey = ^BOOL(NSEvent *event) {
+      return [weak_shelf handleCollectorKey:event];
+    };
+    m_Table = table;
     m_Table.dataSource = self;
     m_Table.delegate = self;
     m_Table.target = self;
@@ -289,15 +311,94 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
 
 - (void)openSelected:(id) [[maybe_unused]] _sender
 {
-    const auto index = static_cast<size_t>(m_Table.clickedRow);
-    if( !m_Active || index >= m_Active->items.size() )
+    [self openRow:m_Table.clickedRow reveal:false];
+}
+
+- (NSURL *)urlAtRow:(NSInteger)_row
+{
+    const auto index = static_cast<size_t>(_row);
+    return m_Active && index < m_Active->items.size() ? CollectedFileURL(m_Active->items[index]) : nil;
+}
+
+- (void)openRow:(NSInteger)_row reveal:(bool)_reveal
+{
+    NSURL *const url = [self urlAtRow:_row];
+    if( url != nil && self.openLocation ) {
+        [m_Preview close];
+        self.openLocation(url, _reveal);
+    }
+}
+
+- (BOOL)handleCollectorKey:(NSEvent *)_event
+{
+    constexpr auto modifiers =
+        NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift;
+    const auto flags = _event.modifierFlags & modifiers;
+    NSString *const characters = _event.charactersIgnoringModifiers;
+    if( characters.length != 1 )
+        return NO;
+    const auto key = [characters characterAtIndex:0];
+    if( (key == NSCarriageReturnCharacter || key == NSEnterCharacter) &&
+        (flags == 0 || flags == NSEventModifierFlagShift) ) {
+        if( !_event.isARepeat )
+            [self openRow:m_Table.selectedRow reveal:flags == NSEventModifierFlagShift];
+        return YES;
+    }
+    if( key == ' ' && flags == 0 ) {
+        if( !_event.isARepeat )
+            [self togglePreview];
+        return YES;
+    }
+    if( key == 0x1B && flags == 0 && m_Preview.isShown ) {
+        [m_Preview close];
+        return YES;
+    }
+    return NO;
+}
+
+- (void)togglePreview
+{
+    if( m_Preview.isShown ) {
+        [m_Preview close];
         return;
-    const auto &item = m_Active->items[index];
-    NSURL *const url = CollectedFileURL(item);
-    if( item.is_dir && self.openDirectory )
-        self.openDirectory(url.path);
-    else if( url != nil )
-        [NSWorkspace.sharedWorkspace openURL:url];
+    }
+    const NSInteger row = m_Table.selectedRow;
+    NSURL *const url = [self urlAtRow:row];
+    if( url == nil )
+        return;
+    if( m_Preview == nil ) {
+        m_QuickLook = [[QLPreviewView alloc] initWithFrame:NSMakeRect(0., 0., 460., 360.)
+                                                     style:QLPreviewViewStyleNormal];
+        if( m_QuickLook == nil )
+            return;
+        m_Preview = [NSPopover new];
+        m_Preview.behavior = NSPopoverBehaviorTransient;
+        m_Preview.contentViewController = [NSViewController new];
+        m_Preview.contentViewController.view = m_QuickLook;
+        m_Preview.contentSize = m_QuickLook.frame.size;
+    }
+    m_QuickLook.previewItem = url;
+    [m_Preview showRelativeToRect:[m_Table rectOfRow:row] ofView:m_Table preferredEdge:NSRectEdgeMaxX];
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification *) [[maybe_unused]] _notification
+{
+    if( !m_Preview.isShown )
+        return;
+    NSURL *const url = [self urlAtRow:m_Table.selectedRow];
+    if( url )
+        m_QuickLook.previewItem = url;
+    else
+        [m_Preview close];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)_window
+{
+    if( _window == nil ) {
+        [m_Preview close];
+        m_QuickLook.previewItem = nil;
+    }
+    [super viewWillMoveToWindow:_window];
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *) [[maybe_unused]] _table

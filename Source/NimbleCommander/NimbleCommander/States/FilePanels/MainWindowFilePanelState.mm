@@ -16,6 +16,7 @@
 #include <NimbleCommander/States/MainWindowController.h>
 #include "MainWindowFilePanelState.h"
 #include "Views/FileCollectorShelf.h"
+#include "Actions/GoToFolder.h"
 #include "Views/NavigationSidebar.h"
 #include "../WindowRestorationPolicy.h"
 #include "PanelController.h"
@@ -982,15 +983,44 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
           state.splitView.leftOverlay = nil;
       [state ActivatePanelByController:show_on_right ? state.leftPanelController : state.rightPanelController];
     };
-    shelf.openDirectory = ^(NSString *_path) {
+    shelf.openLocation = ^(NSURL *url, bool reveal) {
       MainWindowFilePanelState *const state = weak_self;
-      PanelController *const panel = show_on_right ? state.leftPanelController : state.rightPanelController;
-      if( panel == nil || _path.fileSystemRepresentation == nullptr )
+      if( !state || [state visibleFileCollector] != weak_shelf )
           return;
+      PanelController *const panel = show_on_right ? state.leftPanelController : state.rightPanelController;
+      const char *const path = url.fileSystemRepresentation;
+      if( panel == nil || path == nullptr )
+          return;
+      const auto native = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+      const std::filesystem::path location{path};
+      if( !reveal ) {
+          NSNumber *is_directory = nil;
+          NSNumber *is_package = nil;
+          [url getResourceValue:&is_directory forKey:NSURLIsDirectoryKey error:nil];
+          [url getResourceValue:&is_package forKey:NSURLIsPackageKey error:nil];
+          if( !is_directory.boolValue ) {
+              const auto extension = location.extension().string();
+              if( extension.size() > 1 &&
+                  nc::panel::IsExtensionInArchivesWhitelist(std::string_view(extension).substr(1)) )
+                  nc::panel::actions::OpenArchiveInPanel(path, native, panel);
+              else if( ![NSWorkspace.sharedWorkspace openURL:url] )
+                  NSBeep();
+              return;
+          }
+          if( is_package.boolValue ) {
+              if( ![NSWorkspace.sharedWorkspace openURL:url] )
+                  NSBeep();
+              return;
+          }
+      }
+
       auto request = std::make_shared<nc::panel::DirectoryChangeRequest>();
-      request->RequestedDirectory = _path.fileSystemRepresentation;
-      request->VFS = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+      request->RequestedDirectory = reveal ? location.parent_path().string() : location.string();
+      if( reveal )
+          request->RequestFocusedEntry = location.filename().string();
+      request->VFS = native;
       request->InitiatedByUser = true;
+      request->PerformAsynchronous = true;
       std::ignore = [panel GoToDirWithContext:request];
     };
     if( show_on_right )
