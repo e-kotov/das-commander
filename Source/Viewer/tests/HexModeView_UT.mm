@@ -208,6 +208,31 @@ TEST_CASE(PREFIX "Adaptive bytes per row and manual overrides")
     RenderOffscreen(view);
 }
 
+TEST_CASE(PREFIX "Changing the first byte changes the visible hex digits")
+{
+    [NSApplication sharedApplication];
+    const nc::utility::FontGeometryInfo font{g_Theme.Font()};
+    const double width = font.PreciseMonospaceWidth();
+    const double first_column = std::floor(8. + (8. * width) + 24.);
+    const double first_row = std::ceil(font.LineHeight()) + 8. + 2.;
+    const auto rectangle = NSMakeRect(first_column, first_row, std::ceil(2. * width), std::ceil(font.LineHeight()));
+    const auto pixels = [&](const char *_bytes) {
+        HexContext ctx{_bytes};
+        auto *const hex = [[NCViewerHexModeView alloc] initWithFrame:NSMakeRect(0., 0., 700., 260.)
+                                                             backend:ctx.backend
+                                                               theme:g_Theme];
+        hex.inspectorVisible = false;
+        [hex layoutSubtreeIfNeeded];
+        NSBitmapImageRep *const rep = [hex bitmapImageRepForCachingDisplayInRect:rectangle];
+        REQUIRE(rep != nil);
+        [hex cacheDisplayInRect:rectangle toBitmapImageRep:rep];
+        REQUIRE(rep.bitmapData != nullptr);
+        return [NSData dataWithBytes:rep.bitmapData length:static_cast<NSUInteger>(rep.bytesPerPlane)];
+    };
+
+    CHECK_FALSE([pixels("a") isEqualToData:pixels("f")]);
+}
+
 TEST_CASE(PREFIX "Offscreen render succeeds for empty and mixed binary files")
 {
     SECTION("Empty file")
