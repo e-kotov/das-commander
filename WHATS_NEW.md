@@ -6,7 +6,7 @@
 - **Lock Tab Location.** Keep a folder in its tab across restarts. Navigating away from a locked location opens another tab on the same side.
 - **File Collector keys.** Press Return to open a reference, Space for Quick Look, or Shift+Return to reveal it in the opposite panel. Supported archives open as browsable folders.
 - **S3 Storage.** Browse Amazon S3 and compatible buckets, preview objects, and copy files between a bucket and other panels. See [S3 connections](Docs/S3.md).
-- Accept mixed file and file-promise drops, copy from read-only source volumes, and reject drops into read-only volumes.
+- Drop ordinary files and file promises together into local folders. For a remote folder, drop locally first and then transfer the files. Drops into read-only volumes are refused.
 - Rename and reorder saved workspaces from the navigation sidebar.
 
 ## Version 2.10.0

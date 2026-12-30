@@ -512,6 +512,17 @@ TEST_CASE("DragReceiver subfolder shield mode")
         CHECK(info.numberOfValidItemsForDrop == 2);
     }
 
+    SECTION("Promised files cannot turn a Move-only drag into Copy")
+    {
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationMove;
+        info.draggingPasteboard =
+            AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[FilesDraggingSource.fileURLsPromiseDragUTI]
+                                                                      urls:@[]]);
+        info.itemsByRepresentation = @[@[[NSFilePromiseReceiver new]]];
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationNone);
+    }
+
     SECTION("Copy and Link from external apps prefers Copy")
     {
         NSURL *const url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:(src_dir / "file.txt").c_str()]];

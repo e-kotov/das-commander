@@ -100,8 +100,9 @@ std::pair<NSDragOperation, int> DragReceiver::ValidateOperation() const
         else {
             const auto [url_operation, url_count] =
                 ScanURLsSource(ExtractURLs(m_Dragging.draggingPasteboard), destination);
-            const int promise_count =
-                destination.Host()->IsNativeFS() ? static_cast<int>(ExtractPromises(m_Dragging).count) : 0;
+            const bool can_copy_promises = destination.Host()->IsNativeFS() &&
+                                           (m_DraggingOperationsMask & (NSDragOperationCopy | NSDragOperationGeneric));
+            const int promise_count = can_copy_promises ? static_cast<int>(ExtractPromises(m_Dragging).count) : 0;
             if( url_operation != NSDragOperationNone ) {
                 operation = promise_count == 0 ? url_operation : NSDragOperationCopy;
                 valid_items = url_count;
@@ -147,8 +148,9 @@ bool DragReceiver::Receive()
         return PerformWithLocalSource(source, destination);
 
     NSArray<NSURL *> *const urls = ExtractURLs(m_Dragging.draggingPasteboard);
-    NSArray<NSFilePromiseReceiver *> *const promises =
-        destination.Host()->IsNativeFS() ? ExtractPromises(m_Dragging) : nil;
+    const bool can_copy_promises =
+        destination.Host()->IsNativeFS() && (m_DraggingOperationsMask & (NSDragOperationCopy | NSDragOperationGeneric));
+    NSArray<NSFilePromiseReceiver *> *const promises = can_copy_promises ? ExtractPromises(m_Dragging) : nil;
     const auto [url_operation, url_count] = ScanURLsSource(urls, destination);
     bool accepted = false;
     if( url_count > 0 && url_operation != NSDragOperationNone )
@@ -314,7 +316,7 @@ NSDragOperation DragReceiver::BuildOperationForURLs(NSArray<NSURL *> *_source, c
         for( NSURL *url in _source ) {
             const auto volume = source_volume(url);
             if( volume && volume->mount_flags.read_only )
-                return NSDragOperationCopy;
+                return NSDragOperationNone;
         }
         return NSDragOperationMove;
     }

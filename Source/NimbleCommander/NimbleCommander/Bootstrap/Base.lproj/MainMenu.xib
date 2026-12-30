@@ -872,7 +872,7 @@ DQ
                                                 <action selector="onGoToWebDAV:" target="-1" id="d5T-PN-9Y3"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem title="S3 Storage..." tag="14320" id="s3M-nc-Itm">
+                                        <menuItem title="S3 Storage..." tag="14324" id="s3M-nc-Itm">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>
                                                 <action selector="onGoToS3:" target="-1" id="s3A-nc-Act"/>

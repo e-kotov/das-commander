@@ -2345,13 +2345,17 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     return m_LocationLocked;
 }
 
+- (bool)canLockLocation
+{
+    return (m_FlatView || self.isUniform) && self.data.IsLoaded() && m_DirectoryLoadingQ.Empty() &&
+           m_PendingStreamingInstalls.load() == 0;
+}
+
 - (void)setLocationLocked:(bool)_locked
 {
     assert(dispatch_is_main_queue());
     if( m_LocationLocked == _locked )
         return;
-    if( _locked && self.data.IsLoaded() )
-        [self cancelDirectoryChangeWithEpoch:self.navigationEpoch];
     m_LocationLocked = _locked;
     [self.state updateTabNameForController:self];
     [self markRestorableStateAsInvalid];
@@ -2374,10 +2378,11 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
         return {};
     }
 
-    if( m_LocationLocked && _request->InitiatedByUser && self.isUniform && self.data.IsLoaded() &&
+    if( m_LocationLocked && _request->InitiatedByUser && (m_FlatView || self.isUniform) && self.data.IsLoaded() &&
         !_request->RequestedDirectory.empty() && _request->RequestedDirectory.front() == '/' && _request->VFS &&
-        (self.vfs != _request->VFS ||
-         ComparableTabDirectory(self.currentDirectoryPath) != ComparableTabDirectory(_request->RequestedDirectory)) ) {
+        ((m_FlatView ? m_FlatViewHost : self.vfs) != _request->VFS ||
+         ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) !=
+             ComparableTabDirectory(_request->RequestedDirectory)) ) {
         if( PanelController *const tab = [self.state openUnlockedTabFromController:self] )
             return [tab GoToDirWithContext:std::move(_request)];
     }

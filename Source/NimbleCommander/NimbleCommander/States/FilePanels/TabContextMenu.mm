@@ -71,7 +71,8 @@ static void Perform(const ActionsT &_actions, SEL _sel, MainWindowFilePanelState
 
 - (IBAction)toggleTabLocationLock:(id) [[maybe_unused]] _sender
 {
-    m_CurrentPanel.locationLocked = !m_CurrentPanel.locationLocked;
+    if( m_CurrentPanel.locationLocked || m_CurrentPanel.canLockLocation )
+        m_CurrentPanel.locationLocked = !m_CurrentPanel.locationLocked;
 }
 
 - (IBAction)onAddNewTab:(id)sender
@@ -92,7 +93,7 @@ static void Perform(const ActionsT &_actions, SEL _sel, MainWindowFilePanelState
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
     if( item.action == @selector(toggleTabLocationLock:) )
-        return m_CurrentPanel.locationLocked || (m_CurrentPanel.isUniform && m_CurrentPanel.data.IsLoaded());
+        return m_CurrentPanel.locationLocked || m_CurrentPanel.canLockLocation;
     try {
         if( const auto action = ActionBySelector(m_Actions, item.action) )
             return action->ValidateMenuItem(m_State, item);

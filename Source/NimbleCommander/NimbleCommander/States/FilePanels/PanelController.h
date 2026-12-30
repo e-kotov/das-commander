@@ -174,6 +174,7 @@ using ContextMenuProvider =
 - (void)forceRefreshPanel; // user pressed cmd+r by default
 // A locked tab keeps its folder when the user navigates, opening a new tab instead.
 @property(nonatomic) bool locationLocked;
+@property(nonatomic, readonly) bool canLockLocation;
 
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState
 
