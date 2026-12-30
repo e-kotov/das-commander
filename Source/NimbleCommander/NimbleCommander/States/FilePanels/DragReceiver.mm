@@ -36,7 +36,6 @@ static NSArray<NSURL *> *ExtractURLs(NSPasteboard *_source);
 static NSArray<NSFilePromiseReceiver *> *ExtractPromises(id<NSDraggingInfo> _dragging);
 static NSArray<NSString *> *PromiseUTIs();
 static NSString *URLs_Promise_UTI();
-static NSString *URLs_UTI();
 static std::expected<std::vector<VFSListingItem>, Error>
 FetchListingItems(NSArray<NSURL *> *_input, VFSHost &_host, NSMutableArray<NSURL *> *_accepted_urls);
 
@@ -561,12 +560,6 @@ static NSArray<NSURL *> *ExtractURLs(NSPasteboard *_source)
 static NSString *URLs_Promise_UTI()
 {
     static const auto uti = FilesDraggingSource.fileURLsPromiseDragUTI;
-    return uti;
-}
-
-static NSString *URLs_UTI()
-{
-    static const auto uti = FilesDraggingSource.fileURLsDragUTI;
     return uti;
 }
 
