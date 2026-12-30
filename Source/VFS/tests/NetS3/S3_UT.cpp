@@ -720,7 +720,7 @@ TEST_CASE(PREFIX "Integration: real server round-trip")
     CHECK(Names(**listing) == std::vector<std::string>{"..", "ä+b (1).txt"});
 
     const auto renamed = host->Rename(bucket + "/dir one", bucket + "/dir two", {});
-    INFO(renamed ? std::string{} : renamed.error().LocalizedFailureReason());
+    INFO((renamed ? std::string{} : renamed.error().LocalizedFailureReason()));
     REQUIRE(renamed);
     CHECK(ReadAll(host, bucket + "/dir two/ä+b (1).txt") == "special");
     REQUIRE(host->Rename(bucket + "/small.txt", bucket + "/dir two/small.txt", {}));
