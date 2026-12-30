@@ -1746,8 +1746,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
     auto &io = routedio::RoutedIO::Default;
 
     // get information about the source file
-    const bool moving_from_s3 = !m_Options.docopy && dynamic_cast<const vfs::S3Host *>(&_src_vfs) != nullptr;
-    const unsigned long src_stat_flags = moving_from_s3 ? VFSFlags::F_ForceRefresh : 0;
+    const bool s3_source = dynamic_cast<const vfs::S3Host *>(&_src_vfs) != nullptr;
+    const unsigned long src_stat_flags = s3_source ? VFSFlags::F_ForceRefresh : 0;
     VFSStat src_stat_buffer;
     while( true ) {
         const std::expected<VFSStat, Error> exp_stat = _src_vfs.Stat(_src_path, src_stat_flags);
@@ -2126,7 +2126,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
         std::swap(read_buffer, write_buffer);
     }
 
-    if( !m_Options.docopy ) {
+    if( s3_source || !m_Options.docopy ) {
         if( const auto cur_src = _src_vfs.Stat(_src_path, src_stat_flags);
             !cur_src || cur_src->size != source_bytes_read || cur_src->size != src_stat_buffer.size ||
             cur_src->mtime.tv_sec != src_stat_buffer.mtime.tv_sec ||
@@ -2288,7 +2288,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
         std::ignore = _dst_host.SetFlags(_dst_path, deferred_immutable_flags, VFSFlags::F_NoFollow);
     }
 
-    if( moving_from_s3 )
+    if( s3_source && !m_Options.docopy )
         m_S3MoveSources.insert_or_assign(m_CurrentlyProcessingSourceItemIndex, src_stat_buffer);
     return StepResult::Ok;
 }
@@ -2300,8 +2300,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
                                                         const RequestNonexistentDst &_new_dst_callback)
 {
     // get information about the source file
-    const bool moving_from_s3 = !m_Options.docopy && dynamic_cast<const vfs::S3Host *>(&_src_vfs) != nullptr;
-    const unsigned long src_stat_flags = moving_from_s3 ? VFSFlags::F_ForceRefresh : 0;
+    const bool s3_source = dynamic_cast<const vfs::S3Host *>(&_src_vfs) != nullptr;
+    const unsigned long src_stat_flags = s3_source ? VFSFlags::F_ForceRefresh : 0;
     VFSStat src_stat_buffer;
     while( true ) {
         const std::expected<VFSStat, Error> exp_stat = _src_vfs.Stat(_src_path, src_stat_flags);
@@ -2466,7 +2466,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
     }
 
     const bool stage_vfs_destination =
-        is_staged_vfs_overwrite || (s3_destination && moving_from_s3 && (dst_open_flags & VFSFlags::OF_NoExist));
+        is_staged_vfs_overwrite || (s3_destination && s3_source && (dst_open_flags & VFSFlags::OF_NoExist));
     std::string write_target_path = stage_vfs_destination ? copying::MakeSiblingStagingPath(_dst_path) : _dst_path;
 
     // open file object for destination (or sibling staging file on overwrite)
@@ -2660,7 +2660,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
     }
 
     staged_s3_upload_committed = s3_destination && stage_vfs_destination && destination_bytes_written > 0;
-    if( !m_Options.docopy ) {
+    if( s3_source || !m_Options.docopy ) {
         if( const auto cur_src = _src_vfs.Stat(_src_path, src_stat_flags);
             !cur_src || cur_src->size != source_bytes_read || cur_src->size != src_stat_buffer.size ||
             cur_src->mtime.tv_sec != src_stat_buffer.mtime.tv_sec ||
@@ -2738,7 +2738,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
                                     src_stat_buffer.atime.tv_sec);
         // NOLINTEND(bugprone-unused-return-value)
     }
-    if( moving_from_s3 )
+    if( s3_source && !m_Options.docopy )
         m_S3MoveSources.insert_or_assign(m_CurrentlyProcessingSourceItemIndex, src_stat_buffer);
     return StepResult::Ok;
 }

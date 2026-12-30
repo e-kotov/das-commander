@@ -18,7 +18,6 @@
 #include <set>
 #include <span>
 #include <fstream>
-#include <iterator>
 #include <compare>
 #include <thread>
 #include <condition_variable>
@@ -144,7 +143,7 @@ TEST_CASE(PREFIX "Verifies a copied file with SHA-256")
     REQUIRE(stat((destination_dir.directory / filename).c_str(), &copied_stat) == 0);
 }
 
-TEST_CASE(PREFIX "S3 moves use fresh source metadata and replace approved destinations")
+TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved destinations")
 {
     const char *const endpoint = std::getenv("NC_S3_IT_ENDPOINT");
     const char *const access_key = std::getenv("NC_S3_IT_ACCESS_KEY");
@@ -175,8 +174,11 @@ TEST_CASE(PREFIX "S3 moves use fresh source metadata and replace approved destin
     CopyingOptions opts;
     opts.docopy = false;
     opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
-    SECTION("a cached listing does not truncate an S3-to-local move")
+    SECTION("a cached listing does not truncate an S3 transfer")
     {
+        opts.docopy = GENERATE(true, false);
+        const bool local_destination = GENERATE(true, false);
+        CAPTURE(opts.docopy, local_destination);
         const TempTestDir local;
         write(*host, src, "old");
         REQUIRE(host->FetchDirectoryListing(bucket + "/", 0));
@@ -185,11 +187,22 @@ TEST_CASE(PREFIX "S3 moves use fresh source metadata and replace approved destin
         const std::string latest = "newly uploaded payload with more bytes";
         write(*other_client, src, latest);
 
-        Copying op(items, local.directory.native() + "/", TestEnv().vfs_native, opts);
+        const VFSHostPtr destination_host = local_destination ? VFSHostPtr{TestEnv().vfs_native} : other_client;
+        const auto destination_path = local_destination ? (local.directory / "source").native() : dst;
+        Copying op(items, destination_path, destination_host, opts);
         RunOperationAndCheckSuccess(op);
-        std::ifstream copied(local.directory / "source");
-        CHECK(std::string(std::istreambuf_iterator<char>(copied), std::istreambuf_iterator<char>{}) == latest);
-        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        const auto file = destination_host->CreateFile(destination_path);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto copied = (*file)->ReadFile();
+        REQUIRE(copied);
+        CHECK(std::string(copied->begin(), copied->end()) == latest);
+        if( opts.docopy )
+            REQUIRE(host->Unlink(src));
+        else
+            CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        if( !local_destination )
+            REQUIRE(destination_host->Unlink(dst));
     }
     SECTION("an approved S3-to-S3 overwrite replaces the destination")
     {
