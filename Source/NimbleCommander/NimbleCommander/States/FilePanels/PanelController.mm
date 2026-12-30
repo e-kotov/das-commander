@@ -477,6 +477,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     std::atomic<unsigned> m_PendingStreamingInstalls;
 
     // Invalidates a listing restore that finishes after the user has already navigated elsewhere.
+    bool m_LocationLocked;
     std::atomic<uint64_t> m_NavigationEpoch;
     // Bumped on the main thread only by operations that cancel a directory load
     // (GoToDirWithContext, CancelBackgroundOperations, cancelDirectoryChangeWithEpoch,
@@ -2339,6 +2340,30 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     return {};
 }
 
+- (bool)locationLocked
+{
+    return m_LocationLocked;
+}
+
+- (void)setLocationLocked:(bool)_locked
+{
+    assert(dispatch_is_main_queue());
+    if( m_LocationLocked == _locked )
+        return;
+    if( _locked && self.data.IsLoaded() )
+        [self cancelDirectoryChangeWithEpoch:self.navigationEpoch];
+    m_LocationLocked = _locked;
+    [self.state updateTabNameForController:self];
+    [self markRestorableStateAsInvalid];
+}
+
+static std::string_view ComparableTabDirectory(std::string_view _path)
+{
+    while( _path.size() > 1 && _path.ends_with('/') )
+        _path.remove_suffix(1);
+    return _path;
+}
+
 - (std::expected<void, Error>)GoToDirWithContext:(std::shared_ptr<DirectoryChangeRequest>)_request
 {
     if( _request == nullptr )
@@ -2347,6 +2372,14 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     if( !dispatch_is_main_queue() ) {
         dispatch_to_main_queue([self, _request] { [self GoToDirWithContext:_request]; });
         return {};
+    }
+
+    if( m_LocationLocked && _request->InitiatedByUser && self.isUniform && self.data.IsLoaded() &&
+        !_request->RequestedDirectory.empty() && _request->RequestedDirectory.front() == '/' && _request->VFS &&
+        (self.vfs != _request->VFS ||
+         ComparableTabDirectory(self.currentDirectoryPath) != ComparableTabDirectory(_request->RequestedDirectory)) ) {
+        if( PanelController *const tab = [self.state openUnlockedTabFromController:self] )
+            return [tab GoToDirWithContext:std::move(_request)];
     }
 
     m_DeferredInitialLoad = nullptr;

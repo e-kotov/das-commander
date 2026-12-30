@@ -179,10 +179,26 @@ static NSString *CompactParentPathForOverflowMenu(NSString *_full_path)
 {
     if( const auto tab_item = [self tabViewItemForPanelController:_controller] ) {
         const auto name = TabNameForController(_controller);
-        tab_item.label = [NSString stringWithUTF8StdString:name];
+        NSString *const title = [NSString stringWithUTF8StdString:name] ?: @"";
+        tab_item.label = _controller.locationLocked ? [@"🔒 " stringByAppendingString:title] : title;
         const auto full_path = TabFullPathForController(_controller);
         tab_item.toolTip = [NSString stringWithUTF8StdString:full_path];
     }
+}
+
+- (PanelController *)openUnlockedTabFromController:(PanelController *)_controller
+{
+    NSTabView *tab_view = nil;
+    if( [self isLeftController:_controller] )
+        tab_view = m_SplitView.leftTabbedHolder.tabView;
+    else if( [self isRightController:_controller] )
+        tab_view = m_SplitView.rightTabbedHolder.tabView;
+    if( tab_view == nil )
+        return nil;
+    PanelController *const tab = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:false];
+    [tab copyOptionsFromController:_controller];
+    [self ActivatePanelByController:tab];
+    return tab;
 }
 
 - (void)addNewTabToTabView:(NSTabView *)aTabView

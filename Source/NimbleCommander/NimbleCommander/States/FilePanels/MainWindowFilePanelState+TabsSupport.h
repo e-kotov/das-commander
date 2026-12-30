@@ -11,6 +11,7 @@
                      autoDirectoryLoading:(bool)_load
                          activateNewPanel:(bool)_activate;
 
+- (PanelController *)openUnlockedTabFromController:(PanelController *)_controller;
 - (void)updateTabNameForController:(PanelController *)_controller;
 - (void)closeTabForController:(PanelController *)_controller;
 - (void)closeOtherTabsForController:(PanelController *)_controller;

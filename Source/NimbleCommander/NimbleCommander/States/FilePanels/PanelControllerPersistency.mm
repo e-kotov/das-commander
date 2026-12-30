@@ -17,6 +17,7 @@ namespace nc::panel {
 static const auto g_RestorationDataKey = "data";
 static const auto g_RestorationSortingKey = "sorting";
 static const auto g_RestorationLayoutKey = "layout";
+static const auto g_RestorationLocationLockedKey = "locationLocked";
 
 ControllerStateJSONEncoder::ControllerStateJSONEncoder(PanelController *_panel, PanelDataPersistency &_persistency)
     : m_Panel(_panel), m_Persistency(_persistency)
@@ -29,6 +30,10 @@ config::Value ControllerStateJSONEncoder::Encode(ControllerStateEncoding::Option
     config::Value json(rapidjson::kObjectType);
 
     if( _options & ControllerStateEncoding::EncodeContentState ) {
+        if( m_Panel.locationLocked )
+            json.AddMember(config::MakeStandaloneString(g_RestorationLocationLockedKey),
+                           config::Value(true),
+                           config::g_CrtAllocator);
         config::Value path{rapidjson::kNullType};
         if( !m_Panel.data.IsLoaded() && m_Panel.pendingInitialLocation ) {
             path = m_Persistency.LocationToJSON(*m_Panel.pendingInitialLocation);
@@ -264,6 +269,8 @@ void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelContro
         _panel.layoutIndex = RestorableLayoutIndex(*layout_index, _panel.layoutStorage.GetAllLayouts());
 
     if( const auto it = _state.FindMember(g_RestorationDataKey); it != _state.MemberEnd() ) {
+        _panel.locationLocked =
+            config::GetOptionalBoolFromObject(_state, g_RestorationLocationLockedKey).value_or(false);
         RecoverSavedContent(it->value, _panel, _allow_sync);
     }
 }

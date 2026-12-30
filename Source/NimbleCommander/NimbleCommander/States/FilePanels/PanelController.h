@@ -170,8 +170,11 @@ using ContextMenuProvider =
 // PanelView or GlobalConfig().
 - (instancetype)initWithDirectoryAccessProvider:(nc::panel::DirectoryAccessProvider &)_directory_access_provider;
 
-- (void)refreshPanel;                 // reload panel contents
-- (void)forceRefreshPanel;            // user pressed cmd+r by default
+- (void)refreshPanel;      // reload panel contents
+- (void)forceRefreshPanel; // user pressed cmd+r by default
+// A locked tab keeps its folder when the user navigates, opening a new tab instead.
+@property(nonatomic) bool locationLocked;
+
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState
 
 - (void)commitCancelableLoadingTask:(std::function<void(const std::function<bool()> &_is_cancelled)>)_task;

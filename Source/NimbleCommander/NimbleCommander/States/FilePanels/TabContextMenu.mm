@@ -1,6 +1,8 @@
 // Copyright (C) 2017-2024 Michael Kazakov. Subject to GNU General Public License version 3.
 
 #include "TabContextMenu.h"
+#include "PanelController.h"
+#include <Panel/PanelData.h>
 #include "Actions/TabsManagement.h"
 #include <NimbleCommander/Core/Alert.h>
 #include <Base/UnorderedUtil.h>
@@ -58,6 +60,18 @@ static void Perform(const ActionsT &_actions, SEL _sel, MainWindowFilePanelState
     close_other_tabs.target = self;
     close_other_tabs.action = @selector(onCloseOtherTabs:);
     [self addItem:close_other_tabs];
+
+    [self addItem:NSMenuItem.separatorItem];
+    NSMenuItem *const lock =
+        [self addItemWithTitle:m_CurrentPanel.locationLocked ? @"Unlock Tab Location" : @"Lock Tab Location"
+                        action:@selector(toggleTabLocationLock:)
+                 keyEquivalent:@""];
+    lock.target = self;
+}
+
+- (IBAction)toggleTabLocationLock:(id) [[maybe_unused]] _sender
+{
+    m_CurrentPanel.locationLocked = !m_CurrentPanel.locationLocked;
 }
 
 - (IBAction)onAddNewTab:(id)sender
@@ -77,6 +91,8 @@ static void Perform(const ActionsT &_actions, SEL _sel, MainWindowFilePanelState
 
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
+    if( item.action == @selector(toggleTabLocationLock:) )
+        return m_CurrentPanel.locationLocked || (m_CurrentPanel.isUniform && m_CurrentPanel.data.IsLoaded());
     try {
         if( const auto action = ActionBySelector(m_Actions, item.action) )
             return action->ValidateMenuItem(m_State, item);
