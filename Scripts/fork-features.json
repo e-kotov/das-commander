@@ -5,7 +5,7 @@
       "Source/NimbleCommander/NimbleCommander/Tests/DragSender_UT.mm",
       "Source/Operations/tests/Copying_IT.cpp"
     ],
-    "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents. Cause preparation to fail, check Retry repeats the preparation and Abort stops without writing or moving any files; cancel during preparation and check ordinary empty files, internal copy/move and drag links still behave as before."
+    "manual": "Paste or drag a file and nested folder from an app that uses coordinated placeholder reads; inspect contents. Cause preparation to fail, check Retry repeats the preparation and Abort stops without writing or moving any files; cancel during preparation and check ordinary empty files, internal copy/move and drag links still behave as before. Drop a mixture of a file URL and an item offered as a promise. Check an item with both formats is included only once. Check the advertised operation for a read-only source volume and that a read-only destination refuses the drop."
   },
   "Configuration persistence and callback lifetime": {
     "tests": [
@@ -236,13 +236,25 @@
     "manual": "Use disposable local fixtures. Copy a file, move one within one volume, create a folder, batch rename two files and move a file to Trash. The New Folder regression cases cover non-inheriting ACLs, limited-inheritance deny rules, and parent rules that deny removal of children. Undo and redo through Edit and the keyboard with a file panel focused, inspect Undo History, and verify resulting names and bytes independently. Replace a move or Trash operand with a different file and check Undo leaves the replacement in place. Confirm that undoing a move of an edited file carries the edit back after confirmation. In a two-file move, edit a second file while the confirmation for the first is open and verify Undo refuses the new edit. Check that failed Trash leaves an Undo copy untouched. Modify six files in a recorded batch move and verify the confirmation scrolls to show every affected path. Verify Cmd-Z and Shift-Cmd-Z still act on the focused text editor and never reverse file operations from the terminal."
   },
   "Navigation sidebar and named workspaces": {
-    "manual": "Show Navigation Sidebar from View. Hide the panels over the terminal and show them again, checking the sidebar follows their visibility. Focus the right panel, then click a favorite in the sidebar and verify only the right panel navigates. Follow an existing remote favorite, navigate to update Frequent Locations, then move a section up and down and restart to check the order. Open several different tabs on both sides, save the workspace from Go, change both panels and open the saved workspace. Check the original window remains and the new window restores both sets of tabs and the selected side. Cancel a workspace deletion, then confirm one on a disposable workspace."
+    "manual": "Show Navigation Sidebar from View. Hide the panels over the terminal and show them again, checking the sidebar follows their visibility. Focus the right panel, then click a favorite in the sidebar and verify only the right panel navigates. Follow an existing remote favorite, navigate to update Frequent Locations, then move a section up and down and restart to check the order. Open several different tabs on both sides, save the workspace from Go, change both panels and open the saved workspace. Check the original window remains and the new window restores both sets of tabs and the selected side. Create two disposable workspaces, rename one, verify duplicate names are rejected and arrange the workspaces in reverse order. Reopen a renamed workspace and verify its two panel layouts. Cancel a workspace deletion, then confirm it."
   },
   "File Collector shelf": {
     "tests": [
       "Source/NimbleCommander/NimbleCommander/Tests/FileCollectorStorage_UT.mm"
     ],
-    "manual": "Show File Collector from View with each side focused. Add the selection, drop Finder file URLs into a named tab, and drag a native panel selection of more than 2,000 files onto the shelf. Create and rename a second tab, switch between the two, and restart to check saved references. Double-click a folder, drag a copied file out, and remove selected references. Check that the originals still exist. Close the shelf and confirm the opposite panel and its tabs return. In a disposable support directory, block collection writes and check the save warning, then restore write access and check the collection survives a restart."
+    "manual": "Show File Collector from View with each side focused. Add the selection, drop Finder file URLs into a named tab, and drag a native panel selection of more than 2,000 files onto the shelf. Create and rename a second tab, switch between the two, and restart to check saved references. Double-click a folder, press Return on a supported archive, press Space on a text file and Shift+Return to reveal it in the source-side panel. Drag a copied file out, and remove selected references. Check that the originals still exist. Close the shelf and confirm the opposite panel and its tabs return. In a disposable support directory, block collection writes and check the save warning, then restore write access and check the collection survives a restart."
+  },
+  "Sidebar folder tree": {
+    "manual": "Show Navigation Sidebar. Under Folders, expand Home or Computer and two nested directories. Double-click a child after focusing the right panel and verify only that side navigates. Collapse and re-expand the branch, then restart and verify the remembered expanded paths. With a disposable folder, add a child and use Refresh Folder. Check an inaccessible folder shows a status and a long directory listing leaves the window responsive."
+  },
+  "Locked tab locations": {
+    "manual": "Right-click a populated tab and select Lock Tab Location. Enter a child folder and use Back from a locked tab with history. Verify each navigation opens a tab on the same side while the original stays anchored. Restart with the locked tab saved, repeat the navigation, unlock it, and verify it navigates in place."
+  },
+  "S3 storage": {
+    "tests": [
+      "Source/VFS/tests/NetS3/S3_UT.cpp"
+    ],
+    "manual": "Use a disposable local S3-compatible endpoint with path-style addressing. Open it through Go → Connect To → S3 Storage, copy a small and a multipart file through the panels, and compare the downloaded bytes. Reopen the saved connection and restore a saved S3 tab. Try a wrong key and a credentials-file profile, and check manual secret keys are kept in Keychain."
   },
   "File panel volumes bar": {
     "manual": "Enable View → Show Volumes Bar in two windows. Click a volume on each side and confirm focus, location and highlight follow the clicked side. Navigate to SFTP, where no local volume should be selected, then switch to a local tab. Mount, rename and unmount a test volume and check both windows update, including the highlight when a volume mounts at the displayed directory. Hide the bar and check existing tab layout and interaction."
