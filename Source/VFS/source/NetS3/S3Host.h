@@ -71,9 +71,7 @@ public:
     [[nodiscard]] s3::Cache &Cache() noexcept;
     [[nodiscard]] std::optional<s3::Location> Map(std::string_view _path) const;
 
-    [[nodiscard]] const std::string &Endpoint() const noexcept;
-    [[nodiscard]] const std::string &Bucket() const noexcept;
-    [[nodiscard]] const std::string &AccessKey() const noexcept;
+    [[nodiscard]] const std::string &ConnectionID() const noexcept;
 
     // Server-side copy of an object of a known size, choosing between a single request and a multipart copy.
     std::expected<void, Error> CopyObject(const s3::Location &_from,

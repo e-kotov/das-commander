@@ -3,6 +3,7 @@
 #include <curl/curl.h>
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstring>
 #include <stdexcept>
 
@@ -22,6 +23,10 @@ struct UploadCursor {
 struct TransferState {
     HttpResponse *response = nullptr;
     const CancelChecker *cancel = nullptr;
+    size_t max_response_size = 0;
+    bool requires_partial_response = false;
+    bool rejected_response = false;
+    int status = 0;
 };
 
 size_t CurlS3ReadBody(char *_buffer, size_t _size, size_t _nitems, void *_userdata)
@@ -49,6 +54,11 @@ size_t CurlS3WriteBody(char *_ptr, size_t _size, size_t _nmemb, void *_userdata)
 {
     auto &state = *static_cast<TransferState *>(_userdata);
     const size_t n = _size * _nmemb;
+    if( (state.requires_partial_response && state.status >= 200 && state.status < 300 && state.status != 206) ||
+        n > state.max_response_size - state.response->body.size() ) {
+        state.rejected_response = true;
+        return 0;
+    }
     state.response->body.append(_ptr, n);
     return n;
 }
@@ -64,6 +74,10 @@ size_t CurlS3WriteHeader(char *_ptr, size_t _size, size_t _nitems, void *_userda
     if( line.starts_with("HTTP/") ) {
         // A new response starts (e.g. after "100 Continue") - drop headers of the previous one.
         state.response->headers.clear();
+        if( const auto space = line.find(' '); space != std::string_view::npos ) {
+            const auto code = line.substr(space + 1, 3);
+            std::ignore = std::from_chars(code.data(), code.data() + code.size(), state.status);
+        }
         return n;
     }
     const auto colon = line.find(':');
@@ -160,7 +174,10 @@ std::expected<HttpResponse, Error> CurlHttpClient::Perform(const HttpRequest &_r
     curl_easy_reset(curl); // resets options but keeps live connections and caches
 
     HttpResponse response;
-    TransferState state{.response = &response, .cancel = &_request.cancel};
+    TransferState state{.response = &response,
+                        .cancel = &_request.cancel,
+                        .max_response_size = _request.max_response_size,
+                        .requires_partial_response = _request.requires_partial_response};
     UploadCursor cursor{.data = _request.body};
     char error_buffer[CURL_ERROR_SIZE] = {0};
 
@@ -169,8 +186,13 @@ std::expected<HttpResponse, Error> CurlHttpClient::Perform(const HttpRequest &_r
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "Nimble Commander S3");
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error_buffer);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    if( !_request.slow_completion ) {
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    }
+    else {
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L * 60L);
+    }
     curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE, 1L);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
@@ -217,6 +239,12 @@ std::expected<HttpResponse, Error> CurlHttpClient::Perform(const HttpRequest &_r
     const CURLcode rc = curl_easy_perform(curl);
     curl_slist_free_all(headers);
 
+    if( state.rejected_response ) {
+        Error err{Error::POSIX, EIO};
+        err.LocalizedFailureReason(
+            "S3 returned an unsupported range response or the response exceeded the size limit.");
+        return std::unexpected(err);
+    }
     if( rc != CURLE_OK )
         return std::unexpected(CurlCodeToError(rc, error_buffer));
 

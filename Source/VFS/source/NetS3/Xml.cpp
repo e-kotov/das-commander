@@ -118,17 +118,14 @@ std::optional<std::string> ParseInitiateMultipartUpload(std::string_view _xml)
     return id;
 }
 
-std::optional<std::string> ParseCopyResultETag(std::string_view _xml)
+std::optional<std::string> ParseResultETag(std::string_view _xml, const char *_root)
 {
     pugi::xml_document doc;
     if( !Load(doc, _xml) )
         return std::nullopt;
-    for( const auto name : {"CopyObjectResult", "CopyPartResult"} )
-        if( const auto root = Child(doc, name) ) {
-            auto etag = Text(root, "ETag");
-            if( !etag.empty() )
-                return etag;
-        }
+    auto etag = Text(Child(doc, _root), "ETag");
+    if( !TrimWhitespace(etag).empty() )
+        return etag;
     return std::nullopt;
 }
 

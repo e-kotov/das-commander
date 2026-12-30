@@ -76,7 +76,7 @@ S3Host::S3Host(const s3::HostConfiguration &_config, std::shared_ptr<s3::HttpCli
 }
 
 S3Host::S3Host(const VFSConfiguration &_config, std::shared_ptr<s3::HttpClientPool> _pool)
-    : Host(_config.Get<s3::HostConfiguration>().verbose, nullptr, UniqueTag), m_Configuration(_config)
+    : Host(_config.Get<s3::HostConfiguration>().Junction(), nullptr, UniqueTag), m_Configuration(_config)
 {
     Init(std::move(_pool));
 }
@@ -148,19 +148,9 @@ std::optional<s3::Location> S3Host::Map(std::string_view _path) const
     return I->mapper.Map(_path);
 }
 
-const std::string &S3Host::Endpoint() const noexcept
+const std::string &S3Host::ConnectionID() const noexcept
 {
-    return Config().endpoint;
-}
-
-const std::string &S3Host::Bucket() const noexcept
-{
-    return Config().bucket;
-}
-
-const std::string &S3Host::AccessKey() const noexcept
-{
-    return Config().access_key;
+    return Config().connection_id;
 }
 
 bool S3Host::IsWritable() const
@@ -301,21 +291,19 @@ S3Host::Stat(std::string_view _path, unsigned long _flags, const VFSCancelChecke
         return S3MakeStat(lookup.entry->is_directory, lookup.entry->size, lookup.entry->mtime);
     }
 
-    // Not cached - ask the server: an object first, then a "directory" (any key under the prefix).
-    if( !path.ends_with('/') ) {
-        const auto info = I->client.HeadObject(location->bucket, location->key, _cancel_checker);
-        if( info )
-            return S3MakeStat(false, info->size, info->last_modified);
-        if( info.error() != S3PosixError(ENOENT) && info.error() != S3PosixError(EACCES) )
-            return std::unexpected(info.error());
-    }
-
+    // Directory prefixes take precedence over a same-named object, as in listings.
     const auto page = I->client.ListObjects(location->bucket, location->DirectoryPrefix(), "/", "", 1, _cancel_checker);
-    if( !page )
+    if( !page && page.error() != S3PosixError(EACCES) )
         return std::unexpected(page.error());
-    if( !page->objects.empty() || !page->common_prefixes.empty() )
+    if( page && (!page->objects.empty() || !page->common_prefixes.empty()) )
         return S3MakeStat(true, -1, -1);
-    return std::unexpected(S3PosixError(ENOENT));
+    if( path.ends_with('/') )
+        return std::unexpected(page ? S3PosixError(ENOENT) : page.error());
+
+    const auto info = I->client.HeadObject(location->bucket, location->key, _cancel_checker);
+    if( !info )
+        return std::unexpected(info.error());
+    return S3MakeStat(false, info->size, info->last_modified);
 }
 
 std::expected<VFSStatFS, Error> S3Host::StatFS([[maybe_unused]] std::string_view _path,
@@ -349,7 +337,7 @@ S3Host::CreateDirectory(std::string_view _path, [[maybe_unused]] int _mode, cons
     if( split ) {
         I->cache.CommitUpsert(std::string(_path),
                               s3::Entry{.name = split->second, .is_directory = true, .mtime = std::time(nullptr)});
-        I->cache.CommitListing(s3::EnsureTrailingSlash(_path), {});
+        I->cache.Discard(s3::EnsureTrailingSlash(_path));
     }
     return {};
 }
@@ -375,7 +363,7 @@ std::expected<void, Error> S3Host::RemoveDirectory(std::string_view _path, const
         for( const auto &object : page->objects )
             if( object.key != location->DirectoryPrefix() )
                 return std::unexpected(S3PosixError(ENOTEMPTY));
-        if( !page->common_prefixes.empty() )
+        if( page->is_truncated || !page->common_prefixes.empty() )
             return std::unexpected(S3PosixError(ENOTEMPTY));
 
         if( const auto rc = I->client.DeleteObject(location->bucket, location->DirectoryPrefix(), _cancel_checker);

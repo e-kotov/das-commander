@@ -23,7 +23,10 @@ struct HttpRequest {
     std::string url;
     std::vector<std::pair<std::string, std::string>> headers;
     std::span<const std::byte> body; // non-owning, must outlive Perform()
-    CancelChecker cancel;            // optional; returning true aborts the transfer
+    size_t max_response_size = size_t{16} * 1024 * 1024;
+    bool requires_partial_response = false;
+    bool slow_completion = false;
+    CancelChecker cancel; // optional; returning true aborts the transfer
 };
 
 struct HttpResponse {

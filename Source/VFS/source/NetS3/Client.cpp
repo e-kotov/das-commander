@@ -134,6 +134,8 @@ std::expected<HttpResponse, Error> Client::ExecuteOnce(const Call &_call, const 
     request.headers = signable.headers;
     request.headers.emplace_back("Authorization", authorization);
     request.body = _call.body;
+    request.requires_partial_response = _call.requires_partial_response;
+    request.slow_completion = _call.slow_completion;
     if( _call.cancel != nullptr )
         request.cancel = *_call.cancel;
 
@@ -272,6 +274,7 @@ std::expected<std::string, Error> Client::GetObjectRange(const std::string &_buc
 
     Call call;
     call.method = "GET";
+    call.requires_partial_response = true;
     call.bucket = _bucket;
     call.key = _key;
     call.cancel = &_cancel;
@@ -280,13 +283,9 @@ std::expected<std::string, Error> Client::GetObjectRange(const std::string &_buc
     auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
-
-    std::string body = std::move(response->body);
-    if( response->status == 200 ) {
-        // The server ignored the Range header and sent the whole object.
-        body = _offset < body.size() ? body.substr(_offset, _length) : std::string{};
-    }
-    return body;
+    if( response->status != 206 || response->body.size() != _length )
+        return std::unexpected(Error{Error::POSIX, EIO});
+    return std::move(response->body);
 }
 
 std::expected<void, Error> Client::PutObject(const std::string &_bucket,
@@ -329,11 +328,15 @@ std::string Client::CopySource(const std::string &_bucket, const std::string &_k
 }
 
 // Some S3 operations report failures inside a "200 OK" response body.
-static std::expected<void, Error> CheckEmbeddedError(const HttpResponse &_response)
+static std::expected<std::string, Error> RequireResultETag(const HttpResponse &_response, const char *_result)
 {
     if( const auto err = ParseError(_response.body) )
         return std::unexpected(MakeServiceError(_response.status, err));
-    return {};
+    if( auto etag = ParseResultETag(_response.body, _result) )
+        return std::move(*etag);
+    Error err{Error::POSIX, EIO};
+    err.LocalizedFailureReason("S3 did not confirm the requested operation.");
+    return std::unexpected(err);
 }
 
 std::expected<void, Error> Client::CopyObject(const std::string &_src_bucket,
@@ -351,7 +354,7 @@ std::expected<void, Error> Client::CopyObject(const std::string &_src_bucket,
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
-    return CheckEmbeddedError(*response);
+    return RequireResultETag(*response, "CopyObjectResult").transform([](const std::string &) {});
 }
 
 std::expected<std::string, Error>
@@ -421,13 +424,7 @@ std::expected<std::string, Error> Client::UploadPartCopy(const std::string &_src
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
-    if( const auto embedded = CheckEmbeddedError(*response); !embedded )
-        return std::unexpected(embedded.error());
-    auto etag = ParseCopyResultETag(response->body);
-    if( !etag )
-        return std::unexpected(
-            MakeServiceError(response->status, ServiceError{.code = "MissingETag", .message = {}, .region = {}}));
-    return std::move(*etag);
+    return RequireResultETag(*response, "CopyPartResult");
 }
 
 std::expected<void, Error> Client::CompleteMultipartUpload(const std::string &_bucket,
@@ -440,6 +437,7 @@ std::expected<void, Error> Client::CompleteMultipartUpload(const std::string &_b
     const std::string xml = ComposeCompleteMultipartUpload(_parts);
     Call call;
     call.method = "POST";
+    call.slow_completion = true;
     call.bucket = _bucket;
     call.key = _key;
     call.cancel = &_cancel;
@@ -450,7 +448,7 @@ std::expected<void, Error> Client::CompleteMultipartUpload(const std::string &_b
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
-    return CheckEmbeddedError(*response);
+    return RequireResultETag(*response, "CompleteMultipartUploadResult").transform([](const std::string &) {});
 }
 
 std::expected<void, Error>

@@ -120,6 +120,8 @@ public:
 private:
     struct Call {
         std::string method;
+        bool requires_partial_response = false;
+        bool slow_completion = false;
         std::string bucket;
         std::string key;
         std::vector<std::pair<std::string, std::string>> query;

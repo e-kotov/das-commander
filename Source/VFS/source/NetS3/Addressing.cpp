@@ -77,7 +77,7 @@ RequestTarget Addressing::Make(std::string_view _bucket,
         host = m_Custom->host;
     }
     else {
-        host = "s3." + std::string(_region) + ".amazonaws.com";
+        host = "s3." + std::string(_region) + (_region.starts_with("cn-") ? ".amazonaws.com.cn" : ".amazonaws.com");
     }
 
     const bool path_style = UsePathStyle(_bucket);

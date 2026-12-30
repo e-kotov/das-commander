@@ -252,7 +252,8 @@
   },
   "S3 storage": {
     "tests": [
-      "Source/VFS/tests/NetS3/S3_UT.cpp"
+      "Source/VFS/tests/NetS3/S3_UT.cpp",
+      "Source/Operations/tests/Copying_IT.cpp"
     ],
     "manual": "Use a disposable local S3-compatible endpoint with path-style addressing. Open it through Go → Connect To → S3 Storage, copy a small and a multipart file through the panels, and compare the downloaded bytes. Reopen the saved connection and restore a saved S3 tab. Try a wrong key and a credentials-file profile, and check manual secret keys are kept in Keychain."
   },

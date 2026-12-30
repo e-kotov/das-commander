@@ -10,6 +10,7 @@
 #include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
 #include <VFS/Native.h>
+#include <VFS/NetS3.h>
 #include <VFS/VFSEasyOps.h>
 #include <algorithm>
 #include <atomic>
@@ -118,6 +119,41 @@ static std::string MakeSiblingStagingPath(const std::string &_dst_path)
     if( candidate.size() >= MAXPATHLEN )
         candidate = fmt::format("{}.nc.{:08x}", parent, ::arc4random());
     return candidate;
+}
+
+static std::expected<void, Error> ReplaceS3File(VFSHost &_host,
+                                                const std::string &_source,
+                                                const std::string &_destination,
+                                                std::optional<VFSStat> &_approved_destination)
+{
+    if( !_approved_destination || _source == _destination )
+        return _host.Rename(_source, _destination);
+    const auto current = _host.Stat(_destination, VFSFlags::F_NoFollow | VFSFlags::F_ForceRefresh);
+    if( !current ) {
+        if( current.error() == Error{Error::POSIX, ENOENT} )
+            return _host.Rename(_source, _destination);
+        return std::unexpected(current.error());
+    }
+    if( !S_ISREG(current->mode) || current->size != _approved_destination->size ||
+        current->mtime.tv_sec != _approved_destination->mtime.tv_sec ||
+        current->mtime.tv_nsec != _approved_destination->mtime.tv_nsec )
+        return std::unexpected(Error{Error::POSIX, EBUSY});
+
+    // Only a user-approved replacement can move aside an existing file.
+    const auto backup = MakeSiblingStagingPath(_destination);
+    if( const auto saved = _host.Rename(_destination, backup); !saved )
+        return saved;
+    const auto result = _host.Rename(_source, _destination);
+    if( result ) {
+        std::ignore = _host.Unlink(backup);
+        return {};
+    }
+    if( _host.Rename(backup, _destination) )
+        return result;
+    Error error{Error::POSIX, EIO};
+    error.LocalizedFailureReason("The existing S3 file was preserved at " + backup + ".");
+    _approved_destination.reset();
+    return std::unexpected(error);
 }
 
 } // namespace copying
@@ -1710,9 +1746,11 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
     auto &io = routedio::RoutedIO::Default;
 
     // get information about the source file
+    const bool moving_from_s3 = !m_Options.docopy && dynamic_cast<const vfs::S3Host *>(&_src_vfs) != nullptr;
+    const unsigned long src_stat_flags = moving_from_s3 ? VFSFlags::F_ForceRefresh : 0;
     VFSStat src_stat_buffer;
     while( true ) {
-        const std::expected<VFSStat, Error> exp_stat = _src_vfs.Stat(_src_path, 0);
+        const std::expected<VFSStat, Error> exp_stat = _src_vfs.Stat(_src_path, src_stat_flags);
         if( exp_stat ) {
             src_stat_buffer = *exp_stat;
             break;
@@ -2089,8 +2127,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
     }
 
     if( !m_Options.docopy ) {
-        if( const auto cur_src = _src_vfs.Stat(_src_path, 0);
-            !cur_src || cur_src->size != src_stat_buffer.size ||
+        if( const auto cur_src = _src_vfs.Stat(_src_path, src_stat_flags);
+            !cur_src || cur_src->size != source_bytes_read || cur_src->size != src_stat_buffer.size ||
             cur_src->mtime.tv_sec != src_stat_buffer.mtime.tv_sec ||
             cur_src->mtime.tv_nsec != src_stat_buffer.mtime.tv_nsec ) {
             switch( m_OnSourceFileReadError(Error{Error::POSIX, EBUSY}, _src_path, _src_vfs) ) {
@@ -2250,6 +2288,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
         std::ignore = _dst_host.SetFlags(_dst_path, deferred_immutable_flags, VFSFlags::F_NoFollow);
     }
 
+    if( moving_from_s3 )
+        m_S3MoveSources.insert_or_assign(m_CurrentlyProcessingSourceItemIndex, src_stat_buffer);
     return StepResult::Ok;
 }
 
@@ -2260,9 +2300,11 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
                                                         const RequestNonexistentDst &_new_dst_callback)
 {
     // get information about the source file
+    const bool moving_from_s3 = !m_Options.docopy && dynamic_cast<const vfs::S3Host *>(&_src_vfs) != nullptr;
+    const unsigned long src_stat_flags = moving_from_s3 ? VFSFlags::F_ForceRefresh : 0;
     VFSStat src_stat_buffer;
     while( true ) {
-        const std::expected<VFSStat, Error> exp_stat = _src_vfs.Stat(_src_path, 0);
+        const std::expected<VFSStat, Error> exp_stat = _src_vfs.Stat(_src_path, src_stat_flags);
         if( exp_stat ) {
             src_stat_buffer = *exp_stat;
             break;
@@ -2336,13 +2378,15 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
     // ArchiveHost, ArchiveRawHost, and XAttrHost already stage writes atomically until Close() and
     // discard on destruction without Close(); sibling temp-file staging breaks ArchiveRawHost and
     // exceeds XAttrHost's 127-byte name limit.
+    const bool s3_destination = dynamic_cast<const vfs::S3Host *>(m_DestinationHost.get()) != nullptr;
     const bool host_stages_atomically =
         (dst_tag == "arc_libarchive_raw" || dst_tag == "arc_libarchive" || dst_tag == "xattr");
 
     bool is_staged_vfs_overwrite = false;
+    std::optional<VFSStat> approved_s3_destination;
+    const unsigned long dst_stat_flags = VFSFlags::F_NoFollow | (s3_destination ? VFSFlags::F_ForceRefresh : 0);
     // stat destination without following symlinks
-    if( const std::expected<VFSStat, Error> exp_dst_stat_buffer =
-            m_DestinationHost->Stat(_dst_path, VFSFlags::F_NoFollow) ) {
+    if( const std::expected<VFSStat, Error> exp_dst_stat_buffer = m_DestinationHost->Stat(_dst_path, dst_stat_flags) ) {
         // file already exist. what should we do now?
         const VFSStat &dst_stat_buffer = *exp_dst_stat_buffer;
         if( S_ISDIR(dst_stat_buffer.mode) ) {
@@ -2402,6 +2446,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
                 [[fallthrough]];
             case CopyDestExistsResolution::Overwrite:
                 setup_overwrite();
+                if( s3_destination )
+                    approved_s3_destination = dst_stat_buffer;
                 break;
             case CopyDestExistsResolution::Append:
                 setup_append();
@@ -2419,7 +2465,9 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
         setup_new();
     }
 
-    std::string write_target_path = is_staged_vfs_overwrite ? copying::MakeSiblingStagingPath(_dst_path) : _dst_path;
+    const bool stage_vfs_destination =
+        is_staged_vfs_overwrite || (s3_destination && moving_from_s3 && (dst_open_flags & VFSFlags::OF_NoExist));
+    std::string write_target_path = stage_vfs_destination ? copying::MakeSiblingStagingPath(_dst_path) : _dst_path;
 
     // open file object for destination (or sibling staging file on overwrite)
     VFSFilePtr dst_file;
@@ -2447,7 +2495,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
         const std::expected<void, Error> rc = dst_file->Open(dst_open_flags);
         if( rc )
             break;
-        if( is_staged_vfs_overwrite && rc.error() == Error{Error::POSIX, EEXIST} ) {
+        if( stage_vfs_destination && rc.error() == Error{Error::POSIX, EEXIST} ) {
             write_target_path = copying::MakeSiblingStagingPath(_dst_path);
             if( auto exp_retry_file = m_DestinationHost->CreateFile(write_target_path) ) {
                 dst_file = *exp_retry_file;
@@ -2464,17 +2512,31 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
         }
     }
 
-    // Never call dst_file->Close() on abort/error cleanup: ArcLA and ArcLARaw commit staged writes
-    // inside Close() and discard cleanly in ~File(). Always unlink temp/new targets even if the VFS
-    // closed the handle internally upon a write error.
+    // Dropping the handle discards uncommitted archive or S3 uploads. An exclusive S3 upload
+    // can fail because another writer owns the key, so remove only a confirmed staging upload.
+    bool staged_s3_upload_committed = false;
     auto clean_destination = at_scope_end([&] {
         dst_file.reset();
-        if( do_unlink_on_stop )
+        if( (do_unlink_on_stop && !s3_destination) || staged_s3_upload_committed )
             std::ignore = m_DestinationHost->Unlink(write_target_path);
     });
 
     // tell upload-only vfs'es how much we're going to write
-    std::ignore = dst_file->SetUploadSize(src_stat_buffer.size);
+    if( dst_file->GetWriteParadigm() == VFSFile::WriteParadigm::Upload ) {
+        while( true ) {
+            const auto announced = dst_file->SetUploadSize(src_stat_buffer.size);
+            if( announced )
+                break;
+            switch( m_OnDestinationFileWriteError(announced.error(), _dst_path, *m_DestinationHost) ) {
+                case DestinationFileWriteErrorResolution::Skip:
+                    return StepResult::Skipped;
+                case DestinationFileWriteErrorResolution::Stop:
+                    return StepResult::Stop;
+                case DestinationFileWriteErrorResolution::Retry:
+                    continue;
+            }
+        }
+    }
 
     // find the right position in destination file
     if( dst_file->Pos() != initial_writing_offset ) {
@@ -2597,9 +2659,10 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
         std::swap(read_buffer, write_buffer);
     }
 
+    staged_s3_upload_committed = s3_destination && stage_vfs_destination && destination_bytes_written > 0;
     if( !m_Options.docopy ) {
-        if( const auto cur_src = _src_vfs.Stat(_src_path, 0);
-            !cur_src || cur_src->size != src_stat_buffer.size ||
+        if( const auto cur_src = _src_vfs.Stat(_src_path, src_stat_flags);
+            !cur_src || cur_src->size != source_bytes_read || cur_src->size != src_stat_buffer.size ||
             cur_src->mtime.tv_sec != src_stat_buffer.mtime.tv_sec ||
             cur_src->mtime.tv_nsec != src_stat_buffer.mtime.tv_nsec ) {
             switch( m_OnSourceFileReadError(Error{Error::POSIX, EBUSY}, _src_path, _src_vfs) ) {
@@ -2619,7 +2682,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
     const std::expected<void, Error> close_rc = dst_file->Close();
     dst_file.reset();
     if( !close_rc ) {
-        if( do_unlink_on_stop )
+        if( do_unlink_on_stop && !s3_destination )
             std::ignore = m_DestinationHost->Unlink(write_target_path);
         switch( m_OnDestinationFileWriteError(close_rc.error(), _dst_path, *m_DestinationHost) ) {
             case DestinationFileWriteErrorResolution::Skip:
@@ -2630,10 +2693,13 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
         }
     }
 
-    if( is_staged_vfs_overwrite ) {
+    if( stage_vfs_destination ) {
         while( true ) {
-            auto rename_rc = m_DestinationHost->Rename(write_target_path, _dst_path);
-            if( !rename_rc && m_DestinationHost->Exists(_dst_path) ) {
+            auto rename_rc =
+                s3_destination
+                    ? copying::ReplaceS3File(*m_DestinationHost, write_target_path, _dst_path, approved_s3_destination)
+                    : m_DestinationHost->Rename(write_target_path, _dst_path);
+            if( !rename_rc && !s3_destination && is_staged_vfs_overwrite && m_DestinationHost->Exists(_dst_path) ) {
                 // Non-POSIX VFS (e.g. legacy SFTP without posix-rename, FTP RNTO): swap via backup
                 // so the existing destination can still be restored if the second rename fails.
                 const std::string bak_path = copying::MakeSiblingStagingPath(_dst_path);
@@ -2672,6 +2738,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
                                     src_stat_buffer.atime.tv_sec);
         // NOLINTEND(bugprone-unused-return-value)
     }
+    if( moving_from_s3 )
+        m_S3MoveSources.insert_or_assign(m_CurrentlyProcessingSourceItemIndex, src_stat_buffer);
     return StepResult::Ok;
 }
 
@@ -3554,13 +3622,16 @@ CopyingJob::StepResult CopyingJob::RenameVFSFile(VFSHost &_common_host,
                                                  const std::string &_dst_path,
                                                  const RequestNonexistentDst &_new_dst_callback) const
 {
+    std::optional<VFSStat> replace_s3_file;
+    const bool is_s3 = dynamic_cast<const vfs::S3Host *>(&_common_host) != nullptr;
+    const unsigned long stat_flags = VFSFlags::F_NoFollow | (is_s3 ? VFSFlags::F_ForceRefresh : 0);
     // check if destination file already exist
-    if( const std::expected<VFSStat, Error> dst_stat_buffer = _common_host.Stat(_dst_path, VFSFlags::F_NoFollow) ) {
+    if( const std::expected<VFSStat, Error> dst_stat_buffer = _common_host.Stat(_dst_path, stat_flags) ) {
         // Destination file already exists.
 
         VFSStat src_stat_buffer;
         while( true ) {
-            const std::expected<VFSStat, Error> exp_stat = _common_host.Stat(_src_path, VFSFlags::F_NoFollow);
+            const std::expected<VFSStat, Error> exp_stat = _common_host.Stat(_src_path, stat_flags);
             if( exp_stat ) {
                 src_stat_buffer = *exp_stat;
                 break;
@@ -3586,6 +3657,11 @@ CopyingJob::StepResult CopyingJob::RenameVFSFile(VFSHost &_common_host,
                     return StepResult::Skipped;
                 [[fallthrough]];
             case RenameDestExistsResolution::Overwrite:
+                if( is_s3 ) {
+                    if( !S_ISREG(dst_stat_buffer->mode) )
+                        return StepResult::Skipped;
+                    replace_s3_file = *dst_stat_buffer;
+                }
                 break;
             case RenameDestExistsResolution::KeepBoth:
                 _new_dst_callback();
@@ -3597,7 +3673,9 @@ CopyingJob::StepResult CopyingJob::RenameVFSFile(VFSHost &_common_host,
 
     // do rename itself
     while( true ) {
-        const std::expected<void, Error> rc = _common_host.Rename(_src_path, _dst_path);
+        const std::expected<void, Error> rc =
+            is_s3 ? copying::ReplaceS3File(_common_host, _src_path, _dst_path, replace_s3_file)
+                  : _common_host.Rename(_src_path, _dst_path);
         if( rc )
             break;
         switch( m_OnDestinationFileWriteError(rc.error(), _dst_path, _common_host) ) {
@@ -3629,6 +3707,17 @@ void CopyingJob::ClearSourceItems()
         const auto mode = m_SourceItems.ItemMode(index);
         auto &host = m_SourceItems.ItemHost(index);
         const auto source_path = m_SourceItems.ComposeFullPath(index);
+
+        if( const auto version = m_S3MoveSources.find(static_cast<int>(index)); version != m_S3MoveSources.end() ) {
+            const auto latest = host.Stat(source_path, VFSFlags::F_ForceRefresh);
+            const auto &copied = version->second;
+            if( !latest || !S_ISREG(latest->mode) || latest->size != copied.size ||
+                latest->mtime.tv_sec != copied.mtime.tv_sec || latest->mtime.tv_nsec != copied.mtime.tv_nsec ) {
+                std::ignore = m_OnCantDeleteSourceItem(Error{Error::POSIX, EBUSY}, source_path, host);
+                Stop();
+                return;
+            }
+        }
 
         if( ClearSourceItem(source_path, mode, host) ) {
             if( const auto it = m_PendingMoveEntries.find(static_cast<int>(index)); it != m_PendingMoveEntries.end() ) {

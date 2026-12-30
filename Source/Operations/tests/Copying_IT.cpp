@@ -6,15 +6,19 @@
 #include <VFS/Native.h>
 #include <VFS/XAttr.h>
 #include <VFS/NetFTP.h>
+#include <VFS/NetS3.h>
 #include <VFS/NetSFTP.h>
 #include <VFS/ArcLA.h>
 #include "../../VFS/source/Native/File.h"
 #include <Base/algo.h>
 #include <Base/WriteAtomically.h>
+#include <Base/UUID.h>
 #include <cstddef>
+#include <cstdlib>
 #include <set>
 #include <span>
 #include <fstream>
+#include <iterator>
 #include <compare>
 #include <thread>
 #include <condition_variable>
@@ -138,6 +142,77 @@ TEST_CASE(PREFIX "Verifies a copied file with SHA-256")
 
     struct stat copied_stat;
     REQUIRE(stat((destination_dir.directory / filename).c_str(), &copied_stat) == 0);
+}
+
+TEST_CASE(PREFIX "S3 moves use fresh source metadata and replace approved destinations")
+{
+    const char *const endpoint = std::getenv("NC_S3_IT_ENDPOINT");
+    const char *const access_key = std::getenv("NC_S3_IT_ACCESS_KEY");
+    const char *const secret_key = std::getenv("NC_S3_IT_SECRET_KEY");
+    if( !endpoint || !access_key || !secret_key )
+        SKIP("S3 integration requires a disposable service.");
+
+    s3::HostConfiguration config;
+    config.endpoint = endpoint;
+    config.access_key = access_key;
+    config.secret_key = secret_key;
+    config.path_style = true;
+    const VFSHostPtr host = std::make_shared<S3Host>(config);
+    const auto other_client = std::make_shared<S3Host>(config);
+    const std::string bucket = "/das-copy-it-" + nc::base::UUID::Generate().ToString();
+    const auto src = bucket + "/source";
+    const auto dst = bucket + "/destination";
+    REQUIRE(host->CreateDirectory(bucket, 0755));
+    const auto write = [](VFSHost &_host, const std::string &_path, std::string_view _bytes) {
+        const auto file = _host.CreateFile(_path);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create));
+        REQUIRE((*file)->SetUploadSize(_bytes.size()));
+        REQUIRE((*file)->Write(_bytes.data(), _bytes.size()) == _bytes.size());
+        REQUIRE((*file)->Close());
+    };
+
+    CopyingOptions opts;
+    opts.docopy = false;
+    opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+    SECTION("a cached listing does not truncate an S3-to-local move")
+    {
+        const TempTestDir local;
+        write(*host, src, "old");
+        REQUIRE(host->FetchDirectoryListing(bucket + "/", 0));
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+        const std::string latest = "newly uploaded payload with more bytes";
+        write(*other_client, src, latest);
+
+        Copying op(items, local.directory.native() + "/", TestEnv().vfs_native, opts);
+        RunOperationAndCheckSuccess(op);
+        std::ifstream copied(local.directory / "source");
+        CHECK(std::string(std::istreambuf_iterator<char>(copied), std::istreambuf_iterator<char>{}) == latest);
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+    }
+    SECTION("an approved S3-to-S3 overwrite replaces the destination")
+    {
+        const bool same_host = GENERATE(true, false);
+        const VFSHostPtr destination_host = same_host ? host : other_client;
+        CAPTURE(same_host);
+        write(*host, src, "new contents");
+        write(*host, dst, "old contents");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+
+        Copying op(items, dst, destination_host, opts);
+        RunOperationAndCheckSuccess(op);
+        const auto file = destination_host->CreateFile(dst);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto data = (*file)->ReadFile();
+        REQUIRE(data);
+        CHECK(std::string(data->begin(), data->end()) == "new contents");
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        REQUIRE(host->Unlink(dst));
+    }
+    REQUIRE(host->RemoveDirectory(bucket));
 }
 
 TEST_CASE(PREFIX "Skipping an existing destination for an empty file does not fail SHA-256 verification")

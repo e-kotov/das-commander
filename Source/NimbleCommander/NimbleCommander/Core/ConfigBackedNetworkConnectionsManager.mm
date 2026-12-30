@@ -279,6 +279,7 @@ vfs::s3::HostConfiguration MakeS3HostConfiguration(const NetworkConnectionsManag
                                                    const std::string &_secret_key)
 {
     vfs::s3::HostConfiguration config;
+    config.connection_id = _connection.uuid.ToString();
     config.endpoint = _connection.endpoint;
     config.region = _connection.region;
     config.bucket = _connection.bucket;
@@ -520,16 +521,11 @@ ConfigBackedNetworkConnectionsManager::ConnectionForVFS(const VFSHost &_vfs) con
                 return p->host == webdav->Host() && p->path == webdav->Path() && p->user == webdav->Username();
             return false;
         };
-    else if( auto s3 = dynamic_cast<const vfs::S3Host *>(&_vfs) )
-        pred = [s3](const Connection &i) {
-            if( auto p = i.Cast<S3>() )
-                return p->endpoint == s3->Endpoint() && p->bucket == s3->Bucket() &&
-                       (p->aws_profile.empty()
-                            ? p->access_key
-                            : vfs::s3::LoadAwsProfile(p->aws_profile).value_or(vfs::s3::AwsProfile{}).access_key) ==
-                           s3->AccessKey();
-            return false;
-        };
+    else if( auto s3 = dynamic_cast<const vfs::S3Host *>(&_vfs) ) {
+        const auto id = base::UUID::FromString(s3->ConnectionID());
+        const auto connection = id ? ConnectionByUUID(*id) : std::nullopt;
+        return connection && connection->IsType<S3>() ? connection : std::nullopt;
+    }
 
     if( !pred )
         return std::nullopt;

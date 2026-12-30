@@ -61,6 +61,7 @@ private:
     std::vector<CompletedPart> m_Parts;
     uint64_t m_PartSize = 0;
     bool m_Uploaded = false;
+    bool m_CompletionPending = false;
 };
 
 } // namespace nc::vfs::s3

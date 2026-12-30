@@ -28,8 +28,15 @@ static AwsIniSections ParseAwsIni(std::string_view _ini, bool _config_style)
 
         if( line.empty() || line.front() == '#' || line.front() == ';' )
             continue;
-        if( line.front() == '[' && line.back() == ']' ) {
-            std::string_view name = TrimWhitespace(line.substr(1, line.size() - 2));
+        if( line.front() == '[' ) {
+            in_profile = false;
+            const auto close = line.find(']');
+            if( close == std::string_view::npos )
+                continue;
+            const auto suffix = TrimWhitespace(line.substr(close + 1));
+            if( !suffix.empty() && suffix.front() != '#' && suffix.front() != ';' )
+                continue;
+            std::string_view name = TrimWhitespace(line.substr(1, close - 1));
             in_profile = true;
             if( _config_style ) {
                 if( name.starts_with("profile ") )

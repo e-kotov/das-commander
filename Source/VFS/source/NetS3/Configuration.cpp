@@ -12,7 +12,7 @@ const char *HostConfiguration::Tag()
 
 const char *HostConfiguration::Junction() const
 {
-    return verbose.c_str();
+    return junction.c_str();
 }
 
 const char *HostConfiguration::VerboseJunction() const
@@ -22,9 +22,9 @@ const char *HostConfiguration::VerboseJunction() const
 
 bool HostConfiguration::operator==(const HostConfiguration &_rhs) const
 {
-    return endpoint == _rhs.endpoint && region == _rhs.region && bucket == _rhs.bucket &&
-           access_key == _rhs.access_key && secret_key == _rhs.secret_key && session_token == _rhs.session_token &&
-           path_style == _rhs.path_style;
+    return connection_id == _rhs.connection_id && endpoint == _rhs.endpoint && region == _rhs.region &&
+           bucket == _rhs.bucket && access_key == _rhs.access_key && secret_key == _rhs.secret_key &&
+           session_token == _rhs.session_token && path_style == _rhs.path_style;
 }
 
 void HostConfiguration::ComposeVerbose()
@@ -43,6 +43,9 @@ void HostConfiguration::ComposeVerbose()
     verbose = "s3://" + where;
     if( !bucket.empty() )
         verbose += "/" + bucket;
+    junction = verbose;
+    if( !connection_id.empty() )
+        junction += "#" + connection_id;
 }
 
 } // namespace nc::vfs::s3

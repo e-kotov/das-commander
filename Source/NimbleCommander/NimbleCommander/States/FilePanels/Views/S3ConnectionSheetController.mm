@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Marian Vid. Subject to GNU General Public License version 3.
 #include "S3ConnectionSheetController.h"
+#include <algorithm>
 #include <VFS/NetS3.h>
 #include <Utility/StringExtras.h>
 #include <vector>
@@ -193,8 +194,11 @@ std::string S3TrimmedStdString(NSTextField *_field)
     if( m_Original ) {
         const auto &c = m_Original->Get<NetworkConnectionsManager::S3>();
         m_TitleField.stringValue = S3SafeNSString(c.title);
-        [m_ServicePopup
-            selectItemWithTag:static_cast<NSInteger>(c.endpoint.empty() ? S3Service::AWS : S3Service::Custom)];
+        const bool custom =
+            !c.endpoint.empty() || c.path_style || std::ranges::any_of(m_Profiles, [&c](const auto &_profile) {
+                return _profile.name == c.aws_profile && !_profile.endpoint.empty();
+            });
+        [m_ServicePopup selectItemWithTag:static_cast<NSInteger>(custom ? S3Service::Custom : S3Service::AWS)];
         m_EndpointField.stringValue = S3SafeNSString(c.endpoint);
         m_RegionField.stringValue = S3SafeNSString(c.region);
         m_BucketField.stringValue = S3SafeNSString(c.bucket);

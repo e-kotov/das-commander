@@ -50,7 +50,7 @@ std::expected<void, Error> File::Open(unsigned long _open_flags, const VFSCancel
     if( read == write )
         return std::unexpected(S3FileError(EINVAL)); // exactly one of read / write is supported
 
-    const auto st = m_Host.Stat(Path(), write ? VFSFlags::F_ForceRefresh : 0, _cancel_checker);
+    const auto st = m_Host.Stat(Path(), VFSFlags::F_ForceRefresh, _cancel_checker);
     if( read ) {
         if( !st )
             return std::unexpected(st.error());
@@ -78,6 +78,7 @@ std::expected<void, Error> File::Open(unsigned long _open_flags, const VFSCancel
     m_UploadId.clear();
     m_Parts.clear();
     m_Uploaded = false;
+    m_CompletionPending = false;
     return {};
 }
 
@@ -132,7 +133,7 @@ std::expected<size_t, Error> File::ReadAt(off_t _pos, void *_buf, size_t _size)
 
     const bool in_window = pos >= m_WindowOffset && pos < m_WindowOffset + m_Window.size();
     if( !in_window ) {
-        const uint64_t length = std::min(std::max<uint64_t>(g_S3ReadAheadSize, _size), size - pos);
+        const uint64_t length = std::min(g_S3ReadAheadSize, size - pos);
         auto data = m_Host.Client().GetObjectRange(m_Location.bucket, m_Location.key, pos, length);
         if( !data )
             return std::unexpected(data.error());
@@ -200,8 +201,6 @@ std::expected<void, Error> File::SetUploadSize(size_t _size)
         return std::unexpected(S3FileError(EINVAL));
     m_Size = static_cast<int64_t>(_size);
     m_PartSize = PartSizeFor(_size);
-    if( _size == 0 )
-        return FinishUpload();
     return {};
 }
 
@@ -209,32 +208,41 @@ std::expected<size_t, Error> File::Write(const void *_buf, size_t _size)
 {
     if( !IsOpened() || !(m_OpenFlags & VFSFlags::OF_Write) || m_Size < 0 || m_Uploaded )
         return std::unexpected(S3FileError(EINVAL));
-    if( m_Pos + _size > static_cast<uint64_t>(m_Size) )
-        return std::unexpected(S3FileError(EFBIG)); // more data than announced
+    if( _size > static_cast<uint64_t>(m_Size) - m_Pos )
+        return std::unexpected(S3FileError(EFBIG));
     if( _size == 0 )
         return 0;
 
-    const auto *bytes = static_cast<const std::byte *>(_buf);
-    m_Buffer.insert(m_Buffer.end(), bytes, bytes + _size);
-    m_Pos += _size;
-
-    // Large uploads go out part by part, so memory usage stays bounded by one part.
-    if( static_cast<uint64_t>(m_Size) > g_S3MinPartSize ) {
-        while( m_Buffer.size() >= m_PartSize && m_Pos < static_cast<uint64_t>(m_Size) ) {
-            if( const auto rc = UploadBufferedPart(m_PartSize); !rc ) {
-                AbortPendingUpload();
-                return std::unexpected(rc.error());
-            }
-        }
+    // Accept at most one part boundary per call. Older acknowledged parts stay on the
+    // server when a request fails, and only bytes from this call need to be rolled back.
+    const bool multipart = static_cast<uint64_t>(m_Size) > g_S3MinPartSize;
+    const auto accepted = multipart ? std::min<size_t>(_size, m_PartSize - m_Buffer.size()) : _size;
+    const bool final = m_Pos + accepted == static_cast<uint64_t>(m_Size);
+    if( m_CompletionPending && !final )
+        return std::unexpected(S3FileError(EINVAL));
+    const auto buffered = m_Buffer.size();
+    const auto part_count = m_Parts.size();
+    if( !m_CompletionPending ) {
+        const auto *bytes = static_cast<const std::byte *>(_buf);
+        m_Buffer.insert(m_Buffer.end(), bytes, bytes + accepted);
     }
 
-    if( m_Pos == static_cast<uint64_t>(m_Size) ) {
-        if( const auto rc = FinishUpload(); !rc ) {
-            AbortPendingUpload();
-            return std::unexpected(rc.error());
-        }
+    std::expected<void, Error> result;
+    if( final )
+        result = FinishUpload();
+    else if( multipart && m_Buffer.size() == m_PartSize )
+        result = UploadBufferedPart(m_PartSize);
+    if( !result ) {
+        // If the final part succeeded, retry only completion with the same upload ID and ETags.
+        if( final && m_Parts.size() > part_count )
+            m_CompletionPending = true;
+        if( !m_CompletionPending )
+            m_Buffer.resize(buffered);
+        return std::unexpected(result.error());
     }
-    return _size;
+    m_CompletionPending = false;
+    m_Pos += accepted;
+    return accepted;
 }
 
 std::expected<void, Error> File::UploadBufferedPart(size_t _bytes)

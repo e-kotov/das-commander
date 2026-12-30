@@ -102,6 +102,7 @@ TEST_CASE(PREFIX "Addressing")
     CHECK(t.url == "https://bucket.s3.eu-central-1.amazonaws.com/a%20b/c.txt");
     CHECK(t.host_header == "bucket.s3.eu-central-1.amazonaws.com");
     CHECK(t.canonical_uri == "/a%20b/c.txt");
+    CHECK(aws.Make("bucket", "key", "cn-north-1", {}).host_header == "bucket.s3.cn-north-1.amazonaws.com.cn");
 
     t = aws.Make("dotted.bucket", "k", "us-east-1", {{"prefix", "a/"}, {"list-type", "2"}});
     CHECK(t.url == "https://s3.us-east-1.amazonaws.com/dotted.bucket/k?list-type=2&prefix=a%2F");
@@ -161,10 +162,12 @@ TEST_CASE(PREFIX "AWS shared profiles")
                                          "aws_access_key_id = AKDEF\n"
                                          "aws_secret_access_key = SECDEF\n"
                                          "\n"
-                                         "[work]\n"
+                                         "[work] # second profile\n"
                                          "aws_access_key_id=AKWORK\n"
                                          "aws_secret_access_key=SECWORK\n"
-                                         "aws_session_token=TOKEN\n";
+                                         "aws_session_token=TOKEN\n"
+                                         "[malformed\n"
+                                         "aws_access_key_id= ignored\n";
     const std::string_view config = "[default]\n"
                                     "region = eu-central-1\n"
                                     "[profile work]\n"
@@ -197,6 +200,11 @@ public:
     std::vector<std::string> log; // "METHOD path?query" of every request
     int max_keys_cap = 1000;      // to exercise pagination
     int completed_multipart_uploads = 0;
+    bool ignore_ranges = false;
+    bool fail_next_write = false;
+    bool fail_next_part = false;
+    bool fail_next_completion = false;
+    bool empty_copy_response = false;
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 
     std::expected<HttpResponse, Error> Perform(const HttpRequest &_request) override
@@ -258,7 +266,7 @@ public:
             const std::string range = header("range");
             uint64_t first = 0;
             uint64_t last = 0;
-            if( std::sscanf(range.c_str(), "bytes=%llu-%llu", &first, &last) == 2 )
+            if( !ignore_ranges && std::sscanf(range.c_str(), "bytes=%llu-%llu", &first, &last) == 2 )
                 return Respond(206, it->second.substr(first, last - first + 1));
             return Respond(200, it->second);
         }
@@ -279,17 +287,23 @@ public:
         if( header("if-none-match") == "*" && objects.contains(key) )
             return Respond(412, "<Error><Code>PreconditionFailed</Code></Error>");
         if( _request.method == "POST" && params.contains("uploadId") ) {
+            if( std::exchange(fail_next_completion, false) )
+                return Respond(200, "<Error><Code>ServiceUnavailable</Code></Error>");
             auto &parts = m_Uploads[params.at("uploadId")];
             std::string assembled;
             for( const auto &p : parts )
                 assembled += p.second;
             objects[key] = assembled;
             completed_multipart_uploads++;
-            return Respond(200, "<CompleteMultipartUploadResult/>");
+            return Respond(200, "<CompleteMultipartUploadResult><ETag>e</ETag></CompleteMultipartUploadResult>");
         }
         if( _request.method == "PUT" ) {
+            if( std::exchange(fail_next_write, false) )
+                return Respond(503, "");
             std::string data = body;
             if( const auto source = header("x-amz-copy-source"); !source.empty() ) {
+                if( empty_copy_response )
+                    return Respond(200, "");
                 const auto [src_bucket, src_key] = SplitPath(source);
                 const auto &src = buckets[src_bucket];
                 const auto it = src.find(src_key);
@@ -304,6 +318,8 @@ public:
                 }
             }
             if( params.contains("uploadId") ) {
+                if( std::exchange(fail_next_part, false) )
+                    return Respond(503, "");
                 m_Uploads[params.at("uploadId")][std::stoi(params.at("partNumber"))] = data;
                 auto r = Respond(
                     200,
@@ -476,12 +492,13 @@ struct FakeEnv {
         });
     }
 
-    std::shared_ptr<S3Host> MakeHost(std::string _bucket = "")
+    std::shared_ptr<S3Host> MakeHost(std::string _bucket = "", std::string _connection_id = "")
     {
         HostConfiguration config;
         config.endpoint = "http://fake";
         config.path_style = true;
         config.bucket = std::move(_bucket);
+        config.connection_id = std::move(_connection_id);
         config.access_key = g_ExampleCredentials.access_key;
         config.secret_key = g_ExampleCredentials.secret_key;
         return std::make_shared<S3Host>(config, pool);
@@ -552,6 +569,18 @@ TEST_CASE(PREFIX "Host: bucket listing and directory view")
     CHECK(st->size == 3);
     CHECK(host->Stat("/photos/dir/sub", 0, {})->mode_bits.dir);
     CHECK(host->Stat("/photos/nope", 0, {}).error() == Error{Error::POSIX, ENOENT});
+}
+
+TEST_CASE(PREFIX "Saved account identity distinguishes otherwise identical locations")
+{
+    FakeEnv env;
+    env.server->buckets["b"] = {};
+    const auto first = env.MakeHost("b", "first-saved-id");
+    const auto second = env.MakeHost("b", "second-saved-id");
+    REQUIRE(first->ConnectionID() == "first-saved-id");
+    CHECK(first->FullHashForPath("/") != second->FullHashForPath("/"));
+    CHECK(!first->JunctionPath().contains(g_ExampleCredentials.access_key));
+    CHECK(!std::string_view{first->Configuration().VerboseJunction()}.contains("first-saved-id"));
 }
 
 TEST_CASE(PREFIX "Host: pagination is followed")
@@ -642,6 +671,63 @@ TEST_CASE(PREFIX "Host: write, read, mkdir, rename, delete")
         auto listing = host->FetchDirectoryListing("/spaced name+plus (1)", VFSFlags::F_ForceRefresh, {});
         REQUIRE(listing);
         CHECK(Names(**listing) == std::vector<std::string>{"..", "ü.txt"});
+    }
+    SECTION("a transient PUT failure permits retrying the same bytes")
+    {
+        auto file = host->CreateFile("/retry.txt", {});
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create, {}));
+        REQUIRE((*file)->SetUploadSize(3));
+        env.server->fail_next_write = true;
+        REQUIRE_FALSE((*file)->Write("abc", 3));
+        REQUIRE((*file)->Write("abc", 3) == 3);
+        REQUIRE((*file)->Close());
+        CHECK(ReadAll(host, "/retry.txt") == "abc");
+    }
+    SECTION("a multipart retry retains acknowledged parts")
+    {
+        const std::string part(size_t{16} * 1024 * 1024, 'a');
+        auto file = host->CreateFile("/retry.bin", {});
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create, {}));
+        REQUIRE((*file)->SetUploadSize(part.size() + 1));
+        REQUIRE((*file)->Write(part.data(), part.size()) == part.size());
+        env.server->fail_next_part = true;
+        REQUIRE_FALSE((*file)->Write("b", 1));
+        env.server->fail_next_completion = true;
+        REQUIRE_FALSE((*file)->Write("b", 1));
+        REQUIRE((*file)->Write("b", 1) == 1);
+        REQUIRE((*file)->Close());
+        CHECK(ReadAll(host, "/retry.bin") == part + "b");
+    }
+    SECTION("rename never deletes a source after an unconfirmed copy")
+    {
+        WriteAll(host, "/source.txt", "keep");
+        env.server->empty_copy_response = true;
+        REQUIRE_FALSE(host->Rename("/source.txt", "/target.txt", {}));
+        CHECK(ReadAll(host, "/source.txt") == "keep");
+        CHECK_FALSE(env.server->buckets["b"].contains("target.txt"));
+    }
+    SECTION("unsupported ranges do not return data from an entire object")
+    {
+        WriteAll(host, "/file.txt", "data");
+        auto file = host->CreateFile("/file.txt", {});
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read, {}));
+        env.server->ignore_ranges = true;
+        char data = 0;
+        CHECK_FALSE((*file)->ReadAt(1, &data, 1));
+    }
+    SECTION("fresh metadata and directory mutations preserve existing keys")
+    {
+        env.server->buckets["b"]["d"] = "object";
+        env.server->buckets["b"]["d/"] = "";
+        env.server->buckets["b"]["d/child"] = "child";
+        REQUIRE(host->Stat("/d", VFSFlags::F_ForceRefresh, {})->mode_bits.dir);
+        env.server->max_keys_cap = 1;
+        CHECK(host->RemoveDirectory("/d", {}) == std::unexpected(Error{Error::POSIX, ENOTEMPTY}));
+        REQUIRE(host->CreateDirectory("/d", 0755, {}));
+        CHECK(Names(**host->FetchDirectoryListing("/d", 0, {})) == std::vector<std::string>{"..", "child"});
     }
     SECTION("exclusive upload does not replace a late object")
     {

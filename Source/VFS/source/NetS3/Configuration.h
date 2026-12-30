@@ -9,14 +9,16 @@ namespace nc::vfs::s3 {
 class HostConfiguration
 {
 public:
-    std::string endpoint; // empty means AWS; otherwise "https://host[:port]" of an S3-compatible service
-    std::string region;   // e.g. "eu-central-1"; empty is treated as "us-east-1"
-    std::string bucket;   // optional; when set, the host is rooted at this bucket
+    std::string endpoint;      // empty means AWS; otherwise "https://host[:port]" of an S3-compatible service
+    std::string region;        // e.g. "eu-central-1"; empty is treated as "us-east-1"
+    std::string bucket;        // optional; when set, the host is rooted at this bucket
+    std::string connection_id; // saved connection UUID, independent of credentials and profile changes
     std::string access_key;
     std::string secret_key;
     std::string session_token; // optional, for temporary credentials
     bool path_style = false;
 
+    std::string junction;
     std::string verbose; // cached human-readable address, e.g. "s3://minio.lan:9000/photos"
 
     static const char *Tag();

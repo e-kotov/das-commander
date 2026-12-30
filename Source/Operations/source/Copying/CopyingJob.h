@@ -260,6 +260,7 @@ private:
     mutable std::mutex m_ResultMutex;
     std::vector<CompletedEntry> m_CompletedEntries;
     std::unordered_map<int, CompletedEntry> m_PendingMoveEntries;
+    std::unordered_map<int, VFSStat> m_S3MoveSources;
     std::vector<CompletedEntry> m_PendingDirCopies;
 };
 

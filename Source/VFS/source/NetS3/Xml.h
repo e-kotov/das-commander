@@ -45,7 +45,7 @@ std::optional<ServiceError> ParseError(std::string_view _xml);
 std::optional<std::string> ParseInitiateMultipartUpload(std::string_view _xml); // returns UploadId
 
 // CopyObject and UploadPartCopy may answer 200 OK and still carry an <Error> body - callers check ParseError first.
-std::optional<std::string> ParseCopyResultETag(std::string_view _xml);
+std::optional<std::string> ParseResultETag(std::string_view _xml, const char *_root);
 
 struct CompletedPart {
     int number = 0;
