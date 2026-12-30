@@ -158,12 +158,26 @@ VFSListingPtr ProduceListing(const std::string &_directory,
 
 @end
 
-@interface DragReceiverTestItem : NSObject
-@property(nonatomic, strong) id item;
+@interface DragReceiverTestItem : NSDraggingItem
+- (instancetype)initWithRepresentation:(id)_representation;
 @end
 
-@implementation DragReceiverTestItem
-@synthesize item;
+@implementation DragReceiverTestItem {
+    id m_Representation;
+}
+
+- (instancetype)initWithRepresentation:(id)_representation
+{
+    self = [super initWithPasteboardWriter:@"Drag receiver fixture"];
+    if( self )
+        m_Representation = _representation;
+    return self;
+}
+
+- (id)item
+{
+    return m_Representation;
+}
 @end
 
 @interface DragReceiverTestDraggingInfo : NSObject
@@ -201,9 +215,9 @@ VFSListingPtr ProduceListing(const std::string &_directory,
             }];
             if( match == NSNotFound )
                 continue;
-            DragReceiverTestItem *const proxy = [DragReceiverTestItem new];
-            proxy.item = representations[match];
-            _block((NSDraggingItem *)(id)proxy, index, &stop);
+            DragReceiverTestItem *const proxy =
+                [[DragReceiverTestItem alloc] initWithRepresentation:representations[match]];
+            _block(proxy, index, &stop);
             break;
         }
         if( stop )
