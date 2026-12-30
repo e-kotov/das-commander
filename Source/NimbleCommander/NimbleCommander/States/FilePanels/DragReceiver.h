@@ -42,14 +42,14 @@ private:
                                                                   const vfs::VFSPath &_dest) const;
     [[nodiscard]] std::pair<NSDragOperation, int> ScanURLsSource(NSArray<NSURL *> *_urls,
                                                                  const vfs::VFSPath &_dest) const;
-    [[nodiscard]] std::pair<NSDragOperation, int> ScanURLsPromiseSource(const vfs::VFSPath &_dest) const;
+    [[nodiscard]] bool IsWritableDestination(const vfs::VFSPath &_dest) const;
     [[nodiscard]] NSDragOperation BuildOperationForLocal(FilesDraggingSource *_source,
                                                          const vfs::VFSPath &_destination) const;
     [[nodiscard]] NSDragOperation BuildOperationForURLs(NSArray<NSURL *> *_source,
                                                         const vfs::VFSPath &_destination) const;
     bool PerformWithLocalSource(FilesDraggingSource *_source, const vfs::VFSPath &_dest);
-    bool PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::VFSPath &_dest);
-    bool PerformWithURLsPromiseSource(const vfs::VFSPath &_dest);
+    bool PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::VFSPath &_dest, NSDragOperation _operation);
+    bool PerformWithURLsPromiseSource(NSArray<NSFilePromiseReceiver *> *_receivers, const vfs::VFSPath &_dest);
 
     PanelController *m_Target;
     id<NSDraggingInfo> m_Dragging;

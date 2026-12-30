@@ -33,7 +33,8 @@ static bool DraggingIntoFoldersAllowed() noexcept;
 static void PrintDragOperations(NSDragOperation _op);
 static std::vector<VFSListingItem> ExtractListingItems(FilesDraggingSource *_source);
 static NSArray<NSURL *> *ExtractURLs(NSPasteboard *_source);
-static int CountItemsWithPromiseTypes(id<NSDraggingInfo> _sender);
+static NSArray<NSFilePromiseReceiver *> *ExtractPromises(id<NSDraggingInfo> _dragging);
+static NSArray<NSString *> *PromiseUTIs();
 static NSString *URLs_Promise_UTI();
 static NSString *URLs_UTI();
 static std::expected<std::vector<VFSListingItem>, Error>
@@ -93,13 +94,24 @@ std::pair<NSDragOperation, int> DragReceiver::ValidateOperation() const
     else
         panel::Log::Trace("DragReceiver::Validate() - dragging over an empty destination");
 
-    if( destination && destination.Host()->IsWritable() ) {
-        if( const auto source = objc_cast<FilesDraggingSource>(m_Dragging.draggingSource) )
+    if( IsWritableDestination(destination) ) {
+        if( const auto source = objc_cast<FilesDraggingSource>(m_Dragging.draggingSource) ) {
             std::tie(operation, valid_items) = ScanLocalSource(source, destination);
-        else if( [m_Dragging.draggingPasteboard.types containsObject:URLs_UTI()] )
-            std::tie(operation, valid_items) = ScanURLsSource(ExtractURLs(m_Dragging.draggingPasteboard), destination);
-        else if( [m_Dragging.draggingPasteboard.types containsObject:URLs_Promise_UTI()] )
-            std::tie(operation, valid_items) = ScanURLsPromiseSource(destination);
+        }
+        else {
+            const auto [url_operation, url_count] =
+                ScanURLsSource(ExtractURLs(m_Dragging.draggingPasteboard), destination);
+            const int promise_count =
+                destination.Host()->IsNativeFS() ? static_cast<int>(ExtractPromises(m_Dragging).count) : 0;
+            if( url_operation != NSDragOperationNone ) {
+                operation = promise_count == 0 ? url_operation : NSDragOperationCopy;
+                valid_items = url_count;
+            }
+            if( promise_count > 0 ) {
+                operation = NSDragOperationCopy;
+                valid_items += promise_count;
+            }
+        }
     }
 
     if( valid_items == 0 ) {
@@ -129,17 +141,32 @@ bool DragReceiver::Receive()
         return false;
 
     const auto destination = ComposeDestination();
-    if( !destination || !destination.Host()->IsWritable() )
+    if( !IsWritableDestination(destination) )
         return false;
 
     if( const auto source = objc_cast<FilesDraggingSource>(m_Dragging.draggingSource) )
         return PerformWithLocalSource(source, destination);
-    else if( [m_Dragging.draggingPasteboard.types containsObject:URLs_UTI()] )
-        return PerformWithURLsSource(ExtractURLs(m_Dragging.draggingPasteboard), destination);
-    else if( [m_Dragging.draggingPasteboard.types containsObject:URLs_Promise_UTI()] )
-        return PerformWithURLsPromiseSource(destination);
 
-    return false;
+    NSArray<NSURL *> *const urls = ExtractURLs(m_Dragging.draggingPasteboard);
+    NSArray<NSFilePromiseReceiver *> *const promises =
+        destination.Host()->IsNativeFS() ? ExtractPromises(m_Dragging) : nil;
+    const auto [url_operation, url_count] = ScanURLsSource(urls, destination);
+    bool accepted = false;
+    if( url_count > 0 && url_operation != NSDragOperationNone )
+        accepted = PerformWithURLsSource(urls, destination, operation);
+    if( promises.count > 0 )
+        accepted = PerformWithURLsPromiseSource(promises, destination) || accepted;
+    return accepted;
+}
+
+bool DragReceiver::IsWritableDestination(const vfs::VFSPath &_dest) const
+{
+    if( !_dest || !_dest.Host()->IsWritable() )
+        return false;
+    if( !_dest.Host()->IsNativeFS() )
+        return true;
+    const auto volume = m_NativeFSManager.VolumeFromPath(_dest.Path());
+    return !volume || !volume->mount_flags.read_only;
 }
 
 std::pair<NSDragOperation, int> DragReceiver::ScanLocalSource(FilesDraggingSource *_source,
@@ -176,22 +203,11 @@ std::pair<NSDragOperation, int> DragReceiver::ScanURLsSource(NSArray<NSURL *> *_
 
     if( operation != NSDragOperationNone && _destination.Host()->IsNativeFS() ) {
         for( NSURL *url in _urls )
-            if( _destination.Path() == url.fileSystemRepresentation + "/"s ) {
+            if( const char *const path = url.fileSystemRepresentation; path && _destination.Path() == path + "/"s ) {
                 operation = NSDragOperationNone;
                 break;
             }
     }
-
-    return {operation, valid_items};
-}
-
-std::pair<NSDragOperation, int> DragReceiver::ScanURLsPromiseSource(const vfs::VFSPath &_dest) const
-{
-    if( !_dest.Host()->IsNativeFS() )
-        return {NSDragOperationNone, 0};
-
-    const auto valid_items = CountItemsWithPromiseTypes(m_Dragging);
-    const NSDragOperation operation = NSDragOperationCopy;
 
     return {operation, valid_items};
 }
@@ -270,28 +286,39 @@ NSDragOperation DragReceiver::BuildOperationForURLs(NSArray<NSURL *> *_source, c
     if( _source.count == 0 || !_destination )
         return NSDragOperationNone;
 
-    // Do not compare the mask for exact equality: external drag sources (notably Parallels
-    // Desktop) commonly advertise several operations at once, such as Copy|Link. Generic means
-    // that the source allows the destination to decide, so keep the same-volume move behaviour
-    // for such sources; Copy-only or Copy|Link sources still get a copy.
+    const auto source_volume = [this](NSURL *_url) {
+        const char *const path = _url.fileSystemRepresentation;
+        return path ? m_NativeFSManager.VolumeFromPath(path) : nc::utility::NativeFSManager::Info{};
+    };
     if( m_DraggingOperationsMask & NSDragOperationGeneric ) {
-        if( _destination.Host()->IsNativeFS() ) {
-            const auto v1 = m_NativeFSManager.VolumeFromPath(_destination.Path());
-            const auto v2 = m_NativeFSManager.VolumeFromPath(_source.firstObject.fileSystemRepresentation);
-            const auto same_native_fs = (v1 != nullptr && v1 == v2);
-            return same_native_fs ? NSDragOperationMove : NSDragOperationCopy;
+        if( !_destination.Host()->IsNativeFS() )
+            return NSDragOperationCopy;
+        const auto dest_volume = m_NativeFSManager.VolumeFromPath(_destination.Path());
+        if( !dest_volume )
+            return NSDragOperationCopy;
+        for( NSURL *url in _source ) {
+            const auto volume = source_volume(url);
+            if( volume != dest_volume || volume->mount_flags.read_only )
+                return NSDragOperationCopy;
         }
-        return NSDragOperationCopy;
+        return NSDragOperationMove;
     }
 
+    // Some drag sources (including Parallels Desktop) advertise Copy|Link.
     if( m_DraggingOperationsMask & NSDragOperationCopy )
         return NSDragOperationCopy;
 
     if( _destination.Host()->IsNativeFS() && (m_DraggingOperationsMask & NSDragOperationLink) )
         return NSDragOperationLink;
 
-    if( m_DraggingOperationsMask & NSDragOperationMove )
+    if( m_DraggingOperationsMask & NSDragOperationMove ) {
+        for( NSURL *url in _source ) {
+            const auto volume = source_volume(url);
+            if( volume && volume->mount_flags.read_only )
+                return NSDragOperationCopy;
+        }
         return NSDragOperationMove;
+    }
 
     return NSDragOperationNone;
 }
@@ -331,7 +358,9 @@ bool DragReceiver::PerformWithLocalSource(FilesDraggingSource *_source, const vf
     return false;
 }
 
-bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::VFSPath &_destination)
+bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source,
+                                         const vfs::VFSPath &_destination,
+                                         NSDragOperation operation)
 {
     if( !_source || _source.count == 0 )
         return false;
@@ -339,8 +368,6 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
     // start accessing the security scoped resources identified by the urls if any there are any.
     // this guard must be kept alive until operations finish, hence it's attached to observers.
     const auto urls_access_guard = std::make_shared<utility::URLSecurityScopedResourceGuard>(_source);
-
-    const auto operation = BuildOperationForURLs(_source, _destination);
 
     // currently fetching listings synchronously in main thread, which is BAAAD
     NSMutableArray<NSURL *> *const accepted_urls = [[NSMutableArray alloc] initWithCapacity:_source.count];
@@ -403,7 +430,7 @@ bool DragReceiver::PerformWithURLsSource(NSArray<NSURL *> *_source, const vfs::V
     return false;
 }
 
-bool DragReceiver::PerformWithURLsPromiseSource(const vfs::VFSPath &_dest)
+bool DragReceiver::PerformWithURLsPromiseSource(NSArray<NSFilePromiseReceiver *> *receivers, const vfs::VFSPath &_dest)
 {
     if( !_dest.Host()->IsNativeFS() )
         return false;
@@ -411,11 +438,6 @@ bool DragReceiver::PerformWithURLsPromiseSource(const vfs::VFSPath &_dest)
     NSURL *const drop_url = [NSURL fileURLWithFileSystemRepresentation:_dest.Path().c_str()
                                                            isDirectory:true
                                                          relativeToURL:nil];
-
-    NSArray<NSFilePromiseReceiver *> *const receivers =
-        [m_Dragging.draggingPasteboard readObjectsForClasses:@[NSFilePromiseReceiver.class] options:@{}];
-    if( receivers.count == 0 )
-        return false;
 
     {
         static NSOperationQueue *const receive_queue = [] {
@@ -453,7 +475,7 @@ NSArray<NSString *> *DragReceiver::AcceptedUTIs()
             FilesDraggingSource.fileURLsDragUTI,
             FilesDraggingSource.privateDragUTI
         ] mutableCopy];
-        for( NSString *const type in NSFilePromiseReceiver.readableDraggedTypes )
+        for( NSString *const type in PromiseUTIs() )
             if( ![types containsObject:type] )
                 [types addObject:type];
         return types;
@@ -527,7 +549,13 @@ static NSArray<NSURL *> *ExtractURLs(NSPasteboard *_source)
 {
     static const auto read_opts = @{NSPasteboardURLReadingFileURLsOnlyKey: @YES};
     static const auto classes = @[NSURL.class];
-    return [_source readObjectsForClasses:classes options:read_opts];
+    NSMutableArray<NSURL *> *const urls = [NSMutableArray new];
+    for( NSURL *url in [_source readObjectsForClasses:classes options:read_opts] ) {
+        if( url.isFileURL && url.path.isAbsolutePath &&
+            (url.host.length == 0 || [url.host caseInsensitiveCompare:@"localhost"] == NSOrderedSame) )
+            [urls addObject:url];
+    }
+    return urls;
 }
 
 static NSString *URLs_Promise_UTI()
@@ -592,24 +620,37 @@ static void AddPanelRefreshIfNecessary(PanelController *_target, PanelController
     AddPanelRefreshIfNecessary(_source, _operation);
 }
 
-static int CountItemsWithPromiseTypes(id<NSDraggingInfo> _sender)
+static NSArray<NSString *> *PromiseUTIs()
 {
-    static NSArray<NSString *> *const promise_types = NSFilePromiseReceiver.readableDraggedTypes;
-    static const auto classes = @[NSPasteboardItem.class];
-    static const auto options = @{};
-    __block int amount = 0;
-    const auto block = ^(NSDraggingItem *draggingItem, NSInteger, BOOL *) {
-      if( const auto item = objc_cast<NSPasteboardItem>(draggingItem.item) ) {
-          for( NSString *const type in promise_types ) {
-              if( [item.types containsObject:type] ) {
-                  amount++;
-                  break;
-              }
-          }
-      }
-    };
-    [_sender enumerateDraggingItemsWithOptions:0 forView:nil classes:classes searchOptions:options usingBlock:block];
-    return amount;
+    static NSArray<NSString *> *const types = [] {
+        NSMutableArray<NSString *> *result = [NSFilePromiseReceiver.readableDraggedTypes mutableCopy];
+        if( ![result containsObject:URLs_Promise_UTI()] )
+            [result addObject:URLs_Promise_UTI()];
+        return result;
+    }();
+    return types;
+}
+
+static NSArray<NSFilePromiseReceiver *> *ExtractPromises(id<NSDraggingInfo> _dragging)
+{
+    NSPasteboard *const pasteboard = _dragging.draggingPasteboard;
+    if( ![pasteboard.types firstObjectCommonWithArray:PromiseUTIs()] )
+        return nil;
+
+    // Ask AppKit for a single representation per item. File URLs take priority when
+    // a source offers the same item both as a file URL and as a promise.
+    NSMutableArray<NSFilePromiseReceiver *> *const promises = [NSMutableArray new];
+    [_dragging enumerateDraggingItemsWithOptions:0
+        forView:nil
+        classes:@[NSURL.class, NSFilePromiseReceiver.class]
+        searchOptions:@{
+            NSPasteboardURLReadingFileURLsOnlyKey: @YES
+        }
+        usingBlock:^(NSDraggingItem *item, NSInteger, BOOL *) {
+          if( auto *const promise = objc_cast<NSFilePromiseReceiver>(item.item) )
+              [promises addObject:promise];
+        }];
+    return promises;
 }
 
 } // namespace nc::panel

@@ -446,6 +446,28 @@ TEST_CASE("DragReceiver subfolder shield mode")
         CHECK(make_receiver(dst_panel, info, dotdot_idx, true, true).Validate() == NSDragOperationNone);
         CHECK(make_receiver(dst_panel, info, -1, true, true).Validate() != NSDragOperationNone);
     }
+    SECTION("Copy and Link from external apps prefers Copy")
+    {
+        NSURL *const url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:(src_dir / "file.txt").c_str()]];
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationCopy | NSDragOperationLink;
+        info.draggingPasteboard =
+            AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[FilesDraggingSource.fileURLsDragUTI]
+                                                                      urls:@[url]]);
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationCopy);
+        CHECK(info.numberOfValidItemsForDrop == 1);
+    }
+
+    SECTION("File URLs with a remote authority are not local drops")
+    {
+        NSURL *const url = [NSURL URLWithString:@"file://example.invalid/tmp/file.txt"];
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationCopy;
+        info.draggingPasteboard =
+            AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[FilesDraggingSource.fileURLsDragUTI]
+                                                                      urls:@[url]]);
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationNone);
+    }
 }
 
 TEST_CASE("Large selection (20k) drag source, OpenWith dedup, and JoinItemStrings")

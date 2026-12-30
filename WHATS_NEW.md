@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Accept mixed file and file-promise drops, copy from read-only source volumes, and reject drops into read-only volumes.
 - Rename and reorder saved workspaces from the navigation sidebar.
 
 ## Version 2.10.0
