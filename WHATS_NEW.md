@@ -1,5 +1,9 @@
 # What's New in Das Commander
 
+## Unreleased
+
+- Rename and reorder saved workspaces from the navigation sidebar.
+
 ## Version 2.10.0
 
 - **Hex Viewer rendering.** Batch byte glyphs for supported monospace fonts and prefetch native file windows in either scroll direction.

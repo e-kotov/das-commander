@@ -274,10 +274,104 @@ std::array<Section, 3> SectionOrder()
     else {
         add(m_Rows[index].workspace_id.empty() ? @"Go to Location" : @"Open Workspace in New Window",
             @selector(openClicked:));
-        if( !m_Rows[index].workspace_id.empty() )
-            add(@"Delete Saved Workspace…", @selector(deleteWorkspace:)).representedObject =
-                [NSString stringWithUTF8StdString:m_Rows[index].workspace_id];
+        const auto &id = m_Rows[index].workspace_id;
+        if( !id.empty() ) {
+            NSString *const workspace_id = [NSString stringWithUTF8StdString:id];
+            add(@"Rename Saved Workspace…", @selector(renameWorkspace:)).representedObject = workspace_id;
+            add(@"Delete Saved Workspace…", @selector(deleteWorkspace:)).representedObject = workspace_id;
+            const auto first = std::ranges::find_if(m_Rows, [](const Row &_row) { return !_row.workspace_id.empty(); });
+            const auto last = std::find_if(
+                m_Rows.rbegin(), m_Rows.rend(), [](const Row &_row) { return !_row.workspace_id.empty(); });
+            if( first != m_Rows.begin() + index ) {
+                NSMenuItem *const up = add(@"Move Workspace Up", @selector(moveWorkspace:));
+                up.representedObject = workspace_id;
+                up.tag = -1;
+            }
+            if( last.base() != m_Rows.begin() + index + 1 ) {
+                NSMenuItem *const down = add(@"Move Workspace Down", @selector(moveWorkspace:));
+                down.representedObject = workspace_id;
+                down.tag = 1;
+            }
+        }
     }
+}
+
+- (void)moveWorkspace:(NSMenuItem *)_sender
+{
+    NSString *const represented_id = _sender.representedObject;
+    if( represented_id.UTF8String == nullptr )
+        return;
+    Value saved = Workspaces();
+    const auto id = std::string_view{represented_id.UTF8String};
+    const auto entry = std::ranges::find_if(
+        saved.Begin(), saved.End(), [id](const Value &_value) { return WorkspaceField(_value, "id") == id; });
+    if( entry == saved.End() )
+        return;
+    const auto step = _sender.tag < 0 ? -1 : 1;
+    for( auto offset = entry - saved.Begin() + step; offset >= 0 && offset < saved.End() - saved.Begin();
+         offset += step ) {
+        auto &other = *(saved.Begin() + offset);
+        if( WorkspaceField(other, "id").empty() || WorkspaceField(other, "name").empty() ||
+            !other.HasMember("window") || !other["window"].IsObject() )
+            continue;
+        entry->Swap(other);
+        StateConfig().Set(g_SavedWorkspaces, saved);
+        return;
+    }
+}
+
+- (void)renameWorkspace:(NSMenuItem *)_sender
+{
+    NSString *const represented_id = _sender.representedObject;
+    if( represented_id.UTF8String == nullptr || self.window == nil )
+        return;
+    const std::string id{represented_id.UTF8String};
+    const Value saved = Workspaces();
+    const auto entry = std::ranges::find_if(
+        saved.Begin(), saved.End(), [&id](const Value &_value) { return WorkspaceField(_value, "id") == id; });
+    if( entry == saved.End() )
+        return;
+
+    NSAlert *const prompt = [NSAlert new];
+    prompt.messageText = @"Rename Saved Workspace";
+    NSTextField *const name = [[NSTextField alloc] initWithFrame:NSMakeRect(0., 0., 220., 24.)];
+    name.stringValue = [NSString stringWithUTF8StdString:std::string{WorkspaceField(*entry, "name")}] ?: @"";
+    prompt.accessoryView = name;
+    [prompt addButtonWithTitle:@"Rename"];
+    [prompt addButtonWithTitle:@"Cancel"];
+    [prompt.window setInitialFirstResponder:name];
+    __weak NCNavigationSidebar *const weak_self = self;
+    [prompt beginSheetModalForWindow:self.window
+                   completionHandler:^(NSModalResponse result) {
+                     if( result != NSAlertFirstButtonReturn )
+                         return;
+                     NSString *const title = [name.stringValue
+                         stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                     [weak_self renameWorkspaceWithID:id title:title];
+                   }];
+}
+
+- (void)renameWorkspaceWithID:(const std::string &)_id title:(NSString *)_title
+{
+    Value saved = Workspaces();
+    const auto entry = std::ranges::find_if(
+        saved.Begin(), saved.End(), [&_id](const Value &_value) { return WorkspaceField(_value, "id") == _id; });
+    if( entry == saved.End() )
+        return;
+    const char *const name = _title.UTF8String;
+    if( name == nullptr || _title.length == 0 ||
+        std::ranges::any_of(saved.Begin(), saved.End(), [name, &_id](const Value &_value) {
+            return WorkspaceField(_value, "id") != _id && WorkspaceField(_value, "name") == name;
+        }) ) {
+        NSAlert *const alert = [NSAlert new];
+        alert.messageText = @"Could Not Rename Workspace";
+        alert.informativeText = @"Choose a unique, nonempty workspace name.";
+        if( self.window )
+            [alert beginSheetModalForWindow:self.window completionHandler:nil];
+        return;
+    }
+    (*entry)["name"] = MakeStandaloneString(name);
+    StateConfig().Set(g_SavedWorkspaces, saved);
 }
 
 - (void)moveSection:(NSMenuItem *)_sender
