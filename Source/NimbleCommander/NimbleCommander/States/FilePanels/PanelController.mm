@@ -2378,13 +2378,20 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
         return {};
     }
 
-    if( m_LocationLocked && _request->InitiatedByUser && (m_FlatView || self.isUniform) && self.data.IsLoaded() &&
-        !_request->RequestedDirectory.empty() && _request->RequestedDirectory.front() == '/' && _request->VFS &&
-        ((m_FlatView ? m_FlatViewHost : self.vfs) != _request->VFS ||
-         ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) !=
-             ComparableTabDirectory(_request->RequestedDirectory)) ) {
-        if( PanelController *const tab = [self.state openUnlockedTabFromController:self] )
-            return [tab GoToDirWithContext:std::move(_request)];
+    if( m_LocationLocked && _request->InitiatedByUser && !_request->RequestedDirectory.empty() &&
+        _request->RequestedDirectory.front() == '/' && _request->VFS ) {
+        const bool same_location = m_Data.IsLoaded() && (m_FlatView || self.isUniform) &&
+                                   (m_FlatView ? m_FlatViewHost : self.vfs) == _request->VFS &&
+                                   ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) ==
+                                       ComparableTabDirectory(_request->RequestedDirectory);
+        if( !same_location ) {
+            if( PanelController *const tab = [self.state openUnlockedTabFromController:self] )
+                return [tab GoToDirWithContext:std::move(_request)];
+            const std::expected<void, Error> cancelled = std::unexpected(Error{Error::POSIX, ECANCELED});
+            if( _request->LoadingResultCallback )
+                _request->LoadingResultCallback(cancelled);
+            return cancelled;
+        }
     }
 
     m_DeferredInitialLoad = nullptr;
@@ -2901,6 +2908,9 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
 
 - (void)recoverFromInvalidDirectory
 {
+    if( m_LocationLocked )
+        return;
+
     std::filesystem::path initial_path = EnsureNoTrailingSlash(self.currentDirectoryPath);
     auto initial_vfs = self.vfs;
     const auto native_host = m_NativeHost->SharedPtr();
@@ -2912,6 +2922,8 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
         while( true ) {
             if( vfs->IterateDirectoryListing(path.native(), [](const VFSDirEnt &) { return false; }) ) {
                 dispatch_to_main_queue([=] {
+                    if( self.locationLocked )
+                        return;
                     const auto request = std::make_shared<DirectoryChangeRequest>();
                     request->RequestedDirectory = path.native();
                     request->VFS = vfs;
@@ -2932,7 +2944,10 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
         request->RequestedDirectory = nc::base::CommonPaths::Home();
         request->VFS = native_host;
         request->PerformAsynchronous = true;
-        dispatch_to_main_queue([self, request] { [self GoToDirWithContext:request]; });
+        dispatch_to_main_queue([self, request] {
+            if( !self.locationLocked )
+                [self GoToDirWithContext:request];
+        });
     });
 }
 

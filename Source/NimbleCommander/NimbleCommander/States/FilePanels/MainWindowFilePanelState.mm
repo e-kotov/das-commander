@@ -543,7 +543,7 @@ static bool Has(std::span<PanelController *> _c, PanelController *_p) noexcept
         }
         for( NSTabViewItem *it in m_SplitView.leftTabbedHolder.tabView.tabViewItems )
             if( it.view == controller.view ) {
-                [m_SplitView.leftTabbedHolder.tabView selectTabViewItem:it];
+                [m_SplitView.leftTabbedHolder.tabBar selectTabViewItem:it];
                 [self.window makeFirstResponder:controller.view];
                 return;
             }
@@ -555,7 +555,7 @@ static bool Has(std::span<PanelController *> _c, PanelController *_p) noexcept
         }
         for( NSTabViewItem *it in m_SplitView.rightTabbedHolder.tabView.tabViewItems )
             if( it.view == controller.view ) {
-                [m_SplitView.rightTabbedHolder.tabView selectTabViewItem:it];
+                [m_SplitView.rightTabbedHolder.tabBar selectTabViewItem:it];
                 [self.window makeFirstResponder:controller.view];
                 return;
             }

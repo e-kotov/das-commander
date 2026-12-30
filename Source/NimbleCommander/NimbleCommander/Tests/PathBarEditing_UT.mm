@@ -1251,6 +1251,37 @@ TEST_CASE(PREFIX "StartPathBarDirectoryChange cancels only its submitted epoch a
     DrainMainQueueForTest();
 }
 
+TEST_CASE(PREFIX "keeps a locked tab in place if navigation cannot open a new tab")
+{
+    const bool loaded = GENERATE(true, false);
+    RaceTestDirectoryAccessProvider access;
+    const auto host = std::make_shared<RaceTestVFSHost>();
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        if( loaded )
+            REQUIRE(LoadInitialSyncDirectory(panel, host, "/remote/original").has_value());
+        const auto initial_path = panel.currentDirectoryPath;
+        const auto epoch = panel.navigationEpoch;
+        panel.locationLocked = true;
+
+        const auto request = std::make_shared<DirectoryChangeRequest>();
+        request->RequestedDirectory = "/remote/other";
+        request->VFS = host;
+        request->InitiatedByUser = true;
+        request->PerformAsynchronous = false;
+        int callback_count = 0;
+        request->LoadingResultCallback = [&](const std::expected<void, nc::Error> &_result) {
+            ++callback_count;
+            CHECK(_result == std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+        };
+        CHECK([panel GoToDirWithContext:request] == std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+        CHECK(callback_count == 1);
+        CHECK(panel.navigationEpoch == epoch);
+        CHECK(panel.currentDirectoryPath == initial_path);
+    }
+    DrainMainQueueForTest();
+}
+
 TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fetch ignoring canceller")
 {
     RaceTestDirectoryAccessProvider access;
