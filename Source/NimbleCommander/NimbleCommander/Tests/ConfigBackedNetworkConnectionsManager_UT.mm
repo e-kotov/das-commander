@@ -160,6 +160,52 @@ TEST_CASE(PREFIX "tracks MRU ordering and removes deleted connections from MRU")
     CHECK_FALSE(mgr.ConnectionByUUID(c2.Uuid()).has_value());
 }
 
+TEST_CASE(PREFIX "erases an S3 secret only when its last manual connection is removed")
+{
+    struct Manager final : ConfigBackedNetworkConnectionsManager {
+        using ConfigBackedNetworkConnectionsManager::ConfigBackedNetworkConnectionsManager;
+        std::vector<std::pair<std::string, std::string>> erasures;
+
+        bool EraseStoredPassword(const std::string &_where, const std::string &_account) override
+        {
+            erasures.emplace_back(_where, _account);
+            return true;
+        }
+    };
+    ConfigImpl config{g_EmptyNetworkConfigJSON, std::make_shared<NonPersistentOverwritesStorage>("")};
+    StubNativeFSManager fs_man;
+    Manager mgr{config, fs_man};
+
+    NetworkConnectionsManager::S3 manual;
+    manual.uuid = NetworkConnectionsManager::MakeUUID();
+    manual.title = "Original";
+    manual.endpoint = "https://s3.example.test";
+    manual.bucket = "files";
+    manual.access_key = "manual-key";
+    const NetworkConnectionsManager::Connection original{manual};
+    mgr.InsertConnection(original);
+
+    manual.uuid = NetworkConnectionsManager::MakeUUID();
+    manual.title = "Shared";
+    const NetworkConnectionsManager::Connection shared{manual};
+    mgr.InsertConnection(shared);
+    manual.uuid = NetworkConnectionsManager::MakeUUID();
+    manual.aws_profile = "profile";
+    const NetworkConnectionsManager::Connection profile{manual};
+    mgr.InsertConnection(profile);
+
+    mgr.RemoveConnection(original);
+    CHECK(mgr.erasures.empty());
+    mgr.RemoveConnection(original);
+    CHECK(mgr.erasures.empty());
+    mgr.RemoveConnection(shared);
+    REQUIRE(mgr.erasures.size() == 1);
+    CHECK(mgr.erasures.front().first == "s3://https://s3.example.test/files");
+    CHECK(mgr.erasures.front().second == "manual-key");
+    mgr.RemoveConnection(profile);
+    CHECK(mgr.erasures.size() == 1);
+}
+
 TEST_CASE(PREFIX "round-trips all connection types and MRU through Config")
 {
     ConfigImpl config{g_EmptyNetworkConfigJSON, std::make_shared<NonPersistentOverwritesStorage>("")};

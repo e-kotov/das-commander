@@ -348,8 +348,22 @@ void ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_
     {
         const auto lock = std::lock_guard{m_Lock};
         const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _connection.Uuid(); });
-        if( t != end(m_Connections) )
+        if( t != end(m_Connections) ) {
+            // Use the entry still on record, as the caller may have an older copy of it.
+            if( const auto s3 = t->Cast<S3>(); s3 && s3->aws_profile.empty() && !s3->access_key.empty() ) {
+                const auto where = KeychainWhereFromConnection(*t);
+                const auto account = KeychainAccountFromConnection(*t);
+                const bool shared = std::ranges::any_of(m_Connections, [&](const Connection &_remaining) {
+                    const auto peer = _remaining.Cast<S3>();
+                    return peer && peer->uuid != s3->uuid && peer->aws_profile.empty() &&
+                           KeychainAccountFromConnection(_remaining) == account &&
+                           KeychainWhereFromConnection(_remaining) == where;
+                });
+                if( !shared )
+                    std::ignore = EraseStoredPassword(where, account);
+            }
             m_Connections.erase(t);
+        }
 
         const auto i = std::ranges::find_if(m_MRU, [&](auto &_c) { return _c == _connection.Uuid(); });
         if( i != end(m_MRU) )
@@ -479,8 +493,13 @@ bool ConfigBackedNetworkConnectionsManager::SetPassword(const Connection &_conn,
     const auto where = KeychainWhereFromConnection(_conn);
     const auto account = KeychainAccountFromConnection(_conn);
     if( !ShouldSavePassword(_conn, _password) )
-        return KeychainServices::ErasePassword(where, account);
+        return EraseStoredPassword(where, account);
     return KeychainServices::SetPassword(where, account, _password);
+}
+
+bool ConfigBackedNetworkConnectionsManager::EraseStoredPassword(const std::string &_where, const std::string &_account)
+{
+    return KeychainServices::ErasePassword(_where, _account);
 }
 
 bool ConfigBackedNetworkConnectionsManager::GetPassword(const Connection &_conn, std::string &_password)

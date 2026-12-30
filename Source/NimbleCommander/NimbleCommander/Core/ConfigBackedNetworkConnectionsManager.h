@@ -52,6 +52,8 @@ private:
     VFSHostPtr OpenSFTP(const SFTP &_connection, const std::string &_password, bool _allow_password_ui);
     virtual VFSHostPtr CreateSFTPHost(const SFTP &_connection, const std::string &_password, bool _allow_password_ui);
 
+    virtual bool EraseStoredPassword(const std::string &_where, const std::string &_account);
+
     void Save();
     void Load();
     void NetFSCallback(int _status, void *_requestID, CFArrayRef _mountpoints);
