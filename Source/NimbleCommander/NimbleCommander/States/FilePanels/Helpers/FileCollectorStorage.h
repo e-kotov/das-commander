@@ -91,7 +91,8 @@ public:
 
     explicit FileCollectorStorage(std::filesystem::path _storage_path = {},
                                   std::string _default_title = "Default",
-                                  bool _async_persistence = true);
+                                  bool _async_persistence = true,
+                                  std::function<void(bool)> _on_async_save_status_change = {});
     ~FileCollectorStorage();
 
     FileCollectorStorage(const FileCollectorStorage &) = delete;
@@ -135,7 +136,8 @@ public:
     bool ApplyStatusUpdates(std::string_view _collection_id, std::span<const PathProbeResult> _updates);
 
     // Ensures all pending persistence writes have hit disk atomically.
-    void FlushPersistence();
+    bool FlushPersistence();
+    [[nodiscard]] bool HasPersistenceFailure() const;
     [[nodiscard]] bool PersistenceIsBlocked() const noexcept { return m_LoadFailed; }
 
     ObservationTicket ObserveChanges(uint64_t _mask, std::function<void()> _callback);
@@ -167,6 +169,7 @@ private:
         bool dirty = false;
         bool in_flight = false;
         bool write_failed = false;
+        std::function<void(bool)> on_async_save_status_change;
         CollectionsVec pending_collections;
         std::string pending_active_id;
     };

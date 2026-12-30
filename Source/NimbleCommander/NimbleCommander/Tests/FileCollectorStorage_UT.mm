@@ -1,6 +1,7 @@
 // Copyright (C) 2026 NC Fork contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <NimbleCommander/States/FilePanels/Helpers/FileCollectorStorage.h>
+#include <atomic>
 #include <fstream>
 #include <unistd.h>
 
@@ -247,4 +248,29 @@ TEST_CASE(PREFIX "FileCollectorStorage async persistence flushes safely on destr
     REQUIRE(reloaded.CollectionSummaries().size() == 2);
     CHECK(reloaded.ActiveCollectionId() == work_id);
     CHECK(reloaded.TotalItemsCount() == 3);
+}
+
+TEST_CASE(PREFIX "FileCollectorStorage reports unsaved changes until a retry succeeds")
+{
+    const TempTestDir tmp;
+    const auto blocked = tmp.directory / "blocked";
+    const auto path = blocked / "collector.json";
+    std::atomic<int> failures{0};
+    FileCollectorStorage collector(path, "Default", true, [&](bool _failed) {
+        if( _failed )
+            failures.fetch_add(1, std::memory_order_relaxed);
+    });
+    REQUIRE_FALSE(collector.PersistenceIsBlocked());
+    TouchFile(blocked, "prevent creating a directory");
+    const auto added_id = collector.CreateCollection("Work");
+    CHECK_FALSE(collector.FlushPersistence());
+    CHECK(collector.HasPersistenceFailure());
+    CHECK(failures.load(std::memory_order_relaxed) == 1);
+    CHECK(collector.ActiveCollectionId() == added_id);
+
+    REQUIRE(std::filesystem::remove(blocked));
+    REQUIRE(collector.FlushPersistence());
+    CHECK_FALSE(collector.HasPersistenceFailure());
+    FileCollectorStorage reloaded(path, "Default", false);
+    CHECK(reloaded.ActiveCollectionId() == added_id);
 }

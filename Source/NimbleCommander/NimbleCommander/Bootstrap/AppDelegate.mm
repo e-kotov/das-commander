@@ -1,4 +1,5 @@
 // Copyright (C) 2013-2025 Michael Kazakov. Subject to GNU General Public License version 3.
+#include <NimbleCommander/States/FilePanels/Views/FileCollectorShelf.h>
 #include "AppDelegate.h"
 #include "AppDelegateCPP.h"
 #include "AppDelegate+Migration.h"
@@ -551,6 +552,17 @@ static NCAppDelegate *g_Me = nil;
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *) [[maybe_unused]] _sender
 {
+    if( ![NCFileCollectorShelf flushSavedCollectionsIfOpen] ) {
+        NSAlert *const alert = [[NSAlert alloc] init];
+        alert.messageText = @"File Collector Has Unsaved Changes";
+        alert.informativeText = @"Keep Das Commander open while you free disk space or restore write access. Quitting "
+                                @"discards your unsaved collection changes.";
+        [alert addButtonWithTitle:@"Keep Open"];
+        [alert addButtonWithTitle:@"Quit Without Saving"];
+        if( [alert runModal] != NSAlertSecondButtonReturn )
+            return NSTerminateCancel;
+    }
+
     bool has_running_ops = false;
     auto controllers = self.mainWindowControllers;
     for( const auto &wincont : controllers )

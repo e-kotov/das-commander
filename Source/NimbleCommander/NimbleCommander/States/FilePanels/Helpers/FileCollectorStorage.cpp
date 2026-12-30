@@ -198,12 +198,14 @@ std::string SerializeSnapshot(const std::vector<std::shared_ptr<const Collection
 
 FileCollectorStorage::FileCollectorStorage(std::filesystem::path _storage_path,
                                            std::string _default_title,
-                                           bool _async_persistence)
+                                           bool _async_persistence,
+                                           std::function<void(bool)> _on_async_save_status_change)
     : m_StoragePath(std::move(_storage_path)),
       m_DefaultTitle(_default_title.empty() ? std::string{"Default"} : std::move(_default_title)),
       m_AsyncPersistence(_async_persistence), m_PersistState(std::make_shared<PersistState>())
 {
     m_PersistState->storage_path = m_StoragePath;
+    m_PersistState->on_async_save_status_change = std::move(_on_async_save_status_change);
     m_LoadFailed = !LoadFromDisk();
     if( m_LoadFailed )
         os_log_error(OS_LOG_DEFAULT,
@@ -970,16 +972,28 @@ void FileCollectorStorage::SchedulePersistLocked()
             const bool saved = WriteAtomicallyToPath(state->storage_path, SerializeSnapshot(cols, active_id));
             if( !saved )
                 os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections.");
-            std::lock_guard persist_lock{state->lock};
-            state->write_failed = !saved;
+            bool status_changed = false;
+            {
+                std::lock_guard persist_lock{state->lock};
+                status_changed = state->write_failed != !saved;
+                state->write_failed = !saved;
+            }
+            if( status_changed && state->on_async_save_status_change )
+                state->on_async_save_status_change(!saved);
         }
     }).detach();
 }
 
-void FileCollectorStorage::FlushPersistence()
+bool FileCollectorStorage::HasPersistenceFailure() const
+{
+    const std::lock_guard lock{m_PersistState->lock};
+    return m_PersistState->write_failed;
+}
+
+bool FileCollectorStorage::FlushPersistence()
 {
     if( m_StoragePath.empty() || m_LoadFailed )
-        return;
+        return true;
 
     while( true ) {
         {
@@ -996,7 +1010,7 @@ void FileCollectorStorage::FlushPersistence()
             if( m_PersistState->write_failed )
                 os_log_error(OS_LOG_DEFAULT, "File Collector could not save its collections on flush.");
         }
-        return;
+        return !m_PersistState->write_failed;
     }
 }
 

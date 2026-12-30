@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface NCFileCollectorShelf : NSView
 @property(nonatomic, copy, nullable) void (^closeShelf)();
 @property(nonatomic, copy, nullable) void (^openDirectory)(NSString *_path);
++ (BOOL)flushSavedCollectionsIfOpen;
 - (instancetype)initWithFrame:(NSRect)_frame;
 - (void)addItems:(const std::vector<VFSListingItem> &)_items;
 @end

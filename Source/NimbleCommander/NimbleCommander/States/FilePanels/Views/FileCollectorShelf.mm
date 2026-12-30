@@ -13,11 +13,35 @@
 namespace {
 using namespace nc::panel;
 
+NSString *const g_CollectorSaveStatusChanged = @"NCFileCollectorSaveStatusChanged";
+
+std::shared_ptr<FileCollectorStorage> &CollectorStorageSlot()
+{
+    [[clang::no_destroy]] static std::shared_ptr<FileCollectorStorage> storage;
+    return storage;
+}
+
 std::shared_ptr<FileCollectorStorage> SharedCollectorStorage()
 {
-    [[clang::no_destroy]] static const auto storage = [] {
-        auto state = std::make_shared<FileCollectorStorage>(NCAppDelegate.me.supportDirectory / "file_collector.json");
-        if( state->PersistenceIsBlocked() ) {
+    auto &storage = CollectorStorageSlot();
+    if( !storage ) {
+        storage = std::make_shared<FileCollectorStorage>(
+            NCAppDelegate.me.supportDirectory / "file_collector.json", "Default", true, [](bool _failed) {
+                dispatch_to_main_queue([_failed] {
+                    [NSNotificationCenter.defaultCenter postNotificationName:g_CollectorSaveStatusChanged object:nil];
+                    if( _failed ) {
+                        if( NSWindow *const window = NSApp.keyWindow ) {
+                            NSAlert *const alert = [[NSAlert alloc] init];
+                            alert.messageText = @"File Collector Could Not Save Changes";
+                            alert.informativeText =
+                                @"Keep Das Commander open while you free disk space or restore write access. Your "
+                                @"collections are still available in this session.";
+                            [alert beginSheetModalForWindow:window completionHandler:nil];
+                        }
+                    }
+                });
+            });
+        if( storage->PersistenceIsBlocked() ) {
             dispatch_to_main_queue([] {
                 NSAlert *const alert = [[NSAlert alloc] init];
                 alert.messageText = @"File Collector Could Not Load Saved Collections";
@@ -27,14 +51,7 @@ std::shared_ptr<FileCollectorStorage> SharedCollectorStorage()
                     [alert beginSheetModalForWindow:window completionHandler:nil];
             });
         }
-        [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification
-                                                        object:nil
-                                                         queue:nil
-                                                    usingBlock:^(NSNotification *) {
-                                                      state->FlushPersistence();
-                                                    }];
-        return state;
-    }();
+    }
     return storage;
 }
 
@@ -59,6 +76,22 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
 
 @synthesize closeShelf;
 @synthesize openDirectory;
+
++ (BOOL)flushSavedCollectionsIfOpen
+{
+    const auto &storage = CollectorStorageSlot();
+    return !storage || storage->FlushPersistence();
+}
+
+- (void)dealloc
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)onSaveStatusChanged:(NSNotification *) [[maybe_unused]] _notification
+{
+    [self updateStatus];
+}
 
 - (instancetype)initWithFrame:(NSRect)_frame
 {
@@ -130,6 +163,10 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     m_Changes = m_Storage->ObserveChanges(FileCollectorStorage::CollectionsChanged |
                                               FileCollectorStorage::ActiveCollectionChanged,
                                           [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self reload]; }); });
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(onSaveStatusChanged:)
+                                               name:g_CollectorSaveStatusChanged
+                                             object:nil];
     [self reload];
     return self;
 }
@@ -148,7 +185,16 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     }
     [m_Table deselectAll:nil];
     [m_Table reloadData];
-    if( m_Active && !m_Active->items.empty() )
+    [self updateStatus];
+}
+
+- (void)updateStatus
+{
+    if( m_Storage->HasPersistenceFailure() )
+        m_Status.stringValue = @"Collection changes are unsaved.";
+    else if( m_Storage->PersistenceIsBlocked() )
+        m_Status.stringValue = @"The saved file is unreadable. Changes are temporary.";
+    else if( m_Active && !m_Active->items.empty() )
         m_Status.stringValue = [NSString stringWithFormat:@"%zu items", m_Active->items.size()];
     else
         m_Status.stringValue = @"Drop files here to collect their paths.";
