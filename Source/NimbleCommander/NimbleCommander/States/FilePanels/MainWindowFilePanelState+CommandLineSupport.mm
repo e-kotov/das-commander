@@ -180,12 +180,7 @@ static NSString *MessageForRunResult(cmdline::RunResult _result)
 
 - (PanelController *)commandLineTargetPanel
 {
-    if( PanelController *const active = self.activePanelController )
-        return active;
-    PanelController *const last = m_LastFocusedPanelController;
-    if( last != nil && (last == self.leftPanelController || last == self.rightPanelController) )
-        return last;
-    return self.leftPanelController;
+    return self.activeOrLastFocusedPanelController;
 }
 
 - (void)updateCommandLineVisibility

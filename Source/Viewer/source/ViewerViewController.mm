@@ -2,6 +2,7 @@
 #include "ViewerViewController.h"
 #include "ViewerFooter.h"
 #include "ViewerSearchView.h"
+#include "NativeViewerReadAhead.h"
 #include <Viewer/FileTypeMode.h>
 #include <Viewer/Log.h>
 #include <Viewer/Localizable.h>
@@ -93,6 +94,7 @@ public:
             m_Ino = st.st_ino;
             m_HasIdentity = true;
             m_Size.store(static_cast<uint64_t>(st.st_size), std::memory_order_release);
+            m_LastReadOffset.store(kNoReadOffset, std::memory_order_relaxed);
             m_Opened.store(true, std::memory_order_release);
             return {};
         }
@@ -180,18 +182,18 @@ public:
                 total += static_cast<size_t>(ret);
             }
 
-            // Hint kernel async readahead for the next adjacent window in the OS page cache
-            // without keeping any FD open or allocating user-space prefetch buffers.
-            const uint64_t file_size = m_Size.load(std::memory_order_acquire);
-            const uint64_t next_off = static_cast<uint64_t>(_pos) + total;
-            if( total > 0 && next_off < file_size ) {
-                const uint64_t remain = file_size - next_off;
-                const uint64_t advise_len = std::min<uint64_t>({remain, _size, 2ULL * 1024 * 1024});
-                if( advise_len > 0 ) {
-                    struct radvisory ra;
-                    ra.ra_offset = static_cast<off_t>(next_off);
-                    ra.ra_count = static_cast<int>(advise_len);
-                    std::ignore = ::fcntl(fd, F_RDADVISE, &ra);
+            // Warm the next window in the observed direction. The kernel owns the cached
+            // pages, so normal reads still check the file identity and read current contents.
+            if( total > 0 ) {
+                const auto offset = static_cast<uint64_t>(_pos);
+                const auto last_offset = m_LastReadOffset.exchange(offset, std::memory_order_relaxed);
+                const auto next = NativeViewerReadAheadRange(offset,
+                                                             total,
+                                                             m_Size.load(std::memory_order_acquire),
+                                                             last_offset != kNoReadOffset && offset < last_offset);
+                if( next.count > 0 ) {
+                    struct radvisory advice{.ra_offset = static_cast<off_t>(next.offset), .ra_count = next.count};
+                    std::ignore = ::fcntl(fd, F_RDADVISE, &advice);
                 }
             }
             return total;
@@ -236,6 +238,8 @@ private:
     dev_t m_Dev = 0;
     ino_t m_Ino = 0;
     bool m_HasIdentity = false;
+    static constexpr uint64_t kNoReadOffset = std::numeric_limits<uint64_t>::max();
+    std::atomic_uint64_t m_LastReadOffset{kNoReadOffset};
     mutable std::atomic_uint64_t m_Size{0};
     std::atomic_bool m_Opened{false};
     utility::Encoding m_XAttrEncoding = utility::Encoding::ENCODING_INVALID;

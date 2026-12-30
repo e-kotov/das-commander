@@ -43,6 +43,16 @@ const std::vector<std::string> &DirectoryCreation::DirectoryNames() const
     return m_Directories;
 }
 
+std::vector<std::pair<std::string, VFSStat>> DirectoryCreation::CreatedDirectories() const
+{
+    return m_Job->CreatedDirectories();
+}
+
+VFSHostPtr DirectoryCreation::Host() const
+{
+    return m_Job->Host();
+}
+
 int DirectoryCreation::OnError(Error _err, const std::string &_path, VFSHost &_vfs)
 {
     if( !IsInteractive() )

@@ -17,6 +17,14 @@ public:
                   std::shared_ptr<VFSHost> _vfs);
     ~BatchRenaming() override;
 
+    struct CompletedRename {
+        std::string src_path;
+        std::string dst_path;
+        VFSStat original_stat{};
+    };
+    [[nodiscard]] std::vector<CompletedRename> CompletedRenames() const;
+    [[nodiscard]] VFSHostPtr Host() const;
+
 private:
     using Callbacks = BatchRenamingJobCallbacks;
 

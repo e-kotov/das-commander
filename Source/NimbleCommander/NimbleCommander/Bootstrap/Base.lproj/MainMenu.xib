@@ -193,6 +193,12 @@ DQ
                                     <action selector="OnDuplicate:" target="-1" id="m5b-gD-hbW"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Add to File Collector" tag="11141" id="fc1-add">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnAddToFileCollector:" target="-1" id="fc1-add-action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Add to Favorites" tag="11140" id="6pn-dC-yNU">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
@@ -252,6 +258,12 @@ DQ
                             <menuItem title="Redo" keyEquivalent="Z" id="agx-eP-0jI">
                                 <connections>
                                     <action selector="redo:" target="-1" id="6hD-4z-ZiY"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Undo History…" id="NCU-nd-His">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="onShowUndoHistory:" target="-1" id="NCU-nd-Act"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="Lif-vO-73o"/>
@@ -585,6 +597,24 @@ DQ
                                     <action selector="OnShowTabs:" target="-1" id="42j-qD-uKh"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show/Hide Volumes Bar" tag="13187" id="vB1-sH-v0l">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnShowVolumesBar:" target="-1" id="vB2-sH-v0l"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Show Navigation Sidebar" tag="13189" id="ns1-show">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnShowNavigationSidebar:" target="-1" id="ns1-show-action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Show File Collector" tag="13188" id="fc1-show">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnShowFileCollector:" target="-1" id="fc1-show-action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Show/Hide Toolbar" tag="13180" id="I1T-dz-dM2">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
@@ -803,6 +833,12 @@ DQ
                                 </menu>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="wKr-Tq-RoM"/>
+                            <menuItem title="Save Workspace…" tag="14322" id="ns1-save">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="OnSaveWorkspace:" target="-1" id="ns1-save-action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Go To Folder..." tag="14110" keyEquivalent="G" id="r9P-3y-Fqa">
                                 <connections>
                                     <action selector="OnGoToFolder:" target="-1" id="O9K-29-SEO"/>

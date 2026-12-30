@@ -23,6 +23,9 @@
 #include "../Bootstrap/AppDelegate+ViewerCreation.h"
 #include "FilePanels/MainWindowFilePanelState.h"
 #include "FilePanels/PanelController.h"
+#include "FilePanels/Undo/FileUndoManager.h"
+#include "FilePanels/Undo/UndoHistoryWindowController.h"
+#include <Utility/StringExtras.h>
 #include <NimbleCommander/Core/ActionsShortcutsManager.h>
 #include <NimbleCommander/Bootstrap/Config.h>
 #include <NimbleCommander/Bootstrap/NativeVFSHostInstance.h>
@@ -595,8 +598,26 @@ static const auto g_ShowToolbarTitle = NSLocalizedString(@"Show Toolbar", "Menu 
     return true;
 }
 
+- (IBAction)onShowUndoHistory:(id)_sender
+{
+    [NCUndoHistoryWindowController.shared toggleWindow:_sender];
+}
+
 - (void)enqueueOperation:(const std::shared_ptr<nc::ops::Operation> &)_operation
 {
+    static const bool refresh_registered = [] {
+        nc::panel::undo::FileUndoManager::Shared().SetRefreshCallback([](const std::vector<std::string> &) {
+            for( NSWindow *window in NSApp.windows )
+                if( auto *const controller = nc::objc_cast<NCMainWindowController>(window.windowController) ) {
+                    MainWindowFilePanelState *const panels = controller.filePanelsState;
+                    [panels.leftPanelController refreshPanel];
+                    [panels.rightPanelController refreshPanel];
+                }
+        });
+        return true;
+    }();
+    std::ignore = refresh_registered;
+    nc::panel::undo::FileUndoManager::Shared().AttachToOperation(_operation);
     m_OperationsPool->Enqueue(_operation);
 }
 

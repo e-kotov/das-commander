@@ -1,5 +1,6 @@
 // Copyright (C) 2017-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "DirectoryCreationJob.h"
+#include <VFS/Native.h>
 
 namespace nc::ops {
 
@@ -12,6 +13,12 @@ DirectoryCreationJob::DirectoryCreationJob(const std::vector<std::string> &_dire
 }
 
 DirectoryCreationJob::~DirectoryCreationJob() = default;
+
+std::vector<std::pair<std::string, VFSStat>> DirectoryCreationJob::CreatedDirectories() const
+{
+    const std::lock_guard lock{m_ResultMutex};
+    return m_CreatedDirectories;
+}
 
 void DirectoryCreationJob::Perform()
 {
@@ -59,9 +66,23 @@ bool DirectoryCreationJob::MakeDir(const std::string &_path)
     }
 
     while( true ) {
-        const std::expected<void, Error> mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
-        if( mkdir_rc )
+        VFSStat created{};
+        std::expected<void, Error> mkdir_rc;
+        if( auto *const native = dynamic_cast<vfs::NativeHost *>(m_VFS.get()) ) {
+            const auto result = native->CreateDirectoryWithStat(_path, m_CreateMode);
+            if( result )
+                created = *result;
+            else
+                mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
+        }
+        else {
+            mkdir_rc = m_VFS->CreateDirectory(_path, m_CreateMode);
+        }
+        if( mkdir_rc ) {
+            const std::lock_guard lock{m_ResultMutex};
+            m_CreatedDirectories.emplace_back(_path, created);
             return true;
+        }
         switch( m_OnError(mkdir_rc.error(), _path, *m_VFS) ) {
             case ErrorResolution::Retry:
                 continue;

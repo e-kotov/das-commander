@@ -13,6 +13,7 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <unordered_map>
 
 @class NCUtilityNativeFSManagerNotificationsReceiver;
 
@@ -51,6 +52,10 @@ public:
     // Exposed for unit testing and programmatic pre-unmount release.
     void NotifyWillUnmount(const std::string &_on_path);
 
+    [[nodiscard]] static bool MatchesNetworkMount(std::string_view _expected_path,
+                                                  std::string_view _actual_path,
+                                                  std::string_view _actual_bsd) noexcept;
+
     // Checks whether a resolved DiskArbitration disk matches the originally captured volume identity.
     // When _require_uuid is true, both expected and actual UUIDs must be non-empty and match.
     [[nodiscard]] static bool MatchesDiskIdentity(std::optional<std::string_view> _expected_bsd,
@@ -75,6 +80,8 @@ private:
         mutable std::mutex lock;
         std::vector<std::shared_ptr<NativeFileSystemInfo>> volumes;
         NativeFSManagerVolumeLookup volume_lookup;
+        std::unordered_map<std::string, uint64_t> pending_mounts;
+        uint64_t mount_sequence = 0;
         bool alive = true;
 
         void InsertNewVolume_Unlocked(const std::shared_ptr<NativeFileSystemInfo> &_volume);

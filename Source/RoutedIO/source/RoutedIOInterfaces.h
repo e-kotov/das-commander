@@ -44,6 +44,7 @@ public:
                         size_t _buf_size,
                         uint64_t _options,
                         bool _prefer_helper = false) noexcept override;
+    int trash(const char *_path, std::string *_resulting_path) noexcept override;
 
 private:
     static int ApplyTimeChange(const char *_path, time_t _time, uint32_t _attr);

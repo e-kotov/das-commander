@@ -1,0 +1,7 @@
+// Optional literal matcher from ripgrep's memchr dependency. Prepare with 3rd_Party/nc-ripgrep/bootstrap.sh.
+DAS_ENABLE_RIPGREP = 0
+DAS_RIPGREP_PP_FLAGS_0 = DAS_ENABLE_RIPGREP=0
+DAS_RIPGREP_PP_FLAGS_1 = DAS_ENABLE_RIPGREP=1
+DAS_RIPGREP_HEADER_PATHS_1 = $(THRDPTY)/nc-ripgrep/include
+DAS_RIPGREP_LIBRARY_PATHS_1 = $(THRDPTY)/nc-ripgrep/lib
+DAS_RIPGREP_LDFLAGS_1 = -lnc_ripgrep

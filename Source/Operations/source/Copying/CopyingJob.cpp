@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <fmt/format.h>
 #include <iostream>
 #include <ranges>
@@ -30,6 +31,31 @@
 namespace nc::ops {
 
 namespace copying {
+
+static bool CloneToNewFileWithSnapshot(int _source, const std::string &_destination, VFSStat &_snapshot)
+{
+    // Keep the new inode unreachable through the destination name until its identity has been recorded.
+    const std::filesystem::path destination(_destination);
+    auto stage_path = (destination.parent_path() / ".nc-copy.XXXXXX").native();
+    if( ::mkdtemp(stage_path.data()) == nullptr )
+        return false;
+    const auto remove_stage = at_scope_end([&] { ::rmdir(stage_path.c_str()); });
+    const int stage = ::open(stage_path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if( stage < 0 )
+        return false;
+    const auto close_stage = at_scope_end([&] { ::close(stage); });
+    constexpr char cloned_name[] = "file";
+    if( ::fclonefileat(_source, stage, cloned_name, CLONE_ACL) != 0 )
+        return false;
+    auto remove_clone = at_scope_end([&] { ::unlinkat(stage, cloned_name, 0); });
+    struct stat created{};
+    if( ::fstatat(stage, cloned_name, &created, AT_SYMLINK_NOFOLLOW) != 0 ||
+        ::renameatx_np(stage, cloned_name, AT_FDCWD, _destination.c_str(), RENAME_EXCL) != 0 )
+        return false;
+    remove_clone.disengage();
+    VFSStat::FromSysStat(created, _snapshot);
+    return true;
+}
 
 // A permission of a newly created directory - 0755
 static constexpr mode_t g_NewDirectoryMode = S_IRUSR | S_IXUSR | S_IWUSR | // User:  r, x, w
@@ -119,6 +145,12 @@ CopyingJob::CopyingJob(std::vector<VFSListingItem> _source_items,
 }
 
 CopyingJob::~CopyingJob() = default;
+
+std::vector<CopyingJob::CompletedEntry> CopyingJob::CompletedEntries() const
+{
+    const std::lock_guard lock{m_ResultMutex};
+    return m_CompletedEntries;
+}
 
 bool CopyingJob::IsSingleInitialItemProcessing() const noexcept
 {
@@ -250,6 +282,13 @@ void CopyingJob::ProcessItems()
             return;
     }
 
+    if( !m_PendingDirCopies.empty() ) {
+        const std::lock_guard lock{m_ResultMutex};
+        for( auto &e : m_PendingDirCopies )
+            m_CompletedEntries.push_back(std::move(e));
+        m_PendingDirCopies.clear();
+    }
+
     // Do a permissions fixup if required afterwards
     ApplyPermissionFixups();
     if( BlockIfPaused(); IsStopped() )
@@ -325,6 +364,15 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
     const auto source_size = m_SourceItems.ItemSize(_item_number);
     auto destination_path = ComposeDestinationNameForItem(_item_number);
     auto source_path = m_SourceItems.ComposeFullPath(_item_number);
+    const bool is_top_level = (m_SourceItems.ItemParentIndex(_item_number) < 0);
+    const std::string initial_dst_path = is_top_level ? destination_path : std::string{};
+    const auto initial_destination = is_top_level && m_DestinationHost->IsNativeFS()
+                                         ? m_DestinationHost->Stat(initial_dst_path, VFSFlags::F_NoFollow)
+                                         : std::expected<VFSStat, Error>{std::unexpected(Error{Error::POSIX, ENOENT})};
+    const auto original_move_source = is_top_level && !m_Options.docopy && source_host.IsNativeFS()
+                                          ? source_host.Stat(source_path, VFSFlags::F_NoFollow).value_or(VFSStat{})
+                                          : VFSStat{};
+    const size_t delete_queue_size_before = m_SourceItemsToDelete.size();
     const auto nonexistent_dst_req_handler = RequestNonexistentDst([&] {
         auto new_path =
             copying::FindNonExistingItemPath(destination_path, *m_DestinationHost, [&] { return IsStopped(); });
@@ -340,6 +388,7 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
     };
 
     StepResult step_result = StepResult::Stop;
+    VFSStat created_file_stat{};
 
     if( S_ISREG(source_mode) ) {
         /////////////////////////////////////////////////////////////////////////////////////////////////
@@ -368,7 +417,11 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
                                                          source_path,
                                                          destination_path,
                                                          data_feedback,
-                                                         nonexistent_dst_req_handler);
+                                                         nonexistent_dst_req_handler,
+                                                         is_top_level && m_DestinationNativeFSInfo &&
+                                                                 m_DestinationNativeFSInfo->mount_flags.local
+                                                             ? &created_file_stat
+                                                             : nullptr);
             }
             else {
                 if( is_same_native_volume() ) { // rename
@@ -462,6 +515,40 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
         const auto guard = std::lock_guard{m_FirstWrittenPathLock};
         if( !m_FirstWrittenDestinationPath )
             m_FirstWrittenDestinationPath = destination_path;
+    }
+
+    if( step_result == StepResult::Ok && is_top_level ) {
+        const bool case_only_rename =
+            !m_Options.docopy && (&source_host == m_DestinationHost.get()) && (source_path != destination_path) &&
+            LowercaseEqual(source_path, destination_path) && initial_destination && original_move_source.meaning.dev &&
+            original_move_source.meaning.inode && initial_destination->meaning.dev &&
+            initial_destination->meaning.inode && original_move_source.dev == initial_destination->dev &&
+            original_move_source.inode == initial_destination->inode;
+        const bool was_overwritten = initial_destination && destination_path == initial_dst_path && !case_only_rename;
+        // Recursive copies and symlinks do not carry a verified creation identity.
+        const auto destination_stat = m_Options.docopy ? created_file_stat : original_move_source;
+        CompletedEntry entry{
+            .source_host = source_host.shared_from_this(),
+            .source_path = source_path,
+            .destination_host = m_DestinationHost,
+            .destination_path = destination_path,
+            .is_dir = S_ISDIR(source_mode),
+            .is_move = !m_Options.docopy,
+            .was_overwritten = was_overwritten || (!m_Options.docopy && S_ISDIR(source_mode) && !_subtree_moved),
+            .destination_stat = destination_stat,
+        };
+        const bool needs_source_delete = !m_Options.docopy && m_SourceItemsToDelete.size() > delete_queue_size_before &&
+                                         m_SourceItemsToDelete.back() == static_cast<unsigned>(_item_number);
+        if( needs_source_delete ) {
+            m_PendingMoveEntries[_item_number] = std::move(entry);
+        }
+        else if( m_Options.docopy && S_ISDIR(source_mode) ) {
+            m_PendingDirCopies.push_back(std::move(entry));
+        }
+        else {
+            const std::lock_guard lock{m_ResultMutex};
+            m_CompletedEntries.push_back(std::move(entry));
+        }
     }
 
     if( step_result == StepResult::Ok || step_result == StepResult::Skipped ) {
@@ -922,16 +1009,18 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
                                                               const std::string &_src_path,
                                                               const std::string &_dst_path,
                                                               const SourceDataFeedback &_source_data_feedback,
-                                                              const RequestNonexistentDst &_new_dst_callback)
+                                                              const RequestNonexistentDst &_new_dst_callback,
+                                                              VFSStat *_created_file_stat)
 {
     auto &io = routedio::RoutedIO::Default;
 
     // Single-syscall APFS clone fast path before opening source_fd: when copying (not moving) a
     // local non-dataless regular file to a nonexistent destination on the same APFS volume with
     // full metadata preservation, clonefileat() avoids open/fstat/fcntl/close overhead completely.
-    if( m_Options.docopy && m_Options.verification == CopyingOptions::ChecksumVerification::Never &&
-        m_Options.copy_xattrs && m_Options.copy_file_times && m_Options.copy_unix_flags && m_Options.copy_unix_owners &&
-        !io.isrouted() && m_DestinationNativeFSInfo && m_DestinationNativeFSInfo->mount_flags.local ) {
+    if( !_created_file_stat && m_Options.docopy &&
+        m_Options.verification == CopyingOptions::ChecksumVerification::Never && m_Options.copy_xattrs &&
+        m_Options.copy_file_times && m_Options.copy_unix_flags && m_Options.copy_unix_owners && !io.isrouted() &&
+        m_DestinationNativeFSInfo && m_DestinationNativeFSInfo->mount_flags.local ) {
         struct stat quick_src_st{};
         if( ::lstat(_src_path.c_str(), &quick_src_st) == 0 && S_ISREG(quick_src_st.st_mode) &&
             (quick_src_st.st_flags & (SF_DATALESS | UF_IMMUTABLE | SF_IMMUTABLE)) == 0 &&
@@ -1146,7 +1235,10 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
         !io.isrouted() && src_fs_info_holder == m_DestinationNativeFSInfo && !was_dataless &&
         (src_stat_buffer.st_flags & (SF_DATALESS | UF_IMMUTABLE | SF_IMMUTABLE)) == 0 &&
         (src_stat_buffer.st_mode & (S_ISUID | S_ISGID)) == 0 ) {
-        if( fclonefileat(source_fd, AT_FDCWD, write_target_path.c_str(), CLONE_ACL) == 0 ) {
+        const bool cloned = _created_file_stat && !is_staged_overwrite
+                                ? copying::CloneToNewFileWithSnapshot(source_fd, _dst_path, *_created_file_stat)
+                                : fclonefileat(source_fd, AT_FDCWD, write_target_path.c_str(), CLONE_ACL) == 0;
+        if( cloned ) {
             if( !is_staged_overwrite || io.rename(write_target_path.c_str(), _dst_path.c_str()) == 0 ) {
                 Statistics().CommitProcessed(Statistics::SourceType::Bytes,
                                              static_cast<uint64_t>(src_stat_buffer.st_size));
@@ -1537,6 +1629,14 @@ CopyingJob::StepResult CopyingJob::CopyNativeFileToNativeFile(vfs::NativeHost &_
                     continue;
             }
         }
+    }
+
+    // Capture the file written by this operation while its descriptor is still open.
+    // A name lookup after closing could see a replacement rather than the copy.
+    if( _created_file_stat && is_new_or_staged && !is_staged_overwrite ) {
+        struct stat completed{};
+        if( fstat(destination_fd, &completed) == 0 )
+            VFSStat::FromSysStat(completed, *_created_file_stat);
     }
 
     clean_destination.disengage();
@@ -3530,7 +3630,13 @@ void CopyingJob::ClearSourceItems()
         auto &host = m_SourceItems.ItemHost(index);
         const auto source_path = m_SourceItems.ComposeFullPath(index);
 
-        ClearSourceItem(source_path, mode, host);
+        if( ClearSourceItem(source_path, mode, host) ) {
+            if( const auto it = m_PendingMoveEntries.find(static_cast<int>(index)); it != m_PendingMoveEntries.end() ) {
+                const std::lock_guard lock{m_ResultMutex};
+                m_CompletedEntries.push_back(std::move(it->second));
+                m_PendingMoveEntries.erase(it);
+            }
+        }
 
         if( BlockIfPaused(); IsStopped() )
             return;
@@ -3546,14 +3652,14 @@ void CopyingJob::ClearSourceItems()
     }
 }
 
-void CopyingJob::ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host)
+bool CopyingJob::ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host)
 {
     while( true ) {
         const auto is_dir = S_ISDIR(_mode);
         const std::expected<void, Error> rc = is_dir ? _host.RemoveDirectory(_path) : _host.Unlink(_path);
 
         if( rc )
-            break;
+            return true;
 
         if( _host.IsNativeFS() && IsNativeLockedItemNoFollow(rc.error(), _path) ) {
             switch( m_OnCantDeleteLockedItem(rc.error(), _path, _host) ) {
@@ -3562,26 +3668,26 @@ void CopyingJob::ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost
                         case StepResult::Ok:
                             continue;
                         case StepResult::Skipped:
-                            return;
+                            return false;
                         case StepResult::Stop:
                             Stop();
-                            return;
+                            return false;
                     }
                 case LockedItemResolution::Retry:
                     continue;
                 case LockedItemResolution::Skip:
-                    return;
+                    return false;
                 case LockedItemResolution::Stop:
                     Stop();
-                    return;
+                    return false;
             }
         }
         switch( m_OnCantDeleteSourceItem(rc.error(), _path, _host) ) {
             case CantDeleteSourceFileResolution::Skip:
-                return;
+                return false;
             case CantDeleteSourceFileResolution::Stop:
                 Stop();
-                return;
+                return false;
             case CantDeleteSourceFileResolution::Retry:
                 continue;
         }

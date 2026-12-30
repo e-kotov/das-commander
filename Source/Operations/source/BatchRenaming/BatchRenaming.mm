@@ -41,6 +41,22 @@ Job *BatchRenaming::GetJob() noexcept
     return m_Job.get();
 }
 
+std::vector<BatchRenaming::CompletedRename> BatchRenaming::CompletedRenames() const
+{
+    const auto raw = m_Job->CompletedRenames();
+    std::vector<CompletedRename> out;
+    out.reserve(raw.size());
+    for( const auto &r : raw )
+        out.push_back(
+            CompletedRename{.src_path = r.src_path, .dst_path = r.dst_path, .original_stat = r.original_stat});
+    return out;
+}
+
+VFSHostPtr BatchRenaming::Host() const
+{
+    return m_Job->Host();
+}
+
 int BatchRenaming::OnRenameError(Error _err, const std::string &_path, VFSHost &_vfs)
 {
     if( m_SkipAll || !IsInteractive() )

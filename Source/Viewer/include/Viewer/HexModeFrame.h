@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace nc::viewer {
@@ -50,6 +51,7 @@ public:
     [[nodiscard]] int NumberOfColumns() const noexcept;
     [[nodiscard]] int DigitsInAddress() const noexcept;
     [[nodiscard]] const TextModeWorkingSet &WorkingSet() const noexcept;
+    [[nodiscard]] std::span<const std::byte> RawBytes() const noexcept { return m_RawBytes; }
     [[nodiscard]] const nc::utility::FontGeometryInfo &FontInfo() const noexcept;
 
     [[nodiscard]] int NumberOfRows() const noexcept;
@@ -74,6 +76,7 @@ private:
 
     std::shared_ptr<const TextModeWorkingSet> m_WorkingSet;
     std::vector<Row> m_Rows;
+    std::vector<std::byte> m_RawBytes;
     nc::utility::FontGeometryInfo m_FontInfo;
     int m_BytesPerColumn;
     int m_NumberOfColumns;

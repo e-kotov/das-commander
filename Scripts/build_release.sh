@@ -65,6 +65,7 @@ XC=(xcodebuild
     -derivedDataPath "${BUILD_DIR}/DerivedData"
     "OTHER_CFLAGS=-fdebug-prefix-map=${ROOT_DIR}=."
     DAS_ENABLE_GHOSTTY=1
+    "DAS_ENABLE_RIPGREP=${DAS_ENABLE_RIPGREP:-0}"
     DAS_GHOSTTY_DEFAULT_BACKEND=1
 )
 

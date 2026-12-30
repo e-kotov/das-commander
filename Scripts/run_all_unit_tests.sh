@@ -73,9 +73,12 @@ if [ -n "${RUN_LOCAL_INTEGRATION_TESTS:-}" ]; then
     BUILD_TARGET="All"
 fi
 
-ghostty_settings=()
+optional_library_settings=()
 if [[ ${DAS_ENABLE_GHOSTTY:-0} == 1 ]]; then
-    ghostty_settings=(DAS_ENABLE_GHOSTTY=1 "DAS_GHOSTTY_DEFAULT_BACKEND=${DAS_GHOSTTY_DEFAULT_BACKEND:-1}")
+    optional_library_settings=(DAS_ENABLE_GHOSTTY=1 "DAS_GHOSTTY_DEFAULT_BACKEND=${DAS_GHOSTTY_DEFAULT_BACKEND:-1}")
+fi
+if [[ ${DAS_ENABLE_RIPGREP:-0} == 1 ]]; then
+    optional_library_settings+=(DAS_ENABLE_RIPGREP=1)
 fi
 
 cache_settings=()
@@ -113,8 +116,8 @@ XC_SETTINGS="xcodebuild \
     ${ubsan_flags}"
 
 # Extract the directories and the names of the built unit test binaries
-DIRS="$($XC_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
-NAMES="$($XC_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
+DIRS="$($XC_SETTINGS "${optional_library_settings[@]}" -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
+NAMES="$($XC_SETTINGS "${optional_library_settings[@]}" -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
 
 # Fill dirs[]
 dirs=()
@@ -147,7 +150,7 @@ if [ -n "${EMIT_COMPILE_DB:-}" ]; then
 fi
 # xcpretty only records compiler commands that end with the output object path.
 # Keep the raw log, but remove Xcode's trailing cache flags from the formatter input.
-if ${XC} "${ghostty_settings[@]}" "${cache_settings[@]}" build 2>&1 \
+if ${XC} "${optional_library_settings[@]}" "${cache_settings[@]}" build 2>&1 \
     | tee -a "${LOG_FILE}" \
     | sed -E '/^[[:space:]]*[^[:space:]]*\/clang .* -c /s/( -Xclang -fcas-backend| -mllvm -cas-friendly-debug-info)+$//' \
     | xcpretty "${formatter_args[@]}"; then
@@ -175,8 +178,8 @@ if [ -n "${RUN_LOCAL_INTEGRATION_TESTS:-}" ]; then
         OBJROOT=${BUILD_DIR} \
         ${asan_flags} \
         ${ubsan_flags}"
-    IT_DIRS="$($XC_IT_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
-    IT_NAMES="$($XC_IT_SETTINGS "${ghostty_settings[@]}" -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
+    IT_DIRS="$($XC_IT_SETTINGS "${optional_library_settings[@]}" -showBuildSettings 2>/dev/null | grep ' BUILT_PRODUCTS_DIR =' | sed -e 's/.*= *//')"
+    IT_NAMES="$($XC_IT_SETTINGS "${optional_library_settings[@]}" -showBuildSettings 2>/dev/null | grep ' FULL_PRODUCT_NAME =' | sed -e 's/.*= *//')"
     it_dirs=()
     while IFS= read -r d; do
         it_dirs+=("$d")

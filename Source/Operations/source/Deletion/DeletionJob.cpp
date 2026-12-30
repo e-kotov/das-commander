@@ -22,6 +22,12 @@ DeletionJob::DeletionJob(std::vector<VFSListingItem> _items, DeletionType _type)
 
 DeletionJob::~DeletionJob() = default;
 
+std::vector<DeletionJob::TrashedItem> DeletionJob::TrashedItems() const
+{
+    const std::lock_guard lock{m_ResultMutex};
+    return m_TrashedItems;
+}
+
 void DeletionJob::Perform()
 {
     DoScan();
@@ -281,8 +287,17 @@ void DeletionJob::DoRmDir(const std::string &_path, VFSHost &_vfs)
 void DeletionJob::DoTrash(const std::string &_path, VFSHost &_vfs, SourceItem _src)
 {
     while( true ) {
-        const std::expected<void, nc::Error> result = _vfs.Trash(_path);
+        const auto original_stat =
+            _vfs.IsNativeFS() ? _vfs.Stat(_path, VFSFlags::F_NoFollow).value_or(VFSStat{}) : VFSStat{};
+        const std::expected<std::string, nc::Error> result = _vfs.TrashReturningPath(_path);
         if( result ) {
+            if( !result->empty() ) {
+                const std::lock_guard lock{m_ResultMutex};
+                m_TrashedItems.push_back(TrashedItem{.host = _vfs.shared_from_this(),
+                                                     .orig_path = _path,
+                                                     .trashed_path = *result,
+                                                     .original_stat = original_stat});
+            }
             Statistics().CommitProcessed(Statistics::SourceType::Items, 1);
         }
         else if( IsNativeLockedItem(result.error(), _path, _vfs) ) {

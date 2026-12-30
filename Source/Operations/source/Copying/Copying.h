@@ -30,6 +30,19 @@ public:
                                       std::function<bool()> _request_retry = {});
     std::optional<std::string> FirstWrittenDestinationPath() const;
 
+    struct CompletedEntry {
+        VFSHostPtr source_host;
+        std::string source_path;
+        VFSHostPtr destination_host;
+        std::string destination_path;
+        bool is_dir = false;
+        bool is_move = false;
+        bool was_overwritten = false;
+        VFSStat destination_stat{};
+    };
+    [[nodiscard]] std::vector<CompletedEntry> CompletedEntries() const;
+    [[nodiscard]] const CopyingOptions &Options() const noexcept;
+
 private:
     using CB = CopyingJobCallbacks;
 

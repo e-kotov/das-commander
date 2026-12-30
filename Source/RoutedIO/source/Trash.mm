@@ -546,14 +546,14 @@ int CopyEntryExclusive(const std::string &_from, const std::string &_to, const s
     return EEXIST;
 }
 
+} // namespace
+
 // Removes the recorded original location from the entry itself - with the default flags a symlink
 // would hand the operation to the file it points at.
 void RemoveOriginalPathAttribute(const std::string &_path) noexcept
 {
     removexattr(_path.c_str(), g_OriginalPathAttr, XATTR_NOFOLLOW);
 }
-
-} // namespace
 
 namespace detail {
 
@@ -877,6 +877,11 @@ PutBackResult PutBackTrashedItem(const std::string &_trash_item_path, const std:
 
 int TrashItemAtPath(const char *_path) noexcept
 {
+    return TrashItemAtPath(_path, nullptr);
+}
+
+int TrashItemAtPath(const char *_path, std::string *_resulting_path) noexcept
+{
     if( _path == nullptr ) {
         errno = EINVAL;
         return -1;
@@ -891,17 +896,28 @@ int TrashItemAtPath(const char *_path) noexcept
         return -1;
     }
 
-    NSError *error;
+    NSError *error = nil;
+    NSURL *resulting_url = nil;
     const auto result = [NSFileManager.defaultManager trashItemAtURL:(__bridge NSURL *)url.get()
-                                                    resultingItemURL:nil
+                                                    resultingItemURL:_resulting_path ? &resulting_url : nil
                                                                error:&error];
 
     if( result ) {
+        if( _resulting_path != nullptr ) {
+            if( resulting_url != nil && resulting_url.fileSystemRepresentation != nullptr )
+                *_resulting_path = resulting_url.fileSystemRepresentation;
+            else
+                _resulting_path->clear();
+        }
         return 0;
     }
     else {
         if( error != nil && [error.domain isEqualToString:NSPOSIXErrorDomain] ) {
             errno = static_cast<int>(error.code);
+        }
+        else if( error != nil && [error.domain isEqualToString:NSCocoaErrorDomain] &&
+                 error.code == NSFeatureUnsupportedError ) {
+            errno = ENOTSUP;
         }
         else {
             errno = EPERM;

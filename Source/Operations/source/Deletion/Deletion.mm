@@ -48,6 +48,19 @@ Job *Deletion::GetJob() noexcept
     return m_Job.get();
 }
 
+std::vector<Deletion::TrashedItem> Deletion::TrashedItems() const
+{
+    const auto raw = m_Job->TrashedItems();
+    std::vector<TrashedItem> out;
+    out.reserve(raw.size());
+    for( const auto &r : raw )
+        out.push_back(TrashedItem{.host = r.host,
+                                  .orig_path = r.orig_path,
+                                  .trashed_path = r.trashed_path,
+                                  .original_stat = r.original_stat});
+    return out;
+}
+
 DeletionJobCallbacks::ReadDirErrorResolution
 Deletion::OnReadDirError(Error _err, const std::string &_path, VFSHost &_vfs)
 {

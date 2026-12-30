@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Hex Viewer rendering.** Batch byte glyphs for supported monospace fonts and prefetch native file windows in either scroll direction.
+
+- **File-operation Undo/Redo.** Use Edit → Undo History to see local file operations that can be reversed, including regular-file copies to local destinations, moves within one volume, batch renames, Move to Trash and new folders. Undo and Redo stop when a destination is occupied. Copy Undo requires recoverable Trash and a verified creation identity. Renames that need Admin Mode are excluded from history. New Folder leaves history unchanged when a parent’s access rules require direct creation.
+
+- Find Files can use ripgrep’s literal matcher for case-sensitive content searches on local files in builds with the matcher enabled.
+
+- **Navigation sidebar and workspaces.** Show Favorites, Frequent Locations, and Workspaces from View. Reorder the sections and save both panels’ tabs as a named workspace that opens in a new window.
+
+- **File Collector.** Save references to local and mounted files in named tabs in the opposite panel. Add the current selection with Shift+Cmd+K or drop files into the shelf. Reveal the shelf with Shift+Cmd+B.
+
+- **Volumes bar.** Use View → Show Volumes Bar for one-click access to mounted volumes above each file panel.
+
+- **Scrollable panel tabs.** Scroll a crowded tab bar or open **All Tabs** to jump to any tab. Duplicate tab names include the parent path in the menu.
+
+- Restored Eject for mounted network shares that macOS reports without a local disk device.
+
+- **Reveal in Finder** goes directly to Finder even when Das Commander handles reveal requests from other apps.
+
 - **Archive Contents View.** Added a built-in read-only **Archive** mode (`Opt+Cmd+5`) to the Internal Viewer for inspecting archive hierarchies (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`, `.rar`, `.xz`, `.bz2`, `.zst`, `.gz`, `.iso`, `.jar`, `.cab`, and other libarchive formats) without extracting them. Shows a header with format and encryption badges, entry counts, and compression savings (omitted when a listing is truncated); an expandable outline tree with responsive columns, context-menu copy/expand/collapse actions, and live `Cmd+F` filtering; deferred scan cards for large streaming (>50 MB) or remote (>16 MB) archives; and clear state cards with **View as Hex** (for encrypted headers, empty, or truncated listings) and **View as Hex** / **Quick Look** fallbacks (for invalid or unreadable archives). Office ZIP containers (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.pages`) stay in Quick Look Preview, and CSV/TSV files stay in Table mode. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/572849eead67872d6733d7f5045ac01a75547af3).
 - **Modernized Hex Viewer.** Added semantic byte coloring (null, control, printable ASCII, and high bytes) with middle-dot placeholders for non-printable bytes, a pinned column ruler with active-column highlighting, dual-pane hover cross-highlighting, double-click byte/word selection, adaptive bytes-per-row layout with a footer selector (**Auto**, **8 B**, **16 B**, **32 B**), horizontal scrolling, context-menu copy formats (**Hex**, **Compact Hex**, **Text**, **C Byte Array**, **Copy Offset**), and a collapsible **Data Inspector** with a Little-Endian / Big-Endian toggle. To avoid copying incomplete data, selection copy is unavailable when part of the selection is outside the loaded file window; the clicked byte can still be copied from the context menu. Resizing keeps the top byte in view or stays at End if it was reached by scrolling. Dragging above or below either pane selects to the visible row boundary. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/9c9db1a5205825b29b3039b642d19c3624e0266a).
 - Fixed Option+Left and Option+Right word movement in both the Legacy and Ghostty terminal backends. Adapted from [szarvas/nimble-commander](https://github.com/szarvas/nimble-commander/commit/8a2b1bd42).

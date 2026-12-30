@@ -19,6 +19,14 @@ public:
 
     int ItemsInScript() const;
 
+    struct TrashedItem {
+        VFSHostPtr host;
+        std::string orig_path;
+        std::string trashed_path;
+        VFSStat original_stat{};
+    };
+    [[nodiscard]] std::vector<TrashedItem> TrashedItems() const;
+
 private:
     struct SourceItem {
         int listing_item_index;
@@ -43,6 +51,8 @@ private:
     DeletionType m_Type;
     base::chained_strings m_Paths;
     std::stack<SourceItem> m_Script;
+    mutable std::mutex m_ResultMutex;
+    std::vector<TrashedItem> m_TrashedItems;
 };
 
 } // namespace nc::ops

@@ -1,5 +1,7 @@
 // Copyright (C) 2014-2025 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "MainWindow.h"
+#include "FilePanels/MainWindowFilePanelState.h"
+#include "FilePanels/Undo/FileUndoManager.h"
 #include <Utility/SystemInformation.h>
 #include <Utility/NSMenu+Hierarchical.h>
 #include <Utility/ActionsShortcutsManager.h>
@@ -7,6 +9,7 @@
 #include <NimbleCommander/Core/Theming/Theme.h>
 #include "MainWindowController.h"
 #include <Utility/ObjCpp.h>
+#include <Utility/StringExtras.h>
 
 static const auto g_Identifier = @"MainWindow";
 static const auto g_FrameIdentifier = @"MainWindow";
@@ -117,8 +120,37 @@ static bool NCKeyWindowFirstResponderIsTextEditing(NSWindow *_Nonnull window)
 }
 
 static const auto g_CloseWindowTitle = NSLocalizedString(@"Close Window", "Menu item title");
+- (bool)routesUndoToFilePanels
+{
+    const auto controller = nc::objc_cast<NCMainWindowController>(self.windowController);
+    return controller && controller.topmostState == controller.filePanelsState &&
+           controller.filePanelsState.activePanelController != nil && !NCKeyWindowFirstResponderIsTextEditing(self);
+}
+
+- (NSUndoManager *)editingUndoManager
+{
+    if( NSResponder *const responder = self.firstResponder; responder != self ) {
+        if( NSUndoManager *const undo = responder.undoManager )
+            return undo;
+    }
+    return self.undoManager;
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
+    if( item.action == @selector(undo:) || item.action == @selector(redo:) ) {
+        const bool undo = item.action == @selector(undo:);
+        if( self.routesUndoToFilePanels ) {
+            auto &manager = nc::panel::undo::FileUndoManager::Shared();
+            item.title =
+                [NSString stringWithUTF8StdStringFallback:undo ? manager.UndoMenuTitle() : manager.RedoMenuTitle()];
+            return !manager.IsBusy() && (undo ? manager.CanUndo() : manager.CanRedo());
+        }
+        NSUndoManager *const manager = self.editingUndoManager;
+        item.title = (undo ? manager.undoMenuItemTitle : manager.redoMenuItemTitle) ?: (undo ? @"Undo" : @"Redo");
+        return undo ? manager.canUndo : manager.canRedo;
+    }
+
     const long tag = item.tag;
 
     static const int close_tag = m_ActionsShortcutsManager->TagFromAction("menu.file.close").value();
@@ -134,6 +166,22 @@ static const auto g_CloseWindowTitle = NSLocalizedString(@"Close Window", "Menu 
     }
 
     return [super validateMenuItem:item];
+}
+
+- (IBAction)undo:(id) [[maybe_unused]] _sender
+{
+    if( self.routesUndoToFilePanels )
+        nc::panel::undo::FileUndoManager::Shared().PerformUndo(self);
+    else
+        [self.editingUndoManager undo];
+}
+
+- (IBAction)redo:(id) [[maybe_unused]] _sender
+{
+    if( self.routesUndoToFilePanels )
+        nc::panel::undo::FileUndoManager::Shared().PerformRedo(self);
+    else
+        [self.editingUndoManager redo];
 }
 
 - (IBAction)OnFileCloseWindow:(id) [[maybe_unused]] _sender

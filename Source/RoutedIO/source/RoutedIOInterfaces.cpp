@@ -175,6 +175,11 @@ int PosixIOInterfaceNative::trash(const char *_path) noexcept
     return TrashItemAtPath(_path);
 }
 
+int PosixIOInterfaceNative::trash(const char *_path, std::string *_resulting_path) noexcept
+{
+    return TrashItemAtPath(_path, _resulting_path);
+}
+
 int PosixIOInterfaceNative::getattrlistbulk(const int _dir_fd,
                                             void *_attr_list,
                                             void *_attr_buf,

@@ -4,6 +4,11 @@
 run the Debug checks with clang-format and clang-tidy. The maintainer can request the full test
 matrix, Docker integration tests, and an unsigned DMG artifact when needed.
 
+The macOS workflow builds the locked `memchr` dependency used by ripgrep’s literal matcher and
+checks its deployment target. For a local opt-in build, run `3rd_Party/nc-ripgrep/bootstrap.sh`
+and set the Xcode build setting `DAS_ENABLE_RIPGREP=1`. The usual C++ matcher handles the other
+search modes and builds without the optional library.
+
 ## What runs when
 
 | Event | Jobs |

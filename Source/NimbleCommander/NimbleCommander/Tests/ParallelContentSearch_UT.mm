@@ -123,6 +123,21 @@ TEST_CASE(PREFIX "finds the same files as the C++ content search")
     std::filesystem::remove_all(root);
 }
 
+TEST_CASE(PREFIX "reports the first exact byte offset across a read-window boundary")
+{
+    const TempTestDir fixture;
+    constexpr size_t offset = (256 * 1024) - 2;
+    std::ofstream file(fixture.directory / "crossing.txt", std::ios::binary);
+    file << std::string(offset, 'x') << "needle then needle";
+    file.close();
+    REQUIRE(file.good());
+
+    const auto found = RunParallel(fixture.directory.string(), "needle", true);
+    REQUIRE(found.size() == 1);
+    CHECK(found.front().second == offset);
+    CHECK(found == RunCpp(fixture.directory.string(), "needle", true));
+}
+
 TEST_CASE(PREFIX "honours the maximum file size")
 {
     const auto root = MakeTree();

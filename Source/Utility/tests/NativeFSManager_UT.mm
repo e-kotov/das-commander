@@ -122,6 +122,17 @@ TEST_CASE(PREFIX "MatchesDiskIdentity rejects replaced BSD devices and volume UU
     CHECK_FALSE(NativeFSManagerImpl::MatchesDiskIdentity("disk4s1", "disk4s1", "UUID-A", "", true));
 }
 
+TEST_CASE(PREFIX "Network mounts require a matching absolute path and no BSD device")
+{
+    CHECK(NativeFSManagerImpl::MatchesNetworkMount("/Volumes/Share", "/Volumes/Share/", ""));
+    CHECK(NativeFSManagerImpl::MatchesNetworkMount("/Volumes/Caf\xc3\xa9", "/Volumes/Cafe\xcc\x81", ""));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesNetworkMount("/Volumes/Share", "/Volumes/Share", "disk4s1"));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesNetworkMount("/Volumes/Share", "/Volumes/Other", ""));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesNetworkMount("/Volumes/Share", "/Volumes/share", ""));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesNetworkMount("/Volumes/Share", "", ""));
+    CHECK_FALSE(NativeFSManagerImpl::MatchesNetworkMount("Share", "Share", ""));
+}
+
 TEST_CASE(PREFIX "Can detect filesystem mounts and unmounts")
 {
     using namespace std::chrono_literals;

@@ -10,6 +10,7 @@
 namespace nc::routedio {
 
 int TrashItemAtPath(const char *_path) noexcept;
+int TrashItemAtPath(const char *_path, std::string *_resulting_path) noexcept;
 
 // Absolute path of the user's Trash folder on the boot volume, e.g. '/Users/john/.Trash'.
 std::string TrashDirectory();
@@ -72,5 +73,8 @@ PutBackResult PutBackTrashedItem(const std::string &_trash_item_path,
 // Records the original location of an item that is about to be moved to the trash. The value is
 // stored in an extended attribute, which survives the move.
 void RememberOriginalLocation(const std::string &_path);
+
+// Removes the recorded original location extended attribute from a restored item.
+void RemoveOriginalPathAttribute(const std::string &_path) noexcept;
 
 } // namespace nc::routedio

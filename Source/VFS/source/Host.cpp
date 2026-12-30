@@ -296,6 +296,15 @@ std::expected<void, nc::Error> Host::Trash([[maybe_unused]] std::string_view _pa
     return std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP});
 }
 
+std::expected<std::string, nc::Error> Host::TrashReturningPath(std::string_view _path,
+                                                               const VFSCancelChecker &_cancel_checker)
+{
+    const auto res = Trash(_path, _cancel_checker);
+    if( !res )
+        return std::unexpected(res.error());
+    return std::string{};
+}
+
 std::expected<void, Error> Host::CreateDirectory([[maybe_unused]] std::string_view _path,
                                                  [[maybe_unused]] int _mode,
                                                  [[maybe_unused]] const VFSCancelChecker &_cancel_checker)

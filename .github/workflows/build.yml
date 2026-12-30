@@ -134,6 +134,10 @@ jobs:
     - name: Prepare the pinned Ghostty library
       if: env.DAS_ENABLE_GHOSTTY == '1'
       run: 3rd_Party/libghostty-vt/bootstrap.sh
+    - name: Prepare the pinned ripgrep literal matcher
+      env:
+        CARGO_TARGET_DIR: ${{ runner.temp }}/das-ripgrep-target
+      run: 3rd_Party/nc-ripgrep/bootstrap.sh
     - name: Install the test dependencies
       run: command -v xcpretty >/dev/null 2>&1 || gem install xcpretty
     - name: Cache the Homebrew downloads
@@ -159,6 +163,7 @@ jobs:
         CONFIGS: ${{ matrix.group.configs }}
         RUN_TIDY: ${{ matrix.group.run_tidy }}
         DAS_GHOSTTY_DEFAULT_BACKEND: ${{ env.DAS_ENABLE_GHOSTTY }}
+        DAS_ENABLE_RIPGREP: 1
         EXPORT_TEST_APP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}

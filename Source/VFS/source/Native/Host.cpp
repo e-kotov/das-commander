@@ -1,5 +1,6 @@
 // Copyright (C) 2013-2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "Host.h"
+#include <sys/acl.h>
 #include <sys/attr.h>
 #include <sys/errno.h>
 #include <sys/vnode.h>
@@ -29,13 +30,17 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
+#include <filesystem>
 #include <algorithm>
 #include <deque>
 #include <list>
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace nc::vfs {
@@ -1860,6 +1865,69 @@ NativeHost::CreateDirectory(std::string_view _path, int _mode, [[maybe_unused]] 
     return std::unexpected(nc::Error{nc::Error::POSIX, errno});
 }
 
+std::expected<VFSStat, Error> NativeHost::CreateDirectoryWithStat(std::string_view _path, int _mode)
+{
+    const std::filesystem::path path{_path};
+    const auto parent = path.parent_path();
+    const auto volume = m_NativeFSManager.VolumeFromPath(parent.native());
+    if( !path.has_filename() || !volume || !volume->mount_flags.local )
+        return std::unexpected(Error{Error::POSIX, ENOTSUP});
+    const auto last_error = [] { return std::unexpected(Error{Error::POSIX, errno}); };
+    const int parent_fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if( parent_fd < 0 )
+        return last_error();
+    const auto close_parent = at_scope_end([&] { ::close(parent_fd); });
+    const auto can_stage = [parent_fd] {
+        const acl_t acl = ::acl_get_fd_np(parent_fd, ACL_TYPE_EXTENDED);
+        if( !acl )
+            return errno == ENOENT;
+        const auto free_acl = at_scope_end([&] { ::acl_free(acl); });
+        acl_entry_t entry = nullptr;
+        for( int position = ACL_FIRST_ENTRY; ::acl_get_entry(acl, position, &entry) == 0; position = ACL_NEXT_ENTRY ) {
+            acl_flagset_t flags = nullptr;
+            acl_tag_t type{};
+            // Staging must preserve inheritance and allow the temporary directory to be removed.
+            if( ::acl_get_flagset_np(entry, &flags) != 0 || ::acl_get_flag_np(flags, ACL_ENTRY_FILE_INHERIT) != 0 ||
+                ::acl_get_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT) != 0 || ::acl_get_tag_type(entry, &type) != 0 )
+                return false;
+            if( type == ACL_EXTENDED_DENY ) {
+                acl_permset_t permissions = nullptr;
+                if( ::acl_get_permset(entry, &permissions) != 0 ||
+                    ::acl_get_perm_np(permissions, ACL_DELETE_CHILD) != 0 )
+                    return false;
+            }
+        }
+        return errno == EINVAL; // acl_get_entry reports the end of the list this way.
+    };
+    if( !can_stage() )
+        return std::unexpected(Error{Error::POSIX, ENOTSUP});
+    // Stat the new directory in a private staging directory before publishing its public name.
+    auto stage_path = (parent / ".nc-mkdir.XXXXXX").native();
+    if( ::mkdtemp(stage_path.data()) == nullptr )
+        return last_error();
+    const auto remove_stage = at_scope_end([&] { ::rmdir(stage_path.c_str()); });
+    const int stage = ::open(stage_path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if( stage < 0 )
+        return last_error();
+    const auto close_stage = at_scope_end([&] { ::close(stage); });
+    constexpr char staged_name[] = "directory";
+    if( ::mkdirat(stage, staged_name, static_cast<mode_t>(_mode)) != 0 )
+        return last_error();
+    auto remove_directory = at_scope_end([&] { ::unlinkat(stage, staged_name, AT_REMOVEDIR); });
+    struct stat created{};
+    if( ::fstatat(stage, staged_name, &created, AT_SYMLINK_NOFOLLOW) != 0 )
+        return last_error();
+    if( !can_stage() )
+        return std::unexpected(Error{Error::POSIX, ENOTSUP});
+    if( ::renameatx_np(stage, staged_name, parent_fd, path.filename().c_str(), RENAME_EXCL) != 0 )
+        return last_error();
+    remove_directory.disengage();
+    NotifyPathMutated(_path);
+    VFSStat result;
+    VFSStat::FromSysStat(created, result);
+    return result;
+}
+
 std::expected<void, Error> NativeHost::RemoveDirectory(std::string_view _path,
                                                        [[maybe_unused]] const VFSCancelChecker &_cancel_checker)
 {
@@ -1981,14 +2049,24 @@ VFSConfiguration NativeHost::Configuration() const
 std::expected<void, nc::Error> NativeHost::Trash(std::string_view _path,
                                                  [[maybe_unused]] const VFSCancelChecker &_cancel_checker)
 {
+    const auto res = TrashReturningPath(_path, _cancel_checker);
+    if( !res )
+        return std::unexpected(res.error());
+    return {};
+}
+
+std::expected<std::string, nc::Error>
+NativeHost::TrashReturningPath(std::string_view _path, [[maybe_unused]] const VFSCancelChecker &_cancel_checker)
+{
     if( _path.empty() )
         return std::unexpected(nc::Error{nc::Error::POSIX, EINVAL});
 
     StackAllocator alloc;
     const std::pmr::string path(_path, &alloc);
 
+    std::string resulting_path;
     auto &io = routedio::RoutedIO::Default;
-    const auto ret = io.trash(path.c_str());
+    const auto ret = io.trash(path.c_str(), &resulting_path);
     if( ret != 0 )
         return std::unexpected(nc::Error{nc::Error::POSIX, errno});
 
@@ -1996,7 +2074,7 @@ std::expected<void, nc::Error> NativeHost::Trash(std::string_view _path,
         m_DirectoryCache->InvalidateDirectory(_path);
         m_DirectoryCache->NotifyPathMutated(_path);
     }
-    return {};
+    return resulting_path;
 }
 
 std::expected<void, Error> NativeHost::SetPermissions(std::string_view _path,

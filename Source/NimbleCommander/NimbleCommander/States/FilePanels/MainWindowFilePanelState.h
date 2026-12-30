@@ -36,6 +36,7 @@ class Model;
 @class NCPanelQLPanelAdaptor;
 @class NCCommandPopover;
 @class NCCommandLineBar;
+@class NCNavigationSidebar;
 
 struct MainWindowFilePanelState_OverlappedTerminalSupport;
 
@@ -52,6 +53,8 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
     AttachedResponder *m_AttachedResponder;
 
     FilePanelMainSplitView *m_SplitView;
+    NCNavigationSidebar *m_NavigationSidebar;
+    NSLayoutConstraint *m_PanelsLeading;
     NSLayoutConstraint *m_MainSplitViewBottomConstraint;
 
     std::unique_ptr<MainWindowFilePanelState_OverlappedTerminalSupport> m_OverlappedTerminal;
@@ -70,6 +73,7 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
     bool m_SkipTerminalFolderSync;
 
     bool m_ShowTabs;
+    bool m_ShowVolumesBar;
 
     std::vector<nc::config::Token> m_ConfigTickets;
     std::shared_ptr<nc::ops::Pool> m_OperationsPool;
@@ -116,6 +120,14 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  * result may contain duplicates
  */
 @property(nonatomic, readonly) std::vector<std::tuple<std::string, VFSHostPtr>> filePanelsCurrentPaths;
+
+- (bool)isNavigationSidebarVisible;
+- (void)toggleNavigationSidebar;
+- (void)saveWorkspaceFromMenu;
+
+- (bool)isFileCollectorVisible;
+- (void)toggleFileCollector;
+- (void)addSelectionToFileCollector;
 
 - (bool)hasFileViewerForPanel:(PanelController *)_panel;
 - (bool)toggleFileViewerForPanel:(PanelController *)_panel;
@@ -166,6 +178,7 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  * Return currently active file panel if any.
  */
 @property(nonatomic, readonly) PanelController *activePanelController;
+@property(nonatomic, readonly) PanelController *activeOrLastFocusedPanelController;
 @property(nonatomic, readonly) const nc::panel::data::Model *activePanelData; // based on .ActivePanelController
 @property(nonatomic, readonly) PanelView *activePanelView;                    // based on .ActivePanelController
 
@@ -207,6 +220,7 @@ struct MainWindowFilePanelState_OverlappedTerminalSupport;
  * Panels split view may be hidden to fully show overlapped terminal contents
  */
 @property(nonatomic, readonly) bool isPanelsSplitViewHidden;
+- (void)setPanelViewsHidden:(bool)_hidden;
 
 @property(nonatomic, readonly) bool anyPanelCollapsed;
 

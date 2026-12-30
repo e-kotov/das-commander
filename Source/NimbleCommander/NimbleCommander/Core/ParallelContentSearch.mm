@@ -1,5 +1,8 @@
 // Copyright (C) 2026 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "ParallelContentSearch.h"
+#if DAS_ENABLE_RIPGREP
+#include <nc_ripgrep.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -124,6 +127,9 @@ struct SearchContext {
     ParallelContentSearch::LookInCallback looking_in;
     std::mutex look_in_mutex;
     std::mutex mutex; // the callbacks must stay serial
+#if DAS_ENABLE_RIPGREP
+    std::unique_ptr<nc_rg_literal_t, decltype(&nc_rg_literal_free)> literal{nullptr, &nc_rg_literal_free};
+#endif
 };
 
 void SplitRelativePath(std::string_view _relative, std::string &_name, std::string &_dir)
@@ -215,14 +221,24 @@ bool SearchFile(SearchContext &_ctx,
         }
 
         const size_t start_pos = (_ctx.whole_phrase && buf_file_offset > 0) ? 1 : 0;
-        const size_t found_in_buf = FindBytesWindow(_window_buf.data(),
-                                                    valid,
-                                                    start_pos,
-                                                    _ctx.text.data(),
-                                                    needle_len,
-                                                    !_ctx.case_sensitive,
-                                                    _ctx.whole_phrase,
-                                                    eof);
+        size_t found_in_buf;
+#if DAS_ENABLE_RIPGREP
+        if( _ctx.literal ) {
+            found_in_buf =
+                nc_rg_literal_find(_ctx.literal.get(), reinterpret_cast<const uint8_t *>(_window_buf.data()), valid);
+        }
+        else
+#endif
+        {
+            found_in_buf = FindBytesWindow(_window_buf.data(),
+                                           valid,
+                                           start_pos,
+                                           _ctx.text.data(),
+                                           needle_len,
+                                           !_ctx.case_sensitive,
+                                           _ctx.whole_phrase,
+                                           eof);
+        }
         if( found_in_buf != std::string_view::npos ) {
             ::close(fd);
             _ctx.impl->matches.fetch_add(1, std::memory_order_relaxed);
@@ -377,6 +393,11 @@ bool ParallelContentSearch::Go(const std::string &_root,
                                         .found = std::move(_found),
                                         .finish = std::move(_finish),
                                         .looking_in = std::move(_looking_in)};
+
+#if DAS_ENABLE_RIPGREP
+    if( _filter.case_sensitive && !_filter.whole_phrase )
+        ctx->literal.reset(nc_rg_literal_new(reinterpret_cast<const uint8_t *>(ctx->text.data()), ctx->text.size()));
+#endif
 
     m_Impl->running = true;
     m_Impl->worker = std::thread([ctx] {

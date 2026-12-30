@@ -23,6 +23,9 @@ public:
                          const VFSHostPtr &_vfs);
     ~DirectoryCreationJob() override;
 
+    [[nodiscard]] std::vector<std::pair<std::string, VFSStat>> CreatedDirectories() const;
+    [[nodiscard]] const VFSHostPtr &Host() const noexcept { return m_VFS; }
+
 private:
     void Perform() override;
     bool MakeDir(const std::string &_path);
@@ -30,6 +33,8 @@ private:
     const std::vector<std::string> &m_DirectoriesChain;
     std::string m_RootFolder;
     VFSHostPtr m_VFS;
+    mutable std::mutex m_ResultMutex;
+    std::vector<std::pair<std::string, VFSStat>> m_CreatedDirectories;
     static constexpr int m_CreateMode = 0755;
 };
 

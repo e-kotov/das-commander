@@ -19,6 +19,11 @@
          * Show/hide tabs bar
          */
         "showTabs": false,
+
+        /**
+         * Show/hide the volumes bar above each file panel
+         */
+        "showVolumesBar": false,
         
         /**
          * Force NC to treat incoming FnXX keys as functional ones, not multimedia controls

@@ -15,6 +15,8 @@
 #include <NimbleCommander/Core/Theming/ThemesManager.h>
 #include <NimbleCommander/States/MainWindowController.h>
 #include "MainWindowFilePanelState.h"
+#include "Views/FileCollectorShelf.h"
+#include "Views/NavigationSidebar.h"
 #include "../WindowRestorationPolicy.h"
 #include "PanelController.h"
 #include "PanelController+DataAccess.h"
@@ -56,6 +58,7 @@ static const auto g_ConfigGoToActivation = "filePanel.general.goToButtonForcesPa
 static const auto g_ConfigInitialLeftPath = "filePanel.general.initialLeftPanelPath";
 static const auto g_ConfigInitialRightPath = "filePanel.general.initialRightPanelPath";
 static const auto g_ConfigGeneralShowTabs = "general.showTabs";
+static const auto g_ConfigGeneralShowVolumesBar = "general.showVolumesBar";
 static const auto g_ConfigRouteKeyboardInputIntoTerminal = "filePanel.general.routeKeyboardInputIntoTerminal";
 static const auto g_ConfigOppositePanelTerminalFollowsFolder = "terminal.oppositePanelFollowsFolder";
 static const auto g_ResorationPanelsKey = "panels_v1";
@@ -103,6 +106,7 @@ static NSString *TitleForData(const data::Model *_data);
         m_OperationsPool = _pool.shared_from_this();
         m_OverlappedTerminal = std::make_unique<MainWindowFilePanelState_OverlappedTerminalSupport>();
         m_ShowTabs = GlobalConfig().GetBool(g_ConfigGeneralShowTabs);
+        m_ShowVolumesBar = GlobalConfig().GetBool(g_ConfigGeneralShowVolumesBar);
         m_QLPanelAdaptor = _ql_panel_adaptor;
 
         m_LeftPanelControllers.emplace_back(m_PanelFactory());
@@ -114,6 +118,7 @@ static NSString *TitleForData(const data::Model *_data);
         [self CreateControls];
 
         [self updateTabBarsVisibility];
+        [self setupVolumesBars];
         [self loadOverlappedTerminalSettingsAndRunIfNecessary];
 
         [self setupNotificationsCallbacks];
@@ -161,6 +166,8 @@ static NSString *TitleForData(const data::Model *_data);
 {
     m_ConfigTickets.emplace_back(
         GlobalConfig().Observe(g_ConfigGeneralShowTabs, nc::objc_callback(self, @selector(onShowTabsSettingChanged))));
+    m_ConfigTickets.emplace_back(GlobalConfig().Observe(
+        g_ConfigGeneralShowVolumesBar, nc::objc_callback(self, @selector(onShowVolumesBarSettingChanged))));
     m_ThemesObservationTicket = NCAppDelegate.me.themesManager.ObserveChanges(
         nc::ThemesManager::Notifications::FilePanelsGeneral, nc::objc_callback(self, @selector(onThemeChanged)));
 }
@@ -281,6 +288,8 @@ static NSString *TitleForData(const data::Model *_data);
     m_SplitView.leftTabbedHolder.tabBar.delegate = self;
     m_SplitView.rightTabbedHolder.tabBar.delegate = self;
     [self addSubview:m_SplitView];
+    m_PanelsLeading = [m_SplitView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor];
+    m_PanelsLeading.active = YES;
 
     m_SeparatorLine = [[ColoredSeparatorLine alloc] initWithFrame:NSRect()];
     m_SeparatorLine.translatesAutoresizingMaskIntoConstraints = NO;
@@ -296,7 +305,7 @@ static NSString *TitleForData(const data::Model *_data);
 
     auto views = NSDictionaryOfVariableBindings(m_SeparatorLine, m_SplitView);
     auto contraints = {@"V:|-(==0@250)-[m_SeparatorLine(==1)]-(==0)-[m_SplitView(>=150@500)]",
-                       @"|-(0)-[m_SplitView]-(0)-|",
+                       @"[m_SplitView]-(0)-|",
                        @"|-(==0)-[m_SeparatorLine]-(==0)-|"};
     for( auto vis_fmt : contraints )
         [self addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:vis_fmt
@@ -416,6 +425,16 @@ static NSString *TitleForData(const data::Model *_data);
 {
     PanelController *pc = self.activePanelController;
     return pc ? &pc.data : nullptr;
+}
+
+- (PanelController *)activeOrLastFocusedPanelController
+{
+    if( PanelController *const active = self.activePanelController )
+        return active;
+    PanelController *const last = m_LastFocusedPanelController;
+    if( last != nil && (last == self.leftPanelController || last == self.rightPanelController) )
+        return last;
+    return self.leftPanelController;
 }
 
 - (PanelController *)activePanelController
@@ -602,7 +621,7 @@ static nc::config::Value EncodeUIState(MainWindowFilePanelState *_state)
                  nc::config::Value(_state.rightTabbedHolder.selectedIndex),
                  g_CrtAllocator);
 
-    const auto right_side_selected = [_state isRightController:_state.activePanelController];
+    const auto right_side_selected = [_state isRightController:_state.activeOrLastFocusedPanelController];
     ui.AddMember(MakeStandaloneString(g_ResorationUIFocusedSide),
                  MakeStandaloneString(right_side_selected ? "right" : "left"),
                  g_CrtAllocator);
@@ -787,6 +806,7 @@ static const std::string &SessionTag()
     }
 
     [self updateTabNameForController:_panel];
+    [self updateVolumesBarsHighlight];
 
     // The command line works on the last active panel also while it has the focus itself.
     if( _panel == self.commandLineTargetPanel )
@@ -795,6 +815,7 @@ static const std::string &SessionTag()
     if( _panel.isUniform ) {
         if( m_FavoriteLocationsStorage )
             m_FavoriteLocationsStorage->ReportLocationVisit(*_panel.vfs, _panel.currentDirectoryPath);
+        [m_NavigationSidebar reloadLocations];
     }
 }
 
@@ -892,6 +913,111 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     const auto overlay = nc::objc_cast<NCFileViewerOverlay>([self isLeftController:_panel] ? m_SplitView.rightOverlay
                                                                                            : m_SplitView.leftOverlay);
     return overlay.sourcePanel == _panel ? overlay : nil;
+}
+
+- (bool)isNavigationSidebarVisible
+{
+    return m_NavigationSidebar != nil;
+}
+
+- (void)toggleNavigationSidebar
+{
+    m_PanelsLeading.active = NO;
+    if( m_NavigationSidebar ) {
+        [m_NavigationSidebar removeFromSuperview];
+        m_NavigationSidebar = nil;
+        m_PanelsLeading = [m_SplitView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor];
+    }
+    else {
+        m_NavigationSidebar = [[NCNavigationSidebar alloc] initWithOwner:self];
+        m_NavigationSidebar.hidden = self.isPanelsSplitViewHidden;
+        [self addSubview:m_NavigationSidebar];
+        [NSLayoutConstraint activateConstraints:@[
+            [m_NavigationSidebar.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [m_NavigationSidebar.topAnchor constraintEqualToAnchor:m_SplitView.topAnchor],
+            [m_NavigationSidebar.bottomAnchor constraintEqualToAnchor:m_SplitView.bottomAnchor],
+            [m_NavigationSidebar.widthAnchor constraintEqualToConstant:206.]
+        ]];
+        m_PanelsLeading = [m_SplitView.leadingAnchor constraintEqualToAnchor:m_NavigationSidebar.trailingAnchor];
+    }
+    m_PanelsLeading.active = YES;
+}
+
+- (void)saveWorkspaceFromMenu
+{
+    if( !m_NavigationSidebar )
+        [self toggleNavigationSidebar];
+    [m_NavigationSidebar saveWorkspace:nil];
+}
+
+- (NCFileCollectorShelf *)visibleFileCollector
+{
+    if( auto *const shelf = nc::objc_cast<NCFileCollectorShelf>(m_SplitView.leftOverlay) )
+        return shelf;
+    return nc::objc_cast<NCFileCollectorShelf>(m_SplitView.rightOverlay);
+}
+
+- (bool)isFileCollectorVisible
+{
+    return [self visibleFileCollector] != nil;
+}
+
+- (NCFileCollectorShelf *)showFileCollectorForPanel:(PanelController *)_panel
+{
+    if( auto *const visible = [self visibleFileCollector] )
+        return visible;
+    if( _panel == nil || m_SplitView.anyCollapsedOrOverlayed )
+        return nil;
+    const bool show_on_right = [self isLeftController:_panel];
+    auto *const shelf = [[NCFileCollectorShelf alloc] initWithFrame:NSZeroRect];
+    __weak MainWindowFilePanelState *const weak_self = self;
+    __weak NCFileCollectorShelf *const weak_shelf = shelf;
+    shelf.closeShelf = ^{
+      MainWindowFilePanelState *const state = weak_self;
+      if( !state || [state visibleFileCollector] != weak_shelf )
+          return;
+      if( show_on_right )
+          state.splitView.rightOverlay = nil;
+      else
+          state.splitView.leftOverlay = nil;
+      [state ActivatePanelByController:show_on_right ? state.leftPanelController : state.rightPanelController];
+    };
+    shelf.openDirectory = ^(NSString *_path) {
+      MainWindowFilePanelState *const state = weak_self;
+      PanelController *const panel = show_on_right ? state.leftPanelController : state.rightPanelController;
+      if( panel == nil || _path.fileSystemRepresentation == nullptr )
+          return;
+      auto request = std::make_shared<nc::panel::DirectoryChangeRequest>();
+      request->RequestedDirectory = _path.fileSystemRepresentation;
+      request->VFS = nc::bootstrap::NativeVFSHostInstance().SharedPtr();
+      request->InitiatedByUser = true;
+      std::ignore = [panel GoToDirWithContext:request];
+    };
+    if( show_on_right )
+        m_SplitView.rightOverlay = shelf;
+    else
+        m_SplitView.leftOverlay = shelf;
+    return shelf;
+}
+
+- (void)toggleFileCollector
+{
+    if( auto *const shelf = [self visibleFileCollector] ) {
+        if( shelf.closeShelf )
+            shelf.closeShelf();
+    }
+    else {
+        [self showFileCollectorForPanel:self.activePanelController];
+    }
+}
+
+- (void)addSelectionToFileCollector
+{
+    PanelController *const panel = self.activePanelController;
+    if( panel == nil )
+        return;
+    if( auto *const shelf = [self showFileCollectorForPanel:panel] )
+        [shelf addItems:panel.selectedEntriesOrFocusedEntry];
 }
 
 - (bool)hasFileViewerForPanel:(PanelController *)_panel
@@ -1198,6 +1324,21 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
         });
 }
 
+- (void)onShowVolumesBarSettingChanged
+{
+    __weak MainWindowFilePanelState *const weak_self = self;
+    dispatch_to_main_queue([weak_self] {
+        MainWindowFilePanelState *const me = weak_self;
+        if( me == nil )
+            return;
+        const bool show = GlobalConfig().GetBool(g_ConfigGeneralShowVolumesBar);
+        if( show == me->m_ShowVolumesBar )
+            return;
+        me->m_ShowVolumesBar = show;
+        [me updateVolumesBarsVisibility];
+    });
+}
+
 - (void)onThemeChanged
 {
     m_SeparatorLine.borderColor = nc::CurrentTheme()->FilePanelsGeneralTopSeparatorColor();
@@ -1214,6 +1355,12 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
     m_MainSplitViewBottomConstraint.constant = -gap;
 
     [self updateOverlappedTerminalVisibility];
+}
+
+- (void)setPanelViewsHidden:(bool)_hidden
+{
+    m_SplitView.hidden = _hidden;
+    m_NavigationSidebar.hidden = _hidden;
 }
 
 - (bool)isPanelsSplitViewHidden
