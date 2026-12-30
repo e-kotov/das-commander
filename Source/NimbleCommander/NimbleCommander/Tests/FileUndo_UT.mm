@@ -10,6 +10,7 @@
 #include <Utility/FSEventsFileUpdateImpl.h>
 #include <Utility/NativeFSManagerImpl.h>
 #include <VFS/Native.h>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -466,7 +467,7 @@ TEST_CASE("FileUndo refuses to record a replacement directory created before reg
 TEST_CASE("New Folder tracks Undo when staging preserves permissions and cleanup")
 {
     UndoTestEnv env("mkdir_inherited_acl");
-    enum class ParentACL {
+    enum class ParentACL : std::uint8_t {
         NonInheriting,
         LimitedInheritance,
         DenyDeleteChild,
