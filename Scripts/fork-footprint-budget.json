@@ -241,7 +241,7 @@
   "Source/NimbleCommander/NimbleCommander/States/Terminal/ShellState.mm": 372,
   "Source/NimbleCommander/NimbleCommander/Tests/ActionsShortcutsManager_UT.cpp": 32,
   "Source/NimbleCommander/NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm": 167,
-  "Source/NimbleCommander/NimbleCommander/Tests/DragSender_UT.mm": 768,
+  "Source/NimbleCommander/NimbleCommander/Tests/DragSender_UT.mm": 782,
   "Source/NimbleCommander/NimbleCommander/Tests/ParallelContentSearch_UT.mm": 111,
   "Source/NimbleCommander/NimbleCommander/Tests/ParallelFileSearch_UT.mm": 89,
   "Source/NimbleCommander/NimbleCommander/Tests/Theme_UT.mm": 91,
