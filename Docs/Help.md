@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.9.0. See
+This guide covers Das Commander 2.10.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -125,6 +125,10 @@ Click a breadcrumb in the header of a regular directory panel to
 navigate directly to that location. Use its folder menu to open a subfolder.
 When you click the current segment, or double-click on an empty area of the path strip, Das Commander switches to a **full-path** selection mode so the entire path can be copied quickly.
 Right-clicking the path bar opens a context menu with quick actions: opening the selected location in the current tab, opening it in a new tab, and copying its path.
+
+Click the empty area next to the breadcrumbs to type or paste a path. You can use `~` for your
+home folder or enter a path relative to the current folder. Press `Return` to go there or `Esc`
+to cancel.
 
 ## Navigation
 Das Commander supports both mouse-based and keyboard-based navigation inside the file panel, although the keyboard is preferred.
@@ -278,6 +282,21 @@ To return to dual-pane mode, expand the collapsed panel the same way it was prev
 The following screenshot provides an example of how single-pane mode looks:
 
 ![Single-pane mode](Help-panel-collapsed.png)
+
+### Navigation Sidebar and Volumes
+
+Choose **View → Show Navigation Sidebar** to access favorites, frequent locations, and workspaces.
+Control-click **Workspaces** and choose **Save Current Workspace…** to save both panels’ tabs.
+Open that workspace later to restore the tabs in a new window.
+
+Choose **View → Show Volumes Bar** for shortcuts to mounted volumes above each file panel.
+
+### File Collector
+
+Choose **View → Show File Collector** (`Shift + Cmd + B`) to see your collections. With files
+selected, use **File → Add to File Collector** (`Shift + Cmd + K`) to add them to the collection
+in the opposite panel. You can also drag files to the shelf. Collections store references, so
+collecting a file leaves it in its original location.
 
 ## Selection
 Das Commander follows the UX of orthodox file managers and diverges from the typical macOS UX when it comes to item selection.
@@ -554,6 +573,9 @@ A new tab can be opened in several ways:
   **Settings → General → Reveal from other apps in**: **Current Tab** reuses the tab, and
   **New Window** opens a window.
 
+When the tab bar fills up, scroll it or use **All Tabs** to jump to a tab. Tabs with the same
+name show their parent paths in the menu.
+
 To switch the active tab, use these hotkeys:
 
 - `Shift + Cmd + ]` or `Ctrl + Tab` to switch to the next tab.
@@ -613,6 +635,15 @@ Most operations are tied to the window where they originated, allowing you to mo
 When file operations are in progress, they are displayed in the central part of the window, just above the file panels:
 
 ![File Operations](Help-file-operations.png)
+
+## Undo and Redo
+
+Open **Edit → Undo History…** to see which file operations you can reverse. History covers
+supported local operations, including regular-file copies, moves within one volume, batch renames,
+Move to Trash, and New Folder. If a destination is already occupied, Undo and Redo stop before
+replacing it. Copy Undo requires a recoverable Trash and verification of the created copy. Renames
+that require Admin Mode and folder creations whose permissions require direct creation do not
+appear in history.
 
 ## Copy
 You can initiate copying filesystem items in several ways:
@@ -927,10 +958,13 @@ The Viewer works with both native and virtual filesystems (for example, viewing 
 For large files, it loads only a small window of data at a time to keep memory usage minimal.
 If a file changes on disk while open, the Viewer refreshes automatically; when positioned at the tail of an actively growing file (such as a log), it scrolls automatically to follow new data.
 
-The built-in Viewer supports four modes (shortcuts work whenever a Viewer is open, including in the opposite panel):
+The built-in Viewer supports five modes (shortcuts work whenever a Viewer is open, including in the opposite panel):
 
 - **Text Mode (`Opt + Cmd + 1`)**: displays file contents as text using the selected encoding, with syntax highlighting based on the file extension.
-- **Hex Mode (`Opt + Cmd + 2`)**: displays file contents in 16-byte rows showing offsets, two 8-byte hex blocks, and decoded text.
+- **Hex Mode (`Opt + Cmd + 2`)**: shows offsets, hex bytes, and decoded text, with byte coloring
+  and a column ruler. Set the row width in the footer and use the **Data Inspector** to interpret
+  bytes as numeric values. The context menu offers hex, compact hex, text, and C byte array formats.
+  To avoid a partial copy, the whole selection must be in the loaded file window.
 - **Quick Look Mode (`Opt + Cmd + 3`)**: renders the file using macOS Quick Look.
 - **Table Mode (`Opt + Cmd + 4`)**: shows `.csv`, `.tsv` and `.tab` files as a table, and is their default mode.
   It reads only the rows on screen, so even very large files open at once while the rest of the file is read in the background.
@@ -939,9 +973,9 @@ The built-in Viewer supports four modes (shortcuts work whenever a Viewer is ope
   The arrow keys, `Page Up`, `Page Down`, `Home` and `End` scroll the table.
   The delimiter (comma, tab, semicolon or `|`) is detected from the start of the file.
   **View** on a content match from Find Files opens the file as Text instead, with the match selected.
-
-`Settings > Viewer Modes` sets the mode each kind of file opens in, including **Tables**, and keeps the mode you last chose for an extension.
-With the Viewer in the opposite panel, `Opt + Cmd + 1/2/3/4` switch directly to a mode and `Shift + F3` (`Command > Next Viewer Mode`) cycles between Text, Hex, Quick Look, and Table (for table files).
+- **Archive Mode (`Opt + Cmd + 5`)**: browse an expandable, read-only tree of a supported archive
+  without extracting it. Press `Cmd + F` to filter entries. Large or remote archives may ask you
+  to start the scan. Office documents that use ZIP internally continue to open in Quick Look.
 
 Known limitations of Table mode:
 
@@ -955,8 +989,8 @@ Known limitations of Table mode:
 The Viewer can open embedded inside the active window (replacing the file panels), as a separate floating window, or in the opposite panel, where it follows the file or local folder under the cursor (`Settings > Viewer`). Focusing a local folder while the opposite-panel Viewer is open shows its permissions, item counts, contents preview, and recursive size calculation.
 Open it with `Space` or `F3` (`Command > Viewer`), and close it with `Esc`, `F3`, or `Space` (in opposite-panel mode).
 
-- **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
-- **Next Viewer Mode (`Shift + F3`).** While the Viewer is shown in the opposite panel, cycles between Text, Hex, Quick Look, and Table without leaving the file panel.
+- **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4/5` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
+- **Next Viewer Mode (`Shift + F3`, in the Command menu).** Cycles through the modes available for the file in the opposite-panel Viewer.
 - **Quick Look (`Cmd + Y`).** Opens standalone macOS Quick Look (configured as a panel overlay or floating window under `Settings > Presentation`). You can also assign a panel hotkey to `File Panels ▶ Quick Look` in `Settings > Hotkeys`.
 - **Quick Look caching.** Slow Quick Look previews (EPUB books, Word, Excel and PowerPoint files, PDFs from 20 MB) are kept ready after you move on and preloaded in the background while the cursor rests on such a file. Configure this under **Quick Look caching** in `Settings > Viewer`.
 

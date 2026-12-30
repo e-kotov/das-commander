@@ -25,6 +25,22 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.10.0
+
+See [What's New](WHATS_NEW.md#version-2100) for the full list of changes.
+
+- **[File-operation Undo and Redo](Docs/Help.md#undo-and-redo)** for supported local copies,
+  moves, renames, Trash operations, and new folders. See what can be reversed in **Undo History**.
+- **[Navigation sidebar and workspaces](Docs/Help.md#navigation-sidebar-and-volumes)** put
+  favorites and frequent locations within reach and let you reopen both panels’ saved tabs.
+  The volumes bar and scrollable tabs make it easier to reach mounted drives and open locations.
+- **[File Collector](Docs/Help.md#file-collector)** saves references to files from different
+  locations in named collections for later use.
+- **[Archive and Hex Viewer improvements](Docs/Help.md#viewer)** add a searchable archive tree,
+  byte coloring, a data inspector, and additional formats for copying hex selections.
+- **[Editable panel path bar](Docs/Help.md#header-path-bar)** accepts typed or pasted paths,
+  including paths relative to the current folder.
+
 ## New in 2.9.0
 
 See [What's New](WHATS_NEW.md#version-290) for the full list of changes.
