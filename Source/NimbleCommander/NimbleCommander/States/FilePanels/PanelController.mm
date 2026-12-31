@@ -1506,8 +1506,7 @@ namespace {
     if( m_PendingLoadingTask ) {
         std::function<void(const std::function<bool()> &)> task = std::move(m_PendingLoadingTask);
         m_PendingLoadingTask = nullptr;
-        m_DirectoryLoadingQ.Run(
-            [task = std::move(task), sq = &m_DirectoryLoadingQ] { task([sq] { return sq->IsStopped(); }); });
+        [self runLoadingTask:std::move(task)];
     }
 }
 
@@ -1910,6 +1909,17 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         m_Layouts->ReplaceLayout(std::move(layout), m_ViewLayoutIndex);
 }
 
+- (void)runLoadingTask:(std::function<void(const std::function<bool()> &_is_cancelled)>)_task
+{
+    // Queue teardown must never wait on a worker that is waiting for an AppKit prompt.
+    // The queue releases its work after decrementing its length. Release the work and panel on main.
+    auto work = [self, task = std::move(_task)] { task([self] { return m_DirectoryLoadingQ.IsStopped(); }); };
+    using Work = decltype(work);
+    auto retained = std::shared_ptr<Work>{new Work(std::move(work)),
+                                          [](Work *_work) { dispatch_to_main_queue([_work] { delete _work; }); }};
+    m_DirectoryLoadingQ.Run([retained = std::move(retained)] { (*retained)(); });
+}
+
 - (void)commitCancelableLoadingTask:(std::function<void(const std::function<bool()> &_is_cancelled)>)_task
 {
     if( !dispatch_is_main_queue() ) {
@@ -1938,8 +1948,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     }
     m_PendingDirectoryChangeRequest.reset();
     m_PendingLoadingTask = nullptr;
-    m_DirectoryLoadingQ.Run(
-        [task = std::move(_task), sq = &m_DirectoryLoadingQ] { task([sq] { return sq->IsStopped(); }); });
+    [self runLoadingTask:std::move(_task)];
 }
 
 - (bool)probeDirectoryAccessForRequest:(DirectoryChangeRequest &)_request
@@ -2372,6 +2381,12 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
            m_PendingStreamingInstalls.load() == 0;
 }
 
+- (PanelController *)panelForUserListingReplacement
+{
+    dispatch_assert_main_queue();
+    return m_LocationLocked ? [self.state openUnlockedTabFromController:self] : self;
+}
+
 - (void)setLocationLocked:(bool)_locked
 {
     assert(dispatch_is_main_queue());
@@ -2408,7 +2423,7 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
                                    ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) ==
                                        ComparableTabDirectory(_request->RequestedDirectory);
         if( !same_location ) {
-            if( PanelController *const tab = [self.state openUnlockedTabFromController:self] )
+            if( PanelController *const tab = [self panelForUserListingReplacement] )
                 return [tab GoToDirWithContext:std::move(_request)];
             const std::expected<void, Error> cancelled = std::unexpected(Error{Error::POSIX, ECANCELED});
             if( _request->LoadingResultCallback )

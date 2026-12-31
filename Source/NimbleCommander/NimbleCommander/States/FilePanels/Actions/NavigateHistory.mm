@@ -55,13 +55,9 @@ namespace nc::panel {
 
 void ListingPromiseLoader::Load(const ListingPromise &_promise, PanelController *_panel)
 {
-    if( _panel.locationLocked ) {
-        PanelController *const tab = [_panel.state openUnlockedTabFromController:_panel];
-        if( tab == nil )
-            return;
-        Load(_promise, tab);
+    _panel = [_panel panelForUserListingReplacement];
+    if( _panel == nil )
         return;
-    }
     const uint64_t epoch = [_panel beginNavigationEpoch];
     auto task = [=](const std::function<bool()> &_cancelled) {
         const auto vfs_adapter = [&](const core::VFSInstancePromise &_promise) {

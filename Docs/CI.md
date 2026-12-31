@@ -136,6 +136,12 @@ See [Tracking upstream](UpstreamSync.md) for running the guards alongside those 
 
 Both suites run in the hosted Debug check.
 
+### Closing a tab during background loading
+
+Run `./NimbleCommanderUT '*tab releases the panel*'` from the directory containing the test binary.
+The test holds a background load open while the tab releases the panel, then lets the load call
+back into the main queue. Both the async saved-location loader and archive opener use this queue.
+
 ### Theme snapshot concurrency
 
 From the directory containing the built test binary, run `./NimbleCommanderUT 'ThemesManager Concurrent*'`.

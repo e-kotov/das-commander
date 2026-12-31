@@ -77,7 +77,9 @@ void GoToDownloadsFolder::Perform(PanelController *_target, id /*_sender*/) cons
 
 void GoToApplicationsFolder::Perform(PanelController *_target, id /*_sender*/) const
 {
-
+    _target = [_target panelForUserListingReplacement];
+    if( _target == nil )
+        return;
     const uint64_t epoch = [_target beginNavigationEpoch];
     auto task = [_target, epoch](const std::function<bool()> &_cancelled) {
         const std::expected<VFSListingPtr, Error> listing = vfs::native::FetchUnifiedApplicationsListing(
@@ -91,6 +93,9 @@ void GoToApplicationsFolder::Perform(PanelController *_target, id /*_sender*/) c
 
 void GoToUtilitiesFolder::Perform(PanelController *_target, id /*_sender*/) const
 {
+    _target = [_target panelForUserListingReplacement];
+    if( _target == nil )
+        return;
     const uint64_t epoch = [_target beginNavigationEpoch];
     auto task = [_target, epoch](const std::function<bool()> &_cancelled) {
         const std::expected<VFSListingPtr, Error> listing = vfs::native::FetchUnifiedUtilitiesListing(
@@ -296,7 +301,7 @@ void OpenArchiveInPanel(std::string _path, VFSHostPtr _host, PanelController *_p
             bool password_cancelled = false;
             const auto pwd_ask = [&] {
                 std::string password;
-                password_cancelled = !RunAskForPasswordModalWindow(filename, password);
+                password_cancelled = _cancelled() || !RunAskForPasswordModalWindow(filename, password);
                 return password_cancelled ? std::string{} : password;
             };
 

@@ -1266,6 +1266,9 @@ TEST_CASE(PREFIX "keeps a locked tab in place if navigation cannot open a new ta
         const auto initial_path = panel.currentDirectoryPath;
         const auto epoch = panel.navigationEpoch;
         panel.locationLocked = true;
+        CHECK([panel panelForUserListingReplacement] == nil);
+        nc::panel::actions::GoToApplicationsFolder{}.Perform(panel, nil);
+        nc::panel::actions::GoToUtilitiesFolder{}.Perform(panel, nil);
 
         const auto request = std::make_shared<DirectoryChangeRequest>();
         request->RequestedDirectory = "/remote/other";
@@ -1283,6 +1286,28 @@ TEST_CASE(PREFIX "keeps a locked tab in place if navigation cannot open a new ta
         CHECK(panel.currentDirectoryPath == initial_path);
     }
     DrainMainQueueForTest();
+}
+
+TEST_CASE(PREFIX "a background load can use the main queue after its tab releases the panel")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto gate = std::make_shared<SyncGate>();
+    auto ran_on_main = std::make_shared<std::atomic<bool>>(false);
+    @autoreleasepool {
+        PanelController *panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        __weak PanelController *const weak_panel = panel;
+        [panel commitCancelableLoadingTask:[gate, ran_on_main](const std::function<bool()> &) {
+            gate->MarkEntered();
+            if( gate->WaitUntilReleased() )
+                dispatch_sync(dispatch_get_main_queue(), [ran_on_main] { ran_on_main->store(true); });
+        }];
+        REQUIRE(gate->WaitUntilEntered());
+        panel = nil;
+        CHECK(weak_panel != nil);
+        gate->Release();
+        REQUIRE(WaitForMainQueueCondition([&] { return weak_panel == nil; }));
+        CHECK(ran_on_main->load());
+    }
 }
 
 @interface NCDirectoryFocusTestPanel : PanelController

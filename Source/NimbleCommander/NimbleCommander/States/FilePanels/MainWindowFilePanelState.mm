@@ -1446,6 +1446,8 @@ static void AskAboutStoppingRunningOperations(NSWindow *_window, std::function<v
 
 - (void)panelWillBeClosed:(PanelController *)_pc
 {
+    [_pc beginNavigationEpoch];
+    [_pc CancelBackgroundOperations];
     if( m_ClosedPanelsHistory ) {
         if( auto *listing_promise = _pc.history.MostRecent() )
             m_ClosedPanelsHistory->AddListing(*listing_promise);

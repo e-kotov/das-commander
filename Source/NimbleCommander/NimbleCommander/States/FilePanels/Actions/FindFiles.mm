@@ -70,7 +70,7 @@ void FindFiles::Perform(PanelController *_target, id /*_sender*/) const
     sheet.path = _target.isUniform ? _target.currentDirectoryPath : _target.view.item.Directory();
     __weak PanelController *wp = _target;
     sheet.onPanelize = [wp](const std::vector<vfs::VFSPath> &_paths) {
-        if( PanelController *const panel = wp ) {
+        if( PanelController *const panel = [wp panelForUserListingReplacement] ) {
             const uint64_t epoch = [panel beginNavigationEpoch];
             auto task = [=](const std::function<bool()> &_cancelled) {
                 const auto l = FetchSearchResultsAsListing(_paths, panel.vfsFetchingFlags, _cancelled);

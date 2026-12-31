@@ -176,6 +176,8 @@ using ContextMenuProvider =
 // A locked tab keeps its folder when the user navigates, opening a new tab instead.
 @property(nonatomic) bool locationLocked;
 @property(nonatomic, readonly) bool canLockLocation;
+// User actions that replace the entire listing must choose their panel before starting work.
+- (PanelController *)panelForUserListingReplacement;
 
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState
 
