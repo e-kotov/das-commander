@@ -247,6 +247,52 @@ TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved de
         CHECK(std::string(data->begin(), data->end()) == "keep the original");
         REQUIRE(host->Unlink(src));
     }
+    SECTION("retry and skip preserve a changed source during move cleanup")
+    {
+        const bool retry = GENERATE(true, false);
+        const TempTestDir local;
+        const std::string other_src = bucket + "/unmodified";
+        write(*host, src, "old");
+        write(*host, other_src, "also moving");
+        const auto items = FetchItems(bucket + "/", {"source", "unmodified"}, *host);
+        REQUIRE(items.size() == 2);
+
+        bool replaced = false;
+        std::vector<std::pair<Error, std::string>> deletion_errors;
+        nc::ops::CopyingJobCallbacks hooks;
+        hooks.m_OnCantDeleteSourceItem = [&](Error _error, const std::string &_path, VFSHost &) {
+            deletion_errors.emplace_back(_error, _path);
+            return retry && deletion_errors.size() == 1
+                       ? nc::ops::CopyingJobCallbacks::CantDeleteSourceFileResolution::Retry
+                       : nc::ops::CopyingJobCallbacks::CantDeleteSourceFileResolution::Skip;
+        };
+        Copying op(items, local.directory.native() + "/", TestEnv().vfs_native, opts);
+        op.SetCallbackHooks(&hooks);
+        op.SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
+            if( _report.status != nc::ops::ItemStatus::Processed || _report.path != src )
+                return;
+            const auto file = other_client->CreateFile(src, {});
+            replaced = file && (*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create) && (*file)->SetUploadSize(3) &&
+                       (*file)->Write("new", 3) == 3 && (*file)->Close();
+        });
+        RunOperationAndCheckSuccess(op);
+        REQUIRE(replaced);
+        REQUIRE(deletion_errors.size() == (retry ? 2 : 1));
+        for( const auto &[error, path] : deletion_errors ) {
+            CHECK(error == Error{Error::POSIX, EBUSY});
+            CHECK(path == src);
+        }
+        const auto file = host->CreateFile(src);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto data = (*file)->ReadFile();
+        REQUIRE(data);
+        CHECK(std::string(data->begin(), data->end()) == "new");
+        CHECK_FALSE(host->Stat(other_src, VFSFlags::F_ForceRefresh));
+        CHECK(std::filesystem::exists(local.directory / "unmodified"));
+        CHECK(op.CompletedEntries().size() == 1);
+        REQUIRE(host->Unlink(src));
+    }
     REQUIRE(host->RemoveDirectory(bucket));
 }
 

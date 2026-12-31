@@ -19,7 +19,18 @@ struct ObjectEntry {
     std::string key; // full key, already decoded
     int64_t size = 0;
     std::time_t last_modified = -1;
+    std::string etag;
 };
+
+struct ObjectInfo {
+    int64_t size = 0;
+    std::time_t last_modified = -1;
+    std::string etag;
+
+    bool operator==(const ObjectInfo &) const = default;
+};
+
+std::string NormalizeETag(std::string_view _etag);
 
 struct ListObjectsPage {
     std::vector<ObjectEntry> objects;

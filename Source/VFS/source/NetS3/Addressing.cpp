@@ -47,6 +47,14 @@ std::optional<Endpoint> ParseEndpoint(std::string_view _input)
     return ep;
 }
 
+Endpoint AWSRegionalEndpoint(std::string_view _region)
+{
+    const auto region = _region.empty() ? std::string_view{"us-east-1"} : _region;
+    return {.https = true,
+            .host = "s3." + std::string(region) + (region.starts_with("cn-") ? ".amazonaws.com.cn" : ".amazonaws.com"),
+            .port = -1};
+}
+
 Addressing::Addressing(std::optional<Endpoint> _custom_endpoint, bool _path_style)
     : m_Custom(std::move(_custom_endpoint)), m_PathStyle(_path_style)
 {
@@ -68,17 +76,8 @@ RequestTarget Addressing::Make(std::string_view _bucket,
                                std::string_view _region,
                                const std::vector<std::pair<std::string, std::string>> &_query) const
 {
-    bool https = true;
-    int port = -1;
-    std::string host;
-    if( m_Custom ) {
-        https = m_Custom->https;
-        port = m_Custom->port;
-        host = m_Custom->host;
-    }
-    else {
-        host = "s3." + std::string(_region) + (_region.starts_with("cn-") ? ".amazonaws.com.cn" : ".amazonaws.com");
-    }
+    const auto [https, service_host, port] = m_Custom ? *m_Custom : AWSRegionalEndpoint(_region);
+    std::string host = service_host;
 
     const bool path_style = UsePathStyle(_bucket);
     if( !path_style )

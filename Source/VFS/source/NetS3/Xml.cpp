@@ -63,6 +63,16 @@ std::optional<std::vector<BucketEntry>> ParseListAllMyBuckets(std::string_view _
     return buckets;
 }
 
+std::string NormalizeETag(std::string_view _etag)
+{
+    auto tag = TrimWhitespace(_etag);
+    if( tag.size() >= 2 && tag.front() == '"' && tag.back() == '"' ) {
+        tag.remove_prefix(1);
+        tag.remove_suffix(1);
+    }
+    return std::string(tag);
+}
+
 std::optional<ListObjectsPage> ParseListObjectsV2(std::string_view _xml)
 {
     pugi::xml_document doc;
@@ -84,6 +94,7 @@ std::optional<ListObjectsPage> ParseListObjectsV2(std::string_view _xml)
         e.key = decode(Text(_c, "Key"));
         e.size = std::strtoll(Text(_c, "Size").c_str(), nullptr, 10);
         e.last_modified = ParseIso8601(Text(_c, "LastModified")).value_or(-1);
+        e.etag = NormalizeETag(Text(_c, "ETag"));
         page.objects.emplace_back(std::move(e));
     });
     ForEachChild(root, "CommonPrefixes", [&](const pugi::xml_node &_p) {

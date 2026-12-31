@@ -279,7 +279,7 @@ std::expected<void, Error> File::FinishUpload()
         if( const auto rc = m_Host.Client().CompleteMultipartUpload(
                 m_Location.bucket, m_Location.key, m_UploadId, m_Parts, {}, no_replace);
             !rc )
-            return rc;
+            return std::unexpected(rc.error());
         m_UploadId.clear();
     }
     m_Buffer = {};

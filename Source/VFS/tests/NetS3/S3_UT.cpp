@@ -205,6 +205,8 @@ public:
     bool fail_next_part = false;
     bool fail_next_completion = false;
     bool empty_copy_response = false;
+    bool fail_next_delete = false;
+    std::function<void(std::string_view, std::map<std::string, std::string> &)> before_delete;
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 
     std::expected<HttpResponse, Error> Perform(const HttpRequest &_request) override
@@ -256,7 +258,8 @@ public:
                 return Respond(404, "");
             auto r = Respond(200, "");
             r.headers.emplace_back("content-length", std::to_string(it->second.size()));
-            r.headers.emplace_back("last-modified", "Mon, 12 Oct 2009 17:50:30 GMT");
+            r.headers.emplace_back("last-modified", "Tue, 02 Jan 2024 03:04:05 GMT");
+            r.headers.emplace_back("etag", ETag(it->second));
             return r;
         }
         if( _request.method == "GET" ) {
@@ -274,6 +277,15 @@ public:
             if( params.contains("uploadId") ) {
                 m_Uploads.erase(params.at("uploadId"));
                 return Respond(204, "");
+            }
+            if( before_delete )
+                before_delete(key, objects);
+            if( std::exchange(fail_next_delete, false) )
+                return Respond(503, "");
+            if( const auto condition = header("if-match"); !condition.empty() ) {
+                const auto existing = objects.find(key);
+                if( existing == objects.end() || ETag(existing->second) != condition )
+                    return Respond(412, "<Error><Code>PreconditionFailed</Code></Error>");
             }
             objects.erase(key);
             return Respond(204, "");
@@ -295,7 +307,9 @@ public:
                 assembled += p.second;
             objects[key] = assembled;
             completed_multipart_uploads++;
-            return Respond(200, "<CompleteMultipartUploadResult><ETag>e</ETag></CompleteMultipartUploadResult>");
+            return Respond(200,
+                           "<CompleteMultipartUploadResult><ETag>" + ETag(assembled) +
+                               "</ETag></CompleteMultipartUploadResult>");
         }
         if( _request.method == "PUT" ) {
             if( std::exchange(fail_next_write, false) )
@@ -309,6 +323,9 @@ public:
                 const auto it = src.find(src_key);
                 if( it == src.end() )
                     return Respond(404, "<Error><Code>NoSuchKey</Code></Error>");
+                if( const auto condition = header("x-amz-copy-source-if-match");
+                    !condition.empty() && ETag(it->second) != condition )
+                    return Respond(412, "<Error><Code>PreconditionFailed</Code></Error>");
                 data = it->second;
                 if( const auto range = header("x-amz-copy-source-range"); !range.empty() ) {
                     uint64_t first = 0;
@@ -328,14 +345,20 @@ public:
                 return r;
             }
             objects[key] = data;
-            return Respond(
-                200,
-                header("x-amz-copy-source").empty() ? "" : "<CopyObjectResult><ETag>\"e\"</ETag></CopyObjectResult>");
+            return Respond(200,
+                           header("x-amz-copy-source").empty()
+                               ? ""
+                               : "<CopyObjectResult><ETag>" + ETag(data) + "</ETag></CopyObjectResult>");
         }
         return Respond(405, "");
     }
 
 private:
+    static std::string ETag(const std::string &_bytes)
+    {
+        return "\"" + std::to_string(std::hash<std::string>{}(_bytes)) + "\"";
+    }
+
     static std::string LowerAscii(std::string _s)
     {
         for( auto &c : _s )
@@ -459,7 +482,8 @@ private:
                 xml += "<CommonPrefixes><Prefix>" + name + "</Prefix></CommonPrefixes>";
             else
                 xml += "<Contents><Key>" + name + "</Key><LastModified>2024-01-02T03:04:05.000Z</LastModified><Size>" +
-                       std::to_string(_objects.at(name).size()) + "</Size></Contents>";
+                       std::to_string(_objects.at(name).size()) + "</Size><ETag>" + ETag(_objects.at(name)) +
+                       "</ETag></Contents>";
             last = name;
             ++count;
         }
@@ -751,6 +775,67 @@ TEST_CASE(PREFIX "Host: write, read, mkdir, rename, delete")
         auto missing = host->CreateFile("/missing", {});
         CHECK((*missing)->Open(VFSFlags::OF_Write, {}).error() == Error{Error::POSIX, ENOENT});
     }
+}
+
+TEST_CASE(PREFIX "Host: automatic and explicit AWS endpoints identify the same object")
+{
+    FakeEnv env;
+    env.server->buckets["bucket"] = {};
+    HostConfiguration config;
+    config.path_style = true;
+    config.access_key = g_ExampleCredentials.access_key;
+    config.secret_key = g_ExampleCredentials.secret_key;
+    const auto automatic = std::make_shared<S3Host>(config, env.pool);
+    config.endpoint = "https://S3.US-EAST-1.AMAZONAWS.COM:443";
+    config.bucket = "bucket";
+    const auto explicit_endpoint = std::make_shared<S3Host>(config, env.pool);
+    CHECK(automatic->IsSameLocation("/bucket/report", *explicit_endpoint, "/report"));
+    CHECK(explicit_endpoint->IsSameLocation("/report", *automatic, "/bucket/report"));
+    CHECK_FALSE(automatic->IsSameLocation("/bucket/report", *explicit_endpoint, "/other"));
+}
+
+TEST_CASE(PREFIX "Host: a rename preserves content written between validation and deletion")
+{
+    const bool directory = GENERATE(true, false);
+    FakeEnv env;
+    auto &objects = env.server->buckets["bucket"];
+    const std::string source = directory ? "from/file" : "from";
+    const std::string destination = directory ? "to/file" : "to";
+    objects[source] = "old";
+    const auto host = env.MakeHost("bucket");
+    env.server->before_delete = [&](std::string_view _key, auto &_objects) {
+        if( _key == source )
+            _objects[source] = "new";
+    };
+
+    const auto result = host->Rename("/from", "/to", {});
+    REQUIRE_FALSE(result);
+    CHECK(result.error() == Error{Error::POSIX, EBUSY});
+    CHECK(objects.at(source) == "new");
+    CHECK(objects.at(destination) == "old");
+}
+
+TEST_CASE(PREFIX "Host: retrying a partially completed file rename only retries cleanup")
+{
+    const bool destination_changed = GENERATE(true, false);
+    FakeEnv env;
+    auto &objects = env.server->buckets["bucket"];
+    objects["from"] = "old";
+    const auto host = env.MakeHost("bucket");
+    S3Host::FileRenameState state;
+    env.server->fail_next_delete = true;
+    REQUIRE_FALSE(host->RenameFile("/from", "/to", state));
+    CHECK(objects.at("from") == "old");
+    CHECK(objects.at("to") == "old");
+    if( destination_changed )
+        objects["to"] = "new";
+    env.server->log.clear();
+
+    const auto retried = host->RenameFile("/from", "/to", state);
+    CHECK(static_cast<bool>(retried) == !destination_changed);
+    CHECK(objects.contains("from") == destination_changed);
+    CHECK(objects.at("to") == (destination_changed ? "new" : "old"));
+    CHECK(std::ranges::none_of(env.server->log, [](const auto &_request) { return _request.starts_with("PUT "); }));
 }
 
 TEST_CASE(PREFIX "Host: wrong credentials are reported on connect")

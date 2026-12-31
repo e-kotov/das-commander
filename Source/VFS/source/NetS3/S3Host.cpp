@@ -174,18 +174,16 @@ bool S3Host::IsSameLocation(std::string_view _path, const S3Host &_other, std::s
         return std::string_view{partition(config.region)} == partition(other.region);
     }
 
-    const auto endpoint = s3::ParseEndpoint(config.endpoint);
-    const auto other_endpoint = s3::ParseEndpoint(other.endpoint);
-    if( !endpoint || !other_endpoint )
-        return false;
+    const auto endpoint = I->client.EndpointForBucket(location->bucket);
+    const auto other_endpoint = _other.I->client.EndpointForBucket(location->bucket);
 
     const auto port = [](const s3::Endpoint &_endpoint) {
         if( _endpoint.port > 0 )
             return _endpoint.port;
         return _endpoint.https ? 443 : 80;
     };
-    return endpoint->https == other_endpoint->https && port(*endpoint) == port(*other_endpoint) &&
-           strcasecmp(endpoint->host.c_str(), other_endpoint->host.c_str()) == 0;
+    return endpoint.https == other_endpoint.https && port(endpoint) == port(other_endpoint) &&
+           strcasecmp(endpoint.host.c_str(), other_endpoint.host.c_str()) == 0;
 }
 
 bool S3Host::IsWritable() const
@@ -422,6 +420,50 @@ std::expected<void, Error> S3Host::Unlink(std::string_view _path, const VFSCance
     return {};
 }
 
+std::expected<s3::ObjectInfo, Error> S3Host::ReadFileVersion(std::string_view _path,
+                                                             const VFSCancelChecker &_cancel_checker)
+{
+    const auto location = Map(_path);
+    if( !location || location->key.empty() )
+        return std::unexpected(S3PosixError(EINVAL));
+    return I->client.HeadObject(location->bucket, location->key, _cancel_checker);
+}
+
+std::expected<void, Error> S3Host::DeleteObjectVersion(const s3::Location &_location,
+                                                       const s3::ObjectInfo &_version,
+                                                       const VFSCancelChecker &_cancel_checker)
+{
+    if( _version.etag.empty() )
+        return std::unexpected(S3PosixError(ENOTSUP));
+    const auto current = I->client.HeadObject(_location.bucket, _location.key, _cancel_checker);
+    if( !current ) {
+        // A previous attempt can delete the source even if its response was lost.
+        if( current.error() == S3PosixError(ENOENT) )
+            return {};
+        return std::unexpected(current.error());
+    }
+    if( *current != _version )
+        return std::unexpected(S3PosixError(EBUSY));
+    // HEAD also checks size and timestamp. If-Match covers writes between HEAD and DELETE on supporting servers.
+    const auto deleted = I->client.DeleteObject(_location.bucket, _location.key, _cancel_checker, _version.etag);
+    if( !deleted && deleted.error() == S3PosixError(EEXIST) )
+        return std::unexpected(S3PosixError(EBUSY));
+    return deleted;
+}
+
+std::expected<void, Error> S3Host::DeleteFileVersion(std::string_view _path,
+                                                     const s3::ObjectInfo &_version,
+                                                     const VFSCancelChecker &_cancel_checker)
+{
+    const auto location = Map(_path);
+    if( !location || location->key.empty() )
+        return std::unexpected(S3PosixError(EINVAL));
+    const auto deleted = DeleteObjectVersion(*location, _version, _cancel_checker);
+    if( deleted )
+        I->cache.CommitRemove(std::string(_path));
+    return deleted;
+}
+
 std::expected<std::shared_ptr<VFSFile>, Error> S3Host::CreateFile(std::string_view _path,
                                                                   [[maybe_unused]] const VFSCancelChecker &_cancel)
 {
@@ -431,13 +473,16 @@ std::expected<std::shared_ptr<VFSFile>, Error> S3Host::CreateFile(std::string_vi
     return std::make_shared<s3::File>(_path, std::static_pointer_cast<S3Host>(shared_from_this()));
 }
 
-std::expected<void, Error> S3Host::CopyObject(const s3::Location &_from,
-                                              const s3::Location &_to,
-                                              uint64_t _size,
-                                              const VFSCancelChecker &_cancel_checker)
+std::expected<std::string, Error> S3Host::CopyObject(const s3::Location &_from,
+                                                     const s3::Location &_to,
+                                                     const s3::ObjectInfo &_source,
+                                                     const VFSCancelChecker &_cancel_checker)
 {
-    if( _size <= g_S3SingleCopyLimit )
-        return I->client.CopyObject(_from.bucket, _from.key, _to.bucket, _to.key, _cancel_checker);
+    if( _source.etag.empty() || _source.size < 0 )
+        return std::unexpected(S3PosixError(ENOTSUP));
+    const auto size = static_cast<uint64_t>(_source.size);
+    if( size <= g_S3SingleCopyLimit )
+        return I->client.CopyObject(_from.bucket, _from.key, _to.bucket, _to.key, _cancel_checker, _source.etag);
 
     const auto upload_id = I->client.CreateMultipartUpload(_to.bucket, _to.key, _cancel_checker);
     if( !upload_id )
@@ -445,17 +490,25 @@ std::expected<void, Error> S3Host::CopyObject(const s3::Location &_from,
 
     std::vector<s3::CompletedPart> parts;
     int number = 1;
-    for( uint64_t offset = 0; offset < _size; offset += g_S3CopyPartSize, ++number ) {
-        const uint64_t last = std::min(offset + g_S3CopyPartSize, _size) - 1;
-        auto etag = I->client.UploadPartCopy(
-            _from.bucket, _from.key, offset, last, _to.bucket, _to.key, *upload_id, number, _cancel_checker);
+    for( uint64_t offset = 0; offset < size; offset += g_S3CopyPartSize, ++number ) {
+        const uint64_t last = std::min(offset + g_S3CopyPartSize, size) - 1;
+        auto etag = I->client.UploadPartCopy(_from.bucket,
+                                             _from.key,
+                                             offset,
+                                             last,
+                                             _to.bucket,
+                                             _to.key,
+                                             *upload_id,
+                                             number,
+                                             _cancel_checker,
+                                             _source.etag);
         if( !etag ) {
             std::ignore = I->client.AbortMultipartUpload(_to.bucket, _to.key, *upload_id);
             return std::unexpected(etag.error());
         }
         parts.push_back(s3::CompletedPart{.number = number, .etag = std::move(*etag)});
     }
-    const auto rc = I->client.CompleteMultipartUpload(_to.bucket, _to.key, *upload_id, parts, _cancel_checker);
+    const auto rc = I->client.CompleteMultipartUpload(_to.bucket, _to.key, *upload_id, parts, _cancel_checker, true);
     if( !rc )
         std::ignore = I->client.AbortMultipartUpload(_to.bucket, _to.key, *upload_id);
     return rc;
@@ -490,9 +543,14 @@ S3Host::RenameDirectory(const s3::Location &_from, const s3::Location &_to, cons
         const s3::Location dst{.bucket = _to.bucket, .key = to_prefix + object.key.substr(from_prefix.size())};
         // A slash-terminated, empty marker can be materialized directly. Some S3-compatible
         // servers expose these as directories and do not support CopyObject for them.
-        const auto copied = object.size == 0 && object.key.ends_with('/')
-                                ? I->client.PutObject(dst.bucket, dst.key, {}, _cancel_checker, true)
-                                : CopyObject(src, dst, static_cast<uint64_t>(object.size), _cancel_checker);
+        const auto copied =
+            object.size == 0 && object.key.ends_with('/')
+                ? I->client.PutObject(dst.bucket, dst.key, {}, _cancel_checker, true)
+                : CopyObject(src,
+                             dst,
+                             {.size = object.size, .last_modified = object.last_modified, .etag = object.etag},
+                             _cancel_checker)
+                      .transform([](const std::string &) {});
         if( !copied )
             return copied;
     }
@@ -502,9 +560,55 @@ S3Host::RenameDirectory(const s3::Location &_from, const s3::Location &_to, cons
     // Keep every source until the copy phase succeeds, then remove children before their markers.
     std::ranges::sort(objects, std::greater{}, [](const s3::ObjectEntry &_object) { return _object.key.size(); });
     for( const auto &object : objects )
-        if( const auto rc = I->client.DeleteObject(_from.bucket, object.key, _cancel_checker); !rc )
+        if( const auto rc =
+                DeleteObjectVersion({.bucket = _from.bucket, .key = object.key},
+                                    {.size = object.size, .last_modified = object.last_modified, .etag = object.etag},
+                                    _cancel_checker);
+            !rc )
             return rc;
     return {};
+}
+
+std::expected<void, Error> S3Host::RenameFile(std::string_view _old_path,
+                                              std::string_view _new_path,
+                                              FileRenameState &_state,
+                                              const VFSCancelChecker &_cancel_checker)
+{
+    const auto from = Map(_old_path);
+    const auto to = Map(_new_path);
+    if( !from || !to || from->key.empty() || to->key.empty() )
+        return std::unexpected(S3PosixError(EINVAL));
+    if( from == to )
+        return {};
+
+    if( _state.installed_etag.empty() ) {
+        const auto destination = Stat(_new_path, VFSFlags::F_ForceRefresh, _cancel_checker);
+        if( destination )
+            return std::unexpected(S3PosixError(EEXIST));
+        if( destination.error() != S3PosixError(ENOENT) )
+            return std::unexpected(destination.error());
+
+        const auto version = ReadFileVersion(_old_path, _cancel_checker);
+        if( !version )
+            return std::unexpected(version.error());
+        const auto copied = CopyObject(*from, *to, *version, _cancel_checker);
+        InvalidateRenameCache(_old_path, _new_path);
+        if( !copied )
+            return std::unexpected(copied.error());
+        _state.source = *version;
+        _state.installed_etag = *copied;
+    }
+
+    const auto installed = ReadFileVersion(_new_path, _cancel_checker);
+    if( !installed )
+        return std::unexpected(installed.error());
+    if( _state.installed_etag.empty() || installed->etag != _state.installed_etag ||
+        installed->size != _state.source.size )
+        return std::unexpected(S3PosixError(EBUSY));
+
+    const auto deleted = DeleteFileVersion(_old_path, _state.source, _cancel_checker);
+    InvalidateRenameCache(_old_path, _new_path);
+    return deleted;
 }
 
 std::expected<void, Error>
@@ -523,6 +627,10 @@ S3Host::Rename(std::string_view _old_path, std::string_view _new_path, const VFS
     const auto st = Stat(_old_path, VFSFlags::F_ForceRefresh, _cancel_checker);
     if( !st )
         return std::unexpected(st.error());
+    if( !st->mode_bits.dir ) {
+        FileRenameState state;
+        return RenameFile(_old_path, _new_path, state, _cancel_checker);
+    }
 
     const auto destination = Stat(_new_path, VFSFlags::F_ForceRefresh, _cancel_checker);
     if( destination )
@@ -530,16 +638,13 @@ S3Host::Rename(std::string_view _old_path, std::string_view _new_path, const VFS
     if( destination.error() != S3PosixError(ENOENT) )
         return std::unexpected(destination.error());
 
-    std::expected<void, Error> rc;
-    if( st->mode_bits.dir ) {
-        rc = RenameDirectory(*from, *to, _cancel_checker);
-    }
-    else {
-        rc = CopyObject(*from, *to, st->size, _cancel_checker);
-        if( rc )
-            rc = I->client.DeleteObject(from->bucket, from->key, _cancel_checker);
-    }
+    const auto rc = RenameDirectory(*from, *to, _cancel_checker);
+    InvalidateRenameCache(_old_path, _new_path);
+    return rc;
+}
 
+void S3Host::InvalidateRenameCache(std::string_view _old_path, std::string_view _new_path)
+{
     // Renames can touch many keys; simply invalidate everything around both locations.
     I->cache.DiscardSubtree(s3::EnsureTrailingSlash(_old_path));
     I->cache.DiscardSubtree(s3::EnsureTrailingSlash(_new_path));
@@ -548,7 +653,6 @@ S3Host::Rename(std::string_view _old_path, std::string_view _new_path, const VFS
             I->cache.Discard(split->first);
             I->cache.Notify(split->first);
         }
-    return rc;
 }
 
 bool S3Host::IsDirectoryChangeObservationAvailable([[maybe_unused]] std::string_view _path)

@@ -22,11 +22,6 @@ struct ClientConfig {
     bool path_style = false;          // force path-style addressing
 };
 
-struct ObjectInfo {
-    int64_t size = 0;
-    std::time_t last_modified = -1;
-};
-
 // Converts an S3 error response into nc::Error with a meaningful POSIX code and a readable reason.
 Error MakeServiceError(int _http_status, const std::optional<ServiceError> &_service_error);
 
@@ -72,15 +67,18 @@ public:
                                          const CancelChecker &_cancel = {},
                                          bool _no_replace = false);
 
-    std::expected<void, Error>
-    DeleteObject(const std::string &_bucket, const std::string &_key, const CancelChecker &_cancel = {});
+    std::expected<void, Error> DeleteObject(const std::string &_bucket,
+                                            const std::string &_key,
+                                            const CancelChecker &_cancel = {},
+                                            std::string_view _match_etag = {});
 
     // Server-side copy for objects up to 5 GiB.
-    std::expected<void, Error> CopyObject(const std::string &_src_bucket,
-                                          const std::string &_src_key,
-                                          const std::string &_dst_bucket,
-                                          const std::string &_dst_key,
-                                          const CancelChecker &_cancel = {});
+    std::expected<std::string, Error> CopyObject(const std::string &_src_bucket,
+                                                 const std::string &_src_key,
+                                                 const std::string &_dst_bucket,
+                                                 const std::string &_dst_key,
+                                                 const CancelChecker &_cancel,
+                                                 std::string_view _source_etag);
 
     std::expected<std::string, Error>
     CreateMultipartUpload(const std::string &_bucket, const std::string &_key, const CancelChecker &_cancel = {});
@@ -100,14 +98,15 @@ public:
                                                      const std::string &_dst_key,
                                                      const std::string &_upload_id,
                                                      int _part_number,
-                                                     const CancelChecker &_cancel = {});
+                                                     const CancelChecker &_cancel,
+                                                     std::string_view _source_etag);
 
-    std::expected<void, Error> CompleteMultipartUpload(const std::string &_bucket,
-                                                       const std::string &_key,
-                                                       const std::string &_upload_id,
-                                                       const std::vector<CompletedPart> &_parts,
-                                                       const CancelChecker &_cancel = {},
-                                                       bool _no_replace = false);
+    std::expected<std::string, Error> CompleteMultipartUpload(const std::string &_bucket,
+                                                              const std::string &_key,
+                                                              const std::string &_upload_id,
+                                                              const std::vector<CompletedPart> &_parts,
+                                                              const CancelChecker &_cancel = {},
+                                                              bool _no_replace = false);
 
     std::expected<void, Error>
     AbortMultipartUpload(const std::string &_bucket, const std::string &_key, const std::string &_upload_id);
@@ -116,6 +115,7 @@ public:
     std::expected<void, Error> DeleteBucket(const std::string &_bucket, const CancelChecker &_cancel = {});
 
     [[nodiscard]] const ClientConfig &Config() const noexcept { return m_Config; }
+    [[nodiscard]] Endpoint EndpointForBucket(const std::string &_bucket);
 
 private:
     struct Call {

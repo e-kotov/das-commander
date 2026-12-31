@@ -3,6 +3,7 @@
 
 #include "../../include/VFS/Host.h"
 #include "Configuration.h"
+#include "Xml.h"
 
 namespace nc::vfs {
 
@@ -75,11 +76,21 @@ public:
     // Compare storage locations independently of the connection or credentials used to reach them.
     [[nodiscard]] bool IsSameLocation(std::string_view _path, const S3Host &_other, std::string_view _other_path) const;
 
-    // Server-side copy of an object of a known size, choosing between a single request and a multipart copy.
-    std::expected<void, Error> CopyObject(const s3::Location &_from,
-                                          const s3::Location &_to,
-                                          uint64_t _size,
-                                          const VFSCancelChecker &_cancel_checker);
+    struct FileRenameState {
+        s3::ObjectInfo source;
+        std::string installed_etag;
+    };
+
+    // Keep the state for retries of the same paths so a confirmed copy is never repeated.
+    std::expected<void, Error> RenameFile(std::string_view _old_path,
+                                          std::string_view _new_path,
+                                          FileRenameState &_state,
+                                          const VFSCancelChecker &_cancel_checker = {});
+    std::expected<s3::ObjectInfo, Error> ReadFileVersion(std::string_view _path,
+                                                         const VFSCancelChecker &_cancel_checker = {});
+    std::expected<void, Error> DeleteFileVersion(std::string_view _path,
+                                                 const s3::ObjectInfo &_version,
+                                                 const VFSCancelChecker &_cancel_checker = {});
 
 private:
     void Init(std::shared_ptr<s3::HttpClientPool> _pool);
@@ -89,6 +100,14 @@ private:
     ListDirectory(const std::string &_dir_path, bool _force_refresh, const VFSCancelChecker &_cancel_checker);
     std::expected<void, Error>
     RenameDirectory(const s3::Location &_from, const s3::Location &_to, const VFSCancelChecker &_cancel_checker);
+    std::expected<std::string, Error> CopyObject(const s3::Location &_from,
+                                                 const s3::Location &_to,
+                                                 const s3::ObjectInfo &_source,
+                                                 const VFSCancelChecker &_cancel_checker);
+    std::expected<void, Error> DeleteObjectVersion(const s3::Location &_location,
+                                                   const s3::ObjectInfo &_version,
+                                                   const VFSCancelChecker &_cancel_checker);
+    void InvalidateRenameCache(std::string_view _old_path, std::string_view _new_path);
 
     struct State;
     std::unique_ptr<State> I;

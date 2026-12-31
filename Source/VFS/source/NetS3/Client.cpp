@@ -99,6 +99,11 @@ std::string Client::RegionForBucket(const std::string &_bucket)
     return m_Config.region;
 }
 
+Endpoint Client::EndpointForBucket(const std::string &_bucket)
+{
+    return m_Config.endpoint ? *m_Config.endpoint : AWSRegionalEndpoint(RegionForBucket(_bucket));
+}
+
 void Client::RememberRegion(const std::string &_bucket, std::string_view _region)
 {
     const std::lock_guard lock{m_RegionsLock};
@@ -260,6 +265,8 @@ Client::HeadObject(const std::string &_bucket, const std::string &_key, const Ca
         info.size = std::strtoll(std::string(*length).c_str(), nullptr, 10);
     if( const auto modified = response->Header("last-modified") )
         info.last_modified = ParseHttpDate(*modified).value_or(-1);
+    if( const auto etag = response->Header("etag") )
+        info.etag = NormalizeETag(*etag);
     return info;
 }
 
@@ -308,14 +315,18 @@ std::expected<void, Error> Client::PutObject(const std::string &_bucket,
     return {};
 }
 
-std::expected<void, Error>
-Client::DeleteObject(const std::string &_bucket, const std::string &_key, const CancelChecker &_cancel)
+std::expected<void, Error> Client::DeleteObject(const std::string &_bucket,
+                                                const std::string &_key,
+                                                const CancelChecker &_cancel,
+                                                std::string_view _match_etag)
 {
     Call call;
     call.method = "DELETE";
     call.bucket = _bucket;
     call.key = _key;
     call.cancel = &_cancel;
+    if( !_match_etag.empty() )
+        call.headers.emplace_back("If-Match", "\"" + std::string(_match_etag) + "\"");
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
@@ -339,11 +350,12 @@ static std::expected<std::string, Error> RequireResultETag(const HttpResponse &_
     return std::unexpected(err);
 }
 
-std::expected<void, Error> Client::CopyObject(const std::string &_src_bucket,
-                                              const std::string &_src_key,
-                                              const std::string &_dst_bucket,
-                                              const std::string &_dst_key,
-                                              const CancelChecker &_cancel)
+std::expected<std::string, Error> Client::CopyObject(const std::string &_src_bucket,
+                                                     const std::string &_src_key,
+                                                     const std::string &_dst_bucket,
+                                                     const std::string &_dst_key,
+                                                     const CancelChecker &_cancel,
+                                                     std::string_view _source_etag)
 {
     Call call;
     call.method = "PUT";
@@ -351,10 +363,12 @@ std::expected<void, Error> Client::CopyObject(const std::string &_src_bucket,
     call.key = _dst_key;
     call.cancel = &_cancel;
     call.headers.emplace_back("x-amz-copy-source", CopySource(_src_bucket, _src_key));
+    call.headers.emplace_back("x-amz-copy-source-if-match", "\"" + std::string(_source_etag) + "\"");
+    call.headers.emplace_back("If-None-Match", "*");
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
-    return RequireResultETag(*response, "CopyObjectResult").transform([](const std::string &) {});
+    return RequireResultETag(*response, "CopyObjectResult").transform(NormalizeETag);
 }
 
 std::expected<std::string, Error>
@@ -409,7 +423,8 @@ std::expected<std::string, Error> Client::UploadPartCopy(const std::string &_src
                                                          const std::string &_dst_key,
                                                          const std::string &_upload_id,
                                                          int _part_number,
-                                                         const CancelChecker &_cancel)
+                                                         const CancelChecker &_cancel,
+                                                         std::string_view _source_etag)
 {
     Call call;
     call.method = "PUT";
@@ -419,6 +434,7 @@ std::expected<std::string, Error> Client::UploadPartCopy(const std::string &_src
     call.query.emplace_back("partNumber", std::to_string(_part_number));
     call.query.emplace_back("uploadId", _upload_id);
     call.headers.emplace_back("x-amz-copy-source", CopySource(_src_bucket, _src_key));
+    call.headers.emplace_back("x-amz-copy-source-if-match", "\"" + std::string(_source_etag) + "\"");
     call.headers.emplace_back("x-amz-copy-source-range",
                               "bytes=" + std::to_string(_first_byte) + "-" + std::to_string(_last_byte));
     const auto response = Execute(call);
@@ -427,12 +443,12 @@ std::expected<std::string, Error> Client::UploadPartCopy(const std::string &_src
     return RequireResultETag(*response, "CopyPartResult");
 }
 
-std::expected<void, Error> Client::CompleteMultipartUpload(const std::string &_bucket,
-                                                           const std::string &_key,
-                                                           const std::string &_upload_id,
-                                                           const std::vector<CompletedPart> &_parts,
-                                                           const CancelChecker &_cancel,
-                                                           bool _no_replace)
+std::expected<std::string, Error> Client::CompleteMultipartUpload(const std::string &_bucket,
+                                                                  const std::string &_key,
+                                                                  const std::string &_upload_id,
+                                                                  const std::vector<CompletedPart> &_parts,
+                                                                  const CancelChecker &_cancel,
+                                                                  bool _no_replace)
 {
     const std::string xml = ComposeCompleteMultipartUpload(_parts);
     Call call;
@@ -448,7 +464,7 @@ std::expected<void, Error> Client::CompleteMultipartUpload(const std::string &_b
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
-    return RequireResultETag(*response, "CompleteMultipartUploadResult").transform([](const std::string &) {});
+    return RequireResultETag(*response, "CompleteMultipartUploadResult").transform(NormalizeETag);
 }
 
 std::expected<void, Error>

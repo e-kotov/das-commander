@@ -20,6 +20,7 @@ struct Endpoint {
 // Accepts "https://host:port", "http://host", "host:port" or "host"; any path component is ignored.
 // A missing scheme defaults to https. Returns nullopt on malformed input.
 std::optional<Endpoint> ParseEndpoint(std::string_view _input);
+Endpoint AWSRegionalEndpoint(std::string_view _region);
 
 // Where a request must go and what must be signed for it.
 struct RequestTarget {
