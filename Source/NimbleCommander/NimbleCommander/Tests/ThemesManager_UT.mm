@@ -12,6 +12,7 @@
 #include <Base/algo.h>
 #include <algorithm>
 #include <atomic>
+#include <latch>
 #include <thread>
 
 using nc::ThemeAppearance;
@@ -488,6 +489,24 @@ TEST_CASE(PREFIX "Concurrent CurrentTheme and SelectedTheme snapshots stay valid
     std::atomic_uint64_t reads{0};
     std::atomic_bool saw_invalid{false};
 
+    const auto sample_themes = [&] {
+        const auto global = nc::CurrentTheme();
+        const auto selected = man.SelectedTheme();
+        const auto is_valid = [](const std::shared_ptr<const nc::Theme> &_theme) {
+            return _theme && _theme->Generation() != 0 &&
+                   (_theme->AppearanceType() == ThemeAppearance::Light ||
+                    _theme->AppearanceType() == ThemeAppearance::Dark);
+        };
+        if( !is_valid(global) || !is_valid(selected) ) {
+            saw_invalid.store(true, std::memory_order_relaxed);
+            return false;
+        }
+        reads.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    };
+
+    constexpr int reader_count = 4;
+    std::latch first_samples{reader_count};
     std::vector<std::thread> readers;
     const auto stop_and_join_readers = at_scope_end([&] {
         done.store(true, std::memory_order_relaxed);
@@ -495,27 +514,17 @@ TEST_CASE(PREFIX "Concurrent CurrentTheme and SelectedTheme snapshots stay valid
             if( t.joinable() )
                 t.join();
     });
-    for( int i = 0; i < 4; ++i ) {
+    for( int i = 0; i < reader_count; ++i ) {
         readers.emplace_back([&] {
-            while( !done.load(std::memory_order_relaxed) ) {
-                const auto g = nc::CurrentTheme();
-                const auto s = man.SelectedTheme();
-                if( !g || !s || g->Generation() == 0 || s->Generation() == 0 ) {
-                    saw_invalid.store(true, std::memory_order_relaxed);
-                    break;
-                }
-                const auto ga = g->AppearanceType();
-                const auto sa = s->AppearanceType();
-                if( (ga != ThemeAppearance::Light && ga != ThemeAppearance::Dark) ||
-                    (sa != ThemeAppearance::Light && sa != ThemeAppearance::Dark) ) {
-                    saw_invalid.store(true, std::memory_order_relaxed);
-                    break;
-                }
-                reads.fetch_add(1, std::memory_order_relaxed);
-            }
+            bool valid = sample_themes();
+            first_samples.count_down();
+            while( valid && !done.load(std::memory_order_relaxed) )
+                valid = sample_themes();
         });
     }
 
+    // The writer can finish all switches before the scheduler runs a reader on a busy machine.
+    first_samples.wait();
     bool all_switched = true;
     for( int iter = 0; iter < 60; ++iter ) {
         if( !man.SelectTheme((iter % 2) == 0 ? "Dark" : "Light") ) {
@@ -530,5 +539,5 @@ TEST_CASE(PREFIX "Concurrent CurrentTheme and SelectedTheme snapshots stay valid
 
     REQUIRE(all_switched);
     CHECK(!saw_invalid.load());
-    CHECK(reads.load() > 0);
+    CHECK(reads.load() >= reader_count);
 }

@@ -136,6 +136,14 @@ See [Tracking upstream](UpstreamSync.md) for running the guards alongside those 
 
 Both suites run in the hosted Debug check.
 
+### Theme snapshot concurrency
+
+From the directory containing the built test binary, run `./NimbleCommanderUT 'ThemesManager Concurrent*'`.
+The test waits for every reader to sample both theme snapshots before switching themes.
+To replay the CI failure, temporarily delay each reader by 350 ms before its first sample.
+The previous test can finish switching with zero reads. The synchronized test waits for the
+readers and checks that both snapshot APIs return valid themes.
+
 ## Tool versions
 
 `XC_VERSION` and `LLVM_VERSION` live in the workflow's `env` block; the LLVM version is pinned on
