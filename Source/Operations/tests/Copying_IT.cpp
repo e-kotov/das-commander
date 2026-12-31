@@ -10,6 +10,8 @@
 #include <VFS/NetSFTP.h>
 #include <VFS/ArcLA.h>
 #include "../../VFS/source/Native/File.h"
+#include "../../VFS/source/NetS3/CurlHttpClient.h"
+#include "../source/BatchRenaming/BatchRenamingJob.h"
 #include <Base/algo.h>
 #include <Base/WriteAtomically.h>
 #include <Base/UUID.h>
@@ -21,6 +23,7 @@
 #include <compare>
 #include <thread>
 #include <condition_variable>
+#include <future>
 
 namespace CopyingTests {
 
@@ -156,7 +159,22 @@ TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved de
     config.access_key = access_key;
     config.secret_key = secret_key;
     config.path_style = true;
-    const VFSHostPtr host = std::make_shared<S3Host>(config);
+    using RequestFault = std::function<bool(const s3::HttpRequest &)>;
+    const auto fault = std::make_shared<RequestFault>();
+    struct FaultingTransport final : s3::HttpClient {
+        explicit FaultingTransport(std::shared_ptr<RequestFault> _fault) : fault(std::move(_fault)) {}
+        std::expected<s3::HttpResponse, Error> Perform(const s3::HttpRequest &_request) override
+        {
+            if( *fault && (*fault)(_request) )
+                return std::unexpected(Error{Error::POSIX, EIO});
+            return curl.Perform(_request);
+        }
+        std::shared_ptr<RequestFault> fault;
+        s3::CurlHttpClient curl;
+    };
+    const auto pool =
+        std::make_shared<s3::HttpClientPool>([fault] { return std::make_unique<FaultingTransport>(fault); });
+    const VFSHostPtr host = std::make_shared<S3Host>(config, pool);
     const auto other_client = std::make_shared<S3Host>(config);
     const std::string bucket = "/das-copy-it-" + nc::base::UUID::Generate().ToString();
     const auto src = bucket + "/source";
@@ -246,6 +264,110 @@ TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved de
         REQUIRE(data);
         CHECK(std::string(data->begin(), data->end()) == "keep the original");
         REQUIRE(host->Unlink(src));
+    }
+    SECTION("Retry cannot replace an updated destination after an uncommitted backup")
+    {
+        write(*host, src, "incoming");
+        write(*host, dst, "old");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+        bool backup_failed = false;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( backup_failed || _request.method != "PUT" )
+                return false;
+            backup_failed = std::ranges::any_of(_request.headers, [&](const auto &_field) {
+                return _field.first == "x-amz-copy-source" && _field.second == dst;
+            });
+            return backup_failed;
+        };
+        bool replacement_written = false;
+        std::vector<Error> errors;
+        CopyingJobCallbacks hooks;
+        hooks.m_OnRenameDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+            return CopyingJobCallbacks::RenameDestExistsResolution::Overwrite;
+        };
+        hooks.m_OnDestinationFileWriteError = [&](Error _error, const std::string &, VFSHost &) {
+            errors.push_back(_error);
+            if( errors.size() == 1 ) {
+                const auto file = other_client->CreateFile(dst, {});
+                replacement_written = file && (*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create) &&
+                                      (*file)->SetUploadSize(3) && (*file)->Write("new", 3) == 3 && (*file)->Close();
+                return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry;
+            }
+            return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+        };
+        Copying op(items, dst, host, opts);
+        op.SetCallbackHooks(&hooks);
+        op.Start();
+        op.Wait();
+        CHECK(op.State() == OperationState::Stopped);
+        CHECK(backup_failed);
+        CHECK(replacement_written);
+        REQUIRE(errors == std::vector<Error>{Error{Error::POSIX, EIO}, Error{Error::POSIX, EBUSY}});
+        const auto file = host->CreateFile(dst);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto bytes = (*file)->ReadFile();
+        REQUIRE(bytes);
+        CHECK(std::string(bytes->begin(), bytes->end()) == "new");
+        REQUIRE(host->Unlink(src));
+        REQUIRE(host->Unlink(dst));
+    }
+    SECTION("a directory move resumes after a later deletion fails")
+    {
+        REQUIRE(host->CreateDirectory(src, 0755));
+        write(*host, src + "/first", "first");
+        write(*host, src + "/last", "last");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+        bool deletion_failed = false;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( _request.method != "DELETE" || !_request.url.ends_with(src + "/last") )
+                return false;
+            return !std::exchange(deletion_failed, true);
+        };
+        int retries = 0;
+        CopyingJobCallbacks hooks;
+        hooks.m_OnDestinationFileWriteError = [&](Error, const std::string &, VFSHost &) {
+            return ++retries == 1 ? CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry
+                                  : CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+        };
+        Copying op(items, dst, host, opts);
+        op.SetCallbackHooks(&hooks);
+        RunOperationAndCheckSuccess(op);
+        CHECK(deletion_failed);
+        CHECK(retries == 1);
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        REQUIRE(host->Unlink(dst + "/first"));
+        REQUIRE(host->Unlink(dst + "/last"));
+        REQUIRE(host->RemoveDirectory(dst));
+    }
+    SECTION("batch rename Retry completes a file installed before a failed delete")
+    {
+        write(*host, src, "contents");
+        bool deletion_failed = false;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( _request.method != "DELETE" || !_request.url.ends_with(src) )
+                return false;
+            return !std::exchange(deletion_failed, true);
+        };
+        int retries = 0;
+        nc::ops::BatchRenamingJob job({src}, {dst}, host);
+        job.m_OnRenameError = [&](Error, const std::string &, VFSHost &) {
+            using Response = nc::ops::BatchRenamingJobCallbacks::RenameErrorResolution;
+            return ++retries == 1 ? Response::Retry : Response::Stop;
+        };
+        std::promise<void> finished;
+        const auto done = finished.get_future();
+        job.SetAfterExecuteCallback([&] { finished.set_value(); });
+        job.Run();
+        done.wait();
+        CHECK(deletion_failed);
+        CHECK(retries == 1);
+        CHECK_FALSE(job.IsStopped());
+        CHECK(job.CompletedRenames().size() == 1);
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        REQUIRE(host->Unlink(dst));
     }
     SECTION("retry and skip preserve a changed source during move cleanup")
     {

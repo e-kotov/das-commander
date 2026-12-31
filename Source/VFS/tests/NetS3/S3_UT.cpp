@@ -205,6 +205,7 @@ public:
     bool fail_next_part = false;
     bool fail_next_completion = false;
     bool empty_copy_response = false;
+    bool require_slow_copy = false;
     bool fail_next_delete = false;
     std::function<void(std::string_view, std::map<std::string, std::string> &)> before_delete;
     // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -316,6 +317,8 @@ public:
                 return Respond(503, "");
             std::string data = body;
             if( const auto source = header("x-amz-copy-source"); !source.empty() ) {
+                if( require_slow_copy && !_request.slow_completion )
+                    return Respond(400, "");
                 if( empty_copy_response )
                     return Respond(200, "");
                 const auto [src_bucket, src_key] = SplitPath(source);
@@ -835,6 +838,47 @@ TEST_CASE(PREFIX "Host: retrying a partially completed file rename only retries 
     CHECK(static_cast<bool>(retried) == !destination_changed);
     CHECK(objects.contains("from") == destination_changed);
     CHECK(objects.at("to") == (destination_changed ? "new" : "old"));
+    CHECK(std::ranges::none_of(env.server->log, [](const auto &_request) { return _request.starts_with("PUT "); }));
+}
+
+TEST_CASE(PREFIX "Server-side copy requests allow slow completion")
+{
+    FakeEnv env;
+    env.server->buckets["bucket"]["source"] = "bytes";
+    env.server->require_slow_copy = true;
+    const auto host = env.MakeHost("bucket");
+    const auto source = host->ReadFileVersion("/source");
+    REQUIRE(source);
+    auto &client = host->Client();
+    REQUIRE(client.CopyObject("bucket", "source", "bucket", "copy", {}, source->etag));
+    const auto upload = client.CreateMultipartUpload("bucket", "multipart");
+    REQUIRE(upload);
+    REQUIRE(client.UploadPartCopy("bucket", "source", 0, 4, "bucket", "multipart", *upload, 1, {}, source->etag));
+}
+
+TEST_CASE(PREFIX "Host: directory Retry verifies an installed object before deleting its source")
+{
+    FakeEnv env;
+    auto &objects = env.server->buckets["bucket"];
+    objects["from/first"] = "first";
+    objects["from/last"] = "last";
+    const auto host = env.MakeHost("bucket");
+    env.server->before_delete = [&](std::string_view _key, auto &) {
+        if( _key == "from/last" )
+            env.server->fail_next_delete = true;
+    };
+    S3Host::RenameState state;
+    REQUIRE_FALSE(host->Rename("/from", "/to", state));
+    CHECK_FALSE(objects.contains("from/first"));
+    CHECK(objects.at("from/last") == "last");
+    objects["to/last"] = "edit";
+    env.server->log.clear();
+
+    const auto retried = host->Rename("/from", "/to", state);
+    REQUIRE_FALSE(retried);
+    CHECK(retried.error() == Error{Error::POSIX, EBUSY});
+    CHECK(objects.at("from/last") == "last");
+    CHECK(objects.at("to/last") == "edit");
     CHECK(std::ranges::none_of(env.server->log, [](const auto &_request) { return _request.starts_with("PUT "); }));
 }
 

@@ -138,44 +138,69 @@ StatCopySource(VFSHost &_host, const std::string &_path, std::optional<vfs::s3::
     return stat;
 }
 
+static std::expected<std::optional<vfs::s3::ObjectInfo>, Error>
+CaptureReplacementVersion(vfs::S3Host *_host, const std::string &_path, const VFSStat &_stat)
+{
+    if( !_host )
+        return std::optional<vfs::s3::ObjectInfo>{};
+    if( !S_ISREG(_stat.mode) )
+        return std::unexpected(Error{Error::POSIX, EISDIR});
+
+    const auto version = _host->ReadFileVersion(_path);
+    if( !version )
+        return std::unexpected(version.error());
+    if( version->etag.empty() || version->size < 0 || static_cast<uint64_t>(version->size) != _stat.size ||
+        version->last_modified != _stat.mtime.tv_sec )
+        return std::unexpected(Error{Error::POSIX, EBUSY});
+    return *version;
+}
+
 struct S3FileReplacement {
-    std::optional<VFSStat> approved_destination;
+    std::expected<std::optional<vfs::s3::ObjectInfo>, Error> approved_destination;
     std::string backup;
     vfs::S3Host::FileRenameState save;
     vfs::S3Host::FileRenameState install;
     bool backup_saved = false;
 
-    std::expected<void, Error> Run(vfs::S3Host &_host, const std::string &_source, const std::string &_destination)
+    std::expected<void, Error> Run(vfs::S3Host &_host,
+                                   const std::string &_source,
+                                   const std::string &_destination,
+                                   const VFSCancelChecker &_cancel)
     {
         if( _source == _destination )
             return {};
-        if( approved_destination && backup.empty() ) {
-            const auto current = _host.Stat(_destination, VFSFlags::F_NoFollow | VFSFlags::F_ForceRefresh, {});
+        if( !approved_destination )
+            return std::unexpected(approved_destination.error());
+
+        if( *approved_destination && !backup_saved && save.installed_etag.empty() && install.installed_etag.empty() ) {
+            // A chosen backup path gives no authority to move a newly written destination.
+            const auto current = _host.Stat(_destination, VFSFlags::F_NoFollow | VFSFlags::F_ForceRefresh, _cancel);
             if( current ) {
-                if( !S_ISREG(current->mode) || current->size != approved_destination->size ||
-                    current->mtime.tv_sec != approved_destination->mtime.tv_sec ||
-                    current->mtime.tv_nsec != approved_destination->mtime.tv_nsec )
+                if( !S_ISREG(current->mode) )
                     return std::unexpected(Error{Error::POSIX, EBUSY});
-                backup = MakeSiblingStagingPath(_destination);
+                if( backup.empty() )
+                    backup = MakeSiblingStagingPath(_destination);
+                save.source = **approved_destination;
             }
-            else if( current.error() != Error{Error::POSIX, ENOENT} ) {
+            else if( current.error() == Error{Error::POSIX, ENOENT} ) {
+                backup.clear();
+            }
+            else {
                 return std::unexpected(current.error());
             }
         }
 
         if( !backup.empty() && !backup_saved ) {
-            if( const auto saved = _host.RenameFile(_destination, backup, save); !saved )
+            if( const auto saved = _host.RenameFile(_destination, backup, save, _cancel); !saved )
                 return AddBackupLocation(saved.error());
             backup_saved = true;
         }
 
-        if( const auto installed = _host.RenameFile(_source, _destination, install); !installed )
+        if( const auto installed = _host.RenameFile(_source, _destination, install, _cancel); !installed )
             return AddBackupLocation(installed.error());
-        if( backup_saved ) {
-            const auto saved_version = _host.ReadFileVersion(backup);
-            if( saved_version && saved_version->etag == save.installed_etag && saved_version->size == save.source.size )
-                std::ignore = _host.DeleteFileVersion(backup, *saved_version);
-        }
+        if( backup_saved )
+            if( const auto version = ReadOwnedBackup(_host); version )
+                std::ignore = _host.DeleteFileVersion(backup, *version);
         return {};
     }
 
@@ -184,10 +209,21 @@ struct S3FileReplacement {
         // Once the new object is installed, retry can finish cleanup. On abandonment both
         // versions remain accessible. Restore only if nothing was installed at the destination.
         if( backup_saved && install.installed_etag.empty() )
-            std::ignore = _host.Rename(backup, _destination, {});
+            if( const auto version = ReadOwnedBackup(_host); version ) {
+                vfs::S3Host::FileRenameState restore{.source = version, .installed_etag = {}};
+                std::ignore = _host.RenameFile(backup, _destination, restore);
+            }
     }
 
 private:
+    [[nodiscard]] std::optional<vfs::s3::ObjectInfo> ReadOwnedBackup(vfs::S3Host &_host) const
+    {
+        const auto version = _host.ReadFileVersion(backup);
+        if( version && version->etag == save.installed_etag && version->size == save.source->size )
+            return *version;
+        return std::nullopt;
+    }
+
     [[nodiscard]] std::unexpected<Error> AddBackupLocation(Error _error) const
     {
         if( backup_saved || !save.installed_etag.empty() )
@@ -2491,6 +2527,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
             initial_writing_offset = dst_stat_buffer.size;
         };
 
+        const auto destination_version = copying::CaptureReplacementVersion(s3_destination, _dst_path, dst_stat_buffer);
         const auto res =
             m_OnCopyDestinationAlreadyExists(src_stat_buffer.SysStat(), dst_stat_buffer.SysStat(), _dst_path);
         switch( res ) {
@@ -2503,7 +2540,7 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
             case CopyDestExistsResolution::Overwrite:
                 setup_overwrite();
                 if( s3_destination )
-                    s3_replacement.approved_destination = dst_stat_buffer;
+                    s3_replacement.approved_destination = destination_version;
                 break;
             case CopyDestExistsResolution::Append:
                 setup_append();
@@ -2754,8 +2791,10 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
 
     if( stage_vfs_destination ) {
         while( true ) {
-            auto rename_rc = s3_destination ? s3_replacement.Run(*s3_destination, write_target_path, _dst_path)
-                                            : m_DestinationHost->Rename(write_target_path, _dst_path);
+            auto rename_rc =
+                s3_destination
+                    ? s3_replacement.Run(*s3_destination, write_target_path, _dst_path, [this] { return IsStopped(); })
+                    : m_DestinationHost->Rename(write_target_path, _dst_path);
             if( !rename_rc && !s3_destination && is_staged_vfs_overwrite && m_DestinationHost->Exists(_dst_path) ) {
                 // Non-POSIX VFS (e.g. legacy SFTP without posix-rename, FTP RNTO): swap via backup
                 // so the existing destination can still be restored if the second rename fails.
@@ -2772,7 +2811,11 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
             }
             if( rename_rc )
                 break;
-            switch( m_OnDestinationFileWriteError(rename_rc.error(), _dst_path, *m_DestinationHost) ) {
+            const auto resolution =
+                s3_destination && IsStopped()
+                    ? DestinationFileWriteErrorResolution::Stop
+                    : m_OnDestinationFileWriteError(rename_rc.error(), _dst_path, *m_DestinationHost);
+            switch( resolution ) {
                 case DestinationFileWriteErrorResolution::Skip:
                     if( s3_destination )
                         s3_replacement.Abandon(*s3_destination, _dst_path);
@@ -3571,10 +3614,16 @@ CopyingJob::RenameVFSDirectory(VFSHost &_common_host,
     }
 
     // do rename itself
+    auto *const s3 = dynamic_cast<vfs::S3Host *>(&_common_host);
+    vfs::S3Host::RenameState progress;
     while( true ) {
-        const std::expected<void, Error> rc = _common_host.Rename(_src_path, _dst_path);
+        const std::expected<void, Error> rc =
+            s3 ? s3->Rename(_src_path, _dst_path, progress, [this] { return IsStopped(); })
+               : _common_host.Rename(_src_path, _dst_path);
         if( rc )
             break;
+        if( s3 && IsStopped() )
+            return {StepResult::Stop, SourceItemAftermath::NoChanges};
         switch( m_OnDestinationFileWriteError(rc.error(), _dst_path, _common_host) ) {
             case DestinationFileWriteErrorResolution::Skip:
                 return {StepResult::Skipped, SourceItemAftermath::NoChanges};
@@ -3707,6 +3756,7 @@ CopyingJob::StepResult CopyingJob::RenameVFSFile(VFSHost &_common_host,
             }
         }
 
+        const auto destination_version = copying::CaptureReplacementVersion(s3, _dst_path, *dst_stat_buffer);
         // renaming into _dst_path will erase it. need to ask user what to do
         const auto res =
             m_OnRenameDestinationAlreadyExists(src_stat_buffer.SysStat(), dst_stat_buffer->SysStat(), _dst_path);
@@ -3721,7 +3771,7 @@ CopyingJob::StepResult CopyingJob::RenameVFSFile(VFSHost &_common_host,
                 if( s3 ) {
                     if( !S_ISREG(dst_stat_buffer->mode) )
                         return StepResult::Skipped;
-                    s3_replacement.approved_destination = *dst_stat_buffer;
+                    s3_replacement.approved_destination = destination_version;
                 }
                 break;
             case RenameDestExistsResolution::KeepBoth:
@@ -3735,10 +3785,13 @@ CopyingJob::StepResult CopyingJob::RenameVFSFile(VFSHost &_common_host,
     // do rename itself
     while( true ) {
         const std::expected<void, Error> rc =
-            s3 ? s3_replacement.Run(*s3, _src_path, _dst_path) : _common_host.Rename(_src_path, _dst_path);
+            s3 ? s3_replacement.Run(*s3, _src_path, _dst_path, [this] { return IsStopped(); })
+               : _common_host.Rename(_src_path, _dst_path);
         if( rc )
             break;
-        switch( m_OnDestinationFileWriteError(rc.error(), _dst_path, _common_host) ) {
+        const auto resolution = s3 && IsStopped() ? DestinationFileWriteErrorResolution::Stop
+                                                  : m_OnDestinationFileWriteError(rc.error(), _dst_path, _common_host);
+        switch( resolution ) {
             case DestinationFileWriteErrorResolution::Skip:
                 if( s3 )
                     s3_replacement.Abandon(*s3, _dst_path);

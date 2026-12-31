@@ -4,6 +4,7 @@
 #include <Utility/PathManip.h>
 #include <Utility/StringExtras.h>
 #include <VFS/Native.h>
+#include <VFS/NetS3.h>
 #include <ankerl/unordered_dense.h>
 #include <algorithm>
 #include <atomic>
@@ -259,19 +260,31 @@ void BatchRenamingJob::Perform()
                                          : VFSStat{});
 
         bool staged = false;
+        auto *const s3 = dynamic_cast<vfs::S3Host *>(m_VFS.get());
+        vfs::S3Host::RenameState staging_progress;
         while( !IsStopped() ) {
-            const uint64_t nonce =
-                (static_cast<uint64_t>(::arc4random()) << 32) | static_cast<uint64_t>(s_BatchSeq.fetch_add(1));
-            temp_path = BuildBatchTempPath(m_Source[pivot], nonce, pivot);
-            const auto stage_rc = TryExclusiveOrSameInodeRename(m_Source[pivot], temp_path);
+            if( !s3 || temp_path.empty() ) {
+                const uint64_t nonce =
+                    (static_cast<uint64_t>(::arc4random()) << 32) | static_cast<uint64_t>(s_BatchSeq.fetch_add(1));
+                temp_path = BuildBatchTempPath(m_Source[pivot], nonce, pivot);
+            }
+            const auto stage_rc =
+                s3 ? s3->Rename(m_Source[pivot], temp_path, staging_progress, [this] { return IsStopped(); })
+                   : TryExclusiveOrSameInodeRename(m_Source[pivot], temp_path);
             if( stage_rc ) {
                 staged = true;
                 break;
             }
-            if( stage_rc.error() == Error{Error::POSIX, EEXIST} )
+            if( IsStopped() && !staging_progress.HasInstalledCopy() )
+                break;
+            if( stage_rc.error() == Error{Error::POSIX, EEXIST} && !staging_progress.HasInstalledCopy() ) {
+                temp_path.clear();
+                staging_progress = {};
                 continue;
+            }
 
-            switch( m_OnRenameError(stage_rc.error(), m_Destination[pivot], *m_VFS) ) {
+            const auto &report_path = staging_progress.HasInstalledCopy() ? temp_path : m_Destination[pivot];
+            switch( m_OnRenameError(stage_rc.error(), report_path, *m_VFS) ) {
                 case RenameErrorResolution::Skip:
                     for( const size_t c_idx : cycle ) {
                         Statistics().CommitSkipped(Statistics::SourceType::Items, 1);
@@ -485,10 +498,13 @@ bool BatchRenamingJob::RenameSingle(const std::string &_src,
         return true;
     }
 
+    auto *const s3 = dynamic_cast<vfs::S3Host *>(m_VFS.get());
+    vfs::S3Host::RenameState progress;
     while( true ) {
         const auto original_stat =
             _record && m_VFS->IsNativeFS() ? m_VFS->Stat(_src, VFSFlags::F_NoFollow).value_or(VFSStat{}) : VFSStat{};
-        const std::expected<void, Error> rc = TryExclusiveOrSameInodeRename(_src, _dst);
+        const std::expected<void, Error> rc = s3 ? s3->Rename(_src, _dst, progress, [this] { return IsStopped(); })
+                                                 : TryExclusiveOrSameInodeRename(_src, _dst);
         if( rc ) {
             if( _record ) {
                 const std::lock_guard lock{m_ResultMutex};
@@ -498,6 +514,8 @@ bool BatchRenamingJob::RenameSingle(const std::string &_src,
             break;
         }
 
+        if( s3 && IsStopped() )
+            return false;
         switch( m_OnRenameError(rc.error(), _error_report_path, *m_VFS) ) {
             case RenameErrorResolution::Skip:
                 Statistics().CommitSkipped(Statistics::SourceType::Items, 1);

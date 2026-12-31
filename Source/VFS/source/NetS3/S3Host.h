@@ -4,6 +4,7 @@
 #include "../../include/VFS/Host.h"
 #include "Configuration.h"
 #include "Xml.h"
+#include <variant>
 
 namespace nc::vfs {
 
@@ -77,9 +78,35 @@ public:
     [[nodiscard]] bool IsSameLocation(std::string_view _path, const S3Host &_other, std::string_view _other_path) const;
 
     struct FileRenameState {
-        s3::ObjectInfo source;
+        std::optional<s3::ObjectInfo> source;
         std::string installed_etag;
     };
+
+    class RenameState
+    {
+    public:
+        [[nodiscard]] bool HasInstalledCopy() const noexcept;
+
+    private:
+        struct DirectoryObject {
+            s3::ObjectEntry source;
+            std::string installed_etag;
+        };
+        struct DirectoryProgress {
+            std::vector<DirectoryObject> objects;
+            size_t next_copy = 0;
+            size_t next_delete = 0;
+            bool cleaning = false;
+        };
+        std::variant<std::monostate, FileRenameState, DirectoryProgress> m_Progress;
+        friend class S3Host;
+    };
+
+    // Keep progress within the caller's retry loop for the same source and destination.
+    std::expected<void, Error> Rename(std::string_view _old_path,
+                                      std::string_view _new_path,
+                                      RenameState &_state,
+                                      const VFSCancelChecker &_cancel_checker = {});
 
     // Keep the state for retries of the same paths so a confirmed copy is never repeated.
     std::expected<void, Error> RenameFile(std::string_view _old_path,
@@ -98,8 +125,14 @@ private:
 
     std::expected<std::vector<s3::Entry>, Error>
     ListDirectory(const std::string &_dir_path, bool _force_refresh, const VFSCancelChecker &_cancel_checker);
-    std::expected<void, Error>
-    RenameDirectory(const s3::Location &_from, const s3::Location &_to, const VFSCancelChecker &_cancel_checker);
+    std::expected<void, Error> RenameDirectory(const s3::Location &_from,
+                                               const s3::Location &_to,
+                                               RenameState::DirectoryProgress &_progress,
+                                               const VFSCancelChecker &_cancel_checker);
+    std::expected<void, Error> VerifyInstalledCopy(const s3::Location &_to,
+                                                   int64_t _size,
+                                                   std::string_view _etag,
+                                                   const VFSCancelChecker &_cancel_checker);
     std::expected<std::string, Error> CopyObject(const s3::Location &_from,
                                                  const s3::Location &_to,
                                                  const s3::ObjectInfo &_source,

@@ -65,7 +65,8 @@ public:
                                          const std::string &_key,
                                          std::span<const std::byte> _body,
                                          const CancelChecker &_cancel = {},
-                                         bool _no_replace = false);
+                                         bool _no_replace = false,
+                                         std::string *_installed_etag = nullptr);
 
     std::expected<void, Error> DeleteObject(const std::string &_bucket,
                                             const std::string &_key,

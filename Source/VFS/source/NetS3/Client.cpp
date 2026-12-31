@@ -299,7 +299,8 @@ std::expected<void, Error> Client::PutObject(const std::string &_bucket,
                                              const std::string &_key,
                                              std::span<const std::byte> _body,
                                              const CancelChecker &_cancel,
-                                             bool _no_replace)
+                                             bool _no_replace,
+                                             std::string *_installed_etag)
 {
     Call call;
     call.method = "PUT";
@@ -312,6 +313,8 @@ std::expected<void, Error> Client::PutObject(const std::string &_bucket,
     const auto response = Execute(call);
     if( !response )
         return std::unexpected(response.error());
+    if( _installed_etag )
+        *_installed_etag = NormalizeETag(response->Header("etag").value_or(""));
     return {};
 }
 
@@ -359,6 +362,7 @@ std::expected<std::string, Error> Client::CopyObject(const std::string &_src_buc
 {
     Call call;
     call.method = "PUT";
+    call.slow_completion = true;
     call.bucket = _dst_bucket;
     call.key = _dst_key;
     call.cancel = &_cancel;
@@ -428,6 +432,7 @@ std::expected<std::string, Error> Client::UploadPartCopy(const std::string &_src
 {
     Call call;
     call.method = "PUT";
+    call.slow_completion = true;
     call.bucket = _dst_bucket;
     call.key = _dst_key;
     call.cancel = &_cancel;

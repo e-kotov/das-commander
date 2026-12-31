@@ -514,58 +514,110 @@ std::expected<std::string, Error> S3Host::CopyObject(const s3::Location &_from,
     return rc;
 }
 
-std::expected<void, Error>
-S3Host::RenameDirectory(const s3::Location &_from, const s3::Location &_to, const VFSCancelChecker &_cancel_checker)
+bool S3Host::RenameState::HasInstalledCopy() const noexcept
+{
+    if( const auto file = std::get_if<FileRenameState>(&m_Progress) )
+        return !file->installed_etag.empty();
+    if( const auto directory = std::get_if<DirectoryProgress>(&m_Progress) )
+        return directory->next_copy != 0;
+    return false;
+}
+
+std::expected<void, Error> S3Host::VerifyInstalledCopy(const s3::Location &_to,
+                                                       int64_t _size,
+                                                       std::string_view _etag,
+                                                       const VFSCancelChecker &_cancel_checker)
+{
+    const auto installed = I->client.HeadObject(_to.bucket, _to.key, _cancel_checker);
+    if( !installed )
+        return std::unexpected(installed.error());
+    if( _etag.empty() || installed->etag != _etag || installed->size != _size )
+        return std::unexpected(S3PosixError(EBUSY));
+    return {};
+}
+
+std::expected<void, Error> S3Host::RenameDirectory(const s3::Location &_from,
+                                                   const s3::Location &_to,
+                                                   RenameState::DirectoryProgress &_progress,
+                                                   const VFSCancelChecker &_cancel_checker)
 {
     const std::string from_prefix = _from.DirectoryPrefix();
     const std::string to_prefix = _to.DirectoryPrefix();
     if( to_prefix.starts_with(from_prefix) && _from.bucket == _to.bucket )
         return std::unexpected(S3PosixError(EINVAL)); // moving a directory into itself
 
-    // Collect first, then mutate, so that the listing isn't affected by the copies being made.
-    std::vector<s3::ObjectEntry> objects;
-    const auto listed = I->client.ListAllObjects(
-        _from.bucket,
-        from_prefix,
-        "",
-        [&](const s3::Client::Page &_page) {
-            objects.insert(objects.end(), _page.objects.begin(), _page.objects.end());
-            return true;
-        },
-        _cancel_checker);
-    if( !listed )
-        return listed;
+    if( _progress.objects.empty() ) {
+        // Snapshot the keys before writing anything. Retain the snapshot through retries.
+        std::vector<RenameState::DirectoryObject> objects;
+        const auto listed = I->client.ListAllObjects(
+            _from.bucket,
+            from_prefix,
+            "",
+            [&](const s3::Client::Page &_page) {
+                for( const auto &entry : _page.objects )
+                    objects.push_back({.source = entry, .installed_etag = {}});
+                return true;
+            },
+            _cancel_checker);
+        if( !listed )
+            return listed;
+        if( objects.empty() )
+            return std::unexpected(S3PosixError(ENOENT));
+        _progress.objects = std::move(objects);
+    }
 
-    for( const auto &object : objects ) {
+    const auto destination_for = [&](const s3::ObjectEntry &_source) {
+        return s3::Location{.bucket = _to.bucket, .key = to_prefix + _source.key.substr(from_prefix.size())};
+    };
+    for( ; _progress.next_copy < _progress.objects.size(); ++_progress.next_copy ) {
         if( _cancel_checker && _cancel_checker() )
             return std::unexpected(S3PosixError(ECANCELED));
-        const s3::Location src{.bucket = _from.bucket, .key = object.key};
-        const s3::Location dst{.bucket = _to.bucket, .key = to_prefix + object.key.substr(from_prefix.size())};
-        // A slash-terminated, empty marker can be materialized directly. Some S3-compatible
-        // servers expose these as directories and do not support CopyObject for them.
-        const auto copied =
-            object.size == 0 && object.key.ends_with('/')
-                ? I->client.PutObject(dst.bucket, dst.key, {}, _cancel_checker, true)
-                : CopyObject(src,
-                             dst,
-                             {.size = object.size, .last_modified = object.last_modified, .etag = object.etag},
-                             _cancel_checker)
-                      .transform([](const std::string &) {});
-        if( !copied )
-            return copied;
+        auto &object = _progress.objects[_progress.next_copy];
+        const auto &source = object.source;
+        const auto dst = destination_for(source);
+        if( source.size == 0 && source.key.ends_with('/') ) {
+            // Some endpoints expose empty markers as directories and only accept PUT for them.
+            const auto copied =
+                I->client.PutObject(dst.bucket, dst.key, {}, _cancel_checker, true, &object.installed_etag);
+            if( !copied )
+                return copied;
+            // An endpoint can omit the PUT ETag. Require the known empty marker tag before deleting its source.
+            if( object.installed_etag.empty() )
+                object.installed_etag = source.etag;
+        }
+        else {
+            const auto copied =
+                CopyObject({.bucket = _from.bucket, .key = source.key},
+                           dst,
+                           {.size = source.size, .last_modified = source.last_modified, .etag = source.etag},
+                           _cancel_checker);
+            if( !copied )
+                return std::unexpected(copied.error());
+            object.installed_etag = *copied;
+        }
     }
-    if( objects.empty() )
-        return std::unexpected(S3PosixError(ENOENT));
 
-    // Keep every source until the copy phase succeeds, then remove children before their markers.
-    std::ranges::sort(objects, std::greater{}, [](const s3::ObjectEntry &_object) { return _object.key.size(); });
-    for( const auto &object : objects )
-        if( const auto rc =
-                DeleteObjectVersion({.bucket = _from.bucket, .key = object.key},
-                                    {.size = object.size, .last_modified = object.last_modified, .etag = object.etag},
+    if( !_progress.cleaning ) {
+        // Keep every source until the copy phase succeeds, then remove children before their markers.
+        std::ranges::sort(_progress.objects, std::greater{}, [](const RenameState::DirectoryObject &_object) {
+            return _object.source.key.size();
+        });
+        _progress.cleaning = true;
+    }
+    for( ; _progress.next_delete < _progress.objects.size(); ++_progress.next_delete ) {
+        const auto &object = _progress.objects[_progress.next_delete];
+        const auto &source = object.source;
+        if( const auto installed =
+                VerifyInstalledCopy(destination_for(source), source.size, object.installed_etag, _cancel_checker);
+            !installed )
+            return installed;
+        if( const auto removed =
+                DeleteObjectVersion({.bucket = _from.bucket, .key = source.key},
+                                    {.size = source.size, .last_modified = source.last_modified, .etag = source.etag},
                                     _cancel_checker);
-            !rc )
-            return rc;
+            !removed )
+            return removed;
+    }
     return {};
 }
 
@@ -591,22 +643,22 @@ std::expected<void, Error> S3Host::RenameFile(std::string_view _old_path,
         const auto version = ReadFileVersion(_old_path, _cancel_checker);
         if( !version )
             return std::unexpected(version.error());
+        if( _state.source && *_state.source != *version )
+            return std::unexpected(S3PosixError(EBUSY));
+        _state.source = *version;
+
         const auto copied = CopyObject(*from, *to, *version, _cancel_checker);
         InvalidateRenameCache(_old_path, _new_path);
         if( !copied )
             return std::unexpected(copied.error());
-        _state.source = *version;
         _state.installed_etag = *copied;
     }
 
-    const auto installed = ReadFileVersion(_new_path, _cancel_checker);
-    if( !installed )
-        return std::unexpected(installed.error());
-    if( _state.installed_etag.empty() || installed->etag != _state.installed_etag ||
-        installed->size != _state.source.size )
-        return std::unexpected(S3PosixError(EBUSY));
+    if( const auto installed = VerifyInstalledCopy(*to, _state.source->size, _state.installed_etag, _cancel_checker);
+        !installed )
+        return installed;
 
-    const auto deleted = DeleteFileVersion(_old_path, _state.source, _cancel_checker);
+    const auto deleted = DeleteFileVersion(_old_path, *_state.source, _cancel_checker);
     InvalidateRenameCache(_old_path, _new_path);
     return deleted;
 }
@@ -614,31 +666,47 @@ std::expected<void, Error> S3Host::RenameFile(std::string_view _old_path,
 std::expected<void, Error>
 S3Host::Rename(std::string_view _old_path, std::string_view _new_path, const VFSCancelChecker &_cancel_checker)
 {
+    RenameState state;
+    return Rename(_old_path, _new_path, state, _cancel_checker);
+}
+
+std::expected<void, Error> S3Host::Rename(std::string_view _old_path,
+                                          std::string_view _new_path,
+                                          RenameState &_state,
+                                          const VFSCancelChecker &_cancel_checker)
+{
     const auto from = Map(_old_path);
     const auto to = Map(_new_path);
     if( !from || !to || from->key.empty() || to->key.empty() )
         return std::unexpected(S3PosixError(from && from->IsBucketRoot() ? ENOTSUP : EINVAL));
 
-    if( from->bucket == to->bucket && from->key == to->key )
+    if( from == to )
         return {};
     if( from->bucket == to->bucket && from->DirectoryPrefix().starts_with(to->DirectoryPrefix()) )
         return std::unexpected(S3PosixError(EINVAL)); // destination is an ancestor of the source
 
-    const auto st = Stat(_old_path, VFSFlags::F_ForceRefresh, _cancel_checker);
-    if( !st )
-        return std::unexpected(st.error());
-    if( !st->mode_bits.dir ) {
-        FileRenameState state;
-        return RenameFile(_old_path, _new_path, state, _cancel_checker);
+    if( std::holds_alternative<std::monostate>(_state.m_Progress) ) {
+        const auto st = Stat(_old_path, VFSFlags::F_ForceRefresh, _cancel_checker);
+        if( !st )
+            return std::unexpected(st.error());
+        if( st->mode_bits.dir )
+            _state.m_Progress.emplace<RenameState::DirectoryProgress>();
+        else
+            _state.m_Progress.emplace<FileRenameState>();
+    }
+    if( auto *const file = std::get_if<FileRenameState>(&_state.m_Progress) )
+        return RenameFile(_old_path, _new_path, *file, _cancel_checker);
+
+    if( !_state.HasInstalledCopy() ) {
+        const auto destination = Stat(_new_path, VFSFlags::F_ForceRefresh, _cancel_checker);
+        if( destination )
+            return std::unexpected(S3PosixError(EEXIST));
+        if( destination.error() != S3PosixError(ENOENT) )
+            return std::unexpected(destination.error());
     }
 
-    const auto destination = Stat(_new_path, VFSFlags::F_ForceRefresh, _cancel_checker);
-    if( destination )
-        return std::unexpected(S3PosixError(EEXIST));
-    if( destination.error() != S3PosixError(ENOENT) )
-        return std::unexpected(destination.error());
-
-    const auto rc = RenameDirectory(*from, *to, _cancel_checker);
+    auto &directory = std::get<RenameState::DirectoryProgress>(_state.m_Progress);
+    const auto rc = RenameDirectory(*from, *to, directory, _cancel_checker);
     InvalidateRenameCache(_old_path, _new_path);
     return rc;
 }
