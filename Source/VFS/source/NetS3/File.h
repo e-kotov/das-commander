@@ -5,6 +5,7 @@
 #include "PathMapper.h"
 #include "Xml.h"
 #include <VFS/VFSFile.h>
+#include <optional>
 #include <vector>
 
 namespace nc::vfs::s3 {
@@ -14,7 +15,9 @@ namespace nc::vfs::s3 {
 class File final : public VFSFile
 {
 public:
-    File(std::string_view _relative_path, const std::shared_ptr<S3Host> &_host);
+    File(std::string_view _relative_path,
+         const std::shared_ptr<S3Host> &_host,
+         std::optional<ObjectInfo> _read_version = {});
     ~File() override;
 
     std::expected<void, Error> Open(unsigned long _open_flags, const VFSCancelChecker &_cancel_checker) override;
@@ -52,6 +55,7 @@ private:
     uint64_t m_Pos = 0;
 
     // reading
+    const std::optional<ObjectInfo> m_ReadVersion;
     uint64_t m_WindowOffset = 0;
     std::string m_Window;
 

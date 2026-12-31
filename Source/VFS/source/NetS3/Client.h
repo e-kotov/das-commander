@@ -59,7 +59,8 @@ public:
                                                      const std::string &_key,
                                                      uint64_t _offset,
                                                      uint64_t _length,
-                                                     const CancelChecker &_cancel = {});
+                                                     const CancelChecker &_cancel = {},
+                                                     std::string_view _match_etag = {});
 
     std::expected<void, Error> PutObject(const std::string &_bucket,
                                          const std::string &_key,

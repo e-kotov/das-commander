@@ -115,6 +115,9 @@ public:
                                           const VFSCancelChecker &_cancel_checker = {});
     std::expected<s3::ObjectInfo, Error> ReadFileVersion(std::string_view _path,
                                                          const VFSCancelChecker &_cancel_checker = {});
+    // The returned read handle uses this version for both its size and every ranged request.
+    std::expected<std::shared_ptr<VFSFile>, Error> CreateFileForVersion(std::string_view _path,
+                                                                        const s3::ObjectInfo &_version);
     std::expected<void, Error> DeleteFileVersion(std::string_view _path,
                                                  const s3::ObjectInfo &_version,
                                                  const VFSCancelChecker &_cancel_checker = {});

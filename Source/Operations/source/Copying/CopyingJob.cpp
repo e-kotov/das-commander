@@ -144,6 +144,7 @@ struct S3FileReplacement {
     vfs::S3Host::FileRenameState save;
     vfs::S3Host::FileRenameState install;
     bool backup_saved = false;
+    bool installation_complete = false;
 
     std::expected<void, Error> Run(vfs::S3Host &_host,
                                    const std::string &_source,
@@ -176,11 +177,22 @@ struct S3FileReplacement {
             backup_saved = true;
         }
 
-        if( const auto installed = _host.RenameFile(_source, _destination, install, _cancel); !installed )
-            return AddBackupLocation(installed.error());
-        if( backup_saved )
-            if( const auto version = ReadOwnedBackup(_host); version )
-                std::ignore = _host.DeleteFileVersion(backup, *version);
+        if( !installation_complete ) {
+            if( const auto installed = _host.RenameFile(_source, _destination, install, _cancel); !installed )
+                return AddBackupLocation(installed.error());
+            installation_complete = true;
+        }
+
+        if( !backup_saved )
+            return {};
+        const auto version = ReadOwnedBackup(_host, _cancel);
+        if( !version ) {
+            if( version.error() == Error{Error::POSIX, ENOENT} )
+                return {}; // A previous deletion can succeed even if its response was lost.
+            return BackupCleanupError(version.error());
+        }
+        if( const auto deleted = _host.DeleteFileVersion(backup, *version, _cancel); !deleted )
+            return BackupCleanupError(deleted.error());
         return {};
     }
 
@@ -190,18 +202,25 @@ struct S3FileReplacement {
         // versions remain accessible. Restore only if nothing was installed at the destination.
         if( backup_saved && install.installed_etag.empty() )
             if( const auto version = ReadOwnedBackup(_host); version ) {
-                vfs::S3Host::FileRenameState restore{.source = version, .installed_etag = {}};
+                vfs::S3Host::FileRenameState restore{.source = *version, .installed_etag = {}};
                 std::ignore = _host.RenameFile(backup, _destination, restore);
             }
     }
 
 private:
-    [[nodiscard]] std::optional<vfs::s3::ObjectInfo> ReadOwnedBackup(vfs::S3Host &_host) const
+    [[nodiscard]] std::expected<vfs::s3::ObjectInfo, Error> ReadOwnedBackup(vfs::S3Host &_host,
+                                                                            const VFSCancelChecker &_cancel = {}) const
     {
-        const auto version = _host.ReadFileVersion(backup);
-        if( version && version->etag == save.installed_etag && version->size == save.source->size )
-            return *version;
-        return std::nullopt;
+        auto version = _host.ReadFileVersion(backup, _cancel);
+        if( version && (version->etag != save.installed_etag || version->size != save.source->size) )
+            return std::unexpected(Error{Error::POSIX, EBUSY});
+        return version;
+    }
+
+    [[nodiscard]] std::unexpected<Error> BackupCleanupError(Error _error) const
+    {
+        _error.LocalizedFailureReason("The new S3 file was installed. Could not remove its backup at " + backup + ".");
+        return std::unexpected(std::move(_error));
     }
 
     [[nodiscard]] std::unexpected<Error> AddBackupLocation(Error _error) const
@@ -1836,7 +1855,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToNativeFile(VFSHost &_src_vfs,
     // create the source file object
     VFSFilePtr src_file;
     while( true ) {
-        const std::expected<std::shared_ptr<VFSFile>, Error> exp_src_file = _src_vfs.CreateFile(_src_path);
+        const auto exp_src_file = source_version ? s3_source->CreateFileForVersion(_src_path, *source_version)
+                                                 : _src_vfs.CreateFile(_src_path);
         if( exp_src_file ) {
             src_file = *exp_src_file;
             break;
@@ -2444,7 +2464,8 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
     // create the source file object
     VFSFilePtr src_file;
     while( true ) {
-        const std::expected<std::shared_ptr<VFSFile>, Error> exp_src_file = _src_vfs.CreateFile(_src_path);
+        const auto exp_src_file = source_version ? s3_source->CreateFileForVersion(_src_path, *source_version)
+                                                 : _src_vfs.CreateFile(_src_path);
         if( exp_src_file ) {
             src_file = *exp_src_file;
             break;
@@ -2851,12 +2872,14 @@ CopyingJob::StepResult CopyingJob::CopyVFSFileToVFSFile(VFSHost &_src_vfs,
                 case DestinationFileWriteErrorResolution::Skip:
                     if( s3_destination )
                         s3_replacement.Abandon(*s3_destination, _dst_path);
-                    std::ignore = m_DestinationHost->Unlink(write_target_path);
+                    if( !s3_replacement.installation_complete )
+                        std::ignore = m_DestinationHost->Unlink(write_target_path);
                     return StepResult::Skipped;
                 case DestinationFileWriteErrorResolution::Stop:
                     if( s3_destination )
                         s3_replacement.Abandon(*s3_destination, _dst_path);
-                    std::ignore = m_DestinationHost->Unlink(write_target_path);
+                    if( !s3_replacement.installation_complete )
+                        std::ignore = m_DestinationHost->Unlink(write_target_path);
                     return StepResult::Stop;
                 case DestinationFileWriteErrorResolution::Retry:
                     continue;

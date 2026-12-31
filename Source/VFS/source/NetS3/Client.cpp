@@ -274,7 +274,8 @@ std::expected<std::string, Error> Client::GetObjectRange(const std::string &_buc
                                                          const std::string &_key,
                                                          uint64_t _offset,
                                                          uint64_t _length,
-                                                         const CancelChecker &_cancel)
+                                                         const CancelChecker &_cancel,
+                                                         std::string_view _match_etag)
 {
     if( _length == 0 )
         return std::string{};
@@ -287,11 +288,19 @@ std::expected<std::string, Error> Client::GetObjectRange(const std::string &_buc
     call.cancel = &_cancel;
     call.headers.emplace_back("Range",
                               "bytes=" + std::to_string(_offset) + "-" + std::to_string(_offset + _length - 1));
+    if( !_match_etag.empty() )
+        call.headers.emplace_back("If-Match", '"' + std::string(_match_etag) + '"');
     auto response = Execute(call);
-    if( !response )
+    if( !response ) {
+        if( !_match_etag.empty() && response.error() == Error{Error::POSIX, EEXIST} )
+            return std::unexpected(Error{Error::POSIX, EBUSY});
         return std::unexpected(response.error());
+    }
     if( response->status != 206 || response->body.size() != _length )
         return std::unexpected(Error{Error::POSIX, EIO});
+    // Check the returned tag, including on endpoints that ignore the condition.
+    if( !_match_etag.empty() && NormalizeETag(response->Header("etag").value_or("")) != _match_etag )
+        return std::unexpected(Error{Error::POSIX, EBUSY});
     return std::move(response->body);
 }
 

@@ -146,52 +146,75 @@ TEST_CASE(PREFIX "Verifies a copied file with SHA-256")
     REQUIRE(stat((destination_dir.directory / filename).c_str(), &copied_stat) == 0);
 }
 
-TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved destinations")
-{
-    const char *const endpoint = std::getenv("NC_S3_IT_ENDPOINT");
-    const char *const access_key = std::getenv("NC_S3_IT_ACCESS_KEY");
-    const char *const secret_key = std::getenv("NC_S3_IT_SECRET_KEY");
-    if( !endpoint || !access_key || !secret_key )
-        SKIP("S3 integration requires a disposable service.");
-
-    s3::HostConfiguration config;
-    config.endpoint = endpoint;
-    config.access_key = access_key;
-    config.secret_key = secret_key;
-    config.path_style = true;
+struct S3CopyTest {
     using RequestFault = std::function<bool(const s3::HttpRequest &)>;
-    const auto fault = std::make_shared<RequestFault>();
-    struct FaultingTransport final : s3::HttpClient {
-        explicit FaultingTransport(std::shared_ptr<RequestFault> _fault) : fault(std::move(_fault)) {}
-        std::expected<s3::HttpResponse, Error> Perform(const s3::HttpRequest &_request) override
-        {
-            if( *fault && (*fault)(_request) )
-                return std::unexpected(Error{Error::POSIX, EIO});
-            return curl.Perform(_request);
-        }
-        std::shared_ptr<RequestFault> fault;
-        s3::CurlHttpClient curl;
-    };
-    const auto pool =
-        std::make_shared<s3::HttpClientPool>([fault] { return std::make_unique<FaultingTransport>(fault); });
-    const VFSHostPtr host = std::make_shared<S3Host>(config, pool);
-    const auto other_client = std::make_shared<S3Host>(config);
-    const std::string bucket = "/das-copy-it-" + nc::base::UUID::Generate().ToString();
-    const auto src = bucket + "/source";
-    const auto dst = bucket + "/destination";
-    REQUIRE(host->CreateDirectory(bucket, 0755));
-    const auto write = [](VFSHost &_host, const std::string &_path, std::string_view _bytes) {
+    using ResponseFault = std::function<void(const s3::HttpRequest &, s3::HttpResponse &)>;
+
+    S3CopyTest()
+    {
+        const char *const endpoint = std::getenv("NC_S3_IT_ENDPOINT");
+        const char *const access_key = std::getenv("NC_S3_IT_ACCESS_KEY");
+        const char *const secret_key = std::getenv("NC_S3_IT_SECRET_KEY");
+        if( !endpoint || !access_key || !secret_key )
+            SKIP("S3 integration requires a disposable service.");
+
+        config.endpoint = endpoint;
+        config.access_key = access_key;
+        config.secret_key = secret_key;
+        config.path_style = true;
+        const auto pool = std::make_shared<s3::HttpClientPool>([fault = fault, response_fault = response_fault] {
+            return std::make_unique<FaultingTransport>(fault, response_fault);
+        });
+        host = std::make_shared<S3Host>(config, pool);
+        other_client = std::make_shared<S3Host>(config);
+        REQUIRE(host->CreateDirectory(bucket, 0755));
+        opts.docopy = false;
+        opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+    }
+
+    static void write(VFSHost &_host, const std::string &_path, std::string_view _bytes)
+    {
         const auto file = _host.CreateFile(_path);
         REQUIRE(file);
         REQUIRE((*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create));
         REQUIRE((*file)->SetUploadSize(_bytes.size()));
         REQUIRE((*file)->Write(_bytes.data(), _bytes.size()) == _bytes.size());
         REQUIRE((*file)->Close());
-    };
+    }
 
+    s3::HostConfiguration config;
+    std::shared_ptr<RequestFault> fault = std::make_shared<RequestFault>();
+    std::shared_ptr<ResponseFault> response_fault = std::make_shared<ResponseFault>();
+    VFSHostPtr host;
+    std::shared_ptr<S3Host> other_client;
+    const std::string bucket = "/das-copy-it-" + nc::base::UUID::Generate().ToString();
+    const std::string src = bucket + "/source";
+    const std::string dst = bucket + "/destination";
     CopyingOptions opts;
-    opts.docopy = false;
-    opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+
+private:
+    struct FaultingTransport final : s3::HttpClient {
+        FaultingTransport(std::shared_ptr<RequestFault> _fault, std::shared_ptr<ResponseFault> _response_fault)
+            : fault(std::move(_fault)), response_fault(std::move(_response_fault))
+        {
+        }
+        std::expected<s3::HttpResponse, Error> Perform(const s3::HttpRequest &_request) override
+        {
+            if( *fault && (*fault)(_request) )
+                return std::unexpected(Error{Error::POSIX, EIO});
+            auto response = curl.Perform(_request);
+            if( response && *response_fault )
+                (*response_fault)(_request, *response);
+            return response;
+        }
+        std::shared_ptr<RequestFault> fault;
+        std::shared_ptr<ResponseFault> response_fault;
+        s3::CurlHttpClient curl;
+    };
+};
+
+TEST_CASE_METHOD(S3CopyTest, PREFIX "S3 transfers use fresh source metadata and replace approved destinations")
+{
     SECTION("a cached listing does not truncate an S3 transfer")
     {
         opts.docopy = GENERATE(true, false);
@@ -497,6 +520,125 @@ TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved de
         CHECK(op.CompletedEntries().size() == 1);
         REQUIRE(host->Unlink(src));
     }
+    REQUIRE(host->RemoveDirectory(bucket));
+}
+
+TEST_CASE_METHOD(S3CopyTest, PREFIX "Retry after backup cleanup failure only removes the preserved backup")
+{
+    opts.docopy = GENERATE(true, false);
+    const std::string_view failing_method = GENERATE("HEAD", "DELETE");
+    write(*host, src, "incoming");
+    write(*host, dst, "prior destination");
+    const auto items = FetchItems(bucket + "/", {"source"}, *host);
+    REQUIRE(items.size() == 1);
+
+    std::string backup;
+    int installation_requests = 0;
+    int installed_destination_rechecks = 0;
+    bool cleanup_failed = false;
+    *fault = [&](const s3::HttpRequest &_request) {
+        if( _request.method == "PUT" ) {
+            if( std::ranges::any_of(_request.headers, [&](const auto &_field) {
+                    return _field.first == "x-amz-copy-source" && _field.second == dst;
+                }) )
+                backup = _request.url.substr(_request.url.find(bucket));
+            if( _request.url.ends_with(dst) )
+                ++installation_requests;
+        }
+        if( cleanup_failed && _request.method == "HEAD" && _request.url.ends_with(dst) )
+            ++installed_destination_rechecks;
+        return installation_requests != 0 && !backup.empty() && _request.url.ends_with(backup) &&
+               _request.method == failing_method && !std::exchange(cleanup_failed, true);
+    };
+    std::vector<Error> errors;
+    CopyingJobCallbacks hooks;
+    hooks.m_OnCopyDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+        return CopyingJobCallbacks::CopyDestExistsResolution::Overwrite;
+    };
+    hooks.m_OnRenameDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+        return CopyingJobCallbacks::RenameDestExistsResolution::Overwrite;
+    };
+    hooks.m_OnDestinationFileWriteError = [&](Error _error, const std::string &, VFSHost &) {
+        errors.push_back(_error);
+        return errors.size() == 1 ? CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry
+                                  : CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+    };
+    Copying op(items, dst, host, opts);
+    op.SetCallbackHooks(&hooks);
+    op.Start();
+    op.Wait();
+    CAPTURE(opts.docopy, failing_method, installation_requests, backup, errors);
+    for( const auto &error : errors )
+        UNSCOPED_INFO(error.LocalizedFailureReason());
+    REQUIRE(op.State() == OperationState::Completed);
+    CHECK(cleanup_failed);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors.front() == Error{Error::POSIX, EIO});
+    CHECK(errors.front().LocalizedFailureReason().find(backup) != std::string::npos);
+    CHECK(installation_requests == 1);
+    CHECK(installed_destination_rechecks == 0);
+    const auto backup_stat = host->Stat(backup, VFSFlags::F_ForceRefresh);
+    REQUIRE_FALSE(backup_stat);
+    CHECK(backup_stat.error() == Error{Error::POSIX, ENOENT});
+    const auto file = host->CreateFile(dst);
+    REQUIRE(file);
+    REQUIRE((*file)->Open(VFSFlags::OF_Read));
+    const auto bytes = (*file)->ReadFile();
+    REQUIRE(bytes);
+    CHECK(std::string(bytes->begin(), bytes->end()) == "incoming");
+    if( opts.docopy )
+        REQUIRE(host->Unlink(src));
+    REQUIRE(host->Unlink(dst));
+    REQUIRE(host->RemoveDirectory(bucket));
+}
+
+TEST_CASE_METHOD(S3CopyTest,
+                 PREFIX "An S3 move rejects a range from another version even when the source HEAD is unchanged")
+{
+    const bool local_destination = GENERATE(true, false);
+    const TempTestDir local;
+    const std::string payload(size_t{9} * 1024 * 1024, 'A'); // One 8 MiB read-ahead window and a later range.
+    write(*host, src, payload);
+    const auto items = FetchItems(bucket + "/", {"source"}, *host);
+    REQUIRE(items.size() == 1);
+    const auto version = std::static_pointer_cast<S3Host>(host)->ReadFileVersion(src);
+    REQUIRE(version);
+
+    int ranges = 0;
+    bool every_range_is_conditional = true;
+    *response_fault = [&](const s3::HttpRequest &_request, s3::HttpResponse &_response) {
+        if( _request.method != "GET" || !_request.url.ends_with(src) || _response.status != 206 )
+            return;
+        every_range_is_conditional &= std::ranges::any_of(_request.headers, [&](const auto &_field) {
+            return _field.first == "If-Match" && _field.second == ('"' + version->etag + '"');
+        });
+        if( ++ranges != 2 )
+            return;
+        // Model a server that ignored If-Match during a temporary replacement. HEAD still sees the original.
+        std::ranges::fill(_response.body, 'B');
+        std::erase_if(_response.headers, [](const auto &_field) { return _field.first == "etag"; });
+        _response.headers.emplace_back("etag", R"("another-version")");
+    };
+
+    std::vector<Error> errors;
+    CopyingJobCallbacks hooks;
+    hooks.m_OnSourceFileReadError = [&](Error _error, const std::string &, VFSHost &) {
+        errors.push_back(_error);
+        return CopyingJobCallbacks::SourceFileReadErrorResolution::Stop;
+    };
+    const VFSHostPtr destination_host = local_destination ? VFSHostPtr{TestEnv().vfs_native} : other_client;
+    const auto destination_path = local_destination ? (local.directory / "destination").native() : dst;
+    Copying op(items, destination_path, destination_host, opts);
+    op.SetCallbackHooks(&hooks);
+    op.Start();
+    op.Wait();
+    CHECK(ranges == 2);
+    CHECK(every_range_is_conditional);
+    CHECK(errors == std::vector{Error{Error::POSIX, EBUSY}});
+    CHECK(op.State() == OperationState::Stopped);
+    CHECK_FALSE(destination_host->Stat(destination_path, VFSFlags::F_ForceRefresh));
+    CHECK(std::static_pointer_cast<S3Host>(host)->ReadFileVersion(src) == version);
+    REQUIRE(other_client->Unlink(src, {}));
     REQUIRE(host->RemoveDirectory(bucket));
 }
 

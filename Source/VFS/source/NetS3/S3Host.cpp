@@ -473,6 +473,17 @@ std::expected<std::shared_ptr<VFSFile>, Error> S3Host::CreateFile(std::string_vi
     return std::make_shared<s3::File>(_path, std::static_pointer_cast<S3Host>(shared_from_this()));
 }
 
+std::expected<std::shared_ptr<VFSFile>, Error> S3Host::CreateFileForVersion(std::string_view _path,
+                                                                            const s3::ObjectInfo &_version)
+{
+    const auto location = Map(_path);
+    if( !location || location->key.empty() || _version.size < 0 )
+        return std::unexpected(S3PosixError(EINVAL));
+    if( _version.etag.empty() )
+        return std::unexpected(S3PosixError(ENOTSUP));
+    return std::make_shared<s3::File>(_path, std::static_pointer_cast<S3Host>(shared_from_this()), _version);
+}
+
 std::expected<std::string, Error> S3Host::CopyObject(const s3::Location &_from,
                                                      const s3::Location &_to,
                                                      const s3::ObjectInfo &_source,

@@ -16,8 +16,10 @@ static Error S3FileError(int _code)
     return Error{Error::POSIX, _code};
 }
 
-File::File(std::string_view _relative_path, const std::shared_ptr<S3Host> &_host)
-    : VFSFile(_relative_path, _host), m_Host(*_host)
+File::File(std::string_view _relative_path,
+           const std::shared_ptr<S3Host> &_host,
+           std::optional<ObjectInfo> _read_version)
+    : VFSFile(_relative_path, _host), m_Host(*_host), m_ReadVersion(std::move(_read_version))
 {
     if( auto location = m_Host.Map(_relative_path) )
         m_Location = std::move(*location);
@@ -50,8 +52,13 @@ std::expected<void, Error> File::Open(unsigned long _open_flags, const VFSCancel
     if( read == write )
         return std::unexpected(S3FileError(EINVAL)); // exactly one of read / write is supported
 
-    const auto st = m_Host.Stat(Path(), VFSFlags::F_ForceRefresh, _cancel_checker);
-    if( read ) {
+    if( m_ReadVersion ) {
+        if( !read )
+            return std::unexpected(S3FileError(EINVAL));
+        m_Size = m_ReadVersion->size;
+    }
+    else if( read ) {
+        const auto st = m_Host.Stat(Path(), VFSFlags::F_ForceRefresh, _cancel_checker);
         if( !st )
             return std::unexpected(st.error());
         if( !st->mode_bits.reg )
@@ -59,6 +66,7 @@ std::expected<void, Error> File::Open(unsigned long _open_flags, const VFSCancel
         m_Size = static_cast<int64_t>(st->size);
     }
     else {
+        const auto st = m_Host.Stat(Path(), VFSFlags::F_ForceRefresh, _cancel_checker);
         if( !st && st.error() != S3FileError(ENOENT) )
             return std::unexpected(st.error());
         if( st && (_open_flags & VFSFlags::OF_NoExist) )
@@ -134,7 +142,8 @@ std::expected<size_t, Error> File::ReadAt(off_t _pos, void *_buf, size_t _size)
     const bool in_window = pos >= m_WindowOffset && pos < m_WindowOffset + m_Window.size();
     if( !in_window ) {
         const uint64_t length = std::min(g_S3ReadAheadSize, size - pos);
-        auto data = m_Host.Client().GetObjectRange(m_Location.bucket, m_Location.key, pos, length);
+        const std::string_view etag = m_ReadVersion ? std::string_view{m_ReadVersion->etag} : std::string_view{};
+        auto data = m_Host.Client().GetObjectRange(m_Location.bucket, m_Location.key, pos, length, {}, etag);
         if( !data )
             return std::unexpected(data.error());
         if( data->empty() )
@@ -305,7 +314,7 @@ void File::CommitUploadedToCache()
 
 std::shared_ptr<VFSFile> File::Clone() const
 {
-    return std::make_shared<File>(Path(), std::static_pointer_cast<S3Host>(Host()));
+    return std::make_shared<File>(Path(), std::static_pointer_cast<S3Host>(Host()), m_ReadVersion);
 }
 
 } // namespace nc::vfs::s3

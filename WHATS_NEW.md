@@ -5,7 +5,7 @@
 - **Sidebar folder tree.** Expand folders under Home or Computer and double-click to navigate the focused panel. The sidebar remembers expanded folders.
 - **Lock Tab Location.** Keep a folder in its tab across restarts. Navigating away from a locked location opens another tab on the same side. Use Refresh to retry a locked folder that was unavailable when the tab opened.
 - **File Collector keys.** Press Return to open a reference, Space for Quick Look, or Shift+Return to reveal it in the opposite panel. Supported archives open as browsable folders. An alert appears if an archive could not be opened.
-- **S3 Storage.** Browse Amazon S3 and compatible buckets, preview objects, and copy files between a bucket and other panels. Moves check that source objects still match what was copied before deleting them. See [S3 connections](Docs/S3.md).
+- **S3 Storage.** Browse Amazon S3 and compatible buckets, preview objects, and copy files between a bucket and other panels. Transfers check the source version as they read, and moves check it again before deleting it. If an overwrite backup remains after a cleanup failure, the error shows its location and offers Retry. See [S3 connections](Docs/S3.md).
 - Drop ordinary files and file promises together into local folders. For a remote folder, drop locally first and then transfer the files. Drops into read-only volumes are refused.
 - Rename and reorder saved workspaces from the navigation sidebar.
 
