@@ -265,6 +265,88 @@ TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved de
         CHECK(std::string(data->begin(), data->end()) == "keep the original");
         REQUIRE(host->Unlink(src));
     }
+    SECTION("Retry recaptures destination metadata before asking for overwrite approval")
+    {
+        opts.docopy = GENERATE(true, false);
+        write(*host, src, "incoming");
+        write(*host, dst, "old");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+
+        bool destination_stat_pending = false;
+        bool version_read_failed = false;
+        bool wrote_before_retry = false;
+        bool retry_requested = false;
+        int approvals = 0;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( _request.method == "PUT" && !retry_requested )
+                wrote_before_retry = true;
+            if( _request.method == "GET" && _request.url.contains("prefix=destination%2F") )
+                destination_stat_pending = true;
+            if( _request.method != "HEAD" || !_request.url.ends_with(dst) )
+                return false;
+            if( std::exchange(destination_stat_pending, false) )
+                return false; // Stat's HEAD follows its prefix check. Fail the extra version read.
+            return !std::exchange(version_read_failed, true);
+        };
+        const std::string_view changed_destination = "new version to approve";
+        std::vector<Error> errors;
+        bool replacement_written = false;
+        int approvals_at_failure = -1;
+        int64_t approved_size = -1;
+        const auto approve = [&](const struct stat &_destination) {
+            ++approvals;
+            approved_size = _destination.st_size;
+        };
+        CopyingJobCallbacks hooks;
+        hooks.m_OnCopyDestinationAlreadyExists =
+            [&](const struct stat &, const struct stat &_destination, const std::string &) {
+                approve(_destination);
+                return CopyingJobCallbacks::CopyDestExistsResolution::Overwrite;
+            };
+        hooks.m_OnRenameDestinationAlreadyExists =
+            [&](const struct stat &, const struct stat &_destination, const std::string &) {
+                approve(_destination);
+                return CopyingJobCallbacks::RenameDestExistsResolution::Overwrite;
+            };
+        hooks.m_OnDestinationFileWriteError = [&](Error _error, const std::string &, VFSHost &) {
+            errors.push_back(_error);
+            if( errors.size() != 1 )
+                return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+
+            retry_requested = true;
+            approvals_at_failure = approvals;
+            const auto file = other_client->CreateFile(dst, {});
+            replacement_written =
+                file && (*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create) &&
+                (*file)->SetUploadSize(changed_destination.size()) &&
+                (*file)->Write(changed_destination.data(), changed_destination.size()) == changed_destination.size() &&
+                (*file)->Close();
+            return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry;
+        };
+        Copying op(items, dst, host, opts);
+        op.SetCallbackHooks(&hooks);
+        op.Start();
+        op.Wait();
+        CHECK(op.State() == OperationState::Completed);
+        CHECK(version_read_failed);
+        CHECK(replacement_written);
+        CHECK(errors == std::vector{Error{Error::POSIX, EIO}});
+        CHECK(approvals_at_failure == 0);
+        CHECK_FALSE(wrote_before_retry);
+        CHECK(approvals == 1);
+        CHECK(approved_size == std::ssize(changed_destination));
+        CHECK(static_cast<bool>(host->Stat(src, VFSFlags::F_ForceRefresh)) == opts.docopy);
+        const auto file = host->CreateFile(dst);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto bytes = (*file)->ReadFile();
+        REQUIRE(bytes);
+        CHECK(std::string(bytes->begin(), bytes->end()) == "incoming");
+        if( opts.docopy )
+            REQUIRE(host->Unlink(src));
+        REQUIRE(host->Unlink(dst));
+    }
     SECTION("Retry cannot replace an updated destination after an uncommitted backup")
     {
         write(*host, src, "incoming");

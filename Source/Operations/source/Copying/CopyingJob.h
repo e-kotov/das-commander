@@ -188,6 +188,12 @@ private:
                              const std::string &_src_path,
                              const std::string &_dst_path,
                              const RequestNonexistentDst &_new_dst_callback) const;
+    struct FileDestination {
+        VFSStat stat;
+        std::optional<vfs::s3::ObjectInfo> version;
+    };
+    std::expected<std::optional<FileDestination>, StepResult> InspectFileDestination(VFSHost &_host,
+                                                                                     const std::string &_path) const;
     StepResult VerifyCopiedFile(const copying::ChecksumExpectation &_exp, bool &_matched);
     void ClearSourceItems();
     bool
