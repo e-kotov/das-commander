@@ -72,6 +72,8 @@ public:
     [[nodiscard]] std::optional<s3::Location> Map(std::string_view _path) const;
 
     [[nodiscard]] const std::string &ConnectionID() const noexcept;
+    // Compare storage locations independently of the connection or credentials used to reach them.
+    [[nodiscard]] bool IsSameLocation(std::string_view _path, const S3Host &_other, std::string_view _other_path) const;
 
     // Server-side copy of an object of a known size, choosing between a single request and a multipart copy.
     std::expected<void, Error> CopyObject(const s3::Location &_from,

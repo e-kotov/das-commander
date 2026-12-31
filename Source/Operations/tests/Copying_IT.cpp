@@ -225,6 +225,28 @@ TEST_CASE(PREFIX "S3 transfers use fresh source metadata and replace approved de
         CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
         REQUIRE(host->Unlink(dst));
     }
+    SECTION("a move to the same S3 key through another connection leaves the object in place")
+    {
+        config.bucket = bucket.substr(1);
+        config.connection_id = "other-connection";
+        config.endpoint += '/';
+        const auto bucket_client = std::make_shared<S3Host>(config);
+        write(*host, src, "keep the original");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+
+        Copying op(items, "/source", bucket_client, opts);
+        RunOperationAndCheckSuccess(op);
+        CHECK_FALSE(op.FirstWrittenDestinationPath());
+        CHECK(op.CompletedEntries().empty());
+        const auto file = bucket_client->CreateFile("/source", {});
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto data = (*file)->ReadFile();
+        REQUIRE(data);
+        CHECK(std::string(data->begin(), data->end()) == "keep the original");
+        REQUIRE(host->Unlink(src));
+    }
     REQUIRE(host->RemoveDirectory(bucket));
 }
 

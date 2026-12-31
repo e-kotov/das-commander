@@ -343,7 +343,7 @@ void ConfigBackedNetworkConnectionsManager::InsertConnection(const NetworkConnec
     m_SaveQueue.Run([this] { Save(); });
 }
 
-void ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_connection)
+bool ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_connection)
 {
     {
         const auto lock = std::lock_guard{m_Lock};
@@ -359,8 +359,8 @@ void ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_
                            KeychainAccountFromConnection(_remaining) == account &&
                            KeychainWhereFromConnection(_remaining) == where;
                 });
-                if( !shared )
-                    std::ignore = EraseStoredPassword(where, account);
+                if( !shared && !EraseStoredPassword(where, account) )
+                    return false;
             }
             m_Connections.erase(t);
         }
@@ -370,6 +370,7 @@ void ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_
             m_MRU.erase(i);
     }
     m_SaveQueue.Run([this] { Save(); });
+    return true;
 }
 
 std::optional<NetworkConnectionsManager::Connection>

@@ -22,7 +22,7 @@ public:
     std::optional<Connection> ConnectionForVFS(const VFSHost &_vfs) const override;
 
     void InsertConnection(const Connection &_connection) override;
-    void RemoveConnection(const Connection &_connection) override;
+    bool RemoveConnection(const Connection &_connection) override;
 
     void ReportUsage(const Connection &_connection) override;
 

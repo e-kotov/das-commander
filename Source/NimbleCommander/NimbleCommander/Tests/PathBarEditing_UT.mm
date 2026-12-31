@@ -8,6 +8,7 @@
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarController.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarView.h>
 #include <NimbleCommander/States/FilePanels/PanelController.h>
+#include <NimbleCommander/States/FilePanels/PanelDataPersistency.h>
 #include <Panel/PanelData.h>
 #include <Panel/PanelDataFilter.h>
 #include <Panel/PanelDataSortMode.h>
@@ -46,6 +47,7 @@ using namespace nc::panel;
 - (void)waitForBackgroundLoading;
 - (uint64_t)currentDirectoryLoadCancelEpoch;
 - (void)reloadRefreshedListing:(const VFSListingPtr &)_ptr;
+- (bool)checkAgainstRequestedFocusing;
 @end
 
 namespace {
@@ -113,7 +115,8 @@ struct SyncGate {
     }
 };
 
-VFSListingPtr BuildTestListing(const VFSHostPtr &_host, std::string_view _directory)
+VFSListingPtr
+BuildTestListing(const VFSHostPtr &_host, std::string_view _directory, std::string_view _filename = "entry.txt")
 {
     std::string dir{_directory};
     if( dir.empty() || dir.back() != '/' )
@@ -121,7 +124,7 @@ VFSListingPtr BuildTestListing(const VFSHostPtr &_host, std::string_view _direct
     nc::vfs::ListingInput input;
     input.hosts[0] = _host;
     input.directories[0] = dir;
-    input.filenames.emplace_back("entry.txt");
+    input.filenames.emplace_back(_filename);
     input.unix_modes.emplace_back(S_IFREG | 0644);
     input.unix_types.emplace_back(DT_REG);
     return VFSListing::Build(std::move(input));
@@ -1280,6 +1283,117 @@ TEST_CASE(PREFIX "keeps a locked tab in place if navigation cannot open a new ta
         CHECK(panel.currentDirectoryPath == initial_path);
     }
     DrainMainQueueForTest();
+}
+
+@interface NCDirectoryFocusTestPanel : PanelController
+@property(nonatomic) bool fulfilledFocusRequest;
+@end
+
+@implementation NCDirectoryFocusTestPanel
+@synthesize fulfilledFocusRequest;
+
+- (bool)checkAgainstRequestedFocusing
+{
+    const bool fulfilled = [super checkAgainstRequestedFocusing];
+    if( fulfilled )
+        self.fulfilledFocusRequest = true;
+    return fulfilled;
+}
+@end
+
+TEST_CASE(PREFIX "Refresh retries an unavailable saved locked folder in its tab")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto record = std::make_shared<CompletionRecord>();
+    std::atomic<bool> available = false;
+    const PersistentLocation saved{.hosts = {}, .path = "/remote/locked"};
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            DrainMainQueueForTest();
+        });
+        const std::weak_ptr<RaceTestVFSHost> weak_host = host;
+        host->on_fetch = [&available, weak_host](std::string_view _path,
+                                                 unsigned long,
+                                                 const VFSCancelChecker &) -> std::expected<VFSListingPtr, nc::Error> {
+            if( !available.load() )
+                return std::unexpected(nc::Error{nc::Error::POSIX, ENOENT});
+            return BuildTestListing(weak_host.lock(), _path);
+        };
+        __weak PanelController *const weak_panel = panel;
+        const auto load = [weak_panel, host, saved, record] {
+            const auto request = std::make_shared<DirectoryChangeRequest>();
+            request->VFS = host;
+            request->RequestedDirectory = saved.path;
+            request->LoadingResultCallback = CompletionRecord::MakeCallback(record);
+            [weak_panel GoToDirWithContext:request];
+        };
+        panel.locationLocked = true;
+        [panel setDeferredInitialLoad:load location:saved];
+        [panel setInitialLocationRetry:load];
+        [panel triggerDeferredInitialLoadIfNeeded];
+        REQUIRE(WaitForMainQueueCondition([&] { return record->called.load() && !panel.isLoadingListing; }));
+        CHECK(record->error_code.load() == ENOENT);
+        REQUIRE(panel.locationLocked);
+        REQUIRE_FALSE(panel.data.IsLoaded());
+        REQUIRE(panel.pendingInitialLocation);
+        CHECK(panel.pendingInitialLocation->path == saved.path);
+
+        available.store(true);
+        [panel forceRefreshPanel];
+        REQUIRE(WaitForMainQueueCondition([&] { return panel.data.IsLoaded(); }));
+        CHECK(panel.currentDirectoryPath == saved.path + "/");
+        CHECK(panel.locationLocked);
+        CHECK_FALSE(panel.pendingInitialLocation);
+    }
+}
+
+TEST_CASE(PREFIX "Directory navigation focuses a requested file in a later listing chunk")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto gate = std::make_shared<SyncGate>();
+    @autoreleasepool {
+        NCDirectoryFocusTestPanel *const panel =
+            [[NCDirectoryFocusTestPanel alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            gate->Release();
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            DrainMainQueueForTest();
+        });
+        const std::weak_ptr<RaceTestVFSHost> weak_host = host;
+        host->on_incremental =
+            [gate,
+             weak_host](std::string_view _path,
+                        unsigned long,
+                        const VFSCancelChecker &,
+                        const VFSHost::DirectoryListingChunkHandler &_on_chunk) -> std::expected<void, nc::Error> {
+            const auto vfs = weak_host.lock();
+            if( !_on_chunk(BuildTestListing(vfs, _path)) )
+                return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
+            gate->MarkEntered();
+            if( gate->WaitUntilReleased() && _on_chunk(BuildTestListing(vfs, _path, "reveal.txt")) )
+                return {};
+            return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
+        };
+        auto request = std::make_shared<DirectoryChangeRequest>();
+        request->VFS = host;
+        request->RequestedDirectory = "/remote/chunked";
+        request->RequestFocusedEntry = "reveal.txt";
+        request->InitiatedByUser = true;
+        REQUIRE([panel GoToDirWithContext:request]);
+        REQUIRE(gate->WaitUntilEntered());
+        REQUIRE(WaitForMainQueueCondition([&] { return panel.data.IsLoaded(); }));
+        CHECK(panel.data.RawIndexForName("reveal.txt") < 0);
+        gate->Release();
+        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isLoadingListing; }));
+        REQUIRE(panel.data.SortedIndexForName("reveal.txt") >= 0);
+        CHECK(panel.fulfilledFocusRequest);
+    }
 }
 
 TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fetch ignoring canceller")

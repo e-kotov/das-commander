@@ -98,5 +98,6 @@ bool KeychainServices::ErasePassword(const std::string &_where, const std::strin
     const CFPtr<CFStringRef> account =
         CFPtr<CFStringRef>::adopt(CFStringCreateWithCString(nullptr, _account.c_str(), kCFStringEncodingUTF8));
     CFDictionarySetValue(query.get(), kSecAttrAccount, account.get());
-    return SecItemDelete(query.get()) == errSecSuccess;
+    const OSStatus status = SecItemDelete(query.get());
+    return status == errSecSuccess || status == errSecItemNotFound;
 }

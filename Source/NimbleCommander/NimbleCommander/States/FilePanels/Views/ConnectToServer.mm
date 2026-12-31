@@ -363,7 +363,13 @@ static void PeformClickIfEnabled(NSSegmentedControl *_control, int _segment)
     [alert addButtonWithTitle:NSLocalizedString(@"Yes", "")];
     [alert addButtonWithTitle:NSLocalizedString(@"No", "")];
     if( [alert runModal] == NSAlertFirstButtonReturn ) {
-        m_Manager->RemoveConnection(connection);
+        if( !m_Manager->RemoveConnection(connection) ) {
+            Alert *failure = [[Alert alloc] init];
+            failure.messageText = NSLocalizedString(@"Couldn’t remove the saved S3 secret", "");
+            failure.informativeText = NSLocalizedString(@"The connection is still saved. Try deleting it again.", "");
+            [failure runModal];
+            return;
+        }
         [self reloadConnections];
     }
 }

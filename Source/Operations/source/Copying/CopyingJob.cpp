@@ -400,6 +400,17 @@ CopyingJob::StepResult CopyingJob::ProcessItemNo(int _item_number, bool &_subtre
     const auto source_size = m_SourceItems.ItemSize(_item_number);
     auto destination_path = ComposeDestinationNameForItem(_item_number);
     auto source_path = m_SourceItems.ComposeFullPath(_item_number);
+    if( !m_Options.docopy ) {
+        const auto *const source_s3 = dynamic_cast<const vfs::S3Host *>(&source_host);
+        const auto *const destination_s3 = dynamic_cast<const vfs::S3Host *>(m_DestinationHost.get());
+        if( source_s3 && destination_s3 && source_s3->IsSameLocation(source_path, *destination_s3, destination_path) ) {
+            // Treat a self-move as a no-op, including for all children of a directory.
+            if( S_ISREG(source_mode) )
+                Statistics().CommitSkipped(Statistics::SourceType::Bytes, source_size);
+            TellItemReport({.host = source_host, .path = source_path, .status = ItemStatus::Skipped});
+            return StepResult::Skipped;
+        }
+    }
     const bool is_top_level = (m_SourceItems.ItemParentIndex(_item_number) < 0);
     const std::string initial_dst_path = is_top_level ? destination_path : std::string{};
     const auto initial_destination = is_top_level && m_DestinationHost->IsNativeFS()

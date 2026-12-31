@@ -62,7 +62,7 @@ public:
     MOCK_METHOD(std::optional<Connection>, ConnectionByUUID, (const nc::base::UUID &), (const, override));
     MOCK_METHOD(std::optional<Connection>, ConnectionForVFS, (const VFSHost &), (const, override));
     MOCK_METHOD(void, InsertConnection, (const Connection &), (override));
-    MOCK_METHOD(void, RemoveConnection, (const Connection &), (override));
+    MOCK_METHOD(bool, RemoveConnection, (const Connection &), (override));
     MOCK_METHOD(void, ReportUsage, (const Connection &), (override));
     MOCK_METHOD(std::vector<Connection>, AllConnectionsByMRU, (), (const, override));
     MOCK_METHOD(std::vector<Connection>, FTPConnectionsByMRU, (), (const, override));

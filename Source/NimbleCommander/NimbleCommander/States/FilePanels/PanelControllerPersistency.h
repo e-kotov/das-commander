@@ -47,7 +47,6 @@ public:
     void Decode(const config::Value &_state, PanelController *_panel, bool _allow_sync = true);
 
 private:
-    void RecoverSavedContentAsync(PersistentLocation _location, PanelController *_panel);
     void RecoverSavedContentSync(const PersistentLocation &_location, PanelController *_panel);
     void RecoverSavedContent(const config::Value &_saved_state, PanelController *_panel, bool _allow_sync);
     [[nodiscard]] bool AllowSyncRecovery(const PersistentLocation &_location) const;

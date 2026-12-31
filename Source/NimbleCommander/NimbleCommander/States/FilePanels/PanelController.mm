@@ -529,6 +529,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
         std::function<void()> done;
 
         std::string directory; // Das Commander: see DelayedFocusing::directory
+        bool activate_panel;
     } m_DelayedSelection;
 
     __weak MainWindowFilePanelState *m_FilePanelState;
@@ -546,6 +547,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
 
     unsigned long m_DataGeneration;
     std::function<void()> m_DeferredInitialLoad;
+    std::function<void()> m_InitialLocationRetry;
     std::optional<PersistentLocation> m_DeferredLocation;
     std::optional<PersistentLocation> m_PendingInitialLocation;
 }
@@ -1216,10 +1218,16 @@ namespace {
 {
     Log::Debug("refreshPanelDiscardingCaches:{} was called", _force);
 
+    if( &m_Data.Listing() == VFSListing::EmptyListing().get() ) {
+        if( _force && m_LocationLocked && m_PendingInitialLocation && m_InitialLocationRetry &&
+            !self.isLoadingListing ) {
+            auto retry = m_InitialLocationRetry;
+            retry();
+        }
+        return;
+    }
     if( m_View == nil )
-        return; // guard agains calls from init process
-    if( &m_Data.Listing() == VFSListing::EmptyListing().get() )
-        return; // guard agains calls from init process
+        return; // guard against calls from init process
 
     if( !m_DirectoryLoadingQ.Empty() || m_PendingStreamingInstalls.load(std::memory_order_acquire) != 0 ||
         m_DirectoryReLoadingQ.Length() >= 2 ) {
@@ -1611,8 +1619,10 @@ namespace {
             self.vfs->ObserveDirectoryChangesWithPaths(current_directory_path, std::move(dir_change_callback));
     }
 
-    if( m_Data.IsLoaded() )
+    if( m_Data.IsLoaded() ) {
         m_PendingInitialLocation.reset();
+        m_InitialLocationRetry = nullptr;
+    }
     [self clearFocusingRequest];
     [m_QuickSearch setSearchCriteria:nil];
 
@@ -2203,6 +2213,17 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                         [m_View panelChangedWithFocusedFilename:_request->RequestFocusedEntry
                                               loadPreviousState:_request->LoadPreviousViewState];
                         [self onPathChanged];
+                        if( !_request->RequestFocusedEntry.empty() &&
+                            m_Data.RawIndexForName(_request->RequestFocusedEntry) < 0 ) {
+                            [self scheduleDelayedFocusing:DelayedFocusing{
+                                                              .filename = _request->RequestFocusedEntry,
+                                                              .directory = {},
+                                                              .timeout = std::chrono::seconds{10},
+                                                              .check_now = false,
+                                                              .done = {},
+                                                              .activate_panel = false,
+                                                          }];
+                        }
                         if( std::getenv("NC_PERF_LOG") != nullptr ) {
                             using namespace std::chrono;
                             const auto perf_end = steady_clock::now();
@@ -2357,6 +2378,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     if( m_LocationLocked == _locked )
         return;
     m_LocationLocked = _locked;
+    if( !_locked )
+        m_InitialLocationRetry = nullptr;
     [self.state updateTabNameForController:self];
     [self markRestorableStateAsInvalid];
 }
@@ -2545,6 +2568,12 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
 {
     dispatch_assert_main_queue();
     m_PendingInitialLocation = _location;
+}
+
+- (void)setInitialLocationRetry:(std::function<void()>)_loader
+{
+    dispatch_assert_main_queue();
+    m_InitialLocationRetry = std::move(_loader);
 }
 
 - (void)triggerDeferredInitialLoadIfNeeded
@@ -2965,6 +2994,7 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
     m_DelayedSelection.filename = request.filename;
     m_DelayedSelection.done = request.done;
     m_DelayedSelection.directory = request.directory;
+    m_DelayedSelection.activate_panel = request.activate_panel;
 
     if( request.check_now )
         [self checkAgainstRequestedFocusing];
@@ -3010,7 +3040,7 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
     const int sort_index = m_Data.SortedIndexForRawIndex(raw_index);
     if( sort_index >= 0 ) {
         m_View.curpos = sort_index;
-        if( !self.isActive )
+        if( m_DelayedSelection.activate_panel && !self.isActive )
             [self.state ActivatePanelByController:self];
         if( done )
             done();

@@ -92,6 +92,7 @@ struct DelayedFocusing {
      * called by PanelController when succesfully changed the cursor position regarding this request.
      */
     std::function<void()> done;
+    bool activate_panel = true;
 };
 
 struct DirectoryChangeRequest {
@@ -182,6 +183,7 @@ using ContextMenuProvider =
 
 // Deferred initial loading for inactive restored tabs: avoids startup I/O until first activation.
 - (void)setDeferredInitialLoad:(std::function<void()>)_loader location:(const nc::panel::PersistentLocation &)_location;
+- (void)setInitialLocationRetry:(std::function<void()>)_loader;
 - (void)setPendingInitialLocation:(const nc::panel::PersistentLocation &)_location;
 - (void)triggerDeferredInitialLoadIfNeeded;
 @property(nonatomic, readonly) bool hasDeferredInitialLoad;

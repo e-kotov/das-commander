@@ -7,6 +7,7 @@
 #include "PathMapper.h"
 #include "../ListingInput.h"
 #include <VFS/VFSListing.h>
+#include <strings.h>
 #include <sys/dirent.h>
 #include <sys/stat.h>
 
@@ -151,6 +152,40 @@ std::optional<s3::Location> S3Host::Map(std::string_view _path) const
 const std::string &S3Host::ConnectionID() const noexcept
 {
     return Config().connection_id;
+}
+
+bool S3Host::IsSameLocation(std::string_view _path, const S3Host &_other, std::string_view _other_path) const
+{
+    const auto location = Map(_path);
+    if( !location || location->IsServiceRoot() || location != _other.Map(_other_path) )
+        return false;
+
+    const auto &config = Config();
+    const auto &other = _other.Config();
+    if( config.endpoint.empty() && other.endpoint.empty() ) {
+        // AWS bucket names are unique within a partition, including across regional endpoints.
+        const auto partition = [](std::string_view _region) {
+            if( _region.starts_with("cn-") )
+                return "aws-cn";
+            if( _region.starts_with("us-gov-") )
+                return "aws-us-gov";
+            return "aws";
+        };
+        return std::string_view{partition(config.region)} == partition(other.region);
+    }
+
+    const auto endpoint = s3::ParseEndpoint(config.endpoint);
+    const auto other_endpoint = s3::ParseEndpoint(other.endpoint);
+    if( !endpoint || !other_endpoint )
+        return false;
+
+    const auto port = [](const s3::Endpoint &_endpoint) {
+        if( _endpoint.port > 0 )
+            return _endpoint.port;
+        return _endpoint.https ? 443 : 80;
+    };
+    return endpoint->https == other_endpoint->https && port(*endpoint) == port(*other_endpoint) &&
+           strcasecmp(endpoint->host.c_str(), other_endpoint->host.c_str()) == 0;
 }
 
 bool S3Host::IsWritable() const

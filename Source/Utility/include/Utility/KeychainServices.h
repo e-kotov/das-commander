@@ -15,6 +15,7 @@ public:
 
     static bool GetPassword(const std::string &_where, const std::string &_account, std::string &_password);
 
+    // Returns true if the item was removed or was already absent.
     static bool ErasePassword(const std::string &_where, const std::string &_account);
 
 private:

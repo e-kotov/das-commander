@@ -165,11 +165,12 @@ TEST_CASE(PREFIX "erases an S3 secret only when its last manual connection is re
     struct Manager final : ConfigBackedNetworkConnectionsManager {
         using ConfigBackedNetworkConnectionsManager::ConfigBackedNetworkConnectionsManager;
         std::vector<std::pair<std::string, std::string>> erasures;
+        bool erase_succeeds = false;
 
         bool EraseStoredPassword(const std::string &_where, const std::string &_account) override
         {
             erasures.emplace_back(_where, _account);
-            return true;
+            return erase_succeeds;
         }
     };
     ConfigImpl config{g_EmptyNetworkConfigJSON, std::make_shared<NonPersistentOverwritesStorage>("")};
@@ -194,16 +195,22 @@ TEST_CASE(PREFIX "erases an S3 secret only when its last manual connection is re
     const NetworkConnectionsManager::Connection profile{manual};
     mgr.InsertConnection(profile);
 
-    mgr.RemoveConnection(original);
+    CHECK(mgr.RemoveConnection(original));
     CHECK(mgr.erasures.empty());
-    mgr.RemoveConnection(original);
+    CHECK(mgr.RemoveConnection(original));
     CHECK(mgr.erasures.empty());
-    mgr.RemoveConnection(shared);
+    CHECK_FALSE(mgr.RemoveConnection(shared));
+    CHECK(mgr.ConnectionByUUID(shared.Uuid()).has_value());
     REQUIRE(mgr.erasures.size() == 1);
     CHECK(mgr.erasures.front().first == "s3://https://s3.example.test/files");
     CHECK(mgr.erasures.front().second == "manual-key");
-    mgr.RemoveConnection(profile);
-    CHECK(mgr.erasures.size() == 1);
+    mgr.erase_succeeds = true;
+    CHECK(mgr.RemoveConnection(shared));
+    CHECK_FALSE(mgr.ConnectionByUUID(shared.Uuid()).has_value());
+    REQUIRE(mgr.erasures.size() == 2);
+    CHECK(mgr.erasures[1] == mgr.erasures[0]);
+    CHECK(mgr.RemoveConnection(profile));
+    CHECK(mgr.erasures.size() == 2);
 }
 
 TEST_CASE(PREFIX "round-trips all connection types and MRU through Config")

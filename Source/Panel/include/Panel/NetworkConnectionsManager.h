@@ -64,7 +64,8 @@ public:
     [[nodiscard]] virtual std::optional<Connection> ConnectionForVFS(const VFSHost &_vfs) const = 0;
 
     virtual void InsertConnection(const Connection &_connection) = 0;
-    virtual void RemoveConnection(const Connection &_connection) = 0;
+    // Returns false if the connection must be retained for a later removal attempt.
+    virtual bool RemoveConnection(const Connection &_connection) = 0;
 
     virtual void ReportUsage(const Connection &_connection) = 0;
 

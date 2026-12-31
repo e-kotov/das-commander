@@ -290,27 +290,42 @@ void OpenArchiveInPanel(std::string _path, VFSHostPtr _host, PanelController *_p
 {
     const auto epoch = [_panel beginNavigationEpoch];
     __weak PanelController *const weak_panel = _panel;
-    auto task = [path = std::move(_path), host = std::move(_host), weak_panel, epoch](
-                    const std::function<bool()> &_cancelled) {
-        const auto pwd_ask = [&] {
-            std::string password;
-            return RunAskForPasswordModalWindow(std::filesystem::path(path).filename().string(), password) ? password
-                                                                                                           : "";
-        };
+    auto task =
+        [path = std::move(_path), host = std::move(_host), weak_panel, epoch](const std::function<bool()> &_cancelled) {
+            const auto filename = std::filesystem::path(path).filename().string();
+            bool password_cancelled = false;
+            const auto pwd_ask = [&] {
+                std::string password;
+                password_cancelled = !RunAskForPasswordModalWindow(filename, password);
+                return password_cancelled ? std::string{} : password;
+            };
 
-        const auto archive = vfs::VFSArchiveProxy::OpenFileAsArchive(path, host, pwd_ask, _cancelled);
-        if( !archive || _cancelled() )
-            return;
-        const auto request = std::make_shared<DirectoryChangeRequest>();
-        request->RequestedDirectory = "/";
-        request->VFS = archive;
-        request->PerformAsynchronous = true;
-        request->InitiatedByUser = true;
-        dispatch_to_main_queue([request, weak_panel, epoch] {
-            if( PanelController *const panel = weak_panel; panel && panel.navigationEpoch == epoch )
-                std::ignore = [panel GoToDirWithContext:request];
-        });
-    };
+            const auto archive = vfs::VFSArchiveProxy::OpenFileAsArchive(path, host, pwd_ask, _cancelled);
+            if( _cancelled() || password_cancelled )
+                return;
+            if( !archive ) {
+                dispatch_to_main_queue([weak_panel, epoch, filename] {
+                    PanelController *const panel = weak_panel;
+                    NSWindow *const window = panel.window;
+                    if( window == nil || panel.navigationEpoch != epoch )
+                        return;
+                    NSAlert *const alert = [[NSAlert alloc] init];
+                    alert.messageText = NSLocalizedString(@"Couldn’t open the archive", "");
+                    alert.informativeText = [NSString stringWithUTF8String:filename.c_str()] ?: @"";
+                    [alert beginSheetModalForWindow:window completionHandler:nil];
+                });
+                return;
+            }
+            const auto request = std::make_shared<DirectoryChangeRequest>();
+            request->RequestedDirectory = "/";
+            request->VFS = archive;
+            request->PerformAsynchronous = true;
+            request->InitiatedByUser = true;
+            dispatch_to_main_queue([request, weak_panel, epoch] {
+                if( PanelController *const panel = weak_panel; panel && panel.navigationEpoch == epoch )
+                    std::ignore = [panel GoToDirWithContext:request];
+            });
+        };
     [_panel commitCancelableLoadingTask:std::move(task)];
 }
 

@@ -240,20 +240,25 @@
   },
   "File Collector shelf": {
     "tests": [
-      "Source/NimbleCommander/NimbleCommander/Tests/FileCollectorStorage_UT.mm"
+      "Source/NimbleCommander/NimbleCommander/Tests/FileCollectorStorage_UT.mm",
+      "Source/NimbleCommander/NimbleCommander/Tests/PathBarEditing_UT.mm"
     ],
-    "manual": "Show File Collector from View with each side focused. Add the selection, drop Finder file URLs into a named tab, and drag a native panel selection of more than 2,000 files onto the shelf. Create and rename a second tab, switch between the two, and restart to check saved references. Double-click a folder, press Return on a supported archive, press Space on a text file and Shift+Return to reveal it in the source-side panel. Drag a copied file out, and remove selected references. Check that the originals still exist. Close the shelf and confirm the opposite panel and its tabs return. In a disposable support directory, block collection writes and check the save warning, then restore write access and check the collection survives a restart."
+    "manual": "Show File Collector from View with each side focused. Add the selection, drop Finder file URLs into a named tab, and drag a native panel selection of more than 2,000 files onto the shelf. Create and rename a second tab, switch between the two, and restart to check saved references. Double-click a folder, press Return on a supported archive and again after temporarily moving it aside to verify the error sheet, press Space on a text file and Shift+Return to reveal it in the source-side panel. Drag a copied file out, and remove selected references. Check that the originals still exist. Close the shelf and confirm the opposite panel and its tabs return. In a disposable support directory, block collection writes and check the save warning, then restore write access and check the collection survives a restart."
   },
   "Sidebar folder tree": {
     "manual": "Show Navigation Sidebar. Under Folders, expand Home or Computer and two nested directories. Double-click a child after focusing the right panel and verify only that side navigates. Collapse and re-expand the branch, then restart and verify the remembered expanded paths. With a disposable folder, add a child and use Refresh Folder. Check an inaccessible folder shows a status and a long directory listing leaves the window responsive."
   },
   "Locked tab locations": {
-    "manual": "Right-click a populated tab and select Lock Tab Location. Enter a child folder and use Back from a locked tab with history. Verify each navigation opens a tab on the same side while the original stays anchored. With enough tabs to overflow the bar, navigate again and check that the new tab scrolls into view. Restart with the locked tab saved and repeat the navigation. With a disposable locked directory, temporarily rename it before restoring the window and check the tab retains the saved location. Unlock a populated tab and verify it navigates in place."
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/PathBarEditing_UT.mm"
+    ],
+    "manual": "Right-click a populated tab and select Lock Tab Location. Enter a child folder and use Back from a locked tab with history. Verify each navigation opens a tab on the same side while the original stays anchored. With enough tabs to overflow the bar, navigate again and check that the new tab scrolls into view. Restart with the locked tab saved and repeat the navigation. With a disposable locked directory, temporarily rename it before restoring the window and check the tab retains the saved location. Restore the directory and use Refresh in the original locked tab. Unlock a populated tab and verify it navigates in place."
   },
   "S3 storage": {
     "tests": [
       "Source/VFS/tests/NetS3/S3_UT.cpp",
-      "Source/Operations/tests/Copying_IT.cpp"
+      "Source/Operations/tests/Copying_IT.cpp",
+      "Source/NimbleCommander/NimbleCommander/Tests/ConfigBackedNetworkConnectionsManager_UT.mm"
     ],
     "manual": "Use a disposable local S3-compatible endpoint with path-style addressing. Open it through Go → Connect To → S3 Storage, copy a small and a multipart file through the panels, and compare the downloaded bytes. Reopen the saved connection and restore a saved S3 tab. Try a wrong key and a credentials-file profile, and check manual secret keys are kept in Keychain."
   },
