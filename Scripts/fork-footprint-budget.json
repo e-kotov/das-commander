@@ -245,7 +245,7 @@
   "Source/NimbleCommander/NimbleCommander/Tests/ParallelContentSearch_UT.mm": 111,
   "Source/NimbleCommander/NimbleCommander/Tests/ParallelFileSearch_UT.mm": 89,
   "Source/NimbleCommander/NimbleCommander/Tests/Theme_UT.mm": 91,
-  "Source/NimbleCommander/NimbleCommander/Tests/ThemesManager_UT.mm": 159,
+  "Source/NimbleCommander/NimbleCommander/Tests/ThemesManager_UT.mm": 168,
   "Source/NimbleCommander/NimbleCommander/Tests/VFSInstanceManagerImpl_UT.mm": 2,
   "Source/NimbleCommander/NimbleCommander/Viewer/ThemeAdaptor.h": 2,
   "Source/NimbleCommander/NimbleCommander/Viewer/ThemeAdaptor.mm": 26,
