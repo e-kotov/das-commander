@@ -2,6 +2,7 @@
 #include "Tests.h"
 
 #include <Base/algo.h>
+#include <NimbleCommander/GeneralUI/AskForPasswordWindowController.h>
 #include <NimbleCommander/States/FilePanels/Actions/GoToFolder.h>
 #include <NimbleCommander/States/FilePanels/Helpers/PathBarEditing.h>
 #include <NimbleCommander/States/FilePanels/NCPanelBreadcrumbsView.h>
@@ -1143,6 +1144,7 @@ TEST_CASE(PREFIX "Cancels pending remote navigation on Escape, Cancel button, fo
 @property(nonatomic) bool rejectSync;
 @property(nonatomic) std::string lastRequestedDirectory;
 @property(nonatomic) std::shared_ptr<nc::panel::DirectoryChangeRequest> lastRequest;
+@property(nonatomic, weak) id owningState;
 - (const VFSHostPtr &)vfs;
 - (void)setVfs:(VFSHostPtr)vfs;
 - (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context;
@@ -1158,6 +1160,22 @@ TEST_CASE(PREFIX "Cancels pending remote navigation on Escape, Cancel button, fo
 @synthesize rejectSync = _rejectSync;
 @synthesize lastRequestedDirectory = _lastRequestedDirectory;
 @synthesize lastRequest = _lastRequest;
+@synthesize owningState = _owningState;
+
+- (PanelController *)panelForEditedPath:(const DirectoryChangeRequest &)_request
+{
+    return reinterpret_cast<PanelController *>(self);
+}
+
+- (uint64_t)navigationEpoch
+{
+    return _currentEpoch;
+}
+
+- (id)state
+{
+    return _owningState;
+}
 
 - (const VFSHostPtr &)vfs
 {
@@ -1252,6 +1270,152 @@ TEST_CASE(PREFIX "StartPathBarDirectoryChange cancels only its submitted epoch a
         CHECK(cancel_bad == nullptr);
     }
     DrainMainQueueForTest();
+}
+
+@interface NCPathEditTabStateStub : NSObject
+@property(nonatomic, weak) PanelController *activePanelController;
+@property(nonatomic, weak) PanelController *replacement;
+@property(nonatomic) int activatedTabs;
+@property(nonatomic) int closedTabs;
+@end
+
+@implementation NCPathEditTabStateStub
+@synthesize activePanelController;
+@synthesize replacement;
+@synthesize activatedTabs;
+@synthesize closedTabs;
+
+- (PanelController *)openUnlockedTabFromController:(PanelController *) [[maybe_unused]] _original
+                                          activate:(bool)_activate
+{
+    if( _activate )
+        [self ActivatePanelByController:self.replacement];
+    return self.replacement;
+}
+
+- (PanelController *)leftPanelController
+{
+    return self.activePanelController;
+}
+
+- (PanelController *)rightPanelController
+{
+    return nil;
+}
+
+- (bool)isLeftController:(PanelController *)_panel
+{
+    return _panel == self.activePanelController || _panel == self.replacement;
+}
+
+- (bool)isRightController:(PanelController *) [[maybe_unused]] _panel
+{
+    return false;
+}
+
+- (void)ActivatePanelByController:(PanelController *)_panel
+{
+    self.activePanelController = _panel;
+    ++activatedTabs;
+}
+
+- (void)closeTabForController:(PanelController *)_panel
+{
+    if( _panel == self.replacement )
+        ++closedTabs;
+}
+@end
+
+@interface NCPathEditLockedPanel : PanelController
+@property(nonatomic, weak) NCPathEditTabStateStub *mockState;
+@end
+
+@implementation NCPathEditLockedPanel
+@synthesize mockState;
+
+- (MainWindowFilePanelState *)state
+{
+    return reinterpret_cast<MainWindowFilePanelState *>(self.mockState);
+}
+@end
+
+TEST_CASE(PREFIX "an unavailable path on a locked tab keeps its editor and draft")
+{
+    RaceTestDirectoryAccessProvider access;
+    const auto host = std::make_shared<RaceTestVFSHost>();
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        NCPathEditLockedPanel *const original = [[NCPathEditLockedPanel alloc] initWithDirectoryAccessProvider:access];
+        REQUIRE(LoadInitialSyncDirectory(original, host, "/remote/original").has_value());
+        original.locationLocked = true;
+        NCPathBarTestPanelControllerStub *const tab = [[NCPathBarTestPanelControllerStub alloc] init];
+        NCPathEditTabStateStub *const state = [[NCPathEditTabStateStub alloc] init];
+        state.activePanelController = original;
+        state.replacement = reinterpret_cast<PanelController *>(tab);
+        original.mockState = state;
+        tab.owningState = state;
+
+        NCPanelPathBarController *const editor = [[NCPanelPathBarController alloc] init];
+        NCPanelPathBarView *const bar = static_cast<NCPanelPathBarView *>(editor.view);
+        editor.directoryContextProvider = [] {
+            return std::optional{PanelPathContext{
+                .verbose_full_path = "/remote/original/",
+                .directory_path = "/remote/original/",
+                .posix_path = "/remote/original",
+            }};
+        };
+        editor.pathEditContextProvider = [] {
+            return std::optional{PathBarEditContext{.home = "/", .cwd = "/remote/original", .is_native_fs = false}};
+        };
+        editor.navigateFromPathEditCallback = [original](const std::string &_path, PathBarNavigationCompletion _done) {
+            return StartPathBarDirectoryChange(original, _path, std::move(_done));
+        };
+        [editor setDisplayPath:@"/remote/original"];
+        [editor beginPathEditing];
+        REQUIRE(editor.pathEditingActive);
+        bar.editView.textField.stringValue = @"/remote/missing";
+        const auto commit = [&] {
+            [bar.editView control:bar.editView.textField
+                           textView:[[NSTextView alloc] init]
+                doCommandBySelector:@selector(insertNewline:)];
+        };
+        commit();
+        REQUIRE(tab.lastRequest);
+        CHECK(state.activePanelController == original);
+        CHECK(state.activatedTabs == 0);
+        tab.lastRequest->LoadingResultCallback(std::unexpected(nc::Error{nc::Error::POSIX, ENOENT}));
+        CHECK(state.closedTabs == 1);
+        CHECK(editor.pathEditingActive);
+        CHECK([bar.editView.textField.stringValue isEqualToString:@"/remote/missing"]);
+        CHECK([bar.editView.lastErrorMessage containsString:@"/remote/missing"]);
+
+        bar.editView.textField.stringValue = @"/remote/available";
+        commit();
+        REQUIRE(tab.lastRequest->RequestedDirectory == "/remote/available");
+        tab.lastRequest->LoadingResultCallback({});
+        CHECK_FALSE(editor.pathEditingActive);
+        CHECK(state.activatedTabs == 1);
+        CHECK(state.activePanelController == state.replacement);
+        CHECK(original.currentDirectoryPath == "/remote/original/");
+    }
+}
+
+TEST_CASE(PREFIX "an archive password prompt checks cancellation on the main queue")
+{
+    const auto checked = std::make_shared<std::atomic<bool>>(false);
+    const auto completed = std::make_shared<std::atomic<bool>>(false);
+    const auto prompt_accepted = std::make_shared<std::atomic<bool>>(true);
+    dispatch_to_background([checked, completed, prompt_accepted] {
+        std::string password;
+        prompt_accepted->store(RunAskForPasswordModalWindow("cancelled archive", password, [checked] {
+            checked->store(nc::dispatch_is_main_queue());
+            return true;
+        }));
+        completed->store(true);
+    });
+    REQUIRE(WaitForMainQueueCondition([&] { return completed->load(); }));
+    CHECK(checked->load());
+    CHECK_FALSE(prompt_accepted->load());
 }
 
 TEST_CASE(PREFIX "keeps a locked tab in place if navigation cannot open a new tab")

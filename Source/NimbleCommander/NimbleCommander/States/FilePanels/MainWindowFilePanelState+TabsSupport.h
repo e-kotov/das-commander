@@ -12,6 +12,7 @@
                          activateNewPanel:(bool)_activate;
 
 - (PanelController *)openUnlockedTabFromController:(PanelController *)_controller;
+- (PanelController *)openUnlockedTabFromController:(PanelController *)_controller activate:(bool)_activate;
 - (void)updateTabNameForController:(PanelController *)_controller;
 - (void)closeTabForController:(PanelController *)_controller;
 - (void)closeOtherTabsForController:(PanelController *)_controller;

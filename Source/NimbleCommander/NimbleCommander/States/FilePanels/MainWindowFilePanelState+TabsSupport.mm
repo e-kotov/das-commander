@@ -188,6 +188,11 @@ static NSString *CompactParentPathForOverflowMenu(NSString *_full_path)
 
 - (PanelController *)openUnlockedTabFromController:(PanelController *)_controller
 {
+    return [self openUnlockedTabFromController:_controller activate:true];
+}
+
+- (PanelController *)openUnlockedTabFromController:(PanelController *)_controller activate:(bool)_activate
+{
     NSTabView *tab_view = nil;
     if( [self isLeftController:_controller] )
         tab_view = m_SplitView.leftTabbedHolder.tabView;
@@ -197,7 +202,8 @@ static NSString *CompactParentPathForOverflowMenu(NSString *_full_path)
         return nil;
     PanelController *const tab = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:false];
     [tab copyOptionsFromController:_controller];
-    [self ActivatePanelByController:tab];
+    if( _activate )
+        [self ActivatePanelByController:tab];
     return tab;
 }
 

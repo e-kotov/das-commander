@@ -2406,6 +2406,24 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
     return _path;
 }
 
+- (bool)needsUnlockedTabForDirectoryChange:(const DirectoryChangeRequest &)_request
+{
+    if( !m_LocationLocked || !_request.InitiatedByUser || _request.RequestedDirectory.empty() ||
+        _request.RequestedDirectory.front() != '/' || !_request.VFS )
+        return false;
+    return !m_Data.IsLoaded() || (!m_FlatView && !self.isUniform) ||
+           (m_FlatView ? m_FlatViewHost : self.vfs) != _request.VFS ||
+           ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) !=
+               ComparableTabDirectory(_request.RequestedDirectory);
+}
+
+- (PanelController *)panelForEditedPath:(const DirectoryChangeRequest &)_request
+{
+    return [self needsUnlockedTabForDirectoryChange:_request]
+               ? [self.state openUnlockedTabFromController:self activate:false]
+               : self;
+}
+
 - (std::expected<void, Error>)GoToDirWithContext:(std::shared_ptr<DirectoryChangeRequest>)_request
 {
     if( _request == nullptr )
@@ -2416,20 +2434,13 @@ static std::string_view ComparableTabDirectory(std::string_view _path)
         return {};
     }
 
-    if( m_LocationLocked && _request->InitiatedByUser && !_request->RequestedDirectory.empty() &&
-        _request->RequestedDirectory.front() == '/' && _request->VFS ) {
-        const bool same_location = m_Data.IsLoaded() && (m_FlatView || self.isUniform) &&
-                                   (m_FlatView ? m_FlatViewHost : self.vfs) == _request->VFS &&
-                                   ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) ==
-                                       ComparableTabDirectory(_request->RequestedDirectory);
-        if( !same_location ) {
-            if( PanelController *const tab = [self panelForUserListingReplacement] )
-                return [tab GoToDirWithContext:std::move(_request)];
-            const std::expected<void, Error> cancelled = std::unexpected(Error{Error::POSIX, ECANCELED});
-            if( _request->LoadingResultCallback )
-                _request->LoadingResultCallback(cancelled);
-            return cancelled;
-        }
+    if( [self needsUnlockedTabForDirectoryChange:*_request] ) {
+        if( PanelController *const tab = [self panelForUserListingReplacement] )
+            return [tab GoToDirWithContext:std::move(_request)];
+        const std::expected<void, Error> cancelled = std::unexpected(Error{Error::POSIX, ECANCELED});
+        if( _request->LoadingResultCallback )
+            _request->LoadingResultCallback(cancelled);
+        return cancelled;
     }
 
     m_DeferredInitialLoad = nullptr;

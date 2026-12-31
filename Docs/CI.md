@@ -142,6 +142,9 @@ Run `./NimbleCommanderUT '*tab releases the panel*'` from the directory containi
 The test holds a background load open while the tab releases the panel, then lets the load call
 back into the main queue. Both the async saved-location loader and archive opener use this queue.
 
+The path-editor test `./NimbleCommanderUT '*on a locked tab keeps*'` submits a failed path followed by a valid one.
+It checks that the original editor holds the draft and error until the new tab successfully loads.
+
 ### Theme snapshot concurrency
 
 From the directory containing the built test binary, run `./NimbleCommanderUT 'ThemesManager Concurrent*'`.

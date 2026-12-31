@@ -178,6 +178,7 @@ using ContextMenuProvider =
 @property(nonatomic, readonly) bool canLockLocation;
 // User actions that replace the entire listing must choose their panel before starting work.
 - (PanelController *)panelForUserListingReplacement;
+- (PanelController *)panelForEditedPath:(const nc::panel::DirectoryChangeRequest &)_request;
 
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState
 

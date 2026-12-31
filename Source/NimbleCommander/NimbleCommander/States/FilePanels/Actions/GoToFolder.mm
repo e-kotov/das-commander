@@ -301,7 +301,10 @@ void OpenArchiveInPanel(std::string _path, VFSHostPtr _host, PanelController *_p
             bool password_cancelled = false;
             const auto pwd_ask = [&] {
                 std::string password;
-                password_cancelled = _cancelled() || !RunAskForPasswordModalWindow(filename, password);
+                password_cancelled = !RunAskForPasswordModalWindow(filename, password, [&] {
+                    PanelController *const panel = weak_panel;
+                    return _cancelled() || panel == nil || panel.navigationEpoch != epoch;
+                });
                 return password_cancelled ? std::string{} : password;
             };
 

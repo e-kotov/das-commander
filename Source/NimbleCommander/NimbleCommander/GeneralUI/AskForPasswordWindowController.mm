@@ -54,13 +54,19 @@
 // consider the following:
 // http://stackoverflow.com/questions/25310545/how-to-let-dropboxapi-work-in-runmodalforwindow
 
-bool RunAskForPasswordModalWindow(const std::string &_password_for, std::string &_passwd)
+bool RunAskForPasswordModalWindow(const std::string &_password_for,
+                                  std::string &_passwd,
+                                  const std::function<bool()> &_cancelled)
 {
     if( !nc::dispatch_is_main_queue() ) {
         bool r = false;
-        dispatch_sync(dispatch_get_main_queue(), [&] { r = RunAskForPasswordModalWindow(_password_for, _passwd); });
+        dispatch_sync(dispatch_get_main_queue(),
+                      [&] { r = RunAskForPasswordModalWindow(_password_for, _passwd, _cancelled); });
         return r;
     }
+
+    if( _cancelled && _cancelled() )
+        return false;
 
     const auto wnd =
         [[AskForPasswordWindowController alloc] initWithResourceName:[NSString stringWithUTF8StdString:_password_for]];
