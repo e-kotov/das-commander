@@ -21,7 +21,7 @@ public:
     std::optional<Connection> ConnectionByUUID(const nc::base::UUID &_uuid) const override;
     std::optional<Connection> ConnectionForVFS(const VFSHost &_vfs) const override;
 
-    void InsertConnection(const Connection &_connection) override;
+    bool InsertConnection(const Connection &_connection) override;
     bool RemoveConnection(const Connection &_connection) override;
 
     void ReportUsage(const Connection &_connection) override;
@@ -52,6 +52,9 @@ private:
     VFSHostPtr OpenSFTP(const SFTP &_connection, const std::string &_password, bool _allow_password_ui);
     virtual VFSHostPtr CreateSFTPHost(const SFTP &_connection, const std::string &_password, bool _allow_password_ui);
 
+    // Hold m_Lock when checking whether another saved connection still uses the secret.
+    bool EraseUnsharedS3Secret(const Connection &_previous);
+    virtual bool StorePassword(const std::string &_where, const std::string &_account, const std::string &_password);
     virtual bool EraseStoredPassword(const std::string &_where, const std::string &_account);
 
     void Save();

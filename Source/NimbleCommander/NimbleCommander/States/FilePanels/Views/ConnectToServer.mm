@@ -250,12 +250,25 @@ static void PeformClickIfEnabled(NSSegmentedControl *_control, int _segment)
                    const auto new_connection = sheet.connection;
                    const auto new_password = sheet.password;
                    if( new_connection != connection ) {
-                       self->m_Manager->InsertConnection(new_connection);
+                       if( !self->m_Manager->InsertConnection(new_connection) ) {
+                           Alert *failure = [[Alert alloc] init];
+                           failure.messageText = NSLocalizedString(@"Couldn’t remove the old S3 secret", "");
+                           failure.informativeText = NSLocalizedString(
+                               @"The previous connection settings are still saved. Try editing it again.", "");
+                           [failure runModal];
+                           return;
+                       }
                        [self reloadConnections];
                    }
                    if( nc::panel::NetworkConnectionsManager::ShouldUpdateEditedPassword(
-                           connection, password, new_connection, new_password) )
-                       self->m_Manager->SetPassword(new_connection, new_password);
+                           connection, password, new_connection, new_password) &&
+                       !self->m_Manager->SetPassword(new_connection, new_password) &&
+                       new_connection.IsType<nc::panel::NetworkConnectionsManager::S3>() ) {
+                       Alert *failure = [[Alert alloc] init];
+                       failure.messageText = NSLocalizedString(@"Couldn’t save the S3 secret", "");
+                       failure.informativeText = NSLocalizedString(@"Enter the secret the next time you connect.", "");
+                       [failure runModal];
+                   }
                }
              }];
 }

@@ -275,6 +275,15 @@ static std::string KeychainAccountFromConnection(const NetworkConnectionsManager
     return "";
 }
 
+static std::optional<std::pair<std::string, std::string>>
+ManualS3KeychainIdentity(const NetworkConnectionsManager::Connection &_connection)
+{
+    const auto s3 = _connection.Cast<NetworkConnectionsManager::S3>();
+    if( !s3 || !s3->aws_profile.empty() || s3->access_key.empty() )
+        return std::nullopt;
+    return std::pair{KeychainWhereFromConnection(_connection), KeychainAccountFromConnection(_connection)};
+}
+
 vfs::s3::HostConfiguration MakeS3HostConfiguration(const NetworkConnectionsManager::S3 &_connection,
                                                    const std::string &_secret_key)
 {
@@ -330,17 +339,22 @@ ConfigBackedNetworkConnectionsManager::~ConfigBackedNetworkConnectionsManager()
     m_ConfigObservations.clear();
 }
 
-void ConfigBackedNetworkConnectionsManager::InsertConnection(const NetworkConnectionsManager::Connection &_conn)
+bool ConfigBackedNetworkConnectionsManager::InsertConnection(const Connection &_connection)
 {
     {
         const auto lock = std::lock_guard{m_Lock};
-        const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _conn.Uuid(); });
-        if( t != end(m_Connections) )
-            *t = _conn;
-        else
-            m_Connections.emplace_back(_conn);
+        const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _connection.Uuid(); });
+        if( t != end(m_Connections) ) {
+            if( ManualS3KeychainIdentity(*t) != ManualS3KeychainIdentity(_connection) && !EraseUnsharedS3Secret(*t) )
+                return false;
+            *t = _connection;
+        }
+        else {
+            m_Connections.emplace_back(_connection);
+        }
     }
     m_SaveQueue.Run([this] { Save(); });
+    return true;
 }
 
 bool ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_connection)
@@ -350,18 +364,8 @@ bool ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_
         const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _connection.Uuid(); });
         if( t != end(m_Connections) ) {
             // Use the entry still on record, as the caller may have an older copy of it.
-            if( const auto s3 = t->Cast<S3>(); s3 && s3->aws_profile.empty() && !s3->access_key.empty() ) {
-                const auto where = KeychainWhereFromConnection(*t);
-                const auto account = KeychainAccountFromConnection(*t);
-                const bool shared = std::ranges::any_of(m_Connections, [&](const Connection &_remaining) {
-                    const auto peer = _remaining.Cast<S3>();
-                    return peer && peer->uuid != s3->uuid && peer->aws_profile.empty() &&
-                           KeychainAccountFromConnection(_remaining) == account &&
-                           KeychainWhereFromConnection(_remaining) == where;
-                });
-                if( !shared && !EraseStoredPassword(where, account) )
-                    return false;
-            }
+            if( !EraseUnsharedS3Secret(*t) )
+                return false;
             m_Connections.erase(t);
         }
 
@@ -371,6 +375,17 @@ bool ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_
     }
     m_SaveQueue.Run([this] { Save(); });
     return true;
+}
+
+bool ConfigBackedNetworkConnectionsManager::EraseUnsharedS3Secret(const Connection &_previous)
+{
+    const auto identity = ManualS3KeychainIdentity(_previous);
+    if( !identity )
+        return true;
+    const bool shared = std::ranges::any_of(m_Connections, [&](const Connection &_remaining) {
+        return _remaining.Uuid() != _previous.Uuid() && ManualS3KeychainIdentity(_remaining) == identity;
+    });
+    return shared || EraseStoredPassword(identity->first, identity->second);
 }
 
 std::optional<NetworkConnectionsManager::Connection>
@@ -489,13 +504,31 @@ std::vector<NetworkConnectionsManager::Connection> ConfigBackedNetworkConnection
 
 bool ConfigBackedNetworkConnectionsManager::SetPassword(const Connection &_conn, const std::string &_password)
 {
-    if( auto s3 = _conn.Cast<S3>(); s3 && !s3->aws_profile.empty() )
-        return false;
+    if( _conn.IsType<S3>() ) {
+        const auto identity = ManualS3KeychainIdentity(_conn);
+        if( !identity )
+            return false;
+        const auto lock = std::lock_guard{m_Lock};
+        const auto current = std::ranges::find_if(
+            m_Connections, [&](const Connection &_saved) { return _saved.Uuid() == _conn.Uuid(); });
+        // A password prompt can finish after the saved connection is edited or removed.
+        if( current == end(m_Connections) || ManualS3KeychainIdentity(*current) != identity )
+            return false;
+        return StorePassword(identity->first, identity->second, _password);
+    }
+
     const auto where = KeychainWhereFromConnection(_conn);
     const auto account = KeychainAccountFromConnection(_conn);
     if( !ShouldSavePassword(_conn, _password) )
         return EraseStoredPassword(where, account);
-    return KeychainServices::SetPassword(where, account, _password);
+    return StorePassword(where, account, _password);
+}
+
+bool ConfigBackedNetworkConnectionsManager::StorePassword(const std::string &_where,
+                                                          const std::string &_account,
+                                                          const std::string &_password)
+{
+    return KeychainServices::SetPassword(_where, _account, _password);
 }
 
 bool ConfigBackedNetworkConnectionsManager::EraseStoredPassword(const std::string &_where, const std::string &_account)

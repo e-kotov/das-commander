@@ -160,22 +160,34 @@ TEST_CASE(PREFIX "tracks MRU ordering and removes deleted connections from MRU")
     CHECK_FALSE(mgr.ConnectionByUUID(c2.Uuid()).has_value());
 }
 
+class EraseTrackingNetworkConnectionsManager final : public ConfigBackedNetworkConnectionsManager
+{
+public:
+    using ConfigBackedNetworkConnectionsManager::ConfigBackedNetworkConnectionsManager;
+    std::vector<std::pair<std::string, std::string>> erasures;
+    bool erase_succeeds = false;
+    std::vector<std::pair<std::string, std::string>> writes;
+
+private:
+    bool
+    StorePassword(const std::string &_where, const std::string &_account, const std::string & /*_password*/) override
+    {
+        writes.emplace_back(_where, _account);
+        return true;
+    }
+
+    bool EraseStoredPassword(const std::string &_where, const std::string &_account) override
+    {
+        erasures.emplace_back(_where, _account);
+        return erase_succeeds;
+    }
+};
+
 TEST_CASE(PREFIX "erases an S3 secret only when its last manual connection is removed")
 {
-    struct Manager final : ConfigBackedNetworkConnectionsManager {
-        using ConfigBackedNetworkConnectionsManager::ConfigBackedNetworkConnectionsManager;
-        std::vector<std::pair<std::string, std::string>> erasures;
-        bool erase_succeeds = false;
-
-        bool EraseStoredPassword(const std::string &_where, const std::string &_account) override
-        {
-            erasures.emplace_back(_where, _account);
-            return erase_succeeds;
-        }
-    };
     ConfigImpl config{g_EmptyNetworkConfigJSON, std::make_shared<NonPersistentOverwritesStorage>("")};
     StubNativeFSManager fs_man;
-    Manager mgr{config, fs_man};
+    EraseTrackingNetworkConnectionsManager mgr{config, fs_man};
 
     NetworkConnectionsManager::S3 manual;
     manual.uuid = NetworkConnectionsManager::MakeUUID();
@@ -211,6 +223,97 @@ TEST_CASE(PREFIX "erases an S3 secret only when its last manual connection is re
     CHECK(mgr.erasures[1] == mgr.erasures[0]);
     CHECK(mgr.RemoveConnection(profile));
     CHECK(mgr.erasures.size() == 2);
+}
+
+TEST_CASE(PREFIX "editing a manual S3 connection releases its old secret when unshared")
+{
+    ConfigImpl config{g_EmptyNetworkConfigJSON, std::make_shared<NonPersistentOverwritesStorage>("")};
+    StubNativeFSManager fs_man;
+    EraseTrackingNetworkConnectionsManager mgr{config, fs_man};
+
+    NetworkConnectionsManager::S3 manual;
+    manual.uuid = NetworkConnectionsManager::MakeUUID();
+    manual.title = "Original";
+    manual.endpoint = "https://s3.example.test";
+    manual.bucket = "files";
+    manual.access_key = "original-key";
+    const NetworkConnectionsManager::Connection original{manual};
+    REQUIRE(mgr.InsertConnection(original));
+    const auto old_secret = std::pair<std::string, std::string>{"s3://https://s3.example.test/files", "original-key"};
+
+    SECTION("display changes retain the same credential")
+    {
+        manual.title = "Renamed";
+        const NetworkConnectionsManager::Connection renamed{manual};
+        CHECK(mgr.InsertConnection(renamed));
+        CHECK(mgr.ConnectionByUUID(original.Uuid()) == renamed);
+        CHECK(mgr.erasures.empty());
+    }
+    SECTION("an endpoint, bucket, access key, or profile change can release the last manual reference")
+    {
+        const std::string_view changed_field = GENERATE("endpoint", "bucket", "access key", "AWS profile");
+        CAPTURE(changed_field);
+        if( changed_field == "endpoint" )
+            manual.endpoint = "https://other.example.test";
+        else if( changed_field == "bucket" )
+            manual.bucket = "other";
+        else if( changed_field == "access key" )
+            manual.access_key = "updated-key";
+        else
+            manual.aws_profile = "profile";
+
+        mgr.erase_succeeds = true;
+        const NetworkConnectionsManager::Connection edited{manual};
+        CHECK(mgr.InsertConnection(edited));
+        CHECK(mgr.ConnectionByUUID(original.Uuid()) == edited);
+        CHECK(mgr.erasures == std::vector{old_secret});
+    }
+    SECTION("a peer keeps the old secret until its own removal")
+    {
+        auto peer = manual;
+        peer.uuid = NetworkConnectionsManager::MakeUUID();
+        const NetworkConnectionsManager::Connection shared{peer};
+        REQUIRE(mgr.InsertConnection(shared));
+        manual.access_key = "updated-key";
+        const NetworkConnectionsManager::Connection edited{manual};
+        CHECK(mgr.InsertConnection(edited));
+        CHECK(mgr.ConnectionByUUID(original.Uuid()) == edited);
+        CHECK(mgr.erasures.empty());
+
+        mgr.erase_succeeds = true;
+        CHECK(mgr.RemoveConnection(shared));
+        CHECK(mgr.erasures == std::vector{old_secret});
+    }
+    SECTION("a Keychain error leaves the previous connection available for Retry")
+    {
+        manual.aws_profile = "profile";
+        const NetworkConnectionsManager::Connection edited{manual};
+        CHECK_FALSE(mgr.InsertConnection(edited));
+        CHECK(mgr.ConnectionByUUID(original.Uuid()) == original);
+        CHECK(mgr.erasures == std::vector{old_secret});
+
+        mgr.erase_succeeds = true;
+        CHECK(mgr.InsertConnection(edited));
+        CHECK(mgr.ConnectionByUUID(original.Uuid()) == edited);
+        CHECK(mgr.erasures == std::vector{old_secret, old_secret});
+    }
+    SECTION("late password prompts cannot re-create a retired secret")
+    {
+        mgr.erase_succeeds = true;
+        REQUIRE(mgr.SetPassword(original, "secret"));
+        manual.access_key = "updated-key";
+        const NetworkConnectionsManager::Connection edited{manual};
+        REQUIRE(mgr.InsertConnection(edited));
+        CHECK_FALSE(mgr.SetPassword(original, "retired secret"));
+        CHECK(mgr.writes == std::vector{old_secret});
+        CHECK(mgr.erasures == std::vector{old_secret});
+        REQUIRE(mgr.SetPassword(edited, "new secret"));
+        REQUIRE(mgr.writes.size() == 2);
+        CHECK(mgr.writes.back().second == "updated-key");
+        REQUIRE(mgr.RemoveConnection(edited));
+        CHECK_FALSE(mgr.SetPassword(edited, "removed secret"));
+        CHECK(mgr.writes.size() == 2);
+    }
 }
 
 TEST_CASE(PREFIX "round-trips all connection types and MRU through Config")

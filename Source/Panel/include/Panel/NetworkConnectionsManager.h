@@ -63,7 +63,8 @@ public:
     [[nodiscard]] virtual std::optional<Connection> ConnectionByUUID(const nc::base::UUID &_uuid) const = 0;
     [[nodiscard]] virtual std::optional<Connection> ConnectionForVFS(const VFSHost &_vfs) const = 0;
 
-    virtual void InsertConnection(const Connection &_connection) = 0;
+    // Returns false if the previous connection must be retained for a later edit attempt.
+    virtual bool InsertConnection(const Connection &_connection) = 0;
     // Returns false if the connection must be retained for a later removal attempt.
     virtual bool RemoveConnection(const Connection &_connection) = 0;
 
