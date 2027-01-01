@@ -2,8 +2,15 @@
 #pragma once
 
 #include "Modes.h"
+#include <Base/dispatch_cpp.h>
 #include <chrono>
 #include <optional>
+#include <sys/qos.h>
+#include <utility>
+
+namespace nc::config {
+class Config;
+}
 
 namespace nc::viewer {
 
@@ -30,5 +37,17 @@ struct FollowStep {
 // An immediate step opens at once; a debounced one waits for the rest of its debounce.
 [[nodiscard]] std::chrono::nanoseconds FollowRetryDelay(bool _step_was_immediate,
                                                         std::chrono::nanoseconds _since_last_step) noexcept;
+
+// Files the user is waiting to see load at normal priority. macOS can hold low-priority work back for many
+// seconds while the Mac is busy, so loading at low priority is only an option.
+inline constexpr auto LowPriorityLoadingKey = "viewer.lowPriorityLoading";
+[[nodiscard]] qos_class_t LoadingQOS(const nc::config::Config &_config);
+
+// Runs _block off the main thread at the priority the user has chosen for loading files.
+template <class T>
+void DispatchLoading(const nc::config::Config &_config, T _block)
+{
+    dispatch_async(dispatch_get_global_queue(LoadingQOS(_config), 0), std::move(_block));
+}
 
 } // namespace nc::viewer

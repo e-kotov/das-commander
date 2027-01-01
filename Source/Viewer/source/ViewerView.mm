@@ -16,6 +16,7 @@
 #include "PreviewModeView.h"
 #include "TableModeView.h"
 #include <Viewer/PreviewPool.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/FileTypeMode.h>
 #include "TextModeView.h"
 #include "Theme.h"
@@ -585,7 +586,7 @@ static bool IsViewerPathUnderMount(std::string_view _path, std::string_view _mou
     m_PreviewCopy = request;
     auto *const storage = m_TempFileStorage;
     __weak NCViewerView *const weak_self = self;
-    dispatch_to_background([file, request, storage, weak_self] {
+    nc::viewer::DispatchLoading(*m_Config, [file, request, storage, weak_self] {
         const auto host = file->Host();
         auto path =
             nc::vfs::easy::CopyFileToTempStorage(file->Path(), *host, *storage, [request] { return request->load(); });

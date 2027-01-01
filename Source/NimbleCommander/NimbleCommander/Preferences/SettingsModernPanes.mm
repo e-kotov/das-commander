@@ -179,7 +179,8 @@ NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
                                   NSPopUpButton *_default_encoding,
                                   NSSwitch *_prepare_ql_switch,
                                   NSPopUpButton *_kept_ql_popup,
-                                  NSSwitch *_low_power_ql_switch)
+                                  NSSwitch *_low_power_ql_switch,
+                                  NSSwitch *_low_priority_loading_switch)
 {
     NCSettingsFormView *const form = [[NCSettingsFormView alloc] initWithInitialWidth:g_DefaultFormWidth];
 
@@ -202,6 +203,14 @@ NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
         nc::objc_cast<NSButton>(NCSettingsFindControlByBinding(_legacy_view, NSValueBinding, @"enableHighlighting")),
         NSLocalizedStringFromTable(@"Enable syntax highlighting", @"Preferences", ""),
         NSLocalizedStringFromTable(@"Highlight source code in Text mode.", @"Preferences", ""));
+    if( _low_priority_loading_switch ) {
+        [display addRow:[NCSettingsRow
+                            rowWithTitle:NSLocalizedString(@"Load previews at low priority", "Viewer setting")
+                                subtitle:NSLocalizedString(@"Leaves more of the Mac to other apps, but previews can "
+                                                           @"take many seconds to appear while it is busy.",
+                                                           "Viewer setting note")
+                            trailingView:_low_priority_loading_switch]];
+    }
     [form addSectionWithTitle:NSLocalizedStringFromTable(@"Display", @"Preferences", "Viewer settings section")
                          card:display
                        footer:nil];

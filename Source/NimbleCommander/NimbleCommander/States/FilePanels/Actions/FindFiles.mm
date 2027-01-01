@@ -6,10 +6,12 @@
 #include "../../InternalViewer/ViewerPresentation.h"
 #include "../PanelView.h"
 #include <Base/dispatch_cpp.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/ViewerSheet.h>
 #include <Viewer/ViewerViewController.h>
 #include <Viewer/InternalViewerWindowController.h>
 #include <pstld/pstld.h>
+#include <utility>
 
 // TEMP - need to refactor this bullcrap!
 #include <NimbleCommander/Bootstrap/Config.h>
@@ -98,20 +100,20 @@ void FindFiles::Perform(PanelController *_target, id /*_sender*/) const
 void FindFiles::OnView(const FindFilesSheetViewRequest &_request) const
 {
     if( nc::viewer::ViewerUsesSameWindow(GlobalConfig()) ) { // as a sheet
-        const auto sheet = [[NCViewerSheet alloc] initWithFilepath:_request.path
-                                                                at:_request.vfs
-                                                     viewerFactory:m_MakeViewer
-                                                  viewerController:m_MakeController()];
-        dispatch_to_background([=] {
+        NCViewerSheet *const sheet = [[NCViewerSheet alloc] initWithFilepath:_request.path
+                                                                          at:_request.vfs
+                                                               viewerFactory:m_MakeViewer
+                                                            viewerController:m_MakeController()];
+        nc::viewer::DispatchLoading(GlobalConfig(), [sheet = sheet, request = _request]() mutable {
             const auto success = [sheet open];
-            dispatch_to_main_queue([=] {
-                // make sure that 'sheet' will be destroyed in main queue
+            // Hand the references over, so that the sheet is never released on this queue.
+            dispatch_to_main_queue([sheet = std::exchange(sheet, nil), request = std::move(request), success] {
                 if( success ) {
-                    [sheet beginSheetForWindow:_request.sender.window];
-                    if( _request.content_mark ) {
+                    [sheet beginSheetForWindow:request.sender.window];
+                    if( request.content_mark ) {
                         const auto range =
-                            CFRangeMake(_request.content_mark->bytes_offset, _request.content_mark->bytes_length);
-                        [sheet markInitialSelection:range searchTerm:_request.content_mark->search_term];
+                            CFRangeMake(request.content_mark->bytes_offset, request.content_mark->bytes_length);
+                        [sheet markInitialSelection:range searchTerm:request.content_mark->search_term];
                     }
                 }
             });
@@ -128,18 +130,20 @@ void FindFiles::OnView(const FindFilesSheetViewRequest &_request) const
             }
         }
         else {
-            dispatch_to_background([=] {
+            nc::viewer::DispatchLoading(GlobalConfig(), [window = window, request = _request]() mutable {
                 const auto opening_result = [window performBackgrounOpening];
-                dispatch_to_main_queue([=] {
-                    if( opening_result ) {
-                        [window showAsFloatingWindow];
-                        if( _request.content_mark ) {
-                            const auto range =
-                                CFRangeMake(_request.content_mark->bytes_offset, _request.content_mark->bytes_length);
-                            [window markInitialSelection:range searchTerm:_request.content_mark->search_term];
+                // Hand the references over, so that the window is never released on this queue.
+                dispatch_to_main_queue(
+                    [window = std::exchange(window, nil), request = std::move(request), opening_result] {
+                        if( opening_result ) {
+                            [window showAsFloatingWindow];
+                            if( request.content_mark ) {
+                                const auto range =
+                                    CFRangeMake(request.content_mark->bytes_offset, request.content_mark->bytes_length);
+                                [window markInitialSelection:range searchTerm:request.content_mark->search_term];
+                            }
                         }
-                    }
-                });
+                    });
             });
         }
     }
