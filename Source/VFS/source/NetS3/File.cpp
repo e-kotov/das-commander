@@ -27,8 +27,8 @@ File::File(std::string_view _relative_path,
 
 File::~File()
 {
-    if( IsOpened() )
-        std::ignore = Close();
+    // An empty upload is committed by an explicit Close().
+    AbortPendingUpload();
 }
 
 uint64_t File::PartSizeFor(uint64_t _total_size) noexcept

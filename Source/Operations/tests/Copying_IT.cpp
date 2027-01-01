@@ -642,6 +642,59 @@ TEST_CASE_METHOD(S3CopyTest,
     REQUIRE(host->RemoveDirectory(bucket));
 }
 
+TEST_CASE_METHOD(S3CopyTest, PREFIX "Failed S3 source validation does not publish an empty staging object")
+{
+    opts.docopy = true;
+    write(*host, src, "");
+    write(*host, dst, "prior destination");
+    const auto items = FetchItems(bucket + "/", {"source"}, *host);
+    REQUIRE(items.size() == 1);
+
+    const auto stage_prefix = bucket + "/.nc.tmp.";
+    bool opened_stage = false;
+    bool validation_failed = false;
+    bool wrote_stage = false;
+    *fault = [&](const s3::HttpRequest &_request) {
+        if( _request.url.contains(stage_prefix) ) {
+            opened_stage |= _request.method == "HEAD";
+            wrote_stage |= _request.method == "PUT";
+        }
+        return opened_stage && _request.method == "HEAD" && _request.url.ends_with(src) &&
+               !std::exchange(validation_failed, true);
+    };
+    std::vector<Error> errors;
+    CopyingJobCallbacks hooks;
+    hooks.m_OnCopyDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+        return CopyingJobCallbacks::CopyDestExistsResolution::Overwrite;
+    };
+    hooks.m_OnSourceFileReadError = [&](Error _error, const std::string &, VFSHost &) {
+        errors.push_back(_error);
+        return CopyingJobCallbacks::SourceFileReadErrorResolution::Stop;
+    };
+
+    Copying copy(items, dst, host, opts);
+    copy.SetCallbackHooks(&hooks);
+    copy.Start();
+    copy.Wait();
+    CHECK(opened_stage);
+    CHECK(validation_failed);
+    CHECK(errors == std::vector{Error{Error::POSIX, EBUSY}});
+    CHECK(copy.State() == OperationState::Stopped);
+    CHECK_FALSE(wrote_stage);
+    const auto source_stat = other_client->Stat(src, VFSFlags::F_ForceRefresh, {});
+    REQUIRE(source_stat);
+    CHECK(source_stat->size == 0);
+    const auto file = other_client->CreateFile(dst, {});
+    REQUIRE(file);
+    REQUIRE((*file)->Open(VFSFlags::OF_Read));
+    const auto bytes = (*file)->ReadFile();
+    REQUIRE(bytes);
+    CHECK(std::string(bytes->begin(), bytes->end()) == "prior destination");
+    REQUIRE(host->Unlink(src));
+    REQUIRE(host->Unlink(dst));
+    REQUIRE(host->RemoveDirectory(bucket));
+}
+
 TEST_CASE(PREFIX "Skipping an existing destination for an empty file does not fail SHA-256 verification")
 {
     const TempTestDir source_dir;

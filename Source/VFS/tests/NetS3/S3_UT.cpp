@@ -642,6 +642,17 @@ TEST_CASE(PREFIX "Host: write, read, mkdir, rename, delete")
         CHECK(env.server->buckets["b"].contains("empty"));
         CHECK(ReadAll(host, "/empty").empty());
     }
+    SECTION("dropping an announced empty upload preserves an existing object")
+    {
+        WriteAll(host, "/existing", "keep");
+        {
+            const auto file = host->CreateFile("/existing", {});
+            REQUIRE(file);
+            REQUIRE((*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create, {}));
+            REQUIRE((*file)->SetUploadSize(0));
+        }
+        CHECK(ReadAll(host, "/existing") == "keep");
+    }
     SECTION("multipart upload and ranged reads")
     {
         std::string big((40 * 1024 * 1024) + 123, '\0');
