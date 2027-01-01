@@ -1405,7 +1405,8 @@ TEST_CASE(PREFIX "an archive password prompt checks cancellation on the main que
     const auto checked = std::make_shared<std::atomic<bool>>(false);
     const auto completed = std::make_shared<std::atomic<bool>>(false);
     const auto prompt_accepted = std::make_shared<std::atomic<bool>>(true);
-    dispatch_to_background([checked, completed, prompt_accepted] {
+    // Not the background queue: on a busy machine its work can start later than the wait below allows.
+    dispatch_to_default([checked, completed, prompt_accepted] {
         std::string password;
         prompt_accepted->store(RunAskForPasswordModalWindow("cancelled archive", password, [checked] {
             checked->store(nc::dispatch_is_main_queue());
@@ -1413,7 +1414,7 @@ TEST_CASE(PREFIX "an archive password prompt checks cancellation on the main que
         }));
         completed->store(true);
     });
-    REQUIRE(WaitForMainQueueCondition([&] { return completed->load(); }));
+    REQUIRE(WaitForMainQueueCondition([&] { return completed->load(); }, std::chrono::seconds(10)));
     CHECK(checked->load());
     CHECK_FALSE(prompt_accepted->load());
 }
