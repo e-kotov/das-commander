@@ -2404,6 +2404,18 @@
           }
         }
       }
+    },
+    "oPn-Tr-m01.title" : {
+      "comment" : "Class = \"NSMenuItem\"; title = \"Open in Terminal\"; ObjectID = \"oPn-Tr-m01\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Open in Terminal"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

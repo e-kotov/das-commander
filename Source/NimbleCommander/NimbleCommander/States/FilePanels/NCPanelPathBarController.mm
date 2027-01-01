@@ -43,6 +43,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     NCPanelPathBarView *m_View;
     std::vector<PanelHeaderBreadcrumb> m_Breadcrumbs;
     NSString *m_PlainPath;
+    bool m_IsNativeFS;
     NSString *m_FullPathForSelection;
     NSString *m_POSIXPathForActions;
     id m_OutsideClickMonitor;
@@ -65,6 +66,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
 @synthesize navigateToVFSPathCallback = _navigateToVFSPathCallback;
 @synthesize navigateFromPathEditCallback = _navigateFromPathEditCallback;
 @synthesize contextMenuAction = _contextMenuAction;
+@synthesize externalTerminalMenuTitleProvider = _externalTerminalMenuTitleProvider;
 @synthesize fullPathSelectionActive = _fullPathSelectionActive;
 
 - (instancetype)init
@@ -182,6 +184,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     m_FullPathForSelection = nil;
     m_POSIXPathForActions = nil;
     m_PlainPath = [displayPath copy] ?: @"";
+    m_IsNativeFS = false;
     [self refreshPathBarContent];
 }
 
@@ -201,6 +204,7 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
     const auto posix_path = NormalizePanelHeaderPOSIXPathForActions(directoryContext.posix_path);
     m_POSIXPathForActions = [NSString stringWithUTF8StdString:posix_path];
     m_PlainPath = nil;
+    m_IsNativeFS = directoryContext.is_native_fs;
     [self refreshPathBarContent];
 }
 
@@ -560,6 +564,8 @@ static NSString *NCPathDisplayStringForSelection(NSString *display_path)
         nc::panel::NCPanelPathBarContextCommand::Open);
     add(NSLocalizedString(@"Open in New Tab", @"Path bar context: open directory in a new tab"),
         nc::panel::NCPanelPathBarContextCommand::OpenInNewTab);
+    if( m_IsNativeFS && self.externalTerminalMenuTitleProvider )
+        add(self.externalTerminalMenuTitleProvider(), nc::panel::NCPanelPathBarContextCommand::OpenInTerminal);
     [menu addItem:[NSMenuItem separatorItem]];
     add(NSLocalizedString(@"Copy Path", @"Path bar context: copy POSIX path"),
         nc::panel::NCPanelPathBarContextCommand::CopyPath);

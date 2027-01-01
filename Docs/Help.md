@@ -1004,6 +1004,11 @@ Supported shells are `bash`, `zsh`, `csh`, and `tcsh`. If your login shell is fi
 Commander's terminal. Reopen the terminal after changing the command. Das Commander shows a
 startup error if the configured shell cannot launch.
 
+To open a folder in a separate terminal application instead, use `File > Open in Terminal`, the same item in the
+context menu of a folder or a path bar segment, or the Command Palette. Choose the application in
+**Settings → Terminal → External Terminal**. The menu command opens the selected folder, or
+the folder under the cursor if nothing is selected, or otherwise the current folder. It works for local folders only.
+
 There are three ways to use the terminal emulator in Das Commander:
 
 - Opposite Panel Mode.  

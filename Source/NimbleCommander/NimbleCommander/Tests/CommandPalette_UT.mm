@@ -278,6 +278,7 @@ TEST_CASE(PREFIX "A pending application scan leaves command search and dismissal
                                               targetsPanelFolder:_folder
                                                       fileOpener:opener
                                                 shortcutsManager:manager
+                                                          config:config
                                              requestApplications:request];
     };
     NSURL *const folder_url = [NSURL fileURLWithPath:@"/fixture" isDirectory:YES];
@@ -573,6 +574,7 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
                                               targetsPanelFolder:_folder
                                                       fileOpener:opener
                                                 shortcutsManager:manager
+                                                          config:config
                                              requestApplications:request];
     };
     NSURL *const folder_url = [NSURL fileURLWithPath:@"/fixture" isDirectory:YES];
@@ -703,7 +705,7 @@ TEST_CASE(PREFIX "A visible palette shows and uses the current bindings")
     CHECK(local.window.isVisible);
     CHECK([selected_title() isEqualToString:@"Open in Finder"]);
     CHECK(key(@"\uF701", 125, arrow_flags));
-    CHECK([selected_title() isEqualToString:@"Copy Path"]);
+    CHECK([selected_title() isEqualToString:@"Open in Terminal"]);
 
     REQUIRE([local.window makeFirstResponder:local.field]);
     NSTextView *const editor = static_cast<NSTextView *>(local.field.currentEditor);

@@ -140,6 +140,30 @@
           }
         }
       }
+    },
+    "Open in Terminal" : {
+      "comment" : "Menu item title for opening a folder in the external terminal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Terminal"
+          }
+        }
+      }
+    },
+    "Open in %@" : {
+      "comment" : "Menu item title for opening a folder in a specific external terminal app",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

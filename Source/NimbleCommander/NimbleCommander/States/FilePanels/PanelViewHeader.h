@@ -41,6 +41,8 @@ NS_ASSUME_NONNULL_BEGIN
                      (std::function<std::optional<nc::panel::PathBarEditContext>()>)edit_context_provider
                editNavigationHandler:(nc::panel::PathBarEditNavigationHandler)edit_navigation_handler;
 
+@property(nonatomic) std::function<NSString *_Nonnull()> pathBarExternalTerminalMenuTitleProvider;
+
 // Marks the displayed listing as incomplete (for example, when a streaming load failed after the
 // first screenful was installed).
 @property(nonatomic) bool incomplete;

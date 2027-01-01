@@ -142,6 +142,12 @@ DQ
                                     <action selector="onExecuteInTerminal:" target="-1" id="eXt-Tr-m02"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Open in Terminal" tag="11026" id="oPn-Tr-m01">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="onOpenInTerminal:" target="-1" id="oPn-Tr-m02"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Reveal In Opposite Panel" tag="11021" id="jt1-bG-SNx">
                                 <string key="keyEquivalent" base64-UTF8="YES">
 DQ

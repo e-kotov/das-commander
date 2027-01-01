@@ -622,7 +622,13 @@
          * Terminal emulator backend for integrated terminals (full-window, opposite-panel, overlapped,
          * and external editor): "default", "legacy", or "ghostty" (requires building with DAS_ENABLE_GHOSTTY=1).
          */
-        "backend": "default"
+        "backend": "default",
+
+        /**
+         * Path to the terminal application (.app) used by "Open in Terminal".
+         * An empty string means the macOS Terminal.
+         */
+        "externalTerminalPath": ""
     },
 
     /**

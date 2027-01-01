@@ -6,6 +6,8 @@
 #include <Utility/ObjCpp.h>
 #include <Utility/StringExtras.h>
 #include <Base/UnorderedUtil.h>
+#include <NimbleCommander/Bootstrap/Config.h>
+#include <NimbleCommander/Core/ExternalTerminal.h>
 #include "PanelViewLayoutSupport.h"
 #include "Views/PanelColumnsView.h"
 #include <Panel/PanelData.h>
@@ -1747,6 +1749,7 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
     ctx.verbose_full_path = m_Data->VerboseDirectoryFullPath();
     ctx.directory_path = m_Data->DirectoryPathWithTrailingSlash();
     ctx.posix_path = m_Data->DirectoryPathWithoutTrailingSlash();
+    ctx.is_native_fs = self.controller.vfs && self.controller.vfs->IsNativeFS();
     return ctx;
 }
 
@@ -1793,6 +1796,10 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
         case nc::panel::NCPanelPathBarContextCommand::OpenInNewTab:
             [pc openPathInNewTab:utf8];
             break;
+        case nc::panel::NCPanelPathBarContextCommand::OpenInTerminal:
+            if( pc.vfs && pc.vfs->IsNativeFS() )
+                nc::core::OpenDirectoryInExternalTerminal(utf8, GlobalConfig(), self.window);
+            break;
         case nc::panel::NCPanelPathBarContextCommand::CopyPath:
             [NSPasteboard.generalPasteboard clearContents];
             [NSPasteboard.generalPasteboard setString:path forType:NSPasteboardTypeString];
@@ -1805,6 +1812,9 @@ static __weak PanelView *&ActiveShieldPanelView() noexcept
 - (void)wirePathBar
 {
     __weak PanelView *weak_self = self;
+    m_HeaderView.pathBarExternalTerminalMenuTitleProvider = [] {
+        return nc::core::OpenInExternalTerminalMenuTitle(GlobalConfig());
+    };
     [m_HeaderView wirePathBarWithContextSource:[weak_self]() -> std::optional<nc::panel::PanelPathContext> {
         PanelView *const s = weak_self;
         return s ? [s currentPathContext] : std::nullopt;

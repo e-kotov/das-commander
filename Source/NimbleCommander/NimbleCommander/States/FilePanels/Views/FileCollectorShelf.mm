@@ -4,6 +4,7 @@
 #include "../Helpers/FileCollectorStorage.h"
 #include <Base/dispatch_cpp.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
+#include <NimbleCommander/Core/ExternalTerminal.h>
 #include <Utility/StringExtras.h>
 #include <Utility/ObjCpp.h>
 #include <Quartz/Quartz.h>
@@ -76,7 +77,7 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
 }
 @end
 
-@interface NCFileCollectorShelf () <NSTableViewDataSource, NSTableViewDelegate>
+@interface NCFileCollectorShelf () <NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation>
 @end
 
 @implementation NCFileCollectorShelf {
@@ -138,6 +139,7 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
     m_Table.delegate = self;
     m_Table.target = self;
     m_Table.doubleAction = @selector(openSelected:);
+    m_Table.menu = [self makeRowMenu];
     m_Table.allowsMultipleSelection = YES;
     m_Table.usesAlternatingRowBackgroundColors = YES;
     m_Table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
@@ -195,6 +197,7 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
 
 - (void)reload
 {
+    [m_Table.menu cancelTracking]; // its clicked row may now be another item
     m_Active = m_Storage->ActiveCollectionSnapshot();
     m_Collections = m_Storage->CollectionSummaries();
     [m_TabSelector removeAllItems];
@@ -312,6 +315,44 @@ NSURL *CollectedFileURL(const CollectedItem &_item)
 - (void)openSelected:(id) [[maybe_unused]] _sender
 {
     [self openRow:m_Table.clickedRow reveal:false];
+}
+
+- (NSMenu *)makeRowMenu
+{
+    NSMenu *const menu = [NSMenu new];
+    const auto add = [&](NSString *_title, SEL _action) {
+        [menu addItemWithTitle:_title action:_action keyEquivalent:@""].target = self;
+    };
+    add(@"Open", @selector(openSelected:));
+    add(@"Reveal in Opposite Panel", @selector(revealClicked:));
+    add(@"Open in Terminal", @selector(openClickedInTerminal:));
+    return menu;
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)_item
+{
+    NSURL *const url = [self urlAtRow:m_Table.clickedRow];
+    if( _item.action != @selector(openClickedInTerminal:) )
+        return url != nil;
+    // Uses the stored kind, so an unresponsive volume cannot stall the menu.
+    const bool can_open = url != nil && m_Active->items[m_Table.clickedRow].is_dir &&
+                          !nc::core::HasPackageExtension(m_Active->items[m_Table.clickedRow].filename);
+    _item.hidden = !can_open;
+    if( can_open )
+        _item.title = nc::core::OpenInExternalTerminalMenuTitle(NCAppDelegate.me.globalConfig);
+    return can_open;
+}
+
+- (void)revealClicked:(id) [[maybe_unused]] _sender
+{
+    [self openRow:m_Table.clickedRow reveal:true];
+}
+
+- (void)openClickedInTerminal:(id) [[maybe_unused]] _sender
+{
+    if( NSURL *const url = [self urlAtRow:m_Table.clickedRow] )
+        nc::core::OpenDirectoryInExternalTerminal(
+            url.fileSystemRepresentation, NCAppDelegate.me.globalConfig, self.window);
 }
 
 - (NSURL *)urlAtRow:(NSInteger)_row

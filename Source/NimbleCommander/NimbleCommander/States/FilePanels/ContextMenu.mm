@@ -9,11 +9,13 @@
 #include "Actions/Duplicate.h"
 #include "Actions/ExecuteInTerminal.h"
 #include "Actions/OpenFile.h"
+#include "Actions/OpenInTerminal.h"
 #include "NCPanelOpenWithMenuDelegate.h"
 #include "PanelController.h"
 #include "PanelAux.h"
 #include "FinderReveal.h"
 #include "Helpers/AppBundleBehavior.h"
+#include <NimbleCommander/Core/ExternalTerminal.h>
 #include <Panel/TagsStorage.h>
 #include <Panel/UI/TagsPresentation.h>
 #include <Utility/ObjCpp.h>
@@ -202,6 +204,15 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
             reveal.enabled = can_reveal;
             if( can_reveal || items.size() > kMaxRevealInFinderItems )
                 [self addItem:reveal];
+
+            if( items.size() == 1 && actions::OpenInTerminal::MayOpenItemInTerminal(items.front()) ) {
+                NSMenuItem *const open_term = [[NSMenuItem alloc]
+                    initWithTitle:nc::core::OpenInExternalTerminalMenuTitle(NCAppDelegate.me.globalConfig)
+                           action:@selector(OnOpenInTerminal:)
+                    keyEquivalent:@""];
+                open_term.target = self;
+                [self addItem:open_term];
+            }
         }
 
         if( is_parent )
@@ -454,6 +465,11 @@ static bool AllItemsAreNativeFS(const std::vector<VFSListingItem> &_items)
 - (void)OnPutBack:(id)sender
 {
     m_PutBackAction->Perform(m_Panel, sender);
+}
+
+- (void)OnOpenInTerminal:(id) [[maybe_unused]] _sender
+{
+    nc::core::OpenDirectoryInExternalTerminal(m_Items->front().Path(), NCAppDelegate.me.globalConfig, m_Panel.window);
 }
 
 - (void)OnDeletePermanently:(id)sender

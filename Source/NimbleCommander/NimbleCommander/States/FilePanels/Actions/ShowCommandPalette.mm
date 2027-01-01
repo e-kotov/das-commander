@@ -9,6 +9,7 @@
 #include "../PanelControllerActionsDispatcher.h"
 #include "../PanelView.h"
 #include <Base/algo.h>
+#include <NimbleCommander/Core/ExternalTerminal.h>
 #include <Utility/ActionsShortcutsManager.h>
 #include <Utility/NSMenu+Hierarchical.h>
 #include <Utility/ObjCpp.h>
@@ -131,6 +132,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
     NSArray<NCCommandPopoverItem *> *m_PanelFolderActions;
     std::vector<Candidate> m_PanelFolderCandidates;
     const nc::utility::ActionsShortcutsManager *m_ShortcutsManager;
+    const nc::config::Config *m_Config;
     bool m_PassingKeyOn;
     bool m_ApplicationsRequested;
     bool m_CanOpenWithApplication;
@@ -154,6 +156,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
            targetsPanelFolder:(bool)_targets_panel_folder
                    fileOpener:(FileOpener &)_file_opener
              shortcutsManager:(const nc::utility::ActionsShortcutsManager &)_shortcuts_manager
+                       config:(const nc::config::Config &)_config
           requestApplications:(actions::OpenWithApplicationsRequest)_request_applications
 {
     self = [super init];
@@ -163,6 +166,7 @@ static NSString *const g_CommandSection = NSLocalizedString(@"Commands", "Quick 
         m_Selection =
             std::make_shared<const std::vector<VFSListingItem>>(_panel.selectedEntriesOrFocusedEntryWithDotDot);
         m_FileOpener = &_file_opener;
+        m_Config = &_config;
         m_FolderSearch = _folder_search;
         m_PanelFolder = _panel_folder;
         m_TargetsPanelFolder = _targets_panel_folder && m_PanelFolder != nil;
@@ -503,12 +507,18 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
     finder.target = self;
     finder.action = @selector(onOpenPanelFolderInFinder:);
 
+    NCCommandPopoverItem *const terminal = [[NCCommandPopoverItem alloc] init];
+    terminal.title = nc::core::OpenInExternalTerminalMenuTitle(*m_Config);
+    terminal.toolTip = m_PanelFolder.path;
+    terminal.target = self;
+    terminal.action = @selector(onOpenPanelFolderInTerminal:);
+
     NCCommandPopoverItem *const copy = [[NCCommandPopoverItem alloc] init];
     copy.title = NSLocalizedString(@"Copy Path", "Copy the displayed folder's path");
     copy.toolTip = m_PanelFolder.path;
     copy.target = self;
     copy.action = @selector(onCopyPanelFolderPath:);
-    return @[finder, copy];
+    return @[finder, terminal, copy];
 }
 
 - (NCCommandPopoverItem *)applicationItem:(NSString *)_path name:(NSString *)_name forPanelFolder:(bool)_panel_folder
@@ -774,6 +784,20 @@ static NSTextField *HintLabel(NSString *_text, NSString *_tool_tip)
                                            URLForApplicationWithBundleIdentifier:@"com.apple.finder"]];
 }
 
+- (void)onOpenPanelFolderInTerminal:(id) [[maybe_unused]] _sender
+{
+    NSURL *const folder = m_PanelFolder;
+    const nc::config::Config *const config = m_Config;
+    [self performWithPanel:^(PanelController *panel) {
+      const char *const fsr = folder.fileSystemRepresentation;
+      if( fsr == nullptr || fsr[0] == '\0' || config == nullptr ) {
+          NSBeep();
+          return;
+      }
+      nc::core::OpenDirectoryInExternalTerminal(fsr, *config, panel.window);
+    }];
+}
+
 - (void)onCopyPanelFolderPath:(id) [[maybe_unused]] _sender
 {
     NSString *const path = m_PanelFolder.path;
@@ -818,9 +842,10 @@ namespace nc::panel::actions {
 ShowCommandPalette::ShowCommandPalette(const nc::utility::ActionsShortcutsManager &_shortcuts_manager,
                                        FileOpener &_file_opener,
                                        NetworkConnectionsManager &_network_manager,
+                                       const nc::config::Config &_config,
                                        bool _targets_panel_folder)
     : m_ShortcutsManager(_shortcuts_manager), m_FileOpener(_file_opener), m_NetworkManager(_network_manager),
-      m_TargetsPanelFolder(_targets_panel_folder)
+      m_Config(_config), m_TargetsPanelFolder(_targets_panel_folder)
 {
 }
 
@@ -900,6 +925,7 @@ void ShowCommandPalette::Perform(MainWindowFilePanelState *_target, id _sender) 
          targetsPanelFolder:m_TargetsPanelFolder
                  fileOpener:m_FileOpener
            shortcutsManager:m_ShortcutsManager
+                     config:m_Config
         requestApplications:^OpenWithApplications(OpenWithApplicationsCompletion _completion) {
           return RequestOpenWithApplications(_completion);
         }];
