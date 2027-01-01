@@ -992,6 +992,7 @@ Open it with `Space` or `F3` (`Command > Viewer`), and close it with `Esc`, `F3`
 - **Modes by file type.** `Settings > Viewer Modes` sets which mode each kind of file opens in. Switching a file's mode with `Opt + Cmd + 1/2/3/4/5` is remembered for its extension. `View > Viewer Opens Files As` opens every file in one mode until you set it back.
 - **Next Viewer Mode (`Shift + F3`, in the Command menu).** Cycles through the modes available for the file in the opposite-panel Viewer.
 - **Quick Look (`Cmd + Y`).** Opens standalone macOS Quick Look (configured as a panel overlay or floating window under `Settings > Presentation`). You can also assign a panel hotkey to `File Panels ▶ Quick Look` in `Settings > Hotkeys`.
+- **Loading priority.** Turn on `Settings > Viewer > Load previews at low priority` to leave more of the Mac to other apps; previews can then take many seconds to appear while the Mac is busy. This applies to the Viewer in the opposite panel, files viewed from Find Files, automatic reloading, Quick Look checks and copies of remote files made for a preview. Opening a file with `F3` in the same or a separate window always uses normal priority. Off by default.
 - **Quick Look caching.** Slow Quick Look previews (EPUB books, Word, Excel and PowerPoint files, PDFs from 20 MB) are kept ready after you move on and preloaded in the background while the cursor rests on such a file. Configure this under **Quick Look caching** in `Settings > Viewer`.
 
 # Integrated Terminal

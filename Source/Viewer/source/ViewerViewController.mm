@@ -4,6 +4,7 @@
 #include "ViewerSearchView.h"
 #include "NativeViewerReadAhead.h"
 #include <Viewer/FileTypeMode.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/Log.h>
 #include <Viewer/Localizable.h>
 #include <VFS/ArchiveInspection.h>
@@ -1447,37 +1448,43 @@ struct PendingMode {
     const bool show_transfer_progress = [self showsTransferProgressWindow];
 
     __weak NCViewerViewController *weak_self = self;
-    dispatch_to_background([weak_self,
-                            vfs,
-                            path,
-                            win_sz,
-                            _center_hint,
-                            mode_cancelled,
-                            show_transfer_progress,
-                            defer_remote_archive,
-                            lifecycle_gen,
-                            expected_gen,
-                            expected_refresh_gen] {
-        if( !vfs || path.empty() || lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
-            return;
+    DispatchLoading(
+        *m_Config,
+        [weak_self,
+         vfs,
+         path,
+         win_sz,
+         _center_hint,
+         mode_cancelled,
+         show_transfer_progress,
+         defer_remote_archive,
+         lifecycle_gen,
+         expected_gen,
+         expected_refresh_gen] {
+            if( !vfs || path.empty() || lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
+                return;
 
-        const auto cancelled = [lifecycle_gen, expected_gen, mode_cancelled] {
-            return lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
-                   (mode_cancelled && mode_cancelled->load(std::memory_order_acquire));
-        };
-        auto opener = std::make_unique<BackgroundFileOpener>();
-        opener->show_transfer_progress = show_transfer_progress;
-        if( const auto open_rc = opener->Open(vfs, path, win_sz, _center_hint, defer_remote_archive, cancelled);
-            !open_rc ) {
-            if( !IsCancellation(open_rc.error()) )
-                Log::Warn("failed to open a path {}, vfs_error: {}", path, open_rc.error());
-            opener.reset();
-        }
-        if( lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
-            return;
+            const auto cancelled = [lifecycle_gen, expected_gen, mode_cancelled] {
+                return lifecycle_gen->load(std::memory_order_acquire) != expected_gen ||
+                       (mode_cancelled && mode_cancelled->load(std::memory_order_acquire));
+            };
+            auto opener = std::make_unique<BackgroundFileOpener>();
+            opener->show_transfer_progress = show_transfer_progress;
+            if( const auto open_rc = opener->Open(vfs, path, win_sz, _center_hint, defer_remote_archive, cancelled);
+                !open_rc ) {
+                if( !IsCancellation(open_rc.error()) )
+                    Log::Warn("failed to open a path {}, vfs_error: {}", path, open_rc.error());
+                opener.reset();
+            }
+            if( lifecycle_gen->load(std::memory_order_acquire) != expected_gen )
+                return;
 
-        dispatch_to_main_queue(
-            [weak_self, opener = std::move(opener), lifecycle_gen, expected_gen, expected_refresh_gen, mode_cancelled] {
+            dispatch_to_main_queue([weak_self,
+                                    opener = std::move(opener),
+                                    lifecycle_gen,
+                                    expected_gen,
+                                    expected_refresh_gen,
+                                    mode_cancelled] {
                 NCViewerViewController *const strong_self = weak_self;
                 if( !strong_self )
                     return;
@@ -1508,7 +1515,7 @@ struct PendingMode {
                         nc::viewer::RememberFileTypeMode(*strong_self->m_Config, strong_self->m_Path, *pending->mode);
                 }
             });
-    });
+        });
 }
 
 - (void)onFileChanged

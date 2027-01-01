@@ -27,6 +27,9 @@ class Config;
 // The app's settings. Until they are set, nothing is kept or preloaded.
 - (void)useConfig:(nc::config::Config &)_config;
 
+// The priority for reading a file the user is waiting to see.
+@property(readonly, nonatomic) qos_class_t loadingQOS;
+
 // Whether a preview of this file could be kept, so its identity is worth reading.
 - (bool)mayKeep:(NSURL *)_file;
 

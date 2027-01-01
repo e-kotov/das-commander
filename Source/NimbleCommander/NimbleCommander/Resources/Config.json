@@ -520,6 +520,11 @@
         "forceMode": -1,
         "rememberedTypeModes": {},
         /**
+         * Load files at low priority in the opposite-panel Viewer, from Find Files, on automatic reload and for
+         * Quick Look, so a busy Mac can delay them by many seconds. Opening with F3 in a window is not affected.
+         */
+        "lowPriorityLoading": false,
+        /**
          * UltraViewer: Quick Look previews of slow kinds of files (EPUB, Office, PDFs from 20 MB) are kept
          * after the Viewer leaves them and loaded in the background while the cursor rests on them.
          * keptPreviews: how many to keep; -1 picks a number from the Mac's memory, 0 keeps none.

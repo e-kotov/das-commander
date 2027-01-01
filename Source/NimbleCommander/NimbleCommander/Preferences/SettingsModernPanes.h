@@ -19,7 +19,8 @@ NSView *NCModernizeViewerPaneView(NSView *_legacy_view,
                                   NSPopUpButton *_default_encoding,
                                   NSSwitch *_prepare_ql_switch,
                                   NSPopUpButton *_kept_ql_popup,
-                                  NSSwitch *_low_power_ql_switch);
+                                  NSSwitch *_low_power_ql_switch,
+                                  NSSwitch *_low_priority_loading_switch);
 NSView *NCModernizeTerminalPaneView(NSView *_legacy_view);
 
 // Panels sub-pages (Behaviour, Presentation, Quick Search, Tags).

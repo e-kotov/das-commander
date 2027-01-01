@@ -6,6 +6,7 @@
 #include "../../InternalViewer/ViewerPresentation.h"
 #include "../PanelView.h"
 #include <Base/dispatch_cpp.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/ViewerSheet.h>
 #include <Viewer/ViewerViewController.h>
 #include <Viewer/InternalViewerWindowController.h>
@@ -102,7 +103,7 @@ void FindFiles::OnView(const FindFilesSheetViewRequest &_request) const
                                                                 at:_request.vfs
                                                      viewerFactory:m_MakeViewer
                                                   viewerController:m_MakeController()];
-        dispatch_to_background([=] {
+        nc::viewer::DispatchLoading(GlobalConfig(), [=] {
             const auto success = [sheet open];
             dispatch_to_main_queue([=] {
                 // make sure that 'sheet' will be destroyed in main queue
@@ -128,7 +129,7 @@ void FindFiles::OnView(const FindFilesSheetViewRequest &_request) const
             }
         }
         else {
-            dispatch_to_background([=] {
+            nc::viewer::DispatchLoading(GlobalConfig(), [=] {
                 const auto opening_result = [window performBackgrounOpening];
                 dispatch_to_main_queue([=] {
                     if( opening_result ) {

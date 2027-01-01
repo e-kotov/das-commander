@@ -5,6 +5,7 @@
 #include "../MainWindowFilePanelState.h"
 #include "../PanelController.h"
 #include <NimbleCommander/Bootstrap/AppDelegate+ViewerCreation.h>
+#include <NimbleCommander/Bootstrap/Config.h>
 #include <Panel/PanelData.h>
 #include <Viewer/ViewerViewController.h>
 #include <Viewer/PreviewTiming.h>
@@ -234,7 +235,7 @@ double NowMS()
     NCViewerViewController *viewer = [NCAppDelegate.me makeViewerController];
     [viewer setFile:m_Path at:m_Host];
     __weak NCFileViewerOverlay *const weak_self = self;
-    dispatch_to_background([viewer, weak_self, request]() mutable {
+    nc::viewer::DispatchLoading(GlobalConfig(), [viewer, weak_self, request]() mutable {
         const bool opened = [viewer performBackgroundOpening];
         // Release stale controllers on the main queue as well.
         dispatch_to_main_queue([viewer = std::exchange(viewer, nil), weak_self, request, opened] {
