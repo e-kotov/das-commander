@@ -309,7 +309,7 @@
   "Source/Operations/source/_Operations.mm": 2,
   "Source/Operations/tests/AttrsChanging_IT.cpp": 39,
   "Source/Operations/tests/BatchRenaming_UT.mm": 298,
-  "Source/Operations/tests/Copying_IT.cpp": 1411,
+  "Source/Operations/tests/Copying_IT.cpp": 1464,
   "Source/Operations/tests/Pool_UT.mm": 26,
   "Source/Operations/tests/TestEnv.mm": 3,
   "Source/Operations/tests/_OperationsUT.mm": 1,
