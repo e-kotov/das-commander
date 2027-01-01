@@ -1,5 +1,6 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include <Viewer/PreviewPool.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/FileTypeMode.h>
 #include <Config/Config.h>
 #include <Base/dispatch_cpp.h>
@@ -134,6 +135,12 @@ PreviewKind KindOf(const FileIdentity &_file)
     const auto changed = [weak_self] { dispatch_to_main_queue([weak_self] { [weak_self settingsChanged]; }); };
     for( const char *const key : {KeptPreviewsKey, InLowPowerModeKey} )
         m_Observations.push_back(_config.Observe(key, changed));
+}
+
+- (qos_class_t)loadingQOS
+{
+    dispatch_assert_main_queue();
+    return m_Config ? nc::viewer::LoadingQOS(*m_Config) : QOS_CLASS_USER_INITIATED;
 }
 
 - (size_t)capacity

@@ -1,7 +1,11 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 #include "Tests.h"
 #include <Viewer/PreviewTiming.h>
+#include <Config/ConfigImpl.h>
+#include <Config/NonPersistentOverwritesStorage.h>
 #include <Viewer/QuickLookMountRelease.h>
+#include <future>
+#include <memory>
 
 namespace ViewerPreviewTimingTests {
 using namespace nc::viewer;
@@ -32,6 +36,34 @@ TEST_CASE("A stale open hands over to the newest file without an extra wait")
     CHECK(FollowRetryDelay(false, 30ms) == 70ms);
     CHECK(FollowRetryDelay(false, 100ms) == 0ns);
     CHECK(FollowRetryDelay(false, 1s) == 0ns);
+}
+
+static nc::config::ConfigImpl LoadingConfig(std::string_view _defaults)
+{
+    return nc::config::ConfigImpl{_defaults, std::make_shared<nc::config::NonPersistentOverwritesStorage>("{}")};
+}
+
+static qos_class_t QOSOfLoading(const nc::config::Config &_config)
+{
+    const auto qos = std::make_shared<std::promise<qos_class_t>>();
+    auto result = qos->get_future();
+    DispatchLoading(_config, [qos] { qos->set_value(qos_class_self()); });
+    // Background work can be held back for a long time on a busy Mac.
+    REQUIRE(result.wait_for(120s) == std::future_status::ready);
+    return result.get();
+}
+
+TEST_CASE("Files the user waits for load above background priority unless low priority is chosen")
+{
+    const auto missing = LoadingConfig("{}");
+    CHECK(QOSOfLoading(missing) == QOS_CLASS_USER_INITIATED);
+
+    auto config = LoadingConfig(R"({"viewer":{"lowPriorityLoading":false}})");
+    CHECK(QOSOfLoading(config) == QOS_CLASS_USER_INITIATED);
+    config.Set(LowPriorityLoadingKey, true);
+    CHECK(QOSOfLoading(config) == QOS_CLASS_BACKGROUND);
+    config.Set(LowPriorityLoadingKey, false);
+    CHECK(QOSOfLoading(config) == QOS_CLASS_USER_INITIATED);
 }
 
 TEST_CASE("Unmount releases displayed Quick Look content without cancelling a different request")

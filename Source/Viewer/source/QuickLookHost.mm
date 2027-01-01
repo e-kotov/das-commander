@@ -177,7 +177,7 @@ NSTimeInterval DebugPreviewDelay()
     // away from the main queue: the file may be on a slow network volume.
     NSURL *const item = m_Item;
     __weak NCViewerQuickLookHost *const weak_self = self;
-    dispatch_to_background([item, weak_self, ticket] {
+    dispatch_async(dispatch_get_global_queue(NCViewerPreviewPool.shared.loadingQOS, 0), [item, weak_self, ticket] {
         auto file = NCViewerFileIdentity(item);
         dispatch_to_main_queue([weak_self, ticket, file = std::move(file)] {
             NCViewerQuickLookHost *const host = weak_self;

@@ -4,6 +4,7 @@
 #include <Config/Config.h>
 #include <Utility/FontExtras.h>
 #include <Viewer/History.h>
+#include <Viewer/PreviewTiming.h>
 #include <Viewer/UltraViewer.h>
 #include "Utility/Encodings.h"
 #include "../Bootstrap/Config.h"
@@ -68,6 +69,7 @@ NSString *QuickLookKeptTitle(int _count)
     NSSwitch *m_PrepareQuickLook;
     NSPopUpButton *m_KeptQuickLook;
     NSSwitch *m_QuickLookLowPower;
+    NSSwitch *m_LowPriorityLoading;
 }
 @synthesize DefaultEncoding;
 
@@ -139,6 +141,11 @@ NSString *QuickLookKeptTitle(int _count)
     m_QuickLookLowPower.target = self;
     m_QuickLookLowPower.action = @selector(quickLookLowPowerChanged:);
 
+    m_LowPriorityLoading = [[NSSwitch alloc] initWithFrame:NSZeroRect];
+    m_LowPriorityLoading.controlSize = NSControlSizeSmall;
+    m_LowPriorityLoading.target = self;
+    m_LowPriorityLoading.action = @selector(lowPriorityLoadingChanged:);
+
     __weak PreferencesWindowViewerTab *const weak_self = self;
     const auto reload = [weak_self] {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -146,12 +153,17 @@ NSString *QuickLookKeptTitle(int _count)
         });
     };
     auto &config = GlobalConfig();
-    for( const char *const key : {PreparePreviewsKey, KeptPreviewsKey, InLowPowerModeKey} )
+    for( const char *const key :
+         {PreparePreviewsKey, KeptPreviewsKey, InLowPowerModeKey, nc::viewer::LowPriorityLoadingKey} )
         m_QuickLookObservations.push_back(config.Observe(key, reload));
     [self reloadQuickLookCaching];
 
-    self.view = NCModernizeViewerPaneView(
-        self.view, self.DefaultEncoding, m_PrepareQuickLook, m_KeptQuickLook, m_QuickLookLowPower);
+    self.view = NCModernizeViewerPaneView(self.view,
+                                          self.DefaultEncoding,
+                                          m_PrepareQuickLook,
+                                          m_KeptQuickLook,
+                                          m_QuickLookLowPower,
+                                          m_LowPriorityLoading);
 }
 
 - (void)reloadQuickLookCaching
@@ -160,6 +172,8 @@ NSString *QuickLookKeptTitle(int _count)
     const auto &config = GlobalConfig();
     m_PrepareQuickLook.state = config.GetBool(PreparePreviewsKey) ? NSControlStateValueOn : NSControlStateValueOff;
     m_QuickLookLowPower.state = config.GetBool(InLowPowerModeKey) ? NSControlStateValueOn : NSControlStateValueOff;
+    m_LowPriorityLoading.state =
+        config.GetBool(nc::viewer::LowPriorityLoadingKey) ? NSControlStateValueOn : NSControlStateValueOff;
 
     const int configured = config.GetInt(KeptPreviewsKey);
     [m_KeptQuickLook removeAllItems];
@@ -195,6 +209,11 @@ NSString *QuickLookKeptTitle(int _count)
 - (void)quickLookLowPowerChanged:(NSSwitch *)_sender
 {
     GlobalConfig().Set(nc::viewer::ultra::InLowPowerModeKey, _sender.state == NSControlStateValueOn);
+}
+
+- (void)lowPriorityLoadingChanged:(NSSwitch *)_sender
+{
+    GlobalConfig().Set(nc::viewer::LowPriorityLoadingKey, _sender.state == NSControlStateValueOn);
 }
 
 - (NSToolbarItem *)toolbarItem
