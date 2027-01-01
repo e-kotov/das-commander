@@ -179,10 +179,32 @@ static NSString *CompactParentPathForOverflowMenu(NSString *_full_path)
 {
     if( const auto tab_item = [self tabViewItemForPanelController:_controller] ) {
         const auto name = TabNameForController(_controller);
-        tab_item.label = [NSString stringWithUTF8StdString:name];
+        NSString *const title = [NSString stringWithUTF8StdString:name] ?: @"";
+        tab_item.label = _controller.locationLocked ? [@"🔒 " stringByAppendingString:title] : title;
         const auto full_path = TabFullPathForController(_controller);
         tab_item.toolTip = [NSString stringWithUTF8StdString:full_path];
     }
+}
+
+- (PanelController *)openUnlockedTabFromController:(PanelController *)_controller
+{
+    return [self openUnlockedTabFromController:_controller activate:true];
+}
+
+- (PanelController *)openUnlockedTabFromController:(PanelController *)_controller activate:(bool)_activate
+{
+    NSTabView *tab_view = nil;
+    if( [self isLeftController:_controller] )
+        tab_view = m_SplitView.leftTabbedHolder.tabView;
+    else if( [self isRightController:_controller] )
+        tab_view = m_SplitView.rightTabbedHolder.tabView;
+    if( tab_view == nil )
+        return nil;
+    PanelController *const tab = [self spawnNewTabInTabView:tab_view autoDirectoryLoading:true activateNewPanel:false];
+    [tab copyOptionsFromController:_controller];
+    if( _activate )
+        [self ActivatePanelByController:tab];
+    return tab;
 }
 
 - (void)addNewTabToTabView:(NSTabView *)aTabView
@@ -292,7 +314,7 @@ static NSString *ShrinkTitleForRecentlyClosedMenu(NSString *_title)
         assert(0); // something is really broken
 
     [pc copyOptionsFromController:source];
-    if( _load ) {
+    if( _load && source && source.data.IsLoaded() ) {
         if( source.data.IsTreeComposed() ) // Das Commander: the new tab shows the folder, not its expanded ones
             [pc loadListing:nc::panel::data::TreeListingWithout(
                                 source.data.ListingPtr(), source.data.Tree().root, std::vector<std::string>{})];

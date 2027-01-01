@@ -1,6 +1,7 @@
 // Copyright (C) 2017-2019 Michael Kazakov. Subject to GNU General Public License version 3.
 #include "NavigateHistory.h"
 #include "../PanelController.h"
+#include "../MainWindowFilePanelState+TabsSupport.h"
 #include "../PanelHistory.h"
 #include <NimbleCommander/Core/VFSInstanceManager.h>
 #include <Base/dispatch_cpp.h>
@@ -12,15 +13,30 @@ bool GoBack::Predicate(PanelController *_target) const
     return _target.history.CanMoveBack();
 }
 
+static void NavigateHistory(PanelController *_panel, bool _back)
+{
+    // A history jump from a locked tab must not change its history position.
+    std::optional<History> snapshot;
+    if( _panel.locationLocked )
+        snapshot = _panel.history;
+    auto &history = snapshot ? *snapshot : _panel.history;
+    if( _back ) {
+        if( !history.CanMoveBack() )
+            return;
+        history.MoveBack();
+    }
+    else {
+        if( !history.CanMoveForth() )
+            return;
+        history.MoveForth();
+    }
+    if( auto listing_promise = history.CurrentPlaying() )
+        ListingPromiseLoader::Load(*listing_promise, _panel);
+}
+
 void GoBack::Perform(PanelController *_target, id /*_sender*/) const
 {
-    auto &history = _target.history;
-    if( !history.CanMoveBack() )
-        return;
-    history.MoveBack();
-
-    if( auto listing_promise = history.CurrentPlaying() )
-        nc::panel::ListingPromiseLoader::Load(*listing_promise, _target);
+    NavigateHistory(_target, true);
 }
 
 bool GoForward::Predicate(PanelController *_target) const
@@ -30,13 +46,7 @@ bool GoForward::Predicate(PanelController *_target) const
 
 void GoForward::Perform(PanelController *_target, id /*_sender*/) const
 {
-    auto &history = _target.history;
-    if( !history.CanMoveForth() )
-        return;
-    history.MoveForth();
-
-    if( auto listing_promise = history.CurrentPlaying() )
-        nc::panel::ListingPromiseLoader::Load(*listing_promise, _target);
+    NavigateHistory(_target, false);
 }
 
 } // namespace nc::panel::actions
@@ -45,6 +55,9 @@ namespace nc::panel {
 
 void ListingPromiseLoader::Load(const ListingPromise &_promise, PanelController *_panel)
 {
+    _panel = [_panel panelForUserListingReplacement];
+    if( _panel == nil )
+        return;
     const uint64_t epoch = [_panel beginNavigationEpoch];
     auto task = [=](const std::function<bool()> &_cancelled) {
         const auto vfs_adapter = [&](const core::VFSInstancePromise &_promise) {

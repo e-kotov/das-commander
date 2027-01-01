@@ -92,6 +92,7 @@ struct DelayedFocusing {
      * called by PanelController when succesfully changed the cursor position regarding this request.
      */
     std::function<void()> done;
+    bool activate_panel = true;
 };
 
 struct DirectoryChangeRequest {
@@ -170,14 +171,22 @@ using ContextMenuProvider =
 // PanelView or GlobalConfig().
 - (instancetype)initWithDirectoryAccessProvider:(nc::panel::DirectoryAccessProvider &)_directory_access_provider;
 
-- (void)refreshPanel;                 // reload panel contents
-- (void)forceRefreshPanel;            // user pressed cmd+r by default
+- (void)refreshPanel;      // reload panel contents
+- (void)forceRefreshPanel; // user pressed cmd+r by default
+// A locked tab keeps its folder when the user navigates, opening a new tab instead.
+@property(nonatomic) bool locationLocked;
+@property(nonatomic, readonly) bool canLockLocation;
+// User actions that replace the entire listing must choose their panel before starting work.
+- (PanelController *)panelForUserListingReplacement;
+- (PanelController *)panelForEditedPath:(const nc::panel::DirectoryChangeRequest &)_request;
+
 - (void)markRestorableStateAsInvalid; // will actually call window controller's invalidateRestorableState
 
 - (void)commitCancelableLoadingTask:(std::function<void(const std::function<bool()> &_is_cancelled)>)_task;
 
 // Deferred initial loading for inactive restored tabs: avoids startup I/O until first activation.
 - (void)setDeferredInitialLoad:(std::function<void()>)_loader location:(const nc::panel::PersistentLocation &)_location;
+- (void)setInitialLocationRetry:(std::function<void()>)_loader;
 - (void)setPendingInitialLocation:(const nc::panel::PersistentLocation &)_location;
 - (void)triggerDeferredInitialLoadIfNeeded;
 @property(nonatomic, readonly) bool hasDeferredInitialLoad;

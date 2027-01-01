@@ -2,11 +2,14 @@
 #pragma once
 
 #include <string>
+#include <functional>
 
 /**
  * Returns true if user clicked Ok, false otherwise.
  */
-bool RunAskForPasswordModalWindow(const std::string &_password_for, std::string &_passwd);
+bool RunAskForPasswordModalWindow(const std::string &_password_for,
+                                  std::string &_passwd,
+                                  const std::function<bool()> &_cancelled = {});
 
 #ifdef __OBJC__
 

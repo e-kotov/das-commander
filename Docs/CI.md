@@ -136,6 +136,23 @@ See [Tracking upstream](UpstreamSync.md) for running the guards alongside those 
 
 Both suites run in the hosted Debug check.
 
+### Closing a tab during background loading
+
+Run `./NimbleCommanderUT '*tab releases the panel*'` from the directory containing the test binary.
+The test holds a background load open while the tab releases the panel, then lets the load call
+back into the main queue. Both the async saved-location loader and archive opener use this queue.
+
+The path-editor test `./NimbleCommanderUT '*on a locked tab keeps*'` submits a failed path followed by a valid one.
+It checks that the original editor holds the draft and error until the new tab successfully loads.
+
+### Theme snapshot concurrency
+
+From the directory containing the built test binary, run `./NimbleCommanderUT 'ThemesManager Concurrent*'`.
+The test waits for every reader to sample both theme snapshots before switching themes.
+To replay the CI failure, temporarily delay each reader by 350 ms before its first sample.
+The previous test can finish switching with zero reads. The synchronized test waits for the
+readers and checks that both snapshot APIs return valid themes.
+
 ## Tool versions
 
 `XC_VERSION` and `LLVM_VERSION` live in the workflow's `env` block; the LLVM version is pinned on

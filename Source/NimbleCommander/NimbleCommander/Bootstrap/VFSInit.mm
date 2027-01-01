@@ -8,6 +8,7 @@
 #include <VFS/NetFTP.h>
 #include <VFS/NetSFTP.h>
 #include <VFS/NetWebDAV.h>
+#include <VFS/NetS3.h>
 #include <VFS/RarHelper.h>
 #include <NimbleCommander/Bootstrap/AppDelegate.h>
 #include <NimbleCommander/Bootstrap/Config.h>
@@ -41,6 +42,7 @@ void RegisterAvailableVFS()
     VFSFactory::Instance().RegisterVFS(vfs::ArchiveRawHost::Meta());
     VFSFactory::Instance().RegisterVFS(vfs::XAttrHost::Meta());
     VFSFactory::Instance().RegisterVFS(vfs::WebDAVHost::Meta());
+    VFSFactory::Instance().RegisterVFS(vfs::S3Host::Meta());
     // The RAR VFS is registered even while the optional component is disabled: the metadata is
     // static, hosts are only created on demand.
     VFSFactory::Instance().RegisterVFS(vfs::rar::RarHelperHostMeta());

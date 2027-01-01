@@ -2,12 +2,14 @@
 #include "Tests.h"
 
 #include <Base/algo.h>
+#include <NimbleCommander/GeneralUI/AskForPasswordWindowController.h>
 #include <NimbleCommander/States/FilePanels/Actions/GoToFolder.h>
 #include <NimbleCommander/States/FilePanels/Helpers/PathBarEditing.h>
 #include <NimbleCommander/States/FilePanels/NCPanelBreadcrumbsView.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarController.h>
 #include <NimbleCommander/States/FilePanels/NCPanelPathBarView.h>
 #include <NimbleCommander/States/FilePanels/PanelController.h>
+#include <NimbleCommander/States/FilePanels/PanelDataPersistency.h>
 #include <Panel/PanelData.h>
 #include <Panel/PanelDataFilter.h>
 #include <Panel/PanelDataSortMode.h>
@@ -46,6 +48,7 @@ using namespace nc::panel;
 - (void)waitForBackgroundLoading;
 - (uint64_t)currentDirectoryLoadCancelEpoch;
 - (void)reloadRefreshedListing:(const VFSListingPtr &)_ptr;
+- (bool)checkAgainstRequestedFocusing;
 @end
 
 namespace {
@@ -113,7 +116,8 @@ struct SyncGate {
     }
 };
 
-VFSListingPtr BuildTestListing(const VFSHostPtr &_host, std::string_view _directory)
+VFSListingPtr
+BuildTestListing(const VFSHostPtr &_host, std::string_view _directory, std::string_view _filename = "entry.txt")
 {
     std::string dir{_directory};
     if( dir.empty() || dir.back() != '/' )
@@ -121,7 +125,7 @@ VFSListingPtr BuildTestListing(const VFSHostPtr &_host, std::string_view _direct
     nc::vfs::ListingInput input;
     input.hosts[0] = _host;
     input.directories[0] = dir;
-    input.filenames.emplace_back("entry.txt");
+    input.filenames.emplace_back(_filename);
     input.unix_modes.emplace_back(S_IFREG | 0644);
     input.unix_types.emplace_back(DT_REG);
     return VFSListing::Build(std::move(input));
@@ -869,8 +873,7 @@ TEST_CASE(PREFIX "Preserves double-click full-path selection and delays empty-sp
         // Single click on empty space enters editing after the delay.
         [bar_view.breadcrumbsView mouseDown:make_mouse_down(empty_pt, 1)];
         CHECK_FALSE(controller.pathEditingActive);
-        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
-        CHECK(controller.pathEditingActive);
+        REQUIRE(WaitForMainQueueCondition([&] { return controller.pathEditingActive; }));
         CHECK([controller cancelPathEditingIfActive]);
 
         // Double click on empty space cancels pending single-click edit and enters full-path selection.
@@ -1141,6 +1144,7 @@ TEST_CASE(PREFIX "Cancels pending remote navigation on Escape, Cancel button, fo
 @property(nonatomic) bool rejectSync;
 @property(nonatomic) std::string lastRequestedDirectory;
 @property(nonatomic) std::shared_ptr<nc::panel::DirectoryChangeRequest> lastRequest;
+@property(nonatomic, weak) id owningState;
 - (const VFSHostPtr &)vfs;
 - (void)setVfs:(VFSHostPtr)vfs;
 - (std::expected<void, nc::Error>)GoToDirWithContext:(std::shared_ptr<nc::panel::DirectoryChangeRequest>)_context;
@@ -1156,6 +1160,22 @@ TEST_CASE(PREFIX "Cancels pending remote navigation on Escape, Cancel button, fo
 @synthesize rejectSync = _rejectSync;
 @synthesize lastRequestedDirectory = _lastRequestedDirectory;
 @synthesize lastRequest = _lastRequest;
+@synthesize owningState = _owningState;
+
+- (PanelController *)panelForEditedPath:(const DirectoryChangeRequest &)_request
+{
+    return reinterpret_cast<PanelController *>(self);
+}
+
+- (uint64_t)navigationEpoch
+{
+    return _currentEpoch;
+}
+
+- (id)state
+{
+    return _owningState;
+}
 
 - (const VFSHostPtr &)vfs
 {
@@ -1250,6 +1270,319 @@ TEST_CASE(PREFIX "StartPathBarDirectoryChange cancels only its submitted epoch a
         CHECK(cancel_bad == nullptr);
     }
     DrainMainQueueForTest();
+}
+
+@interface NCPathEditTabStateStub : NSObject
+@property(nonatomic, weak) PanelController *activePanelController;
+@property(nonatomic, weak) PanelController *replacement;
+@property(nonatomic) int activatedTabs;
+@property(nonatomic) int closedTabs;
+@end
+
+@implementation NCPathEditTabStateStub
+@synthesize activePanelController;
+@synthesize replacement;
+@synthesize activatedTabs;
+@synthesize closedTabs;
+
+- (PanelController *)openUnlockedTabFromController:(PanelController *) [[maybe_unused]] _original
+                                          activate:(bool)_activate
+{
+    if( _activate )
+        [self ActivatePanelByController:self.replacement];
+    return self.replacement;
+}
+
+- (PanelController *)leftPanelController
+{
+    return self.activePanelController;
+}
+
+- (PanelController *)rightPanelController
+{
+    return nil;
+}
+
+- (bool)isLeftController:(PanelController *)_panel
+{
+    return _panel == self.activePanelController || _panel == self.replacement;
+}
+
+- (bool)isRightController:(PanelController *) [[maybe_unused]] _panel
+{
+    return false;
+}
+
+- (void)ActivatePanelByController:(PanelController *)_panel
+{
+    self.activePanelController = _panel;
+    ++activatedTabs;
+}
+
+- (void)closeTabForController:(PanelController *)_panel
+{
+    if( _panel == self.replacement )
+        ++closedTabs;
+}
+@end
+
+@interface NCPathEditLockedPanel : PanelController
+@property(nonatomic, weak) NCPathEditTabStateStub *mockState;
+@end
+
+@implementation NCPathEditLockedPanel
+@synthesize mockState;
+
+- (MainWindowFilePanelState *)state
+{
+    return reinterpret_cast<MainWindowFilePanelState *>(self.mockState);
+}
+@end
+
+TEST_CASE(PREFIX "an unavailable path on a locked tab keeps its editor and draft")
+{
+    RaceTestDirectoryAccessProvider access;
+    const auto host = std::make_shared<RaceTestVFSHost>();
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        NCPathEditLockedPanel *const original = [[NCPathEditLockedPanel alloc] initWithDirectoryAccessProvider:access];
+        REQUIRE(LoadInitialSyncDirectory(original, host, "/remote/original").has_value());
+        original.locationLocked = true;
+        NCPathBarTestPanelControllerStub *const tab = [[NCPathBarTestPanelControllerStub alloc] init];
+        NCPathEditTabStateStub *const state = [[NCPathEditTabStateStub alloc] init];
+        state.activePanelController = original;
+        state.replacement = reinterpret_cast<PanelController *>(tab);
+        original.mockState = state;
+        tab.owningState = state;
+
+        NCPanelPathBarController *const editor = [[NCPanelPathBarController alloc] init];
+        NCPanelPathBarView *const bar = static_cast<NCPanelPathBarView *>(editor.view);
+        editor.directoryContextProvider = [] {
+            return std::optional{PanelPathContext{
+                .verbose_full_path = "/remote/original/",
+                .directory_path = "/remote/original/",
+                .posix_path = "/remote/original",
+            }};
+        };
+        editor.pathEditContextProvider = [] {
+            return std::optional{PathBarEditContext{.home = "/", .cwd = "/remote/original", .is_native_fs = false}};
+        };
+        editor.navigateFromPathEditCallback = [original](const std::string &_path, PathBarNavigationCompletion _done) {
+            return StartPathBarDirectoryChange(original, _path, std::move(_done));
+        };
+        [editor setDisplayPath:@"/remote/original"];
+        [editor beginPathEditing];
+        REQUIRE(editor.pathEditingActive);
+        bar.editView.textField.stringValue = @"/remote/missing";
+        const auto commit = [&] {
+            [bar.editView control:bar.editView.textField
+                           textView:[[NSTextView alloc] init]
+                doCommandBySelector:@selector(insertNewline:)];
+        };
+        commit();
+        REQUIRE(tab.lastRequest);
+        CHECK(state.activePanelController == original);
+        CHECK(state.activatedTabs == 0);
+        tab.lastRequest->LoadingResultCallback(std::unexpected(nc::Error{nc::Error::POSIX, ENOENT}));
+        CHECK(state.closedTabs == 1);
+        CHECK(editor.pathEditingActive);
+        CHECK([bar.editView.textField.stringValue isEqualToString:@"/remote/missing"]);
+        CHECK([bar.editView.lastErrorMessage containsString:@"/remote/missing"]);
+
+        bar.editView.textField.stringValue = @"/remote/available";
+        commit();
+        REQUIRE(tab.lastRequest->RequestedDirectory == "/remote/available");
+        tab.lastRequest->LoadingResultCallback({});
+        CHECK_FALSE(editor.pathEditingActive);
+        CHECK(state.activatedTabs == 1);
+        CHECK(state.activePanelController == state.replacement);
+        CHECK(original.currentDirectoryPath == "/remote/original/");
+    }
+}
+
+TEST_CASE(PREFIX "an archive password prompt checks cancellation on the main queue")
+{
+    const auto checked = std::make_shared<std::atomic<bool>>(false);
+    const auto completed = std::make_shared<std::atomic<bool>>(false);
+    const auto prompt_accepted = std::make_shared<std::atomic<bool>>(true);
+    dispatch_to_background([checked, completed, prompt_accepted] {
+        std::string password;
+        prompt_accepted->store(RunAskForPasswordModalWindow("cancelled archive", password, [checked] {
+            checked->store(nc::dispatch_is_main_queue());
+            return true;
+        }));
+        completed->store(true);
+    });
+    REQUIRE(WaitForMainQueueCondition([&] { return completed->load(); }));
+    CHECK(checked->load());
+    CHECK_FALSE(prompt_accepted->load());
+}
+
+TEST_CASE(PREFIX "keeps a locked tab in place if navigation cannot open a new tab")
+{
+    const bool loaded = GENERATE(true, false);
+    RaceTestDirectoryAccessProvider access;
+    const auto host = std::make_shared<RaceTestVFSHost>();
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        if( loaded )
+            REQUIRE(LoadInitialSyncDirectory(panel, host, "/remote/original").has_value());
+        const auto initial_path = panel.currentDirectoryPath;
+        const auto epoch = panel.navigationEpoch;
+        panel.locationLocked = true;
+        CHECK([panel panelForUserListingReplacement] == nil);
+        nc::panel::actions::GoToApplicationsFolder{}.Perform(panel, nil);
+        nc::panel::actions::GoToUtilitiesFolder{}.Perform(panel, nil);
+
+        const auto request = std::make_shared<DirectoryChangeRequest>();
+        request->RequestedDirectory = "/remote/other";
+        request->VFS = host;
+        request->InitiatedByUser = true;
+        request->PerformAsynchronous = false;
+        int callback_count = 0;
+        request->LoadingResultCallback = [&](const std::expected<void, nc::Error> &_result) {
+            ++callback_count;
+            CHECK(_result == std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+        };
+        CHECK([panel GoToDirWithContext:request] == std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED}));
+        CHECK(callback_count == 1);
+        CHECK(panel.navigationEpoch == epoch);
+        CHECK(panel.currentDirectoryPath == initial_path);
+    }
+    DrainMainQueueForTest();
+}
+
+TEST_CASE(PREFIX "a background load can use the main queue after its tab releases the panel")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto gate = std::make_shared<SyncGate>();
+    auto ran_on_main = std::make_shared<std::atomic<bool>>(false);
+    @autoreleasepool {
+        PanelController *panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        __weak PanelController *const weak_panel = panel;
+        [panel commitCancelableLoadingTask:[gate, ran_on_main](const std::function<bool()> &) {
+            gate->MarkEntered();
+            if( gate->WaitUntilReleased() )
+                dispatch_sync(dispatch_get_main_queue(), [ran_on_main] { ran_on_main->store(true); });
+        }];
+        REQUIRE(gate->WaitUntilEntered());
+        panel = nil;
+        CHECK(weak_panel != nil);
+        gate->Release();
+        REQUIRE(WaitForMainQueueCondition([&] { return weak_panel == nil; }));
+        CHECK(ran_on_main->load());
+    }
+}
+
+@interface NCDirectoryFocusTestPanel : PanelController
+@property(nonatomic) bool fulfilledFocusRequest;
+@end
+
+@implementation NCDirectoryFocusTestPanel
+@synthesize fulfilledFocusRequest;
+
+- (bool)checkAgainstRequestedFocusing
+{
+    const bool fulfilled = [super checkAgainstRequestedFocusing];
+    if( fulfilled )
+        self.fulfilledFocusRequest = true;
+    return fulfilled;
+}
+@end
+
+TEST_CASE(PREFIX "Refresh retries an unavailable saved locked folder in its tab")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto record = std::make_shared<CompletionRecord>();
+    std::atomic<bool> available = false;
+    const PersistentLocation saved{.hosts = {}, .path = "/remote/locked"};
+    @autoreleasepool {
+        PanelController *const panel = [[PanelController alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            DrainMainQueueForTest();
+        });
+        const std::weak_ptr<RaceTestVFSHost> weak_host = host;
+        host->on_fetch = [&available, weak_host](std::string_view _path,
+                                                 unsigned long,
+                                                 const VFSCancelChecker &) -> std::expected<VFSListingPtr, nc::Error> {
+            if( !available.load() )
+                return std::unexpected(nc::Error{nc::Error::POSIX, ENOENT});
+            return BuildTestListing(weak_host.lock(), _path);
+        };
+        __weak PanelController *const weak_panel = panel;
+        const auto load = [weak_panel, host, saved, record] {
+            const auto request = std::make_shared<DirectoryChangeRequest>();
+            request->VFS = host;
+            request->RequestedDirectory = saved.path;
+            request->LoadingResultCallback = CompletionRecord::MakeCallback(record);
+            [weak_panel GoToDirWithContext:request];
+        };
+        panel.locationLocked = true;
+        [panel setDeferredInitialLoad:load location:saved];
+        [panel setInitialLocationRetry:load];
+        [panel triggerDeferredInitialLoadIfNeeded];
+        REQUIRE(WaitForMainQueueCondition([&] { return record->called.load() && !panel.isLoadingListing; }));
+        CHECK(record->error_code.load() == ENOENT);
+        REQUIRE(panel.locationLocked);
+        REQUIRE_FALSE(panel.data.IsLoaded());
+        REQUIRE(panel.pendingInitialLocation);
+        CHECK(panel.pendingInitialLocation->path == saved.path);
+
+        available.store(true);
+        [panel forceRefreshPanel];
+        REQUIRE(WaitForMainQueueCondition([&] { return panel.data.IsLoaded(); }));
+        CHECK(panel.currentDirectoryPath == saved.path + "/");
+        CHECK(panel.locationLocked);
+        CHECK_FALSE(panel.pendingInitialLocation);
+    }
+}
+
+TEST_CASE(PREFIX "Directory navigation focuses a requested file in a later listing chunk")
+{
+    RaceTestDirectoryAccessProvider access;
+    auto host = std::make_shared<RaceTestVFSHost>();
+    auto gate = std::make_shared<SyncGate>();
+    @autoreleasepool {
+        NCDirectoryFocusTestPanel *const panel =
+            [[NCDirectoryFocusTestPanel alloc] initWithDirectoryAccessProvider:access];
+        const auto cleanup = at_scope_end([&] {
+            gate->Release();
+            [panel CancelBackgroundOperations];
+            [panel waitForBackgroundLoading];
+            DrainMainQueueForTest();
+        });
+        const std::weak_ptr<RaceTestVFSHost> weak_host = host;
+        host->on_incremental =
+            [gate,
+             weak_host](std::string_view _path,
+                        unsigned long,
+                        const VFSCancelChecker &,
+                        const VFSHost::DirectoryListingChunkHandler &_on_chunk) -> std::expected<void, nc::Error> {
+            const auto vfs = weak_host.lock();
+            if( !_on_chunk(BuildTestListing(vfs, _path)) )
+                return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
+            gate->MarkEntered();
+            if( gate->WaitUntilReleased() && _on_chunk(BuildTestListing(vfs, _path, "reveal.txt")) )
+                return {};
+            return std::unexpected(nc::Error{nc::Error::POSIX, ECANCELED});
+        };
+        auto request = std::make_shared<DirectoryChangeRequest>();
+        request->VFS = host;
+        request->RequestedDirectory = "/remote/chunked";
+        request->RequestFocusedEntry = "reveal.txt";
+        request->InitiatedByUser = true;
+        REQUIRE([panel GoToDirWithContext:request]);
+        REQUIRE(gate->WaitUntilEntered());
+        REQUIRE(WaitForMainQueueCondition([&] { return panel.data.IsLoaded(); }));
+        CHECK(panel.data.RawIndexForName("reveal.txt") < 0);
+        gate->Release();
+        REQUIRE(WaitForMainQueueCondition([&] { return !panel.isLoadingListing; }));
+        REQUIRE(panel.data.SortedIndexForName("reveal.txt") >= 0);
+        CHECK(panel.fulfilledFocusRequest);
+    }
 }
 
 TEST_CASE(PREFIX "PanelController cancel prevents late install after blocking fetch ignoring canceller")

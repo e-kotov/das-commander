@@ -6,18 +6,24 @@
 #include <VFS/Native.h>
 #include <VFS/XAttr.h>
 #include <VFS/NetFTP.h>
+#include <VFS/NetS3.h>
 #include <VFS/NetSFTP.h>
 #include <VFS/ArcLA.h>
 #include "../../VFS/source/Native/File.h"
+#include "../../VFS/source/NetS3/CurlHttpClient.h"
+#include "../source/BatchRenaming/BatchRenamingJob.h"
 #include <Base/algo.h>
 #include <Base/WriteAtomically.h>
+#include <Base/UUID.h>
 #include <cstddef>
+#include <cstdlib>
 #include <set>
 #include <span>
 #include <fstream>
 #include <compare>
 #include <thread>
 #include <condition_variable>
+#include <future>
 
 namespace CopyingTests {
 
@@ -138,6 +144,555 @@ TEST_CASE(PREFIX "Verifies a copied file with SHA-256")
 
     struct stat copied_stat;
     REQUIRE(stat((destination_dir.directory / filename).c_str(), &copied_stat) == 0);
+}
+
+struct S3CopyTest {
+    using RequestFault = std::function<bool(const s3::HttpRequest &)>;
+    using ResponseFault = std::function<void(const s3::HttpRequest &, s3::HttpResponse &)>;
+
+    S3CopyTest()
+    {
+        const char *const endpoint = std::getenv("NC_S3_IT_ENDPOINT");
+        const char *const access_key = std::getenv("NC_S3_IT_ACCESS_KEY");
+        const char *const secret_key = std::getenv("NC_S3_IT_SECRET_KEY");
+        if( !endpoint || !access_key || !secret_key )
+            SKIP("S3 integration requires a disposable service.");
+
+        config.endpoint = endpoint;
+        config.access_key = access_key;
+        config.secret_key = secret_key;
+        config.path_style = true;
+        const auto pool = std::make_shared<s3::HttpClientPool>([fault = fault, response_fault = response_fault] {
+            return std::make_unique<FaultingTransport>(fault, response_fault);
+        });
+        host = std::make_shared<S3Host>(config, pool);
+        other_client = std::make_shared<S3Host>(config);
+        REQUIRE(host->CreateDirectory(bucket, 0755));
+        opts.docopy = false;
+        opts.exist_behavior = CopyingOptions::ExistBehavior::OverwriteAll;
+    }
+
+    static void write(VFSHost &_host, const std::string &_path, std::string_view _bytes)
+    {
+        const auto file = _host.CreateFile(_path);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create));
+        REQUIRE((*file)->SetUploadSize(_bytes.size()));
+        REQUIRE((*file)->Write(_bytes.data(), _bytes.size()) == _bytes.size());
+        REQUIRE((*file)->Close());
+    }
+
+    s3::HostConfiguration config;
+    std::shared_ptr<RequestFault> fault = std::make_shared<RequestFault>();
+    std::shared_ptr<ResponseFault> response_fault = std::make_shared<ResponseFault>();
+    VFSHostPtr host;
+    std::shared_ptr<S3Host> other_client;
+    const std::string bucket = "/das-copy-it-" + nc::base::UUID::Generate().ToString();
+    const std::string src = bucket + "/source";
+    const std::string dst = bucket + "/destination";
+    CopyingOptions opts;
+
+private:
+    struct FaultingTransport final : s3::HttpClient {
+        FaultingTransport(std::shared_ptr<RequestFault> _fault, std::shared_ptr<ResponseFault> _response_fault)
+            : fault(std::move(_fault)), response_fault(std::move(_response_fault))
+        {
+        }
+        std::expected<s3::HttpResponse, Error> Perform(const s3::HttpRequest &_request) override
+        {
+            if( *fault && (*fault)(_request) )
+                return std::unexpected(Error{Error::POSIX, EIO});
+            auto response = curl.Perform(_request);
+            if( response && *response_fault )
+                (*response_fault)(_request, *response);
+            return response;
+        }
+        std::shared_ptr<RequestFault> fault;
+        std::shared_ptr<ResponseFault> response_fault;
+        s3::CurlHttpClient curl;
+    };
+};
+
+TEST_CASE_METHOD(S3CopyTest, PREFIX "S3 transfers use fresh source metadata and replace approved destinations")
+{
+    SECTION("a cached listing does not truncate an S3 transfer")
+    {
+        opts.docopy = GENERATE(true, false);
+        const bool local_destination = GENERATE(true, false);
+        CAPTURE(opts.docopy, local_destination);
+        const TempTestDir local;
+        write(*host, src, "old");
+        REQUIRE(host->FetchDirectoryListing(bucket + "/", 0));
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+        const std::string latest = "newly uploaded payload with more bytes";
+        write(*other_client, src, latest);
+
+        const VFSHostPtr destination_host = local_destination ? VFSHostPtr{TestEnv().vfs_native} : other_client;
+        const auto destination_path = local_destination ? (local.directory / "source").native() : dst;
+        Copying op(items, destination_path, destination_host, opts);
+        RunOperationAndCheckSuccess(op);
+        const auto file = destination_host->CreateFile(destination_path);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto copied = (*file)->ReadFile();
+        REQUIRE(copied);
+        CHECK(std::string(copied->begin(), copied->end()) == latest);
+        if( opts.docopy )
+            REQUIRE(host->Unlink(src));
+        else
+            CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        if( !local_destination )
+            REQUIRE(destination_host->Unlink(dst));
+    }
+    SECTION("an approved S3-to-S3 overwrite replaces the destination")
+    {
+        const bool same_host = GENERATE(true, false);
+        const VFSHostPtr destination_host = same_host ? host : other_client;
+        CAPTURE(same_host);
+        write(*host, src, "new contents");
+        write(*host, dst, "old contents");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+
+        Copying op(items, dst, destination_host, opts);
+        RunOperationAndCheckSuccess(op);
+        const auto file = destination_host->CreateFile(dst);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto data = (*file)->ReadFile();
+        REQUIRE(data);
+        CHECK(std::string(data->begin(), data->end()) == "new contents");
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        REQUIRE(host->Unlink(dst));
+    }
+    SECTION("a move to the same S3 key through another connection leaves the object in place")
+    {
+        config.bucket = bucket.substr(1);
+        config.connection_id = "other-connection";
+        config.endpoint += '/';
+        const auto bucket_client = std::make_shared<S3Host>(config);
+        write(*host, src, "keep the original");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+
+        Copying op(items, "/source", bucket_client, opts);
+        RunOperationAndCheckSuccess(op);
+        CHECK_FALSE(op.FirstWrittenDestinationPath());
+        CHECK(op.CompletedEntries().empty());
+        const auto file = bucket_client->CreateFile("/source", {});
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto data = (*file)->ReadFile();
+        REQUIRE(data);
+        CHECK(std::string(data->begin(), data->end()) == "keep the original");
+        REQUIRE(host->Unlink(src));
+    }
+    SECTION("Retry recaptures destination metadata before asking for overwrite approval")
+    {
+        opts.docopy = GENERATE(true, false);
+        write(*host, src, "incoming");
+        write(*host, dst, "old");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+
+        bool destination_stat_pending = false;
+        bool version_read_failed = false;
+        bool wrote_before_retry = false;
+        bool retry_requested = false;
+        int approvals = 0;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( _request.method == "PUT" && !retry_requested )
+                wrote_before_retry = true;
+            if( _request.method == "GET" && _request.url.contains("prefix=destination%2F") )
+                destination_stat_pending = true;
+            if( _request.method != "HEAD" || !_request.url.ends_with(dst) )
+                return false;
+            if( std::exchange(destination_stat_pending, false) )
+                return false; // Stat's HEAD follows its prefix check. Fail the extra version read.
+            return !std::exchange(version_read_failed, true);
+        };
+        const std::string_view changed_destination = "new version to approve";
+        std::vector<Error> errors;
+        bool replacement_written = false;
+        int approvals_at_failure = -1;
+        int64_t approved_size = -1;
+        const auto approve = [&](const struct stat &_destination) {
+            ++approvals;
+            approved_size = _destination.st_size;
+        };
+        CopyingJobCallbacks hooks;
+        hooks.m_OnCopyDestinationAlreadyExists =
+            [&](const struct stat &, const struct stat &_destination, const std::string &) {
+                approve(_destination);
+                return CopyingJobCallbacks::CopyDestExistsResolution::Overwrite;
+            };
+        hooks.m_OnRenameDestinationAlreadyExists =
+            [&](const struct stat &, const struct stat &_destination, const std::string &) {
+                approve(_destination);
+                return CopyingJobCallbacks::RenameDestExistsResolution::Overwrite;
+            };
+        hooks.m_OnDestinationFileWriteError = [&](Error _error, const std::string &, VFSHost &) {
+            errors.push_back(_error);
+            if( errors.size() != 1 )
+                return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+
+            retry_requested = true;
+            approvals_at_failure = approvals;
+            const auto file = other_client->CreateFile(dst, {});
+            replacement_written =
+                file && (*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create) &&
+                (*file)->SetUploadSize(changed_destination.size()) &&
+                (*file)->Write(changed_destination.data(), changed_destination.size()) == changed_destination.size() &&
+                (*file)->Close();
+            return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry;
+        };
+        Copying op(items, dst, host, opts);
+        op.SetCallbackHooks(&hooks);
+        op.Start();
+        op.Wait();
+        CHECK(op.State() == OperationState::Completed);
+        CHECK(version_read_failed);
+        CHECK(replacement_written);
+        CHECK(errors == std::vector{Error{Error::POSIX, EIO}});
+        CHECK(approvals_at_failure == 0);
+        CHECK_FALSE(wrote_before_retry);
+        CHECK(approvals == 1);
+        CHECK(approved_size == std::ssize(changed_destination));
+        CHECK(static_cast<bool>(host->Stat(src, VFSFlags::F_ForceRefresh)) == opts.docopy);
+        const auto file = host->CreateFile(dst);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto bytes = (*file)->ReadFile();
+        REQUIRE(bytes);
+        CHECK(std::string(bytes->begin(), bytes->end()) == "incoming");
+        if( opts.docopy )
+            REQUIRE(host->Unlink(src));
+        REQUIRE(host->Unlink(dst));
+    }
+    SECTION("Retry cannot replace an updated destination after an uncommitted backup")
+    {
+        write(*host, src, "incoming");
+        write(*host, dst, "old");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+        bool backup_failed = false;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( backup_failed || _request.method != "PUT" )
+                return false;
+            backup_failed = std::ranges::any_of(_request.headers, [&](const auto &_field) {
+                return _field.first == "x-amz-copy-source" && _field.second == dst;
+            });
+            return backup_failed;
+        };
+        bool replacement_written = false;
+        std::vector<Error> errors;
+        CopyingJobCallbacks hooks;
+        hooks.m_OnRenameDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+            return CopyingJobCallbacks::RenameDestExistsResolution::Overwrite;
+        };
+        hooks.m_OnDestinationFileWriteError = [&](Error _error, const std::string &, VFSHost &) {
+            errors.push_back(_error);
+            if( errors.size() == 1 ) {
+                const auto file = other_client->CreateFile(dst, {});
+                replacement_written = file && (*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create) &&
+                                      (*file)->SetUploadSize(3) && (*file)->Write("new", 3) == 3 && (*file)->Close();
+                return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry;
+            }
+            return CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+        };
+        Copying op(items, dst, host, opts);
+        op.SetCallbackHooks(&hooks);
+        op.Start();
+        op.Wait();
+        CHECK(op.State() == OperationState::Stopped);
+        CHECK(backup_failed);
+        CHECK(replacement_written);
+        REQUIRE(errors == std::vector<Error>{Error{Error::POSIX, EIO}, Error{Error::POSIX, EBUSY}});
+        const auto file = host->CreateFile(dst);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto bytes = (*file)->ReadFile();
+        REQUIRE(bytes);
+        CHECK(std::string(bytes->begin(), bytes->end()) == "new");
+        REQUIRE(host->Unlink(src));
+        REQUIRE(host->Unlink(dst));
+    }
+    SECTION("a directory move resumes after a later deletion fails")
+    {
+        REQUIRE(host->CreateDirectory(src, 0755));
+        write(*host, src + "/first", "first");
+        write(*host, src + "/last", "last");
+        const auto items = FetchItems(bucket + "/", {"source"}, *host);
+        REQUIRE(items.size() == 1);
+        bool deletion_failed = false;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( _request.method != "DELETE" || !_request.url.ends_with(src + "/last") )
+                return false;
+            return !std::exchange(deletion_failed, true);
+        };
+        int retries = 0;
+        CopyingJobCallbacks hooks;
+        hooks.m_OnDestinationFileWriteError = [&](Error, const std::string &, VFSHost &) {
+            return ++retries == 1 ? CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry
+                                  : CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+        };
+        Copying op(items, dst, host, opts);
+        op.SetCallbackHooks(&hooks);
+        RunOperationAndCheckSuccess(op);
+        CHECK(deletion_failed);
+        CHECK(retries == 1);
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        REQUIRE(host->Unlink(dst + "/first"));
+        REQUIRE(host->Unlink(dst + "/last"));
+        REQUIRE(host->RemoveDirectory(dst));
+    }
+    SECTION("batch rename Retry completes a file installed before a failed delete")
+    {
+        write(*host, src, "contents");
+        bool deletion_failed = false;
+        *fault = [&](const s3::HttpRequest &_request) {
+            if( _request.method != "DELETE" || !_request.url.ends_with(src) )
+                return false;
+            return !std::exchange(deletion_failed, true);
+        };
+        int retries = 0;
+        nc::ops::BatchRenamingJob job({src}, {dst}, host);
+        job.m_OnRenameError = [&](Error, const std::string &, VFSHost &) {
+            using Response = nc::ops::BatchRenamingJobCallbacks::RenameErrorResolution;
+            return ++retries == 1 ? Response::Retry : Response::Stop;
+        };
+        std::promise<void> finished;
+        const auto done = finished.get_future();
+        job.SetAfterExecuteCallback([&] { finished.set_value(); });
+        job.Run();
+        done.wait();
+        CHECK(deletion_failed);
+        CHECK(retries == 1);
+        CHECK_FALSE(job.IsStopped());
+        CHECK(job.CompletedRenames().size() == 1);
+        CHECK_FALSE(host->Stat(src, VFSFlags::F_ForceRefresh));
+        REQUIRE(host->Unlink(dst));
+    }
+    SECTION("retry and skip preserve a changed source during move cleanup")
+    {
+        const bool retry = GENERATE(true, false);
+        const TempTestDir local;
+        const std::string other_src = bucket + "/unmodified";
+        write(*host, src, "old");
+        write(*host, other_src, "also moving");
+        const auto items = FetchItems(bucket + "/", {"source", "unmodified"}, *host);
+        REQUIRE(items.size() == 2);
+
+        bool replaced = false;
+        std::vector<std::pair<Error, std::string>> deletion_errors;
+        nc::ops::CopyingJobCallbacks hooks;
+        hooks.m_OnCantDeleteSourceItem = [&](Error _error, const std::string &_path, VFSHost &) {
+            deletion_errors.emplace_back(_error, _path);
+            return retry && deletion_errors.size() == 1
+                       ? nc::ops::CopyingJobCallbacks::CantDeleteSourceFileResolution::Retry
+                       : nc::ops::CopyingJobCallbacks::CantDeleteSourceFileResolution::Skip;
+        };
+        Copying op(items, local.directory.native() + "/", TestEnv().vfs_native, opts);
+        op.SetCallbackHooks(&hooks);
+        op.SetItemStatusCallback([&](nc::ops::ItemStateReport _report) {
+            if( _report.status != nc::ops::ItemStatus::Processed || _report.path != src )
+                return;
+            const auto file = other_client->CreateFile(src, {});
+            replaced = file && (*file)->Open(VFSFlags::OF_Write | VFSFlags::OF_Create) && (*file)->SetUploadSize(3) &&
+                       (*file)->Write("new", 3) == 3 && (*file)->Close();
+        });
+        RunOperationAndCheckSuccess(op);
+        REQUIRE(replaced);
+        REQUIRE(deletion_errors.size() == (retry ? 2 : 1));
+        for( const auto &[error, path] : deletion_errors ) {
+            CHECK(error == Error{Error::POSIX, EBUSY});
+            CHECK(path == src);
+        }
+        const auto file = host->CreateFile(src);
+        REQUIRE(file);
+        REQUIRE((*file)->Open(VFSFlags::OF_Read));
+        const auto data = (*file)->ReadFile();
+        REQUIRE(data);
+        CHECK(std::string(data->begin(), data->end()) == "new");
+        CHECK_FALSE(host->Stat(other_src, VFSFlags::F_ForceRefresh));
+        CHECK(std::filesystem::exists(local.directory / "unmodified"));
+        CHECK(op.CompletedEntries().size() == 1);
+        REQUIRE(host->Unlink(src));
+    }
+    REQUIRE(host->RemoveDirectory(bucket));
+}
+
+TEST_CASE_METHOD(S3CopyTest, PREFIX "Retry after backup cleanup failure only removes the preserved backup")
+{
+    opts.docopy = GENERATE(true, false);
+    const std::string_view failing_method = GENERATE("HEAD", "DELETE");
+    write(*host, src, "incoming");
+    write(*host, dst, "prior destination");
+    const auto items = FetchItems(bucket + "/", {"source"}, *host);
+    REQUIRE(items.size() == 1);
+
+    std::string backup;
+    int installation_requests = 0;
+    int installed_destination_rechecks = 0;
+    bool cleanup_failed = false;
+    *fault = [&](const s3::HttpRequest &_request) {
+        if( _request.method == "PUT" ) {
+            if( std::ranges::any_of(_request.headers, [&](const auto &_field) {
+                    return _field.first == "x-amz-copy-source" && _field.second == dst;
+                }) )
+                backup = _request.url.substr(_request.url.find(bucket));
+            if( _request.url.ends_with(dst) )
+                ++installation_requests;
+        }
+        if( cleanup_failed && _request.method == "HEAD" && _request.url.ends_with(dst) )
+            ++installed_destination_rechecks;
+        return installation_requests != 0 && !backup.empty() && _request.url.ends_with(backup) &&
+               _request.method == failing_method && !std::exchange(cleanup_failed, true);
+    };
+    std::vector<Error> errors;
+    CopyingJobCallbacks hooks;
+    hooks.m_OnCopyDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+        return CopyingJobCallbacks::CopyDestExistsResolution::Overwrite;
+    };
+    hooks.m_OnRenameDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+        return CopyingJobCallbacks::RenameDestExistsResolution::Overwrite;
+    };
+    hooks.m_OnDestinationFileWriteError = [&](Error _error, const std::string &, VFSHost &) {
+        errors.push_back(_error);
+        return errors.size() == 1 ? CopyingJobCallbacks::DestinationFileWriteErrorResolution::Retry
+                                  : CopyingJobCallbacks::DestinationFileWriteErrorResolution::Stop;
+    };
+    Copying op(items, dst, host, opts);
+    op.SetCallbackHooks(&hooks);
+    op.Start();
+    op.Wait();
+    CAPTURE(opts.docopy, failing_method, installation_requests, backup, errors);
+    for( const auto &error : errors )
+        UNSCOPED_INFO(error.LocalizedFailureReason());
+    REQUIRE(op.State() == OperationState::Completed);
+    CHECK(cleanup_failed);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors.front() == Error{Error::POSIX, EIO});
+    CHECK(errors.front().LocalizedFailureReason().find(backup) != std::string::npos);
+    CHECK(installation_requests == 1);
+    CHECK(installed_destination_rechecks == 0);
+    const auto backup_stat = host->Stat(backup, VFSFlags::F_ForceRefresh);
+    REQUIRE_FALSE(backup_stat);
+    CHECK(backup_stat.error() == Error{Error::POSIX, ENOENT});
+    const auto file = host->CreateFile(dst);
+    REQUIRE(file);
+    REQUIRE((*file)->Open(VFSFlags::OF_Read));
+    const auto bytes = (*file)->ReadFile();
+    REQUIRE(bytes);
+    CHECK(std::string(bytes->begin(), bytes->end()) == "incoming");
+    if( opts.docopy )
+        REQUIRE(host->Unlink(src));
+    REQUIRE(host->Unlink(dst));
+    REQUIRE(host->RemoveDirectory(bucket));
+}
+
+TEST_CASE_METHOD(S3CopyTest,
+                 PREFIX "An S3 move rejects a range from another version even when the source HEAD is unchanged")
+{
+    const bool local_destination = GENERATE(true, false);
+    const TempTestDir local;
+    const std::string payload(size_t{9} * 1024 * 1024, 'A'); // One 8 MiB read-ahead window and a later range.
+    write(*host, src, payload);
+    const auto items = FetchItems(bucket + "/", {"source"}, *host);
+    REQUIRE(items.size() == 1);
+    const auto version = std::static_pointer_cast<S3Host>(host)->ReadFileVersion(src);
+    REQUIRE(version);
+
+    int ranges = 0;
+    bool every_range_is_conditional = true;
+    *response_fault = [&](const s3::HttpRequest &_request, s3::HttpResponse &_response) {
+        if( _request.method != "GET" || !_request.url.ends_with(src) || _response.status != 206 )
+            return;
+        every_range_is_conditional &= std::ranges::any_of(_request.headers, [&](const auto &_field) {
+            return _field.first == "If-Match" && _field.second == ('"' + version->etag + '"');
+        });
+        if( ++ranges != 2 )
+            return;
+        // Model a server that ignored If-Match during a temporary replacement. HEAD still sees the original.
+        std::ranges::fill(_response.body, 'B');
+        std::erase_if(_response.headers, [](const auto &_field) { return _field.first == "etag"; });
+        _response.headers.emplace_back("etag", R"("another-version")");
+    };
+
+    std::vector<Error> errors;
+    CopyingJobCallbacks hooks;
+    hooks.m_OnSourceFileReadError = [&](Error _error, const std::string &, VFSHost &) {
+        errors.push_back(_error);
+        return CopyingJobCallbacks::SourceFileReadErrorResolution::Stop;
+    };
+    const VFSHostPtr destination_host = local_destination ? VFSHostPtr{TestEnv().vfs_native} : other_client;
+    const auto destination_path = local_destination ? (local.directory / "destination").native() : dst;
+    Copying op(items, destination_path, destination_host, opts);
+    op.SetCallbackHooks(&hooks);
+    op.Start();
+    op.Wait();
+    CHECK(ranges == 2);
+    CHECK(every_range_is_conditional);
+    CHECK(errors == std::vector{Error{Error::POSIX, EBUSY}});
+    CHECK(op.State() == OperationState::Stopped);
+    CHECK_FALSE(destination_host->Stat(destination_path, VFSFlags::F_ForceRefresh));
+    CHECK(std::static_pointer_cast<S3Host>(host)->ReadFileVersion(src) == version);
+    REQUIRE(other_client->Unlink(src, {}));
+    REQUIRE(host->RemoveDirectory(bucket));
+}
+
+TEST_CASE_METHOD(S3CopyTest, PREFIX "Failed S3 source validation does not publish an empty staging object")
+{
+    opts.docopy = true;
+    write(*host, src, "");
+    write(*host, dst, "prior destination");
+    const auto items = FetchItems(bucket + "/", {"source"}, *host);
+    REQUIRE(items.size() == 1);
+
+    const auto stage_prefix = bucket + "/.nc.tmp.";
+    bool opened_stage = false;
+    bool validation_failed = false;
+    bool wrote_stage = false;
+    *fault = [&](const s3::HttpRequest &_request) {
+        if( _request.url.contains(stage_prefix) ) {
+            opened_stage |= _request.method == "HEAD";
+            wrote_stage |= _request.method == "PUT";
+        }
+        return opened_stage && _request.method == "HEAD" && _request.url.ends_with(src) &&
+               !std::exchange(validation_failed, true);
+    };
+    std::vector<Error> errors;
+    CopyingJobCallbacks hooks;
+    hooks.m_OnCopyDestinationAlreadyExists = [](const struct stat &, const struct stat &, const std::string &) {
+        return CopyingJobCallbacks::CopyDestExistsResolution::Overwrite;
+    };
+    hooks.m_OnSourceFileReadError = [&](Error _error, const std::string &, VFSHost &) {
+        errors.push_back(_error);
+        return CopyingJobCallbacks::SourceFileReadErrorResolution::Stop;
+    };
+
+    Copying copy(items, dst, host, opts);
+    copy.SetCallbackHooks(&hooks);
+    copy.Start();
+    copy.Wait();
+    CHECK(opened_stage);
+    CHECK(validation_failed);
+    CHECK(errors == std::vector{Error{Error::POSIX, EBUSY}});
+    CHECK(copy.State() == OperationState::Stopped);
+    CHECK_FALSE(wrote_stage);
+    const auto source_stat = other_client->Stat(src, VFSFlags::F_ForceRefresh, {});
+    REQUIRE(source_stat);
+    CHECK(source_stat->size == 0);
+    const auto file = other_client->CreateFile(dst, {});
+    REQUIRE(file);
+    REQUIRE((*file)->Open(VFSFlags::OF_Read));
+    const auto bytes = (*file)->ReadFile();
+    REQUIRE(bytes);
+    CHECK(std::string(bytes->begin(), bytes->end()) == "prior destination");
+    REQUIRE(host->Unlink(src));
+    REQUIRE(host->Unlink(dst));
+    REQUIRE(host->RemoveDirectory(bucket));
 }
 
 TEST_CASE(PREFIX "Skipping an existing destination for an empty file does not fail SHA-256 verification")

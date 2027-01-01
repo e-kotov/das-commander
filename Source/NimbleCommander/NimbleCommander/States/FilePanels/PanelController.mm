@@ -477,6 +477,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
     std::atomic<unsigned> m_PendingStreamingInstalls;
 
     // Invalidates a listing restore that finishes after the user has already navigated elsewhere.
+    bool m_LocationLocked;
     std::atomic<uint64_t> m_NavigationEpoch;
     // Bumped on the main thread only by operations that cancel a directory load
     // (GoToDirWithContext, CancelBackgroundOperations, cancelDirectoryChangeWithEpoch,
@@ -528,6 +529,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
         std::function<void()> done;
 
         std::string directory; // Das Commander: see DelayedFocusing::directory
+        bool activate_panel;
     } m_DelayedSelection;
 
     __weak MainWindowFilePanelState *m_FilePanelState;
@@ -545,6 +547,7 @@ VFSListingPtr ProducePatchedListingGeneric(const VFSListing &_base,
 
     unsigned long m_DataGeneration;
     std::function<void()> m_DeferredInitialLoad;
+    std::function<void()> m_InitialLocationRetry;
     std::optional<PersistentLocation> m_DeferredLocation;
     std::optional<PersistentLocation> m_PendingInitialLocation;
 }
@@ -1215,10 +1218,16 @@ namespace {
 {
     Log::Debug("refreshPanelDiscardingCaches:{} was called", _force);
 
+    if( &m_Data.Listing() == VFSListing::EmptyListing().get() ) {
+        if( _force && m_LocationLocked && m_PendingInitialLocation && m_InitialLocationRetry &&
+            !self.isLoadingListing ) {
+            auto retry = m_InitialLocationRetry;
+            retry();
+        }
+        return;
+    }
     if( m_View == nil )
-        return; // guard agains calls from init process
-    if( &m_Data.Listing() == VFSListing::EmptyListing().get() )
-        return; // guard agains calls from init process
+        return; // guard against calls from init process
 
     if( !m_DirectoryLoadingQ.Empty() || m_PendingStreamingInstalls.load(std::memory_order_acquire) != 0 ||
         m_DirectoryReLoadingQ.Length() >= 2 ) {
@@ -1497,8 +1506,7 @@ namespace {
     if( m_PendingLoadingTask ) {
         std::function<void(const std::function<bool()> &)> task = std::move(m_PendingLoadingTask);
         m_PendingLoadingTask = nullptr;
-        m_DirectoryLoadingQ.Run(
-            [task = std::move(task), sq = &m_DirectoryLoadingQ] { task([sq] { return sq->IsStopped(); }); });
+        [self runLoadingTask:std::move(task)];
     }
 }
 
@@ -1610,8 +1618,10 @@ namespace {
             self.vfs->ObserveDirectoryChangesWithPaths(current_directory_path, std::move(dir_change_callback));
     }
 
-    if( m_Data.IsLoaded() )
+    if( m_Data.IsLoaded() ) {
         m_PendingInitialLocation.reset();
+        m_InitialLocationRetry = nullptr;
+    }
     [self clearFocusingRequest];
     [m_QuickSearch setSearchCriteria:nil];
 
@@ -1899,6 +1909,17 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         m_Layouts->ReplaceLayout(std::move(layout), m_ViewLayoutIndex);
 }
 
+- (void)runLoadingTask:(std::function<void(const std::function<bool()> &_is_cancelled)>)_task
+{
+    // Queue teardown must never wait on a worker that is waiting for an AppKit prompt.
+    // The queue releases its work after decrementing its length. Release the work and panel on main.
+    auto work = [self, task = std::move(_task)] { task([self] { return m_DirectoryLoadingQ.IsStopped(); }); };
+    using Work = decltype(work);
+    auto retained = std::shared_ptr<Work>{new Work(std::move(work)),
+                                          [](Work *_work) { dispatch_to_main_queue([_work] { delete _work; }); }};
+    m_DirectoryLoadingQ.Run([retained = std::move(retained)] { (*retained)(); });
+}
+
 - (void)commitCancelableLoadingTask:(std::function<void(const std::function<bool()> &_is_cancelled)>)_task
 {
     if( !dispatch_is_main_queue() ) {
@@ -1927,8 +1948,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     }
     m_PendingDirectoryChangeRequest.reset();
     m_PendingLoadingTask = nullptr;
-    m_DirectoryLoadingQ.Run(
-        [task = std::move(_task), sq = &m_DirectoryLoadingQ] { task([sq] { return sq->IsStopped(); }); });
+    [self runLoadingTask:std::move(_task)];
 }
 
 - (bool)probeDirectoryAccessForRequest:(DirectoryChangeRequest &)_request
@@ -2202,6 +2222,17 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
                         [m_View panelChangedWithFocusedFilename:_request->RequestFocusedEntry
                                               loadPreviousState:_request->LoadPreviousViewState];
                         [self onPathChanged];
+                        if( !_request->RequestFocusedEntry.empty() &&
+                            m_Data.RawIndexForName(_request->RequestFocusedEntry) < 0 ) {
+                            [self scheduleDelayedFocusing:DelayedFocusing{
+                                                              .filename = _request->RequestFocusedEntry,
+                                                              .directory = {},
+                                                              .timeout = std::chrono::seconds{10},
+                                                              .check_now = false,
+                                                              .done = {},
+                                                              .activate_panel = false,
+                                                          }];
+                        }
                         if( std::getenv("NC_PERF_LOG") != nullptr ) {
                             using namespace std::chrono;
                             const auto perf_end = steady_clock::now();
@@ -2339,6 +2370,60 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     return {};
 }
 
+- (bool)locationLocked
+{
+    return m_LocationLocked;
+}
+
+- (bool)canLockLocation
+{
+    return (m_FlatView || self.isUniform) && self.data.IsLoaded() && m_DirectoryLoadingQ.Empty() &&
+           m_PendingStreamingInstalls.load() == 0;
+}
+
+- (PanelController *)panelForUserListingReplacement
+{
+    dispatch_assert_main_queue();
+    return m_LocationLocked ? [self.state openUnlockedTabFromController:self] : self;
+}
+
+- (void)setLocationLocked:(bool)_locked
+{
+    assert(dispatch_is_main_queue());
+    if( m_LocationLocked == _locked )
+        return;
+    m_LocationLocked = _locked;
+    if( !_locked )
+        m_InitialLocationRetry = nullptr;
+    [self.state updateTabNameForController:self];
+    [self markRestorableStateAsInvalid];
+}
+
+static std::string_view ComparableTabDirectory(std::string_view _path)
+{
+    while( _path.size() > 1 && _path.ends_with('/') )
+        _path.remove_suffix(1);
+    return _path;
+}
+
+- (bool)needsUnlockedTabForDirectoryChange:(const DirectoryChangeRequest &)_request
+{
+    if( !m_LocationLocked || !_request.InitiatedByUser || _request.RequestedDirectory.empty() ||
+        _request.RequestedDirectory.front() != '/' || !_request.VFS )
+        return false;
+    return !m_Data.IsLoaded() || (!m_FlatView && !self.isUniform) ||
+           (m_FlatView ? m_FlatViewHost : self.vfs) != _request.VFS ||
+           ComparableTabDirectory(m_FlatView ? m_FlatViewRoot : self.currentDirectoryPath) !=
+               ComparableTabDirectory(_request.RequestedDirectory);
+}
+
+- (PanelController *)panelForEditedPath:(const DirectoryChangeRequest &)_request
+{
+    return [self needsUnlockedTabForDirectoryChange:_request]
+               ? [self.state openUnlockedTabFromController:self activate:false]
+               : self;
+}
+
 - (std::expected<void, Error>)GoToDirWithContext:(std::shared_ptr<DirectoryChangeRequest>)_request
 {
     if( _request == nullptr )
@@ -2347,6 +2432,15 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     if( !dispatch_is_main_queue() ) {
         dispatch_to_main_queue([self, _request] { [self GoToDirWithContext:_request]; });
         return {};
+    }
+
+    if( [self needsUnlockedTabForDirectoryChange:*_request] ) {
+        if( PanelController *const tab = [self panelForUserListingReplacement] )
+            return [tab GoToDirWithContext:std::move(_request)];
+        const std::expected<void, Error> cancelled = std::unexpected(Error{Error::POSIX, ECANCELED});
+        if( _request->LoadingResultCallback )
+            _request->LoadingResultCallback(cancelled);
+        return cancelled;
     }
 
     m_DeferredInitialLoad = nullptr;
@@ -2500,6 +2594,12 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 {
     dispatch_assert_main_queue();
     m_PendingInitialLocation = _location;
+}
+
+- (void)setInitialLocationRetry:(std::function<void()>)_loader
+{
+    dispatch_assert_main_queue();
+    m_InitialLocationRetry = std::move(_loader);
 }
 
 - (void)triggerDeferredInitialLoadIfNeeded
@@ -2863,6 +2963,9 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
 
 - (void)recoverFromInvalidDirectory
 {
+    if( m_LocationLocked )
+        return;
+
     std::filesystem::path initial_path = EnsureNoTrailingSlash(self.currentDirectoryPath);
     auto initial_vfs = self.vfs;
     const auto native_host = m_NativeHost->SharedPtr();
@@ -2874,6 +2977,8 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         while( true ) {
             if( vfs->IterateDirectoryListing(path.native(), [](const VFSDirEnt &) { return false; }) ) {
                 dispatch_to_main_queue([=] {
+                    if( self.locationLocked )
+                        return;
                     const auto request = std::make_shared<DirectoryChangeRequest>();
                     request->RequestedDirectory = path.native();
                     request->VFS = vfs;
@@ -2894,7 +2999,10 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
         request->RequestedDirectory = nc::base::CommonPaths::Home();
         request->VFS = native_host;
         request->PerformAsynchronous = true;
-        dispatch_to_main_queue([self, request] { [self GoToDirWithContext:request]; });
+        dispatch_to_main_queue([self, request] {
+            if( !self.locationLocked )
+                [self GoToDirWithContext:request];
+        });
     });
 }
 
@@ -2912,6 +3020,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     m_DelayedSelection.filename = request.filename;
     m_DelayedSelection.done = request.done;
     m_DelayedSelection.directory = request.directory;
+    m_DelayedSelection.activate_panel = request.activate_panel;
 
     if( request.check_now )
         [self checkAgainstRequestedFocusing];
@@ -2957,7 +3066,7 @@ static void ShowAlertAboutInvalidFilename(const std::string &_filename)
     const int sort_index = m_Data.SortedIndexForRawIndex(raw_index);
     if( sort_index >= 0 ) {
         m_View.curpos = sort_index;
-        if( !self.isActive )
+        if( m_DelayedSelection.activate_panel && !self.isActive )
             [self.state ActivatePanelByController:self];
         if( done )
             done();

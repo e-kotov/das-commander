@@ -39,7 +39,7 @@ void SyncPanels::Perform(MainWindowFilePanelState *_target, id /*_sender*/) cons
         [opposite GoToDirWithContext:request];
     }
     else {
-        [opposite loadListing:current.data.ListingPtr()];
+        [[opposite panelForUserListingReplacement] loadListing:current.data.ListingPtr()];
     }
 }
 

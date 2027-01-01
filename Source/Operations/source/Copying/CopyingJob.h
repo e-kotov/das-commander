@@ -7,6 +7,7 @@
 #include <Utility/NativeFSManager.h>
 #include <VFS/VFS.h>
 #include <VFS/Native.h>
+#include <VFS/NetS3.h>
 #include "Options.h"
 #include "../Job.h"
 #include "SourceItems.h"
@@ -187,9 +188,16 @@ private:
                              const std::string &_src_path,
                              const std::string &_dst_path,
                              const RequestNonexistentDst &_new_dst_callback) const;
+    struct FileDestination {
+        VFSStat stat;
+        std::optional<vfs::s3::ObjectInfo> version;
+    };
+    std::expected<std::optional<FileDestination>, StepResult> InspectFileDestination(VFSHost &_host,
+                                                                                     const std::string &_path) const;
     StepResult VerifyCopiedFile(const copying::ChecksumExpectation &_exp, bool &_matched);
     void ClearSourceItems();
-    bool ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host);
+    bool
+    ClearSourceItem(const std::string &_path, mode_t _mode, VFSHost &_host, const vfs::s3::ObjectInfo *_s3_version);
     void RecordMovedDestinationParentDir(const std::string &_dst_path);
     [[nodiscard]] std::expected<void, std::pair<Error, std::string>> SyncMovedDestinationParentDirs();
     std::string RewriteStagedDestinationPath(std::string _path) const;
@@ -260,6 +268,7 @@ private:
     mutable std::mutex m_ResultMutex;
     std::vector<CompletedEntry> m_CompletedEntries;
     std::unordered_map<int, CompletedEntry> m_PendingMoveEntries;
+    std::unordered_map<int, vfs::s3::ObjectInfo> m_S3MoveSources;
     std::vector<CompletedEntry> m_PendingDirCopies;
 };
 

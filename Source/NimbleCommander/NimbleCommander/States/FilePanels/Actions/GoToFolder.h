@@ -12,6 +12,8 @@ class Config;
 
 namespace nc::panel::actions {
 
+void OpenArchiveInPanel(std::string _path, VFSHostPtr _host, PanelController *_panel);
+
 // external dependencies:
 // - nc::bootstrap::NativeVFSHostInstance()
 

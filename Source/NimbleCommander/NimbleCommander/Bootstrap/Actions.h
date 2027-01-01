@@ -137,6 +137,7 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"menu.go.connect.ftp",                             14'130},
     {"menu.go.connect.sftp",                            14'140},
     {"menu.go.connect.webdav",                          14'280},
+    {"menu.go.connect.s3",                              14'324},
     {"menu.go.connect.lanshare",                        14'230},
 //  {"menu.go.connect.dropbox",                         14'250}, // no longer used
     {"menu.go.connect.network_server",                  14'240},
@@ -252,6 +253,15 @@ static constexpr std::pair<const char*,int> g_ActionsTags[] = {
     {"palette.target_selection",                        102'002},
     {"palette.target_panel_folder",                     102'003}
 };
+
+static_assert([] {
+    for( const auto &action : g_ActionsTags )
+        for( const auto &other : g_ActionsTags )
+            if( &action != &other && action.second == other.second )
+                return false;
+    return true;
+}(), "Menu action tags must be unique.");
+
 
 static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] = {
     {"menu.nimble_commander.about",                         ""        },
@@ -381,6 +391,7 @@ static constinit std::pair<const char*, const char*> g_DefaultActionShortcuts[] 
     {"menu.go.connect.ftp",                                 ""        },
     {"menu.go.connect.sftp",                                ""        },
     {"menu.go.connect.webdav",                              ""        },
+    {"menu.go.connect.s3",                                  ""        },
     {"menu.go.connect.lanshare",                            ""        },
 //  {"menu.go.connect.dropbox",                             ""        }, // no longer used
     {"menu.go.connect.network_server",                      "⌘k"      }, // cmd+k

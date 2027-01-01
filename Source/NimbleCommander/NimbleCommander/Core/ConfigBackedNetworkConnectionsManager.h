@@ -21,8 +21,8 @@ public:
     std::optional<Connection> ConnectionByUUID(const nc::base::UUID &_uuid) const override;
     std::optional<Connection> ConnectionForVFS(const VFSHost &_vfs) const override;
 
-    void InsertConnection(const Connection &_connection) override;
-    void RemoveConnection(const Connection &_connection) override;
+    bool InsertConnection(const Connection &_connection) override;
+    bool RemoveConnection(const Connection &_connection) override;
 
     void ReportUsage(const Connection &_connection) override;
 
@@ -52,6 +52,11 @@ private:
     VFSHostPtr OpenSFTP(const SFTP &_connection, const std::string &_password, bool _allow_password_ui);
     virtual VFSHostPtr CreateSFTPHost(const SFTP &_connection, const std::string &_password, bool _allow_password_ui);
 
+    // Hold m_Lock when checking whether another saved connection still uses the secret.
+    bool EraseUnsharedS3Secret(const Connection &_previous);
+    virtual bool StorePassword(const std::string &_where, const std::string &_account, const std::string &_password);
+    virtual bool EraseStoredPassword(const std::string &_where, const std::string &_account);
+
     void Save();
     void Load();
     void NetFSCallback(int _status, void *_requestID, CFArrayRef _mountpoints);
@@ -73,3 +78,13 @@ private:
     // Declared last so its destructor drains pending Save() calls before any other member is destroyed.
     nc::base::SerialQueue m_SaveQueue;
 };
+
+namespace nc::vfs::s3 {
+class HostConfiguration;
+}
+
+// Turns a stored S3 connection into a host configuration.
+// For profile-based connections the credentials are read from ~/.aws, _secret_key is ignored then.
+// Throws ErrorException if the referenced AWS profile doesn't exist.
+nc::vfs::s3::HostConfiguration MakeS3HostConfiguration(const nc::panel::NetworkConnectionsManager::S3 &_connection,
+                                                       const std::string &_secret_key);

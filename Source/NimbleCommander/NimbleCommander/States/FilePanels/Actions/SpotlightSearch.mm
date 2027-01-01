@@ -104,7 +104,7 @@ void SpotlightSearch::Perform(PanelController *_target, id /*_sender*/) const
     const auto view = [[SpotlightSearchPopupViewController alloc] init];
     __weak PanelController *wp = _target;
     view.handler = [wp](const std::string &_query) {
-        if( PanelController *const panel = wp ) {
+        if( PanelController *const panel = [wp panelForUserListingReplacement] ) {
             const uint64_t epoch = [panel beginNavigationEpoch];
             auto task = [=](const std::function<bool()> &_cancelled) {
                 if( const auto l = FetchSearchResultsAsListing(FetchSpotlightResults(_query),

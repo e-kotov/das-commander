@@ -1,6 +1,8 @@
 // Copyright (C) 2026 The Das Commander contributors. Subject to GNU General Public License version 3.
 // Inspired by dajkim76/nimble-commander-ex commit 79c824f93f63d39cd081a5a8f07b7bafbf29d5f0.
 #include "PathBarEditing.h"
+#include "../MainWindowFilePanelState+TabsSupport.h"
+#include "../MainWindowFilePanelState.h"
 #include "../PanelController.h"
 #include <Utility/StringExtras.h>
 #include <VFS/ArcLA.h>
@@ -306,6 +308,20 @@ bool ShouldNavigateToPathBarTarget(std::string_view _resolved_path, bool _is_nat
     return ResolveNavigablePathBarTarget(_resolved_path, _is_native_fs).has_value();
 }
 
+static void FinishPathEditorTab(PanelController *_original, PanelController *_tab, bool _activate)
+{
+    MainWindowFilePanelState *const state = _original.state;
+    if( !state || _tab.state != state || (![state isLeftController:_tab] && ![state isRightController:_tab]) )
+        return;
+    if( _activate ) {
+        if( state.activePanelController == _original )
+            [state ActivatePanelByController:_tab];
+    }
+    else if( state.leftPanelController != _tab && state.rightPanelController != _tab ) {
+        [state closeTabForController:_tab];
+    }
+}
+
 PathBarNavigationCancel StartPathBarDirectoryChange(PanelController *_Nullable _panel,
                                                     const std::string &_path,
                                                     PathBarNavigationCompletion _completion)
@@ -323,19 +339,35 @@ PathBarNavigationCancel StartPathBarDirectoryChange(PanelController *_Nullable _
     req->PerformAsynchronous = true;
     req->InitiatedByUser = true;
     req->LoadingResultEpoch = req_epoch;
-    req->LoadingResultCallback = _completion;
 
-    const auto rc = [_panel GoToDirWithContext:req];
-    if( !rc ) {
+    PanelController *const target = [_panel panelForEditedPath:*req];
+    if( target == nil ) {
         if( _completion )
-            _completion(rc);
+            _completion(std::unexpected(nc::Error{nc::Error::POSIX, ENOTSUP}));
         return {};
     }
 
-    __weak PanelController *const weak_panel = _panel;
-    return [weak_panel, req_epoch] {
-        if( PanelController *const strong_panel = weak_panel )
-            [strong_panel cancelDirectoryChangeWithEpoch:*req_epoch];
+    __weak PanelController *const original = _panel;
+    __weak PanelController *const weak_target = target;
+    const bool routed = target != _panel;
+    const auto handle_result = [original, weak_target, routed, req_epoch, completion = std::move(_completion)](
+                                   const std::expected<void, Error> &_result) {
+        if( completion )
+            completion(_result);
+        if( PanelController *const tab = weak_target; routed && tab && tab.navigationEpoch == *req_epoch )
+            FinishPathEditorTab(original, tab, _result.has_value());
+    };
+    req->LoadingResultCallback = handle_result;
+    const auto rc = [target GoToDirWithContext:req];
+    if( !rc ) {
+        handle_result(rc);
+        return {};
+    }
+
+    return [original, weak_target, routed, req_epoch] {
+        if( PanelController *const tab = weak_target )
+            if( [tab cancelDirectoryChangeWithEpoch:*req_epoch] && routed )
+                FinishPathEditorTab(original, tab, false);
     };
 }
 

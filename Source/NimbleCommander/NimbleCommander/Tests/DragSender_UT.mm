@@ -158,12 +158,35 @@ VFSListingPtr ProduceListing(const std::string &_directory,
 
 @end
 
+@interface DragReceiverTestItem : NSDraggingItem
+- (instancetype)initWithRepresentation:(id)_representation;
+@end
+
+@implementation DragReceiverTestItem {
+    id m_Representation;
+}
+
+- (instancetype)initWithRepresentation:(id)_representation
+{
+    self = [super initWithPasteboardWriter:@"Drag receiver fixture"];
+    if( self )
+        m_Representation = _representation;
+    return self;
+}
+
+- (id)item
+{
+    return m_Representation;
+}
+@end
+
 @interface DragReceiverTestDraggingInfo : NSObject
 @property(nonatomic) NSDragOperation draggingSourceOperationMask;
 @property(nonatomic, strong) id draggingSource;
 @property(nonatomic, strong) NSPasteboard *draggingPasteboard;
 @property(nonatomic) NSInteger numberOfValidItemsForDrop;
 @property(nonatomic) NSDraggingFormation draggingFormation;
+@property(nonatomic, copy) NSArray<NSArray *> *itemsByRepresentation;
 @end
 
 @implementation DragReceiverTestDraggingInfo
@@ -172,6 +195,36 @@ VFSListingPtr ProduceListing(const std::string &_directory,
 @synthesize draggingPasteboard;
 @synthesize numberOfValidItemsForDrop;
 @synthesize draggingFormation;
+@synthesize itemsByRepresentation;
+
+- (void)enumerateDraggingItemsWithOptions:(NSDraggingItemEnumerationOptions)_options
+                                  forView:(NSView *)_view
+                                  classes:(NSArray<Class> *)_classes
+                            searchOptions:(NSDictionary *)_search
+                               usingBlock:(void (^)(NSDraggingItem *, NSInteger, BOOL *))_block
+{
+    (void)_options;
+    (void)_view;
+    (void)_search;
+    BOOL stop = NO;
+    NSInteger index = 0;
+    for( NSArray *representations in itemsByRepresentation ) {
+        for( Class representation_class in _classes ) {
+            const NSUInteger match = [representations indexOfObjectPassingTest:^BOOL(id object, NSUInteger, BOOL *) {
+              return [object isKindOfClass:representation_class];
+            }];
+            if( match == NSNotFound )
+                continue;
+            DragReceiverTestItem *const proxy =
+                [[DragReceiverTestItem alloc] initWithRepresentation:representations[match]];
+            _block(proxy, index, &stop);
+            break;
+        }
+        if( stop )
+            break;
+        ++index;
+    }
+}
 @end
 
 static PanelController *AsPanel(id _obj)
@@ -445,6 +498,52 @@ TEST_CASE("DragReceiver subfolder shield mode")
         CHECK(make_receiver(dst_panel, info, subfolder_idx, true, true).Validate() == NSDragOperationNone);
         CHECK(make_receiver(dst_panel, info, dotdot_idx, true, true).Validate() == NSDragOperationNone);
         CHECK(make_receiver(dst_panel, info, -1, true, true).Validate() != NSDragOperationNone);
+    }
+    SECTION("Mixed file URL and promise counts distinct items once")
+    {
+        NSURL *const url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:(src_dir / "file.txt").c_str()]];
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationGeneric;
+        info.draggingPasteboard = AsPasteboard([[DragReceiverTestPasteboard alloc]
+            initWithTypes:@[FilesDraggingSource.fileURLsDragUTI, FilesDraggingSource.fileURLsPromiseDragUTI]
+                     urls:@[url]]);
+        info.itemsByRepresentation = @[@[[NSFilePromiseReceiver new], url], @[[NSFilePromiseReceiver new]]];
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationCopy);
+        CHECK(info.numberOfValidItemsForDrop == 2);
+    }
+
+    SECTION("Promised files cannot turn a Move-only drag into Copy")
+    {
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationMove;
+        info.draggingPasteboard =
+            AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[FilesDraggingSource.fileURLsPromiseDragUTI]
+                                                                      urls:@[]]);
+        info.itemsByRepresentation = @[@[[NSFilePromiseReceiver new]]];
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationNone);
+    }
+
+    SECTION("Copy and Link from external apps prefers Copy")
+    {
+        NSURL *const url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:(src_dir / "file.txt").c_str()]];
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationCopy | NSDragOperationLink;
+        info.draggingPasteboard =
+            AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[FilesDraggingSource.fileURLsDragUTI]
+                                                                      urls:@[url]]);
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationCopy);
+        CHECK(info.numberOfValidItemsForDrop == 1);
+    }
+
+    SECTION("File URLs with a remote authority are not local drops")
+    {
+        NSURL *const url = [NSURL URLWithString:@"file://example.invalid/tmp/file.txt"];
+        auto *const info = [DragReceiverTestDraggingInfo new];
+        info.draggingSourceOperationMask = NSDragOperationCopy;
+        info.draggingPasteboard =
+            AsPasteboard([[DragReceiverTestPasteboard alloc] initWithTypes:@[FilesDraggingSource.fileURLsDragUTI]
+                                                                      urls:@[url]]);
+        CHECK(make_receiver(dst_panel, info, -1, false, true).Validate() == NSDragOperationNone);
     }
 }
 

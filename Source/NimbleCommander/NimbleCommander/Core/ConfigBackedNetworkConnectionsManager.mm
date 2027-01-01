@@ -11,6 +11,7 @@
 #include <VFS/NetSFTP.h>
 #include "SFTPConnectionOptions.h"
 #include <VFS/NetWebDAV.h>
+#include <VFS/NetS3.h>
 #include <Config/RapidJSON.h>
 #include <NimbleCommander/GeneralUI/AskForPasswordWindowController.h>
 #include <Base/spinlock.h>
@@ -96,6 +97,17 @@ static config::Value ConnectionToJSONObject(NetworkConnectionsManager::Connectio
         o.AddMember("path", value(c.path.c_str(), alloc), alloc);
         o.AddMember("https", value(c.https), alloc);
         o.AddMember("port", value(c.port), alloc);
+        return o;
+    }
+    if( const auto p = _c.Cast<NetworkConnectionsManager::S3>() ) {
+        const auto &c = *p;
+        auto o = FillBasicConnectionInfoInJSONObject("s3", c);
+        o.AddMember("endpoint", value(c.endpoint.c_str(), alloc), alloc);
+        o.AddMember("region", value(c.region.c_str(), alloc), alloc);
+        o.AddMember("bucket", value(c.bucket.c_str(), alloc), alloc);
+        o.AddMember("access_key", value(c.access_key.c_str(), alloc), alloc);
+        o.AddMember("aws_profile", value(c.aws_profile.c_str(), alloc), alloc);
+        o.AddMember("path_style", value(c.path_style), alloc);
         return o;
     }
 
@@ -195,6 +207,24 @@ static std::optional<NetworkConnectionsManager::Connection> JSONObjectToConnecti
 
         return NetworkConnectionsManager::Connection(std::move(c));
     }
+    else if( type == "s3" ) {
+        const auto get_string = [&](const char *_key) -> std::string {
+            return has_string(_key) ? _object[_key].GetString() : std::string{};
+        };
+        NetworkConnectionsManager::S3 c;
+        c.uuid = *uuid;
+        c.title = _object["title"].GetString();
+        c.endpoint = get_string("endpoint");
+        c.region = get_string("region");
+        c.bucket = get_string("bucket");
+        c.access_key = get_string("access_key");
+        c.aws_profile = get_string("aws_profile");
+        c.path_style = has_bool("path_style") ? _object["path_style"].GetBool() : false;
+        if( c.access_key.empty() && c.aws_profile.empty() )
+            return std::nullopt;
+
+        return NetworkConnectionsManager::Connection(std::move(c));
+    }
 
     return std::nullopt;
 }
@@ -225,6 +255,8 @@ static std::string KeychainWhereFromConnection(const NetworkConnectionsManager::
                c->share;
     if( auto c = _c.Cast<NetworkConnectionsManager::WebDAV>() )
         return (c->https ? "https://" : "http://") + c->host + (c->path.empty() ? "" : "/" + c->path);
+    if( auto c = _c.Cast<NetworkConnectionsManager::S3>() )
+        return "s3://" + (c->endpoint.empty() ? "aws" : c->endpoint) + (c->bucket.empty() ? "" : "/" + c->bucket);
     return "";
 }
 
@@ -238,7 +270,49 @@ static std::string KeychainAccountFromConnection(const NetworkConnectionsManager
         return c->user;
     if( auto c = _c.Cast<NetworkConnectionsManager::WebDAV>() )
         return c->user;
+    if( auto c = _c.Cast<NetworkConnectionsManager::S3>() )
+        return c->access_key;
     return "";
+}
+
+static std::optional<std::pair<std::string, std::string>>
+ManualS3KeychainIdentity(const NetworkConnectionsManager::Connection &_connection)
+{
+    const auto s3 = _connection.Cast<NetworkConnectionsManager::S3>();
+    if( !s3 || !s3->aws_profile.empty() || s3->access_key.empty() )
+        return std::nullopt;
+    return std::pair{KeychainWhereFromConnection(_connection), KeychainAccountFromConnection(_connection)};
+}
+
+vfs::s3::HostConfiguration MakeS3HostConfiguration(const NetworkConnectionsManager::S3 &_connection,
+                                                   const std::string &_secret_key)
+{
+    vfs::s3::HostConfiguration config;
+    config.connection_id = _connection.uuid.ToString();
+    config.endpoint = _connection.endpoint;
+    config.region = _connection.region;
+    config.bucket = _connection.bucket;
+    config.path_style = _connection.path_style;
+    if( _connection.aws_profile.empty() ) {
+        config.access_key = _connection.access_key;
+        config.secret_key = _secret_key;
+        return config;
+    }
+
+    const auto profile = vfs::s3::LoadAwsProfile(_connection.aws_profile);
+    if( !profile ) {
+        Error err{Error::POSIX, ENOENT};
+        err.LocalizedFailureReason("AWS profile \"" + _connection.aws_profile + "\" was not found in ~/.aws");
+        throw ErrorException(err);
+    }
+    config.access_key = profile->access_key;
+    config.secret_key = profile->secret_key;
+    config.session_token = profile->session_token;
+    if( config.region.empty() )
+        config.region = profile->region;
+    if( config.endpoint.empty() )
+        config.endpoint = profile->endpoint;
+    return config;
 }
 
 ConfigBackedNetworkConnectionsManager::ConfigBackedNetworkConnectionsManager(
@@ -265,32 +339,53 @@ ConfigBackedNetworkConnectionsManager::~ConfigBackedNetworkConnectionsManager()
     m_ConfigObservations.clear();
 }
 
-void ConfigBackedNetworkConnectionsManager::InsertConnection(const NetworkConnectionsManager::Connection &_conn)
-{
-    {
-        const auto lock = std::lock_guard{m_Lock};
-        const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _conn.Uuid(); });
-        if( t != end(m_Connections) )
-            *t = _conn;
-        else
-            m_Connections.emplace_back(_conn);
-    }
-    m_SaveQueue.Run([this] { Save(); });
-}
-
-void ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_connection)
+bool ConfigBackedNetworkConnectionsManager::InsertConnection(const Connection &_connection)
 {
     {
         const auto lock = std::lock_guard{m_Lock};
         const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _connection.Uuid(); });
-        if( t != end(m_Connections) )
+        if( t != end(m_Connections) ) {
+            if( ManualS3KeychainIdentity(*t) != ManualS3KeychainIdentity(_connection) && !EraseUnsharedS3Secret(*t) )
+                return false;
+            *t = _connection;
+        }
+        else {
+            m_Connections.emplace_back(_connection);
+        }
+    }
+    m_SaveQueue.Run([this] { Save(); });
+    return true;
+}
+
+bool ConfigBackedNetworkConnectionsManager::RemoveConnection(const Connection &_connection)
+{
+    {
+        const auto lock = std::lock_guard{m_Lock};
+        const auto t = std::ranges::find_if(m_Connections, [&](auto &_c) { return _c.Uuid() == _connection.Uuid(); });
+        if( t != end(m_Connections) ) {
+            // Use the entry still on record, as the caller may have an older copy of it.
+            if( !EraseUnsharedS3Secret(*t) )
+                return false;
             m_Connections.erase(t);
+        }
 
         const auto i = std::ranges::find_if(m_MRU, [&](auto &_c) { return _c == _connection.Uuid(); });
         if( i != end(m_MRU) )
             m_MRU.erase(i);
     }
     m_SaveQueue.Run([this] { Save(); });
+    return true;
+}
+
+bool ConfigBackedNetworkConnectionsManager::EraseUnsharedS3Secret(const Connection &_previous)
+{
+    const auto identity = ManualS3KeychainIdentity(_previous);
+    if( !identity )
+        return true;
+    const bool shared = std::ranges::any_of(m_Connections, [&](const Connection &_remaining) {
+        return _remaining.Uuid() != _previous.Uuid() && ManualS3KeychainIdentity(_remaining) == identity;
+    });
+    return shared || EraseStoredPassword(identity->first, identity->second);
 }
 
 std::optional<NetworkConnectionsManager::Connection>
@@ -409,15 +504,42 @@ std::vector<NetworkConnectionsManager::Connection> ConfigBackedNetworkConnection
 
 bool ConfigBackedNetworkConnectionsManager::SetPassword(const Connection &_conn, const std::string &_password)
 {
+    if( _conn.IsType<S3>() ) {
+        const auto identity = ManualS3KeychainIdentity(_conn);
+        if( !identity )
+            return false;
+        const auto lock = std::lock_guard{m_Lock};
+        const auto current = std::ranges::find_if(
+            m_Connections, [&](const Connection &_saved) { return _saved.Uuid() == _conn.Uuid(); });
+        // A password prompt can finish after the saved connection is edited or removed.
+        if( current == end(m_Connections) || ManualS3KeychainIdentity(*current) != identity )
+            return false;
+        return StorePassword(identity->first, identity->second, _password);
+    }
+
     const auto where = KeychainWhereFromConnection(_conn);
     const auto account = KeychainAccountFromConnection(_conn);
     if( !ShouldSavePassword(_conn, _password) )
-        return KeychainServices::ErasePassword(where, account);
-    return KeychainServices::SetPassword(where, account, _password);
+        return EraseStoredPassword(where, account);
+    return StorePassword(where, account, _password);
+}
+
+bool ConfigBackedNetworkConnectionsManager::StorePassword(const std::string &_where,
+                                                          const std::string &_account,
+                                                          const std::string &_password)
+{
+    return KeychainServices::SetPassword(_where, _account, _password);
+}
+
+bool ConfigBackedNetworkConnectionsManager::EraseStoredPassword(const std::string &_where, const std::string &_account)
+{
+    return KeychainServices::ErasePassword(_where, _account);
 }
 
 bool ConfigBackedNetworkConnectionsManager::GetPassword(const Connection &_conn, std::string &_password)
 {
+    if( auto s3 = _conn.Cast<S3>(); s3 && !s3->aws_profile.empty() )
+        return false;
     return KeychainServices::GetPassword(
         KeychainWhereFromConnection(_conn), KeychainAccountFromConnection(_conn), _password);
 }
@@ -452,6 +574,11 @@ ConfigBackedNetworkConnectionsManager::ConnectionForVFS(const VFSHost &_vfs) con
                 return p->host == webdav->Host() && p->path == webdav->Path() && p->user == webdav->Username();
             return false;
         };
+    else if( auto s3 = dynamic_cast<const vfs::S3Host *>(&_vfs) ) {
+        const auto id = base::UUID::FromString(s3->ConnectionID());
+        const auto connection = id ? ConnectionByUUID(*id) : std::nullopt;
+        return connection && connection->IsType<S3>() ? connection : std::nullopt;
+    }
 
     if( !pred )
         return std::nullopt;
@@ -547,6 +674,8 @@ VFSHostPtr ConfigBackedNetworkConnectionsManager::SpawnHostFromConnection(const 
         host = OpenSFTP(*sftp, passwd, _allow_password_ui);
     else if( auto w = _connection.Cast<WebDAV>() )
         host = std::make_shared<vfs::WebDAVHost>(w->host, w->user, passwd, w->path, w->https, w->port);
+    else if( auto s3 = _connection.Cast<S3>() )
+        host = std::make_shared<vfs::S3Host>(MakeS3HostConfiguration(*s3, passwd));
 
     if( host ) {
         ReportUsage(_connection);

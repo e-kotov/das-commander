@@ -161,9 +161,12 @@ static GoToPopupListActionMediator *g_CurrentMediator = nil;
 
 - (void)handleTag:(const nc::utility::Tags::Tag &)_tag
 {
+    PanelController *const panel = [m_Panel panelForUserListingReplacement];
+    if( panel == nil )
+        return;
     // The Spotlight query is done in a background in the panel's loading queue
-    const uint64_t epoch = [m_Panel beginNavigationEpoch];
-    auto task = [tag = _tag, fetch_flags = m_Panel.vfsFetchingFlags, panel = m_Panel, epoch](
+    const uint64_t epoch = [panel beginNavigationEpoch];
+    auto task = [tag = _tag, fetch_flags = panel.vfsFetchingFlags, panel, epoch](
                     const std::function<bool()> &_is_cancelled) {
         auto items = nc::utility::Tags::GatherAllItemsWithTag(tag.Label());
         std::vector<VFSListingPtr> listings(items.size());
@@ -191,7 +194,7 @@ static GoToPopupListActionMediator *g_CurrentMediator = nil;
         if( const auto combined_listing = VFSListing::Build(std::move(listing_input)) )
             dispatch_to_main_queue([=] { [panel loadListing:combined_listing navigationEpoch:epoch]; });
     };
-    [m_Panel commitCancelableLoadingTask:std::move(task)];
+    [panel commitCancelableLoadingTask:std::move(task)];
 }
 
 - (void)commandPopoverDidClose:(NCCommandPopover *_Nonnull)_popover

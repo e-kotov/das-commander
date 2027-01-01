@@ -17,6 +17,7 @@ namespace nc::panel {
 static const auto g_RestorationDataKey = "data";
 static const auto g_RestorationSortingKey = "sorting";
 static const auto g_RestorationLayoutKey = "layout";
+static const auto g_RestorationLocationLockedKey = "locationLocked";
 
 ControllerStateJSONEncoder::ControllerStateJSONEncoder(PanelController *_panel, PanelDataPersistency &_persistency)
     : m_Panel(_panel), m_Persistency(_persistency)
@@ -29,6 +30,10 @@ config::Value ControllerStateJSONEncoder::Encode(ControllerStateEncoding::Option
     config::Value json(rapidjson::kObjectType);
 
     if( _options & ControllerStateEncoding::EncodeContentState ) {
+        if( m_Panel.locationLocked )
+            json.AddMember(config::MakeStandaloneString(g_RestorationLocationLockedKey),
+                           config::Value(true),
+                           config::g_CrtAllocator);
         config::Value path{rapidjson::kNullType};
         if( !m_Panel.data.IsLoaded() && m_Panel.pendingInitialLocation ) {
             path = m_Persistency.LocationToJSON(*m_Panel.pendingInitialLocation);
@@ -87,12 +92,11 @@ static void LoadHomeDirectory(PanelController *_panel)
 
 static void EnsureNonEmptyStateAsync(PanelController *_panel)
 {
-    if( !_panel.data.IsLoaded() ) {
-        // the VFS was not recovered.
-        // we should not leave panel in empty/dummy state,
-        // lets go to home directory as a fallback path
-        dispatch_or_run_in_main_queue([=] { LoadHomeDirectory(_panel); });
-    }
+    dispatch_or_run_in_main_queue([=] {
+        // Keep an unavailable locked location available for state persistence.
+        if( !_panel.locationLocked && !_panel.data.IsLoaded() )
+            LoadHomeDirectory(_panel);
+    });
 }
 
 static void RecoverSavedPathAtVFSAsync(const VFSHostPtr &_host, const std::string &_path, PanelController *_panel)
@@ -103,7 +107,7 @@ static void RecoverSavedPathAtVFSAsync(const VFSHostPtr &_host, const std::strin
     ctx.PerformAsynchronous = true;
     ctx.RequestedDirectory = _path;
     ctx.LoadingResultCallback = [=](const std::expected<void, Error> &_result) {
-        if( !_result && !nc::IsCancellation(_result.error()) && !_panel.data.IsLoaded() ) {
+        if( !_result && !nc::IsCancellation(_result.error()) && !_panel.locationLocked && !_panel.data.IsLoaded() ) {
             // failed to load a listing on this VFS on specified path
             // will try upper directories on this VFS up to the root,
             // in case if everyone fails we will fallback to Home Directory on native
@@ -158,7 +162,7 @@ void ControllerStateJSONDecoder::RecoverSavedContentSync(const PersistentLocatio
     request->PerformAsynchronous = false;
     request->RequestedDirectory = _location.path;
     request->LoadingResultCallback = [host, path, _panel](const std::expected<void, Error> &_result) {
-        if( !_result && !nc::IsCancellation(_result.error()) && !_panel.data.IsLoaded() ) {
+        if( !_result && !nc::IsCancellation(_result.error()) && !_panel.locationLocked && !_panel.data.IsLoaded() ) {
             // failed to load a listing on this VFS on specified path
             // will try upper directories on this VFS up to the root,
             // in case if everyone fails we will fallback to Home Directory on native VFS.
@@ -176,26 +180,6 @@ void ControllerStateJSONDecoder::RecoverSavedContentSync(const PersistentLocatio
     [_panel GoToDirWithContext:request];
 }
 
-void ControllerStateJSONDecoder::RecoverSavedContentAsync(PersistentLocation _location, PanelController *_panel)
-{
-    auto workload =
-        [this, _panel, location = std::move(_location)]([[maybe_unused]] const std::function<bool()> &_cancel_checker) {
-            const std::expected<VFSHostPtr, Error> exp_host =
-                m_Persistency.CreateVFSFromLocation(location, m_VFSInstanceManager);
-            if( exp_host && *exp_host != nullptr ) {
-                // the VFS was recovered, lets go inside it.
-                const VFSHostPtr &host = *exp_host;
-                const auto path = location.path;
-                dispatch_to_main_queue([=] { RecoverSavedPathAtVFSAsync(host, path, _panel); });
-            }
-            else {
-                EnsureNonEmptyStateAsync(_panel);
-                return;
-            }
-        };
-    [_panel commitCancelableLoadingTask:std::move(workload)];
-}
-
 void ControllerStateJSONDecoder::RecoverSavedContent(const config::Value &_saved_state,
                                                      PanelController *_panel,
                                                      bool _allow_sync)
@@ -204,34 +188,35 @@ void ControllerStateJSONDecoder::RecoverSavedContent(const config::Value &_saved
     if( location == std::nullopt )
         return;
 
-    if( !_allow_sync ) {
-        // Inactive restored tab: defer all VFS/filesystem I/O until the user activates this tab.
-        // Capture member references (not `this`) so the deferred closure never dangles if a
-        // short-lived ControllerStateJSONDecoder instance is destroyed before tab activation.
-        __weak PanelController *const weak_panel = _panel;
-        PersistentLocation loc_copy = *location;
-        auto *const vfs_mgr = &m_VFSInstanceManager;
-        auto *const persistency = &m_Persistency;
-        [_panel setDeferredInitialLoad:[weak_panel, vfs_mgr, persistency, loc = std::move(*location)]() mutable {
-            PanelController *const pc = weak_panel;
-            if( pc == nil )
+    // The decoder may be gone when an inactive tab is activated or a locked tab is refreshed.
+    __weak PanelController *const weak_panel = _panel;
+    auto *const vfs_mgr = &m_VFSInstanceManager;
+    auto *const persistency = &m_Persistency;
+    const auto load = [weak_panel, vfs_mgr, persistency, saved_location = *location] {
+        PanelController *const panel = weak_panel;
+        if( panel == nil )
+            return;
+        const auto epoch = [panel beginNavigationEpoch];
+        [panel commitCancelableLoadingTask:[weak_panel, vfs_mgr, persistency, saved_location, epoch](
+                                               const std::function<bool()> &_cancel_checker) {
+            auto host = persistency->CreateVFSFromLocation(saved_location, *vfs_mgr);
+            if( _cancel_checker() )
                 return;
-            auto workload = [pc, vfs_mgr, persistency, location = std::move(loc)](
-                                [[maybe_unused]] const std::function<bool()> &_cancel_checker) {
-                const std::expected<VFSHostPtr, Error> exp_host =
-                    persistency->CreateVFSFromLocation(location, *vfs_mgr);
-                if( exp_host && *exp_host != nullptr ) {
-                    const VFSHostPtr &host = *exp_host;
-                    const auto path = location.path;
-                    dispatch_to_main_queue([=] { RecoverSavedPathAtVFSAsync(host, path, pc); });
-                }
-                else {
-                    EnsureNonEmptyStateAsync(pc);
-                }
-            };
-            [pc commitCancelableLoadingTask:std::move(workload)];
-        }
-                              location:loc_copy];
+            dispatch_to_main_queue([weak_panel, host = std::move(host), path = saved_location.path, epoch] {
+                PanelController *const current_panel = weak_panel;
+                if( current_panel == nil || current_panel.navigationEpoch != epoch )
+                    return;
+                if( host && *host )
+                    RecoverSavedPathAtVFSAsync(*host, path, current_panel);
+                else
+                    EnsureNonEmptyStateAsync(current_panel);
+            });
+        }];
+    };
+    if( _panel.locationLocked )
+        [_panel setInitialLocationRetry:load];
+    if( !_allow_sync ) {
+        [_panel setDeferredInitialLoad:load location:*location];
         return;
     }
 
@@ -245,7 +230,7 @@ void ControllerStateJSONDecoder::RecoverSavedContent(const config::Value &_saved
             return;
         }
     }
-    RecoverSavedContentAsync(std::move(*location), _panel);
+    load();
 }
 
 void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelController *_panel, bool _allow_sync)
@@ -264,6 +249,8 @@ void ControllerStateJSONDecoder::Decode(const config::Value &_state, PanelContro
         _panel.layoutIndex = RestorableLayoutIndex(*layout_index, _panel.layoutStorage.GetAllLayouts());
 
     if( const auto it = _state.FindMember(g_RestorationDataKey); it != _state.MemberEnd() ) {
+        _panel.locationLocked =
+            config::GetOptionalBoolFromObject(_state, g_RestorationLocationLockedKey).value_or(false);
         RecoverSavedContent(it->value, _panel, _allow_sync);
     }
 }
