@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed a folder showing the previous contents after another folder took over its name, outdated thumbnails for symbolic links whose target was edited, an exception on Escape in the panel header, and an extra timer when the log window was shown again. Adapted from Nimble Commander-Fork (`cfanmaoli`, `e10cb0e0b`, `615615b36`).
 - **Sidebar folder tree.** Expand folders under Home or Computer and double-click to navigate the focused panel. The sidebar remembers expanded folders.
 - **Lock Tab Location.** Keep a folder in its tab across restarts. Navigating away from a locked location opens another tab on the same side. Use Refresh to retry a locked folder that was unavailable when the tab opened.
 - **File Collector keys.** Press Return to open a reference, Space for Quick Look, or Shift+Return to reveal it in the opposite panel. Supported archives open as browsable folders. An alert appears if an archive could not be opened.

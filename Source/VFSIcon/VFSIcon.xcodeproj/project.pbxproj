@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		CF3736E42149245400C3EBDC /* IconRepositoryImpl_UnitTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF3736E32149245400C3EBDC /* IconRepositoryImpl_UnitTests.mm */; };
+		DA5F7E2000000000000000E2 /* IconBuilderImpl_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F7E2000000000000000E1 /* IconBuilderImpl_UT.mm */; };
 		CF38BECA2148AF13005E336C /* QLThumbnailsCacheImpl_IntegrationTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF38BEC92148AF13005E336C /* QLThumbnailsCacheImpl_IntegrationTests.mm */; };
 		CF38BECB2148AF9C005E336C /* Tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CF8BDD662147EC7900F14C3E /* Tests.cpp */; };
 		CF38BECD2148BF95005E336C /* WorkspaceExtensionIconsCacheImpl_IntegrationTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = CF38BECC2148BF95005E336C /* WorkspaceExtensionIconsCacheImpl_IntegrationTests.mm */; };
@@ -42,6 +43,7 @@
 /* Begin PBXFileReference section */
 		CF3736E12148EF1600C3EBDC /* IconRepositoryImplBase.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = IconRepositoryImplBase.mm; path = source/IconRepositoryImplBase.mm; sourceTree = "<group>"; };
 		CF3736E32149245400C3EBDC /* IconRepositoryImpl_UnitTests.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = IconRepositoryImpl_UnitTests.mm; path = tests/IconRepositoryImpl_UnitTests.mm; sourceTree = "<group>"; };
+		DA5F7E2000000000000000E1 /* IconBuilderImpl_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = IconBuilderImpl_UT.mm; path = tests/IconBuilderImpl_UT.mm; sourceTree = "<group>"; };
 		CF38BEBB2148AB1B005E336C /* default.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = default.xcconfig; path = config/default.xcconfig; sourceTree = "<group>"; };
 		CF38BEBD2148AD64005E336C /* tests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = tests.xcconfig; path = config/tests.xcconfig; sourceTree = "<group>"; };
 		CF38BEC22148AE5D005E336C /* VFSIconIT */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = VFSIconIT; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -222,6 +224,7 @@
 			children = (
 				CF52C3A422BE3F380043E825 /* ExtensionsWhitelistImpl_UT.cpp */,
 				CF3736E32149245400C3EBDC /* IconRepositoryImpl_UnitTests.mm */,
+				DA5F7E2000000000000000E1 /* IconBuilderImpl_UT.mm */,
 				CF38BECC2148BF95005E336C /* WorkspaceExtensionIconsCacheImpl_IntegrationTests.mm */,
 				CF38BEC92148AF13005E336C /* QLThumbnailsCacheImpl_IntegrationTests.mm */,
 				CF8BDD6B2147ECA900F14C3E /* WorkspaceIconsCacheImpl_UnitTests.mm */,
@@ -363,6 +366,7 @@
 				CF8BDD6E2147ED1400F14C3E /* WorkspaceIconsCacheImpl_UnitTests.mm in Sources */,
 				CF52C3A522BE3F380043E825 /* ExtensionsWhitelistImpl_UT.cpp in Sources */,
 				CF3736E42149245400C3EBDC /* IconRepositoryImpl_UnitTests.mm in Sources */,
+				DA5F7E2000000000000000E2 /* IconBuilderImpl_UT.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -14,6 +14,16 @@ namespace nc::vfsicon {
 static bool IsDirectImageExtension(std::string_view _extension);
 static NSImage *ProduceImageThumbnailDirectly(const std::string &_path, int _px_size);
 
+static std::optional<QLThumbnailsCache::FileStateHint> MakeFileStateHint(const VFSListingItem &_item)
+{
+    // A listing keeps the symlink's own modification time, which does not change when the target is
+    // edited. Without a hint the thumbnails cache reads the state of the target itself.
+    if( _item.IsSymlink() || !_item.HasSize() || !_item.HasMTime() || !_item.HasUnixFlags() )
+        return std::nullopt;
+    return QLThumbnailsCache::FileStateHint{
+        .size = _item.Size(), .mtime = static_cast<uint64_t>(_item.MTime()), .flags = _item.UnixFlags()};
+}
+
 IconBuilderImpl::IconBuilderImpl(const std::shared_ptr<QLThumbnailsCache> &_ql_cache,
                                  const std::shared_ptr<WorkspaceIconsCache> &_workspace_icons_cache,
                                  const std::shared_ptr<WorkspaceExtensionIconsCache> &_extension_icons_cache,
@@ -133,19 +143,16 @@ void IconBuilderImpl::BuildRealIconAsync(const VFSListingItem &_item,
             return;
         }
 
-        auto hint = QLThumbnailsCache::FileStateHint{};
-        hint.size = _item.Size();
-        hint.mtime = _item.MTime();
-        hint.flags = _item.UnixFlags();
-        if( _item.Size() <= 64ull * 1024 * 1024 && IsDirectImageExtension(_item.Extension()) ) {
-            if( NSImage *const cached = m_QLThumbnailsCache->ThumbnailIfFresh(path, _icon_px_size, hint) ) {
+        const auto hint = MakeFileStateHint(_item);
+        if( hint && hint->size <= 64ull * 1024 * 1024 && IsDirectImageExtension(_item.Extension()) ) {
+            if( NSImage *const cached = m_QLThumbnailsCache->ThumbnailIfFresh(path, _icon_px_size, *hint) ) {
                 BuildResult result;
                 result.thumbnail = cached;
                 _callback(result);
                 return;
             }
             if( NSImage *const image = ProduceImageThumbnailDirectly(path, _icon_px_size) ) {
-                m_QLThumbnailsCache->StoreThumbnail(path, _icon_px_size, hint, image);
+                m_QLThumbnailsCache->StoreThumbnail(path, _icon_px_size, *hint, image);
                 BuildResult result;
                 result.thumbnail = image;
                 _callback(result);

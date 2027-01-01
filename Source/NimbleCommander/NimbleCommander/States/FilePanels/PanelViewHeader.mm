@@ -600,7 +600,8 @@ static bool IsDark(NSColor *_color);
         return;
     }
 
-    [super cancelOperation:_sender];
+    // NSView declares cancelOperation: but does not implement it, so calling super would throw.
+    [self.nextResponder doCommandBySelector:@selector(cancelOperation:)];
 }
 
 @end
