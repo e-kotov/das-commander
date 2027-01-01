@@ -243,6 +243,20 @@ TEST_CASE(PREFIX "InspectExternalTerminalApp validates app bundles and formats m
     }
 }
 
+TEST_CASE(PREFIX "The File menu item names the chosen terminal")
+{
+    auto cfg = MakeTestConfig(R"({"terminal": {"externalTerminalPath": "/Applications/CustomTerm.app"}})");
+    const nc::panel::actions::OpenInTerminal action{*cfg};
+    NSMenuItem *const item = [[NSMenuItem alloc] initWithTitle:@"Open in Terminal" action:nil keyEquivalent:@""];
+
+    CHECK_FALSE(action.ValidateMenuItem(nil, item)); // no panel, nothing to open
+    CHECK([item.title isEqualToString:@"Open in CustomTerm"]);
+
+    cfg->Set(nc::core::g_ConfigExternalTerminalPath, "");
+    CHECK_FALSE(action.ValidateMenuItem(nil, item));
+    CHECK([item.title isEqualToString:@"Open in Terminal"]);
+}
+
 TEST_CASE(PREFIX "OpenInTerminal target selection priority across uniform, non-uniform, and remote panels")
 {
     using nc::panel::actions::OpenInTerminal;

@@ -31,6 +31,8 @@ struct OpenInTerminal final : PanelAction {
     [[nodiscard]] static std::optional<std::string> TargetDirectoryForPanel(PanelController *_target);
 
     [[nodiscard]] bool Predicate(PanelController *_target) const override;
+    // Names the chosen terminal in the item's title, as the other menus do.
+    [[nodiscard]] bool ValidateMenuItem(PanelController *_target, NSMenuItem *_item) const override;
     void Perform(PanelController *_target, id _sender) const override;
 
 private:

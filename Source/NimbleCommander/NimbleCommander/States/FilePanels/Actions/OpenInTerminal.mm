@@ -93,6 +93,12 @@ bool OpenInTerminal::Predicate(PanelController *_target) const
     return MayHaveTargetDirectory(MakeContext(_target));
 }
 
+bool OpenInTerminal::ValidateMenuItem(PanelController *_target, NSMenuItem *_item) const
+{
+    _item.title = nc::core::OpenInExternalTerminalMenuTitle(m_Config);
+    return Predicate(_target);
+}
+
 void OpenInTerminal::Perform(PanelController *_target, [[maybe_unused]] id _sender) const
 {
     const auto dir = TargetDirectoryForPanel(_target);
