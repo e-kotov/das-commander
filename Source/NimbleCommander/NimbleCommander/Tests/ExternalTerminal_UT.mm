@@ -240,6 +240,12 @@ TEST_CASE(PREFIX "InspectExternalTerminalApp validates app bundles and formats m
     if( !sys_term.empty() ) {
         cfg->Set(nc::core::g_ConfigExternalTerminalPath, sys_term);
         CHECK([nc::core::OpenInExternalTerminalMenuTitle(*cfg) isEqualToString:@"Open in Terminal"]);
+
+        // The title comes from the path alone, without looking at the application on disk.
+        const auto renamed = tmp.directory / "Renamed.app";
+        std::filesystem::create_directory_symlink(sys_term, renamed);
+        cfg->Set(nc::core::g_ConfigExternalTerminalPath, renamed.native());
+        CHECK([nc::core::OpenInExternalTerminalMenuTitle(*cfg) isEqualToString:@"Open in Renamed"]);
     }
 }
 

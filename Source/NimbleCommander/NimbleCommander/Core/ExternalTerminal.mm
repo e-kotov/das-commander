@@ -126,6 +126,21 @@ NSRunningApplication *_Nullable RunningInstanceForBundleID(std::string_view _bun
     return nil;
 }
 
+// Unlike RunningInstanceForBundleID(), ignores other copies of the same application.
+NSRunningApplication *_Nullable RunningInstanceOfCopy(const ExternalTerminalApp &_app)
+{
+    NSString *const bid = [NSString stringWithUTF8StdString:_app.bundle_id];
+    if( bid.length == 0 )
+        return nil;
+    const std::string key = CanonicalExternalTerminalPathKey(_app.bundle_path);
+    for( NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bid] ) {
+        const char *const path = app.bundleURL.fileSystemRepresentation;
+        if( !app.isTerminated && path != nullptr && CanonicalExternalTerminalPathKey(path) == key )
+            return app;
+    }
+    return nil;
+}
+
 void ShowExternalTerminalAlertOnMainThread(NSWindow *_Nullable _parent_window, NSString *_message, NSString *_info)
 {
     dispatch_assert_main_queue();
@@ -226,9 +241,10 @@ void LaunchAlacritty(const ExternalTerminalApp &_app,
         return;
     }
 
-    NSRunningApplication *const running_app = RunningInstanceForBundleID(_app.bundle_id);
+    NSRunningApplication *const running_app = RunningInstanceOfCopy(_app);
     if( nc::base::AmISandboxed() || running_app == nil ) {
-        LaunchWithArguments(_app, @[@"--working-directory", dir_ns], running_app != nil, _parent_window);
+        const bool any_running = RunningInstanceForBundleID(_app.bundle_id) != nil;
+        LaunchWithArguments(_app, @[@"--working-directory", dir_ns], any_running, _parent_window);
         return;
     }
 
@@ -245,7 +261,11 @@ void LaunchAlacritty(const ExternalTerminalApp &_app,
     dispatch_to_default([exec_url, app_copy = std::move(app_copy), dir_ns, running_app, weak_window] {
         NSTask *const task = [[NSTask alloc] init];
         task.executableURL = exec_url;
-        task.arguments = @[@"msg", @"create-window", @"--working-directory", dir_ns];
+        // Without a socket, Alacritty sends the message to any running copy. A socket is named after its process.
+        NSString *const socket = [NSTemporaryDirectory()
+            stringByAppendingPathComponent:[NSString
+                                               stringWithFormat:@"Alacritty-%d.sock", running_app.processIdentifier]];
+        task.arguments = @[@"msg", @"--socket", socket, @"create-window", @"--working-directory", dir_ns];
         task.standardOutput = [NSFileHandle fileHandleWithNullDevice];
         task.standardError = [NSFileHandle fileHandleWithNullDevice];
 
@@ -559,19 +579,9 @@ NSString *OpenInExternalTerminalMenuTitle(std::string_view _configured_path)
     if( normalized.empty() )
         return default_title;
 
-    if( const auto app = InspectExternalTerminalApp(normalized) ) {
-        if( app->is_system_default || app->display_name.empty() )
-            return default_title;
-        return [NSString
-            localizedStringWithFormat:NSLocalizedStringFromTable(
-                                          @"Open in %@",
-                                          @"FilePanelsContextMenu",
-                                          "Menu item title for opening a folder in a specific external terminal app"),
-                                      SafeNSString(app->display_name)];
-    }
-
-    const std::string fallback_name = ExternalTerminalFallbackDisplayName(normalized);
-    if( fallback_name.empty() || EqualsIgnoreCaseASCII(fallback_name, "Terminal") )
+    // Use only the path: menus ask for this title on the main thread, and the application can be on a slow volume.
+    const std::string name = ExternalTerminalFallbackDisplayName(normalized);
+    if( name.empty() || EqualsIgnoreCaseASCII(name, "Terminal") )
         return default_title;
 
     return [NSString
@@ -579,7 +589,7 @@ NSString *OpenInExternalTerminalMenuTitle(std::string_view _configured_path)
                                       @"Open in %@",
                                       @"FilePanelsContextMenu",
                                       "Menu item title for opening a folder in a specific external terminal app"),
-                                  SafeNSString(fallback_name)];
+                                  SafeNSString(name)];
 }
 
 NSString *OpenInExternalTerminalMenuTitle(const nc::config::Config &_config)
