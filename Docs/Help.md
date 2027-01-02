@@ -5,7 +5,7 @@
 Das Commander is a free dual-pane file manager for macOS. Open a folder in each panel to browse,
 compare, copy, or move files without switching windows.
 
-This guide covers Das Commander 2.10.0. See
+This guide covers Das Commander 2.11.0. See
 [What's New](../WHATS_NEW.md) for the changes in each release and the
 [README](../README.md#where-it-comes-from) for feature credits.
 
@@ -287,7 +287,11 @@ The following screenshot provides an example of how single-pane mode looks:
 
 Choose **View → Show Navigation Sidebar** to access favorites, frequent locations, and workspaces.
 Control-click **Workspaces** and choose **Save Current Workspace…** to save both panels’ tabs.
-Open that workspace later to restore the tabs in a new window.
+Open that workspace later to restore the tabs in a new window. Control-click a saved workspace to
+rename it or move it up or down.
+
+Expand folders under **Home** or **Computer** in the sidebar's folder tree, and double-click one to
+open it in the focused panel. The sidebar remembers which folders you expanded.
 
 Choose **View → Show Volumes Bar** for shortcuts to mounted volumes above each file panel.
 
@@ -297,6 +301,9 @@ Choose **View → Show File Collector** (`Shift + Cmd + B`) to see your collecti
 selected, use **File → Add to File Collector** (`Shift + Cmd + K`) to add them to the collection
 in the opposite panel. You can also drag files to the shelf. Collections store references, so
 collecting a file leaves it in its original location.
+
+In the shelf, press `Return` to open the selected reference, `Space` for Quick Look, or
+`Shift + Return` to reveal it in the opposite panel. Supported archives open as folders.
 
 ## Selection
 Das Commander follows the UX of orthodox file managers and diverges from the typical macOS UX when it comes to item selection.
@@ -576,6 +583,10 @@ A new tab can be opened in several ways:
 When the tab bar fills up, scroll it or use **All Tabs** to jump to a tab. Tabs with the same
 name show their parent paths in the menu.
 
+Right-click a tab and choose **Lock Tab Location** to keep its folder in that tab, also after a
+restart. Navigating away from a locked folder opens another tab on the same side. If the folder was
+unavailable when the tab opened, use Refresh to try it again.
+
 To switch the active tab, use these hotkeys:
 
 - `Shift + Cmd + ]` or `Ctrl + Tab` to switch to the next tab.
@@ -801,6 +812,7 @@ Currently supported virtual filesystems:
   - **FTP**: connects to FTP servers (`ftp://` prefix).
   - **SFTP**: connects over SSH using the SSH File Transfer Protocol (`sftp://` prefix), see [SFTP Connections](#sftp-connections).
   - **WebDAV**: connects to WebDAV servers (`http://` or `https://` prefix).
+  - **S3 Storage**: connects to Amazon S3 and compatible object stores, see [S3 connections](S3.md).
   - **Network Share**: mounts SMB, AFP, or NFS shares through macOS.
 - **Extended attributes**  
   Open an item's [extended attributes (xattrs)](https://en.wikipedia.org/wiki/Extended_file_attributes#macOS) (`Opt + Cmd + X` or `Command > Open Extended Attributes`) as a read-write folder and manipulate attributes like regular files.
@@ -1175,6 +1187,7 @@ Actions with an empty key column have no default hotkey and can be invoked from 
 | &nbsp; &nbsp; FTP Server...                  |                           |
 | &nbsp; &nbsp; SFTP Server...                 |                           |
 | &nbsp; &nbsp; WebDAV Server...               |                           |
+| &nbsp; &nbsp; S3 Storage...                  |                           |
 | &nbsp; &nbsp; Network Share...               |                           |
 | &nbsp; &nbsp; Manage Connections...          | Cmd + K                   |
 | _**Command Menu**_                           |                           |

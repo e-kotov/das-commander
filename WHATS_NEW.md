@@ -1,6 +1,6 @@
 # What's New in Das Commander
 
-## Unreleased
+## Version 2.11.0
 
 - **Open in Terminal.** Open a folder in a separate terminal application from the File menu, the context menu, the path bar, the Command Palette or the File Collector. Terminal is the default. Settings → Terminal lists other installed terminals it recognizes, such as iTerm2, Ghostty, Warp, WezTerm and kitty, and can use any other application you choose. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/273895cba).
 - Fixed a folder showing the previous contents after another folder took over its name, outdated thumbnails for symbolic links whose target was edited, an exception on Escape in the panel header, and an extra timer when the log window was shown again. Adapted from Nimble Commander-Fork (`cfanmaoli`, `e10cb0e0b`, `615615b36`).

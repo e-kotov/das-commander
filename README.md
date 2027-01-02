@@ -25,6 +25,19 @@ Das Commander is a free dual-pane file manager for Apple Silicon Macs running ma
   settings, updates, and signed Admin Mode helper under its own identity.
   [Settings and language packs](Docs/Help.md#language--importing-settings)
 
+## New in 2.11.0
+
+See [What's New](WHATS_NEW.md#version-2110) for the full list of changes.
+
+- **[S3 Storage](Docs/S3.md)**: browse Amazon S3 and compatible buckets in a panel, preview
+  objects, and copy files between a bucket and your other locations.
+- **[Open in Terminal](Docs/Help.md#integrated-terminal)** opens a folder in Terminal or another
+  terminal application you choose.
+- **[Sidebar folder tree and locked tabs](Docs/Help.md#navigation-sidebar-and-volumes)**: browse
+  folders under Home or Computer from the sidebar, and keep a folder in its tab across restarts.
+- **[Faster previews on a busy Mac](WHATS_NEW.md#version-2110)**: the Viewer in the opposite panel
+  no longer waits behind other apps that are working hard.
+
 ## New in 2.10.0
 
 See [What's New](WHATS_NEW.md#version-2100) for the full list of changes.
