@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Open in Terminal.** Open a folder in a separate terminal application from the File menu, the context menu, the path bar, the Command Palette or the File Collector. Terminal is the default. Settings → Terminal lists other installed terminals it recognizes, such as iTerm2, Ghostty, Warp, WezTerm and kitty, and can use any other application you choose. Adapted from [Nimble Commander-Fork](https://github.com/cfanmaoli/nimble-commander/commit/273895cba).
+- Fixed a folder showing the previous contents after another folder took over its name, outdated thumbnails for symbolic links whose target was edited, an exception on Escape in the panel header, and an extra timer when the log window was shown again. Adapted from Nimble Commander-Fork (`cfanmaoli`, `e10cb0e0b`, `615615b36`).
 - **Faster previews on a busy Mac.** The Viewer in the opposite panel now loads files at normal priority. Before, other apps working hard could hold up even a small text file for many seconds. Turn on Settings → Viewer → Load previews at low priority to get the old behaviour back.
 - **Sidebar folder tree.** Expand folders under Home or Computer and double-click to navigate the focused panel. The sidebar remembers expanded folders.
 - **Lock Tab Location.** Keep a folder in its tab across restarts. Navigating away from a locked location opens another tab on the same side. Use Refresh to retry a locked folder that was unavailable when the tab opened.

@@ -265,12 +265,17 @@ struct NativeHost::DirectoryCache : std::enable_shared_from_this<NativeHost::Dir
         if( _mount_path.empty() )
             return;
         const std::string prefix = EnsureTrailingSlash(std::string(_mount_path));
+        // Most volumes ignore case, so the same folder can be cached under another spelling. Dropping an unrelated
+        // entry on a case-sensitive volume only costs one more directory read.
+        const auto same_ascii_letter = [](unsigned char _a, unsigned char _b) {
+            return std::tolower(_a) == std::tolower(_b);
+        };
         std::vector<uint64_t> tickets;
         {
             const std::lock_guard<std::mutex> lock(mutex);
             ++invalidation_epoch;
             for( auto it = entries.begin(); it != entries.end(); ) {
-                if( it->directory.starts_with(prefix) ) {
+                if( std::ranges::starts_with(it->directory, prefix, same_ascii_letter) ) {
                     if( it->watch_ticket != nc::utility::FSEventsDirUpdate::no_ticket )
                         tickets.push_back(it->watch_ticket);
                     it = entries.erase(it);
@@ -2025,7 +2030,9 @@ std::expected<void, Error> NativeHost::Rename(std::string_view _old_path,
     const int ret = io.rename(old_path.c_str(), new_path.c_str());
     if( ret == 0 ) {
         if( m_DirectoryCache ) {
-            m_DirectoryCache->InvalidateDirectory(_old_path);
+            // Listings of nested folders are keyed by path, so drop the whole subtrees.
+            m_DirectoryCache->InvalidateVolume(_old_path);
+            m_DirectoryCache->InvalidateVolume(_new_path);
             m_DirectoryCache->NotifyPathMutated(_old_path);
             m_DirectoryCache->NotifyPathMutated(_new_path);
         }
@@ -2071,7 +2078,7 @@ NativeHost::TrashReturningPath(std::string_view _path, [[maybe_unused]] const VF
         return std::unexpected(nc::Error{nc::Error::POSIX, errno});
 
     if( m_DirectoryCache ) {
-        m_DirectoryCache->InvalidateDirectory(_path);
+        m_DirectoryCache->InvalidateVolume(_path);
         m_DirectoryCache->NotifyPathMutated(_path);
     }
     return resulting_path;

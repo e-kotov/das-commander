@@ -348,5 +348,19 @@
       "Source/Viewer/tests/FileTypeMode_UT.cpp"
     ],
     "manual": "Open a .zip, .tar.gz, .7z, or .gz archive in the Internal Viewer (F3 or Space): confirm it opens in Archive mode by default with header summary, format badge, tree hierarchy, responsive Modified column, and standard NSScrollView scrolling. Press Cmd-F to filter entries live, Esc or the close button to clear the filter, right-click to Copy Path / Copy Name / Expand All / Collapse All, and switch modes with Opt-Cmd-1/2/3/5 or Shift-F3. Confirm Office ZIP containers (.docx, .xlsx, .pptx, .epub) still open in Quick Look Preview, and CSV/TSV files still open in Table mode. Open an invalid archive and verify the state card with View as Hex and Quick Look buttons; open an encrypted-header archive and verify the state card with View as Hex. Open a large streaming (>50 MB .tar.gz) or remote (>16 MB) archive and verify the deferred Scan Contents state card appears before scanning."
+  },
+  "Open in Terminal": {
+    "tests": [
+      "Source/NimbleCommander/NimbleCommander/Tests/ExternalTerminal_UT.mm"
+    ],
+    "manual": "In Settings > Terminal, check that External Terminal lists the installed terminals, that Choose… accepts another application and that cancelling it keeps the previous choice. With each available terminal, open a folder whose name contains spaces and non-ASCII characters from the File menu, the folder context menu, a parent segment of the path bar, the Command Palette (folder mode) and the File Collector row menu: the shell must start in that folder. Repeat with the terminal already running. Check that the context menu omits the item for files, .app bundles, archives and SFTP folders. Configure an application, delete it, and check that the command reports it as missing."
+  },
+  "Native icon and folder cache freshness": {
+    "tests": [
+      "Source/VFSIcon/tests/IconBuilderImpl_UT.mm",
+      "Source/VFS/tests/VFSNative_UT.cpp",
+      "Source/Utility/tests/SpdLogWindow_UT.mm"
+    ],
+    "manual": "Open a folder with more than 10,000 entries, rename its parent away, rename another folder into the old name and open the same subfolder: it must show the new contents."
   }
 }

@@ -79,7 +79,9 @@
 		DA5E7E000000000000000003 /* ExternalReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5E7E000000000000000002 /* ExternalReveal.mm */; };
 		DA5F01D00000000000000003 /* FolderHandler.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F01D00000000000000002 /* FolderHandler.mm */; };
 		DA5F51A00000000000000003 /* SystemIntegration.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F51A00000000000000002 /* SystemIntegration.mm */; };
+		DA5F7E2000000000000000B3 /* ExternalTerminal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F7E2000000000000000B2 /* ExternalTerminal.mm */; };
 		DA5F51A00000000000000006 /* SettingsSystemIntegration.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F51A00000000000000005 /* SettingsSystemIntegration.mm */; };
+		DA5F7E2000000000000000C3 /* SettingsExternalTerminal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F7E2000000000000000C2 /* SettingsExternalTerminal.mm */; };
 		CF0A47FF2BDD9F2600833160 /* ActionsShortcutsManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2401DFBE18C0039A104 /* ActionsShortcutsManager.cpp */; };
 		CF0A48002BDD9F3200833160 /* SimpleComboBoxPersistentDataSource.mm in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC2B11DFD0ABC0039A104 /* SimpleComboBoxPersistentDataSource.mm */; };
 		CF0A48012BDD9F3600833160 /* TemporaryNativeFileChangesSentinel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CFDAC29E1DFBFBA10039A104 /* TemporaryNativeFileChangesSentinel.cpp */; };
@@ -474,7 +476,9 @@
 		DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000202 /* OpenWithPicker.mm */; };
 		DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000000302 /* FinderReveal.mm */; };
 		DAC0F04B0000000000001003 /* ContextCopyNamePath.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001002 /* ContextCopyNamePath.mm */; };
+		DA5F7E2000000000000000A3 /* OpenInTerminal.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F7E2000000000000000A2 /* OpenInTerminal.mm */; };
 		DAC0F04B0000000000001005 /* ContextCopyNamePath_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001004 /* ContextCopyNamePath_UT.mm */; };
+		DA5F7E2000000000000000D2 /* ExternalTerminal_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DA5F7E2000000000000000D1 /* ExternalTerminal_UT.mm */; };
 		DAC0F04B0000000000001103 /* AppBundleBehavior.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001102 /* AppBundleBehavior.mm */; };
 		DAC0F04B0000000000001105 /* AppBundleBehavior_UT.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001104 /* AppBundleBehavior_UT.mm */; };
 		DAC0F04B0000000000001203 /* PathBarEditing.mm in Sources */ = {isa = PBXBuildFile; fileRef = DAC0F04B0000000000001202 /* PathBarEditing.mm */; };
@@ -1150,7 +1154,9 @@
 		DA5F01D00000000000000001 /* FolderHandler.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FolderHandler.h; path = NimbleCommander/Core/FolderHandler.h; sourceTree = SOURCE_ROOT; };
 		DA5F01D00000000000000002 /* FolderHandler.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FolderHandler.mm; path = NimbleCommander/Core/FolderHandler.mm; sourceTree = SOURCE_ROOT; };
 		DA5F51A00000000000000001 /* SystemIntegration.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SystemIntegration.h; path = NimbleCommander/Core/SystemIntegration.h; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000B1 /* ExternalTerminal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ExternalTerminal.h; path = NimbleCommander/Core/ExternalTerminal.h; sourceTree = SOURCE_ROOT; };
 		DA5F51A00000000000000002 /* SystemIntegration.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SystemIntegration.mm; path = NimbleCommander/Core/SystemIntegration.mm; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000B2 /* ExternalTerminal.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ExternalTerminal.mm; path = NimbleCommander/Core/ExternalTerminal.mm; sourceTree = SOURCE_ROOT; };
 		CF4840C71927C8E10066A235 /* FTPConnectionSheetController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FTPConnectionSheetController.h; path = NimbleCommander/States/FilePanels/Views/FTPConnectionSheetController.h; sourceTree = SOURCE_ROOT; };
 		CF4840C81927C8E10066A235 /* FTPConnectionSheetController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FTPConnectionSheetController.mm; path = NimbleCommander/States/FilePanels/Views/FTPConnectionSheetController.mm; sourceTree = SOURCE_ROOT; };
 		CF4D98A520284C1500ECE06D /* PanelControllerActions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = PanelControllerActions.h; path = NimbleCommander/States/FilePanels/PanelControllerActions.h; sourceTree = SOURCE_ROOT; };
@@ -1622,7 +1628,9 @@
 		DA5E77800000000000000004 /* SettingsModernPanes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsModernPanes.h; path = NimbleCommander/Preferences/SettingsModernPanes.h; sourceTree = SOURCE_ROOT; };
 		DA5E77800000000000000005 /* SettingsModernPanes.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsModernPanes.mm; path = NimbleCommander/Preferences/SettingsModernPanes.mm; sourceTree = SOURCE_ROOT; };
 		DA5F51A00000000000000004 /* SettingsSystemIntegration.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsSystemIntegration.h; path = NimbleCommander/Preferences/SettingsSystemIntegration.h; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000C1 /* SettingsExternalTerminal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SettingsExternalTerminal.h; path = NimbleCommander/Preferences/SettingsExternalTerminal.h; sourceTree = SOURCE_ROOT; };
 		DA5F51A00000000000000005 /* SettingsSystemIntegration.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsSystemIntegration.mm; path = NimbleCommander/Preferences/SettingsSystemIntegration.mm; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000C2 /* SettingsExternalTerminal.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = SettingsExternalTerminal.mm; path = NimbleCommander/Preferences/SettingsExternalTerminal.mm; sourceTree = SOURCE_ROOT; };
 		DA5E77800000000000000007 /* ModernSettings_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ModernSettings_UT.mm; path = NimbleCommander/Tests/ModernSettings_UT.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000101 /* CompareFolders.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CompareFolders.h; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000102 /* CompareFolders.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = CompareFolders.mm; path = NimbleCommander/States/FilePanels/Actions/CompareFolders.mm; sourceTree = SOURCE_ROOT; };
@@ -1631,8 +1639,11 @@
 		DAC0F04B0000000000000301 /* FinderReveal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = FinderReveal.h; path = NimbleCommander/States/FilePanels/FinderReveal.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000000302 /* FinderReveal.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = FinderReveal.mm; path = NimbleCommander/States/FilePanels/FinderReveal.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000001001 /* ContextCopyNamePath.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = ContextCopyNamePath.h; path = NimbleCommander/States/FilePanels/Actions/ContextCopyNamePath.h; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000A1 /* OpenInTerminal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = OpenInTerminal.h; path = NimbleCommander/States/FilePanels/Actions/OpenInTerminal.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000001002 /* ContextCopyNamePath.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ContextCopyNamePath.mm; path = NimbleCommander/States/FilePanels/Actions/ContextCopyNamePath.mm; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000A2 /* OpenInTerminal.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = OpenInTerminal.mm; path = NimbleCommander/States/FilePanels/Actions/OpenInTerminal.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000001004 /* ContextCopyNamePath_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ContextCopyNamePath_UT.mm; path = NimbleCommander/Tests/ContextCopyNamePath_UT.mm; sourceTree = SOURCE_ROOT; };
+		DA5F7E2000000000000000D1 /* ExternalTerminal_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = ExternalTerminal_UT.mm; path = NimbleCommander/Tests/ExternalTerminal_UT.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000001101 /* AppBundleBehavior.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AppBundleBehavior.h; path = NimbleCommander/States/FilePanels/Helpers/AppBundleBehavior.h; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000001102 /* AppBundleBehavior.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppBundleBehavior.mm; path = NimbleCommander/States/FilePanels/Helpers/AppBundleBehavior.mm; sourceTree = SOURCE_ROOT; };
 		DAC0F04B0000000000001104 /* AppBundleBehavior_UT.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppBundleBehavior_UT.mm; path = NimbleCommander/Tests/AppBundleBehavior_UT.mm; sourceTree = SOURCE_ROOT; };
@@ -2035,6 +2046,7 @@
 				CF764D562587875E00D7ED17 /* PanelBriefViewFixedWidthLayoutEngine_UT.mm */,
 				CF764D582587876000D7ED17 /* PanelViewHeaderBreadcrumbs_UT.mm */,
 				DAC0F04B0000000000001004 /* ContextCopyNamePath_UT.mm */,
+				DA5F7E2000000000000000D1 /* ExternalTerminal_UT.mm */,
 				DAC0F04B0000000000001104 /* AppBundleBehavior_UT.mm */,
 				DAC0F04B0000000000001204 /* PathBarEditing_UT.mm */,
 				DAC0C01B0000000000000002 /* PanelColumnsLayout_UT.mm */,
@@ -2372,7 +2384,9 @@
 				DA5F01D00000000000000001 /* FolderHandler.h */,
 				DA5F01D00000000000000002 /* FolderHandler.mm */,
 				DA5F51A00000000000000001 /* SystemIntegration.h */,
+				DA5F7E2000000000000000B1 /* ExternalTerminal.h */,
 				DA5F51A00000000000000002 /* SystemIntegration.mm */,
+				DA5F7E2000000000000000B2 /* ExternalTerminal.mm */,
 				CFDAC23F1DFBE18C0039A104 /* ActionsShortcutsManager.h */,
 				CFDAC2401DFBE18C0039A104 /* ActionsShortcutsManager.cpp */,
 				CF2740821E57F5DD000D4365 /* Alert.h */,
@@ -2654,7 +2668,9 @@
 				DAC0F04B0000000000000301 /* FinderReveal.h */,
 				DAC0F04B0000000000000302 /* FinderReveal.mm */,
 				DAC0F04B0000000000001001 /* ContextCopyNamePath.h */,
+				DA5F7E2000000000000000A1 /* OpenInTerminal.h */,
 				DAC0F04B0000000000001002 /* ContextCopyNamePath.mm */,
+				DA5F7E2000000000000000A2 /* OpenInTerminal.mm */,
 				DAC0F04B0000000000001101 /* AppBundleBehavior.h */,
 				DAC0F04B0000000000001102 /* AppBundleBehavior.mm */,
 				DAC0F04B0000000000001201 /* PathBarEditing.h */,
@@ -2676,7 +2692,9 @@
 				DA5E77800000000000000004 /* SettingsModernPanes.h */,
 				DA5E77800000000000000005 /* SettingsModernPanes.mm */,
 				DA5F51A00000000000000004 /* SettingsSystemIntegration.h */,
+				DA5F7E2000000000000000C1 /* SettingsExternalTerminal.h */,
 				DA5F51A00000000000000005 /* SettingsSystemIntegration.mm */,
+				DA5F7E2000000000000000C2 /* SettingsExternalTerminal.mm */,
 				DA5E77500000000000000004 /* SettingsWindow.swift */,
 				DA5E77600000000000000006 /* SettingsPanelsPages.h */,
 				DA5E77600000000000000007 /* SettingsPanelsPages.mm */,
@@ -3487,6 +3505,7 @@
 				DA5E7E000000000000000003 /* ExternalReveal.mm in Sources */,
 				DA5F01D00000000000000003 /* FolderHandler.mm in Sources */,
 				DA5F51A00000000000000003 /* SystemIntegration.mm in Sources */,
+				DA5F7E2000000000000000B3 /* ExternalTerminal.mm in Sources */,
 				CF0A48382BDDA18200833160 /* ExecuteExternalTool.mm in Sources */,
 				CF0A48522BDDA2B900833160 /* TabsManagement.mm in Sources */,
 				CF0A48732BDDA42700833160 /* PanelViewHeaderTheme.mm in Sources */,
@@ -3609,11 +3628,13 @@
 				DA5E77800000000000000003 /* SettingsModernUI.mm in Sources */,
 				DA5E77800000000000000006 /* SettingsModernPanes.mm in Sources */,
 				DA5F51A00000000000000006 /* SettingsSystemIntegration.mm in Sources */,
+				DA5F7E2000000000000000C3 /* SettingsExternalTerminal.mm in Sources */,
 				DA5E77500000000000000005 /* SettingsWindow.swift in Sources */,
 				DAC0F04B0000000000000103 /* CompareFolders.mm in Sources */,
 				DAC0F04B0000000000000203 /* OpenWithPicker.mm in Sources */,
 				DAC0F04B0000000000000303 /* FinderReveal.mm in Sources */,
 				DAC0F04B0000000000001003 /* ContextCopyNamePath.mm in Sources */,
+				DA5F7E2000000000000000A3 /* OpenInTerminal.mm in Sources */,
 				DAC0F04B0000000000001103 /* AppBundleBehavior.mm in Sources */,
 				DAC0F04B0000000000001203 /* PathBarEditing.mm in Sources */,
 				DAC0F04B0000000000000D03 /* PanelTreeController.mm in Sources */,
@@ -3725,6 +3746,7 @@
 				CF764D432587837200D7ED17 /* PanelBriefViewDynamicWidthLayoutEngine_UT.mm in Sources */,
 				CF764D592587876000D7ED17 /* PanelViewHeaderBreadcrumbs_UT.mm in Sources */,
 				DAC0F04B0000000000001005 /* ContextCopyNamePath_UT.mm in Sources */,
+				DA5F7E2000000000000000D2 /* ExternalTerminal_UT.mm in Sources */,
 				DAC0F04B0000000000001105 /* AppBundleBehavior_UT.mm in Sources */,
 				DAC0F04B0000000000001205 /* PathBarEditing_UT.mm in Sources */,
 				DAC0C01B0000000000000003 /* PanelColumnsLayout_UT.mm in Sources */,

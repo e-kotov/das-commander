@@ -245,6 +245,16 @@ static bool IsDark(NSColor *_color);
     m_PathBarController.navigateFromPathEditCallback = std::move(edit_navigation_handler);
 }
 
+- (std::function<NSString *_Nonnull()>)pathBarExternalTerminalMenuTitleProvider
+{
+    return m_PathBarController.externalTerminalMenuTitleProvider;
+}
+
+- (void)setPathBarExternalTerminalMenuTitleProvider:(std::function<NSString *_Nonnull()>)provider
+{
+    m_PathBarController.externalTerminalMenuTitleProvider = std::move(provider);
+}
+
 - (void)setupAppearance
 {
     NSFont *const font = m_Theme->Font();
@@ -600,7 +610,8 @@ static bool IsDark(NSColor *_color);
         return;
     }
 
-    [super cancelOperation:_sender];
+    // NSView declares cancelOperation: but does not implement it, so calling super would throw.
+    [self.nextResponder doCommandBySelector:@selector(cancelOperation:)];
 }
 
 @end
